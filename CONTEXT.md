@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-Preparing [v0.38.9 - ThreeD Object and Project Duplication](docs/releases/v0.38.9.md). Scene Model and Character copies retain saved placement settings. Project Terrain copies the displayed revision and keeps the placement transform when applied. Project Save As and the Admin and Design duplication checks cover settings and copied references. The Project chooser opens above Multimedia overlays. The latest locally documented production deployment and GitHub Release are [v0.38.6](docs/releases/v0.38.6.md#production-status). This checkpoint carries forward the release skill changes from [v0.38.7](docs/releases/v0.38.7.md) and [v0.38.8](docs/releases/v0.38.8.md).
+Prepared [v0.38.10 - 2D and 3D Canvas Context Menus](docs/releases/v0.38.10.md) from `main` at `43c7632d`. **Open DetailsCard** in either Canvas selects the clicked object. Native Design objects share a movable DetailsCard and their existing Design Properties fields, Undo, and Save Project. **Project Assets → Architecture** opens the same card. Marty accepted the checkpoint. Route types, fresh TypeScript, 115 CI tasks, the guarded 176-page build, and the final isolated `npm ci` passed. The package and both lockfile versions are `0.38.10`. Manual release is pending.
+
+GitHub published [v0.38.9 - ThreeD Object and Project Duplication](https://github.com/marty-mcgee/threed-garden/releases/tag/v0.38.9) on November 28, 2026 at 8:55 a.m. Pacific. The latest verified production deployment in the local release records is [v0.38.6](docs/releases/v0.38.6.md#production-status). Current production was outside this local check.
 
 Marty confirmed [v0.38.5](docs/releases/v0.38.5.md#production-status) reached production with the ThreeD release skill update. [v0.38.4](docs/releases/v0.38.4.md) set Project 20 as the shared App demo destination. Marty confirmed [v0.38.3](docs/releases/v0.38.3.md#production-status) reached production after verifying Canvas Wall duplication and independent Admin Texture copies.
 

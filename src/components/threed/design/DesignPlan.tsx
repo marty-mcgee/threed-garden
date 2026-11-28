@@ -4,7 +4,7 @@ import type { DesignModelSelection, SaveDesignModel } from './DesignModelPropert
 
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode, type SetStateAction, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Copy, Group, Ungroup, Scissors, Link2, Unlink2, CircleMinus, Check, Eye, EyeOff, Focus, Maximize, RotateCcw, Tags, Ruler, type LucideIcon } from 'lucide-react';
+import { Copy, Group, Ungroup, Scissors, Link2, Unlink2, CircleMinus, Check, Eye, EyeOff, Focus, Maximize, RotateCcw, Tags, Ruler, MousePointer2, Info, type LucideIcon } from 'lucide-react';
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu';
 import { WallCutoutEditor } from './WallCutoutEditor';
 import { DesignAction } from './DesignAction';
@@ -23,9 +23,13 @@ function isFloorTool(tool: DesignTool): tool is FloorTool {
   return tool === 'floor' || tool === 'deck' || tool === 'patio';
 }
 type DrawPoint = PlanPoint & { nodeId?: string };
+type PlanMenuTarget =
+  | { kind: 'canvas' | 'point' | 'selection' }
+  | { kind: 'design' | 'model'; id: string };
 export interface DesignContextGroup { label: string; color: string; actions: { label: string; icon: LucideIcon; disabled?: boolean; active?: boolean; run: () => void }[] }
 interface Props {
   onChooseLevel?: (id: string) => void;
+  onOpenDetailsCard?: (id: string) => void;
   groups?: ThreeDGroup[];
   onGroupChange?: (groups: ThreeDGroup[]) => void;
   onMixedMove?: (doc: DesignDocument, ids: string[], dx: number, dz: number) => void;
@@ -153,7 +157,7 @@ function planDimensionChains(points: PlanPoint[], scale: number, units: 'imperia
   });
 }
 
-export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixedMove, selectAllRequest = 0, selectedModel, onSaveModel, modelBusy = false, visibleLevelIds, onChooseLevel, onToggleLevel, contextActions = [], showObjectLabels, onShowObjectLabelsChange, showMeasurements, onShowMeasurementsChange, selectedModelId, modelImages = [], terrain, metersPerSceneUnit = 1, onModelSelect, measurementUnits = 'imperial', frameRequest, drawingActions, planView, onViewChange, toolbarHost, embedded = false, active: enabled = true, disabled = false, document: doc, displayDocument = doc, activeLevelId, selected, tool, gridSnap, onSelect, onCommit, onPreview, onMessage, onDrawComplete, cancelToken }: Props) {
+export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixedMove, selectAllRequest = 0, selectedModel, onSaveModel, modelBusy = false, visibleLevelIds, onChooseLevel, onToggleLevel, onOpenDetailsCard, contextActions = [], showObjectLabels, onShowObjectLabelsChange, showMeasurements, onShowMeasurementsChange, selectedModelId, modelImages = [], terrain, metersPerSceneUnit = 1, onModelSelect, measurementUnits = 'imperial', frameRequest, drawingActions, planView, onViewChange, toolbarHost, embedded = false, active: enabled = true, disabled = false, document: doc, displayDocument = doc, activeLevelId, selected, tool, gridSnap, onSelect, onCommit, onPreview, onMessage, onDrawComplete, cancelToken }: Props) {
   const [connectFloors, setConnectFloors] = useState(true);
   const [splitStart, setSplitStart] = useState<string | null>(null);
   const [connectWalls, setConnectWalls] = useState(true);
@@ -416,6 +420,7 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
   }
   const [activePoint, setActivePoint] = useState<string | null>(null);
   const [menuPoint, setMenuPoint] = useState<string | null>(null);
+  const [menuTarget, setMenuTarget] = useState<PlanMenuTarget | null>(null);
   useEffect(() => { setActivePoint(null); setMenuPoint(null); setSplitStart(null); }, [selected, activeLevelId, tool, cancelToken]);
   function pointKey(target: Element) {
     const draft = target.getAttribute('data-draft-corner');
@@ -1070,24 +1075,75 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
   const duplicateIds = tool === 'objects' ? boxed : new Set(singleSelection);
   const includesModels = tool === 'objects' && modelIds.length > 0;
   const showDuplicate = enabled && !disabled && !editingHidden && (duplicateIds.size > 0 || includesModels);
-  const singleWall = duplicateIds.size === 1 && active.walls.some(wall => duplicateIds.has(wall.id));
-  const duplicateLabel = includesModels ? 'Duplicate Selection (Design objects only)' : singleWall ? 'Duplicate Wall' : 'Duplicate Selection';
-  function duplicateSelection() {
-    if (!showDuplicate || includesModels) return;
+  function duplicateLabel(ids: ReadonlySet<string>, hasModels: boolean) {
+    if (hasModels) return 'Duplicate Selection (Design objects only)';
+    return ids.size === 1 && doc.walls.some(wall => ids.has(wall.id)) ? 'Duplicate Wall' : 'Duplicate Selection';
+  }
+  function duplicateSelection(ids: ReadonlySet<string>, keepBox: boolean) {
     try {
-      const result = duplicateDesignSelection(doc, duplicateIds, makeId);
+      const result = duplicateDesignSelection(doc, ids, makeId);
+      const sourceId = ids.values().next().value;
       onCommit(result.document);
       setActivePoint(null);
-      if (tool === 'objects') {
+      if (keepBox) {
         setBoxed(new Set(result.copies.values()));
         onSelect(null);
-      } else {
-        onDrawComplete(result.copies.get(selected!)!);
+      } else if (sourceId !== undefined) {
+        if (!entityPoints(active, sourceId).length) onSelect(sourceId);
+        onDrawComplete(result.copies.get(sourceId)!);
       }
       onMessage('Duplicated. Drag the highlighted copy to move it.');
     } catch (error) { onMessage((error as Error).message); }
   }
-  const duplicateButton = showDuplicate && <DesignAction label={duplicateLabel} disabled={includesModels} onClick={duplicateSelection}><Copy className="size-3.5" aria-hidden="true" /></DesignAction>;
+  const duplicateButton = showDuplicate && <DesignAction label={duplicateLabel(duplicateIds, includesModels)} disabled={includesModels} onClick={() => {
+    if (!includesModels) duplicateSelection(duplicateIds, tool === 'objects');
+  }}><Copy className="size-3.5" aria-hidden="true" /></DesignAction>;
+
+  function captureMenuTarget(event: React.MouseEvent<SVGSVGElement>) {
+    if (!enabled || gesture.current || modelGesture.current) {
+      event.preventDefault();
+      return;
+    }
+    const target = event.target as Element;
+    const key = pointKey(target);
+    setMenuPoint(key);
+    if (key) {
+      setActivePoint(key);
+      setMenuTarget({ kind: 'point' });
+      return;
+    }
+    const entityId = target.closest('[data-entity]')?.getAttribute('data-entity') ?? null;
+    const modelId = target.closest('[data-plan-model]')?.getAttribute('data-plan-model')
+      ?? target.getAttribute('data-model-resize');
+    const designHit = entityId && entityPoints(doc, entityId).length && entityPoints(visible, entityId).length ? entityId : null;
+    const modelHit = modelId && displayedImages.some(image => image.id === modelId) ? modelId : null;
+    if (selectionCount > 0 && (
+      (designHit && boxed.has(designHit)) || (modelHit && modelIds.includes(modelHit)) || target.closest('[data-selection-handle]')
+    )) {
+      setMenuTarget({ kind: 'selection' });
+    } else if (designHit) {
+      setMenuTarget({ kind: 'design', id: designHit });
+    } else if (modelHit) {
+      setMenuTarget({ kind: 'model', id: modelHit });
+    } else {
+      // Keyboard and touch triggers can use the current selection and the regular tool menu.
+      setMenuTarget(event.button === 2 ? { kind: 'canvas' } : null);
+    }
+  }
+  const menuDesign = menuTarget?.kind === 'design' && entityPoints(doc, menuTarget.id).length && entityPoints(visible, menuTarget.id).length
+    ? menuTarget.id : null;
+  const menuModel = menuTarget?.kind === 'model' && displayedImages.some(image => image.id === menuTarget.id) ? menuTarget.id : null;
+  const menuUsesSelection = !menuTarget || menuTarget.kind === 'selection';
+  const menuDuplicateIds = menuDesign ? new Set([menuDesign]) : duplicateIds;
+  const menuHasModels = menuUsesSelection && includesModels;
+  const showMenuDuplicate = menuUsesSelection ? showDuplicate : enabled && !disabled && Boolean(menuDesign);
+  const hasMenuActions = menuDesign || (menuModel && onModelSelect) || showMenuDuplicate || menuRemoval;
+  const menuGroups = menuTarget
+    ? [
+      ...(menuTarget.kind === 'selection' && selectionCount > 0 && groupActions.length ? [{ ...viewGroup, label: 'Selection actions', actions: groupActions }] : []),
+      { ...viewGroup, actions: viewGroup.actions.filter(action => menuTarget.kind === 'selection' || action.label !== 'Zoom to Selection') },
+    ]
+    : [...contextActions.map(group => ({ ...group, actions: group.actions.flatMap(action => action.label === 'Select Objects' ? [action, ...groupActions] : [action]) })), viewGroup];
   const wallControls = (tool === 'wall' || editableWall) && <>
     <DesignAction label="Connect Wall Endpoints" aria-pressed={connectWalls} variant={connectWalls ? 'secondary' : 'outline'} onClick={() => setConnectWalls(!connectWalls)}><Link2 aria-hidden="true" className="size-3.5" /></DesignAction>
     {editableWall && <DesignAction label="Detach Wall" disabled={!sharedEnds.length} onClick={detachShape}><Unlink2 aria-hidden="true" className="size-3.5" /></DesignAction>}
@@ -1115,7 +1171,7 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
       <div className="flex items-center gap-2"><span>{Number(view.scale.toFixed(2))} px/m</span>{groupControls}{duplicateButton}{wallControls}{floorControls}{removeButton}{viewActions}</div>
     </div>}
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-    <ContextMenu onOpenChange={open => { if (!open) setMenuPoint(null); }}><ContextMenuTrigger asChild><svg onContextMenuCapture={event => { const key = pointKey(event.target as Element); setMenuPoint(key); setActivePoint(key); }} ref={svg} data-testid="home-plan" aria-label="ThreeD Design 2D plan" tabIndex={0} width="100%" height="100%" className="block min-h-0 w-full flex-1 touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-cyan-400" style={{ cursor: tool === 'pan' ? 'grab' : tool === 'select' ? 'default' : 'crosshair' }}
+    <ContextMenu onOpenChange={open => { if (!open) { setMenuPoint(null); setMenuTarget(null); } }}><ContextMenuTrigger asChild><svg onContextMenuCapture={captureMenuTarget} ref={svg} data-testid="home-plan" aria-label="ThreeD Design 2D plan" tabIndex={0} width="100%" height="100%" className="block min-h-0 w-full flex-1 touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-cyan-400" style={{ cursor: tool === 'pan' ? 'grab' : tool === 'select' ? 'default' : 'crosshair' }}
       onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={() => { setMarquee(null); cancelModel(); gesture.current = null; setPoints([]); setHover(null); onPreview(null); onMessage('Gesture cancelled.'); }}
       onLostPointerCapture={() => { setGroupOffset(null); setMarquee(null); if (gesture.current) { if (gesture.current.wallPress?.started) setPoints([]); gesture.current = null; setHover(null); onPreview(null); } }}
       onPointerLeave={() => { if (!gesture.current && (tool === 'door' || tool === 'window' || tool === 'cutout' || tool === 'skylight')) onPreview(null); }}
@@ -1320,9 +1376,15 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
         fill="#22d3ee" fillOpacity={0.12} stroke="#22d3ee" strokeDasharray="5 3" />}
     </svg></ContextMenuTrigger>
     <ContextMenuContent aria-label="2D Design Tools" className="z-[5000] w-60" onPointerDown={event => event.stopPropagation()} onWheel={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
-      {showDuplicate && <ContextMenuItem disabled={includesModels} onSelect={duplicateSelection}><Copy className="size-3.5" aria-hidden="true" />{duplicateLabel}</ContextMenuItem>}
-      {menuRemoval && <><ContextMenuItem disabled={menuRemoval.disabled} onSelect={menuRemoval.run} aria-label="Remove Point"><CircleMinus className="size-3.5" aria-hidden="true" />Remove Point</ContextMenuItem><ContextMenuSeparator /></>}
-      {[...contextActions.map(group => ({ ...group, actions: group.actions.flatMap(action => action.label === 'Select Objects' ? [action, ...groupActions] : [action]) })), viewGroup].map((group, index) => <div key={group.label}>
+      {menuDesign && onOpenDetailsCard && <ContextMenuItem disabled={!enabled} onSelect={() => onOpenDetailsCard(menuDesign)}><Info className="size-3.5" aria-hidden="true" />Open DetailsCard</ContextMenuItem>}
+      {menuDesign && <ContextMenuItem disabled={!enabled} onSelect={() => onSelect(menuDesign)}><MousePointer2 className="size-3.5" aria-hidden="true" />Select Object</ContextMenuItem>}
+      {menuModel && onModelSelect && <ContextMenuItem disabled={!enabled} onSelect={() => onModelSelect(menuModel)}><Info className="size-3.5" aria-hidden="true" />Open DetailsCard</ContextMenuItem>}
+      {showMenuDuplicate && <ContextMenuItem disabled={menuHasModels} onSelect={() => {
+        if (!menuHasModels) duplicateSelection(menuDuplicateIds, menuUsesSelection && tool === 'objects');
+      }}><Copy className="size-3.5" aria-hidden="true" />{duplicateLabel(menuDuplicateIds, menuHasModels)}</ContextMenuItem>}
+      {menuRemoval && <ContextMenuItem disabled={menuRemoval.disabled} onSelect={menuRemoval.run} aria-label="Remove Point"><CircleMinus className="size-3.5" aria-hidden="true" />Remove Point</ContextMenuItem>}
+      {hasMenuActions && <ContextMenuSeparator />}
+      {menuGroups.map((group, index) => <div key={group.label}>
         {index > 0 && <ContextMenuSeparator className="my-0.5" />}
         {group.actions.map(action => <ContextMenuItem key={action.label} disabled={action.disabled || !enabled} onSelect={action.run} className={`py-0.5 ${action.active ? 'bg-accent/50' : ''}`}>
           <action.icon aria-hidden="true" className={`size-4 ${group.color}`} /><span>{action.label}</span>{action.active && <><Check aria-hidden="true" className="ml-auto size-3.5" /><span className="sr-only">Selected</span></>}

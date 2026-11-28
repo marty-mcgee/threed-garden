@@ -6,7 +6,9 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 ## Release records
 
-- [v0.38.9 - ThreeD Object and Project Duplication (release candidate)](v0.38.9.md)
+- [v0.38.10 - 2D and 3D Canvas Context Menus (release candidate)](v0.38.10.md)
+
+- [v0.38.9 - ThreeD Object and Project Duplication](v0.38.9.md)
 
 - [v0.38.8 - ThreeD Release Skill Parameters (release candidate)](v0.38.8.md)
 

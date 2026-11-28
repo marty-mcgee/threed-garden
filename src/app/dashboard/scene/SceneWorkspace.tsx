@@ -6,6 +6,7 @@ import { useWorkspaceSaveFeedback } from '@/components/map/hooks/useWorkspaceSav
 import { ProjectWeatherOverlay } from '@/components/map/panels/ProjectWeatherOverlay';
 import { ProjectMultimediaOverlay } from '@/components/map/panels/ProjectMultimediaOverlay';
 import { ProjectOverlayLayoutContext } from '@/components/map/panels/ProjectOverlayLayout';
+import type { SceneMarkerContextActions } from '@/components/map/panels/SceneContextMenu';
 import type { SceneResourceIssue } from '@/components/threed/shared/SceneResourceStatus';
 import { GroundMapInspectorWorkspace, GroundMapInspector, useGroundMapInspector } from '@/components/map/details/GroundMapInspectorWorkspace';
 import { SensorGroupInspector } from '@/components/map/details/SensorGroupInspector';
@@ -29,6 +30,8 @@ import {
   User,
   Sprout,
   Crosshair,
+  Copy,
+  Move3D,
   Gamepad2,
   Pause,
 } from 'lucide-react';
@@ -597,6 +600,8 @@ function UnifiedMapPageInner() {
 
   const [designHistoryHost, setDesignHistoryHost] = useState<HTMLDivElement | null>(null);
   const [designAssetsHost, setDesignAssetsHost] = useState<HTMLDivElement | null>(null);
+  const [designDetailsHost, setDesignDetailsHost] = useState<HTMLDivElement | null>(null);
+  const [designDetailsSelection, setDesignDetailsSelection] = useState<{ projectId: string; id: string } | null>(null);
   const [designActionsBusy, setDesignActionsBusy] = useState(false);
   // Editable client drafts are keyed by Project. They are hydrated from the API's
   // projectContext.architecture, backed by project.config JSONB on the server.
@@ -629,7 +634,11 @@ function UnifiedMapPageInner() {
     setGroupInspector(null);
     groundMapInspector?.setOpen(false);
     architectureDrafts.current.set(selectedProjectId, { ...current, selected, workspace: { ...(current.workspace ?? defaultDesignWorkspace()), selectedEntityId: selected, ...(selected ? { sections: { ...(current.workspace ?? defaultDesignWorkspace()).sections, [`threed:details:v1:design:${selectedProjectId}:selected-properties`]: true } } : {}) } }); renderArchitecture(value => value + 1);
+    return true;
   }, [selectedProjectId, groundMapInspector?.setOpen]);
+  useEffect(() => {
+    setDesignDetailsSelection(current => current && (current.id !== architectureDraft.selected || current.projectId !== selectedProjectId) ? null : current);
+  }, [selectedProjectId, architectureDraft.selected]);
   const showArchitecture = useCallback((levelId: string | string[] | undefined, showRoofs: boolean) => setArchitectureVisibility(current => current.levelId === levelId && current.showRoofs === showRoofs ? current : { levelId, showRoofs }), []);
   useEffect(() => { setArchitectureFrame(null); setArchitecturePreview(null); setArchitectureSaveError(''); projectSaveBusy.current = false; }, [selectedProjectId]);
   useEffect(() => {
@@ -643,6 +652,11 @@ function UnifiedMapPageInner() {
     return () => { window.removeEventListener('beforeunload', unload); document.removeEventListener('click', navigate, true); };
   }, []);
   const [designVisited, setDesignVisited] = useState(searchParams.get('view') === 'design');
+  function openDesignDetailsCard(id: string) {
+    if (!selectedProjectId || loading || transform.session || activeSceneOperation || selectArchitecture(id) !== true) return;
+    setDesignVisited(true);
+    setDesignDetailsSelection({ projectId: selectedProjectId, id });
+  }
   const sceneViewMode = viewMode === 'design' ? '3d' : viewMode;
   useEffect(() => { if (viewMode === 'design') setDesignVisited(true); }, [viewMode]);
   const {
@@ -2962,7 +2976,7 @@ function UnifiedMapPageInner() {
   } : null;
 
   const selectProjectAsset = useCallback((marker: RuntimeMarker) => {
-    if (selectArchitecture(null) === false) return;
+    if (selectArchitecture(null) === false) return false;
     groundMapInspector?.setOpen(false);
     setIsTerrainDetailsOpen(false);
     setSensorInspector(null);
@@ -2973,6 +2987,7 @@ function UnifiedMapPageInner() {
       : null;
     setSelectedIncident(null);
     setSelectedMarker(currentPosition ? { ...marker, position: currentPosition } : marker);
+    return true;
   }, [resolveRuntimeMarkerPosition, groundMapInspector?.setOpen, selectArchitecture]);
 
   const modelCopyBusy = placingModel || savingProjectMarkers || updatingModelInstanceId != null
@@ -2984,8 +2999,63 @@ function UnifiedMapPageInner() {
   const characterCopySource = canEditProject && selectedMarker?.type === 'characters'
     ? placedMarkers?.find(marker => marker.markerId === selectedMarker.id && marker.markerType === 'characters' && marker.sourceAssetId > 0)
     : undefined;
-  const characterCopyMarkerId = characterCopySource?.id;
   const characterCopyBusy = savingProjectMarkers || loadingLibraryCharacters || Boolean(transform.session || activeSceneOperation);
+
+  function openDuplicateCharacter(source: ProjectThreeDMarkerRecord) {
+    if (!selectedProjectId || !source.id || characterCopyBusy || projectSaveBusy.current) return;
+    setCharacterCopy({
+      id: source.sourceAssetId,
+      name: source.name,
+      threedId: source.threedId,
+      placement: {
+        projectId: selectedProjectId,
+        copyFromMarkerId: source.id,
+      },
+    });
+  }
+
+  function getSceneMarkerContextActions(marker: RuntimeMarker): SceneMarkerContextActions {
+    if (!canEditProject) return {};
+    const source = placedMarkers?.find(record => record.markerId === marker.id && record.markerType === marker.type);
+    const recordId = source?.id;
+    if (!source || !recordId) return {};
+    const actions: SceneMarkerContextActions = {};
+    const move = (run: () => void) => ({
+      label: 'Move',
+      icon: Move3D,
+      run: () => {
+        if (selectProjectAsset(marker)) run();
+      },
+    });
+    switch (source.markerType) {
+      case 'models':
+        if (marker.metadata?.source !== 'project-marker') break;
+        if (!isProjectModelCanvasLocked(marker.metadata)) {
+          actions.move = move(() => handleMoveModelToggle(recordId, source.name));
+        }
+        if (source.threedId) {
+          actions.duplicate = { label: 'Duplicate Model', icon: Copy, disabled: modelCopyBusy, run: () => void duplicateModelInstance(source) };
+        }
+        break;
+      case 'characters':
+        if (controlledCharacterId == null) actions.move = move(() => handleMoveModuleToggle(recordId));
+        if (source.sourceAssetId > 0) {
+          actions.duplicate = { label: 'Duplicate Character', icon: Copy, disabled: characterCopyBusy, run: () => openDuplicateCharacter(source) };
+        }
+        break;
+      case 'beds':
+      case 'farmbots':
+        actions.move = move(() => handleMoveModuleToggle(recordId));
+        break;
+      case 'plantings':
+        actions.move = move(() => handleMovePlantingToggle(recordId, {
+          bedId: marker.data?.bedId == null ? null : Number(marker.data.bedId),
+          modelScale: Number(marker.data?.modelScale ?? 1),
+        }));
+        break;
+    }
+    return actions;
+  }
 
   async function placeCharacterCopy(id: number) {
     const session = characterPlacementScopeRef.current;
@@ -3023,8 +3093,7 @@ function UnifiedMapPageInner() {
     await openCharacterLibrary(copy);
   }
 
-  async function duplicateModelInstance() {
-    const source = modelCopySource;
+  async function duplicateModelInstance(source = modelCopySource) {
     if (!selectedProjectId || !source || !placedMarkers || loading || modelCopyBusy
       || projectSaveBusy.current || placingModelRef.current || designModelSaveBusy.current) return;
     const unconfirmed = 'Could not confirm the Model copy. Reload this Project before saving or trying again.';
@@ -3407,7 +3476,7 @@ function UnifiedMapPageInner() {
         metersPerSceneUnit={metersPerSceneUnit}
         architecture={architectureDraft.history.present}
         selectedArchitectureId={architectureDraft.selected}
-        onSelectArchitecture={id => { if (transform.session) return; selectArchitecture(id); setSelectedMarker(null); setSelectedIncident(null); setSensorInspector(null); setGroupInspector(null); groundMapInspector?.setOpen(false); }}
+        onSelectArchitecture={openDesignDetailsCard}
         architectureLocateAvailable={!transform.session}
         onLocateArchitecture={id => {
           if (transform.session || !selectedProjectId) return;
@@ -3662,7 +3731,29 @@ function UnifiedMapPageInner() {
         }}
       />
       {/* ✅ Map Container */}
-      <DesignWorkspace reserveToolbar={viewMode === '2d'} split={designWorkspace.split} onSplitChange={split => changeArchitecture(draft => ({ ...draft, workspace: { ...(draft.workspace ?? defaultDesignWorkspace()), split } }))} assetsHostRef={setDesignAssetsHost} active={viewMode === 'design'} editor={designVisited && selectedProjectId ? <DesignEditor selectedModel={designModel} onSaveModel={saveDesignModel} modelBusy={updatingModelInstanceId != null || deletingModelInstanceId != null} selectedModelId={!architectureDraft.selected && selectedMarker?.type === 'models' ? String(selectedMarker.id) : null} modelImages={planModelImages.projectId === Number(selectedProjectId) ? Object.values(planModelImages.images) : []} terrain={projectTerrain} metersPerSceneUnit={metersPerSceneUnit} onModelSelect={id => { const marker = projectRuntimeMarkers.find(marker => String(marker.id) === id); if (marker) selectProjectAsset(marker); }} key={selectedProjectId} frameRequest={architectureFrame?.projectId === selectedProjectId ? architectureFrame : null} active={viewMode === 'design'} historyHost={designHistoryHost} onActionsBusyChange={setDesignActionsBusy} canSave={canEditProject && !loading} scene={{ projectId: Number(selectedProjectId), projectName: projectInfo?.name ?? `Project #${selectedProjectId}`, draft: architectureDraft, onChange: changeArchitecture, placedModelIds: data.threed.raw?.projectThreedMarkers?.filter(row => row.markerType === 'models').map(row => row.markerId), onMoveModels: moveDesignModels, onSelect: selectArchitecture, onSave: handleSaveThreeDProject, saving: savingProjectMarkers, onPreview: setArchitecturePreview, onVisibility: showArchitecture, error: architectureSaveError }} /> : null}>
+      <DesignWorkspace reserveToolbar={viewMode === '2d'} split={designWorkspace.split} onSplitChange={split => changeArchitecture(draft => ({ ...draft, workspace: { ...(draft.workspace ?? defaultDesignWorkspace()), split } }))} assetsHostRef={setDesignAssetsHost} active={viewMode === 'design'} editor={designVisited && selectedProjectId ? <DesignEditor selectedModel={designModel} onSaveModel={saveDesignModel} modelBusy={updatingModelInstanceId != null || deletingModelInstanceId != null} selectedModelId={!architectureDraft.selected && selectedMarker?.type === 'models' ? String(selectedMarker.id) : null} modelImages={planModelImages.projectId === Number(selectedProjectId) ? Object.values(planModelImages.images) : []} terrain={projectTerrain} metersPerSceneUnit={metersPerSceneUnit} onModelSelect={id => { const marker = projectRuntimeMarkers.find(marker => String(marker.id) === id); if (marker) selectProjectAsset(marker); }} key={selectedProjectId} frameRequest={architectureFrame?.projectId === selectedProjectId ? architectureFrame : null} active={viewMode === 'design'} historyHost={designHistoryHost} onActionsBusyChange={setDesignActionsBusy} canSave={canEditProject && !loading}
+        detailsCard={designDetailsHost && designDetailsSelection?.projectId === selectedProjectId && designDetailsSelection.id === architectureDraft.selected
+          && !selectedMarker && !selectedIncident && !isTerrainDetailsOpen && groupInspector === null && !groundMapInspector?.open ? {
+            host: designDetailsHost,
+            leftOffsetRem: isLeftSceneWorkspaceOpen ? 18 : 0,
+            onClose: () => setDesignDetailsSelection(null),
+          } : undefined}
+        scene={{
+          projectId: Number(selectedProjectId),
+          projectName: projectInfo?.name ?? `Project #${selectedProjectId}`,
+          draft: architectureDraft,
+          onChange: changeArchitecture,
+          placedModelIds: data.threed.raw?.projectThreedMarkers?.filter(row => row.markerType === 'models').map(row => row.markerId),
+          onMoveModels: moveDesignModels,
+          onSelect: selectArchitecture,
+          onOpenDetailsCard: openDesignDetailsCard,
+          onEditInPlan: () => setViewMode('design'),
+          onSave: handleSaveThreeDProject,
+          saving: savingProjectMarkers,
+          onPreview: setArchitecturePreview,
+          onVisibility: showArchitecture,
+          error: architectureSaveError,
+        }} /> : null}>
       <Card data-project-canvas className="h-full gap-0 rounded-none border-0 py-0 shadow-none">
         <CardContent className="h-full p-0 overflow-hidden">
           <div className="h-full">
@@ -3671,6 +3762,9 @@ function UnifiedMapPageInner() {
             <div ref={containerRef} className="relative flex h-full w-full flex-col">
               <div hidden={sceneViewMode === '2d'} className="min-h-0 flex-shrink-0" style={{ height: sceneViewMode === 'combined' ? panelHeight + '%' : '100%' }}>
               <UnifiedMapView canEditProject={canEditProject} architectureFrameRequest={viewMode === '2d' && architectureFrame?.projectId === selectedProjectId ? architectureFrame : null} architecture={architecturePreview ?? architectureDraft.history.present}
+                sceneContextBlocked={sceneViewMode === '2d' || Boolean(activeSceneOperation || savingProjectMarkers || loading || architecturePreview)}
+                getSceneMarkerContextActions={getSceneMarkerContextActions}
+                onOpenDesignDetailsCard={openDesignDetailsCard}
                 terrain={projectTerrain}
                 measurementUnits={designWorkspace.measurementUnits ?? 'imperial'}
                 onMeasurementUnitsChange={canEditProject ? measurementUnits => changeArchitecture(draft => ({ ...draft, workspace: { ...(draft.workspace ?? defaultDesignWorkspace()), measurementUnits } })) : undefined}
@@ -3793,6 +3887,7 @@ function UnifiedMapPageInner() {
         hidden={viewMode !== '2d' && !isThreeDPresentationComplete}
         inert={viewMode !== '2d' && !isThreeDPresentationComplete}
       >
+      <div ref={setDesignDetailsHost} />
       {projectTerrain && isTerrainDetailsOpen && !groundMapInspector?.open && groupInspector === null && <TerrainDetailsCard
         surface={projectTerrain}
         projectId={selectedProjectId ?? ''}
@@ -3863,15 +3958,7 @@ function UnifiedMapPageInner() {
         deletingModelInstanceId={deletingModelInstanceId}
         onDuplicateModel={modelCopySource ? duplicateModelInstance : undefined}
         modelCopyBusy={modelCopyBusy}
-        onDuplicateCharacter={characterCopySource && characterCopyMarkerId && selectedProjectId ? () => setCharacterCopy({
-          id: characterCopySource.sourceAssetId,
-          name: characterCopySource.name,
-          threedId: characterCopySource.threedId,
-          placement: {
-            projectId: selectedProjectId,
-            copyFromMarkerId: characterCopyMarkerId,
-          },
-        }) : undefined}
+        onDuplicateCharacter={characterCopySource?.id && selectedProjectId ? () => openDuplicateCharacter(characterCopySource) : undefined}
         characterCopyBusy={characterCopyBusy}
         movingModelInstanceId={(movingModelInstance?.planting || movingModelInstance?.module) ? null : movingModelInstance?.id ?? null}
         onMoveModelToggle={handleMoveModelToggle}

@@ -14,6 +14,9 @@ import { SceneViewPresetDialog } from './panels/SceneViewPresetDialog';
 import { SceneViewPresetsMenu } from './panels/SceneViewPresetsMenu';
 import { useToolbarMenuBounds } from './header/useToolbarMenuBounds';
 import { SceneLayersMenu } from './panels/SceneLayersMenu';
+import { SceneContextMenu, SceneContextPointer, type SceneContextAction, type SceneContextRequest, type SceneMarkerContextActions } from './panels/SceneContextMenu';
+import type { RuntimeMarker } from '@/libraries/types/map';
+import { entityLevelId } from '@/libraries/services/threed/design/document';
 import { SceneResourceFeedback } from './presentation/SceneResourceFeedback';
 import { HighResolutionEnvironmentBackground, ProceduralDaylightBackground, ShadowLight, InteractiveGround } from './presentation/SceneEnvironment';
 import { buildTerrainGeometry, ProjectTerrainGround } from './presentation/ProjectTerrainGround';
@@ -87,6 +90,7 @@ import {
   Move3D,
   Siren,
   Crosshair,
+  Info,
   Save,
   Compass,
 } from 'lucide-react';
@@ -220,6 +224,10 @@ interface ThreeDSceneProps {
   visibleMarkerIds?: ReadonlySet<string>;
   onIncidentClick?: (incident: any) => void;
   onMarkerClick?: (marker: any) => void;
+  onOpenMarkerDetails?: (marker: RuntimeMarker) => void;
+  onOpenDesignDetailsCard?: (id: string) => void;
+  getSceneMarkerContextActions?: (marker: RuntimeMarker) => SceneMarkerContextActions;
+  sceneContextBlocked?: boolean;
   onClearSelection?: () => void;
   selectedIncident?: any;
   selectedMarker?: any;
@@ -2145,6 +2153,10 @@ export function ThreeDScene({
   visibleMarkerIds,
   onIncidentClick,
   onMarkerClick,
+  onOpenMarkerDetails,
+  onOpenDesignDetailsCard,
+  getSceneMarkerContextActions,
+  sceneContextBlocked = false,
   onClearSelection,
   selectedIncident,
   selectedMarker,
@@ -3537,6 +3549,56 @@ export function ThreeDScene({
     </section>
   </fieldset>;
 
+  const [sceneContext, setSceneContext] = useState<SceneContextRequest | null>(null);
+  const sceneContextEnabled = Boolean(projectId && scenePostProduction && !sceneContextBlocked
+    && !transforming && !placementLabel && !physicsFailed && !renderFailure);
+  const contextTarget = sceneContext?.target;
+  const contextMarkerId = contextTarget?.kind === 'marker' ? contextTarget.id : null;
+  const findVisibleContextMarker = (id: string | null): RuntimeMarker | undefined => id === null ? undefined : sceneMarkers.find(marker =>
+    String(marker.id) === id
+    && (visibleMarkerIds?.has(id) ?? true)
+    && activeLayers.has(normalizeSceneLayerType(marker.type)));
+  const contextMarker = findVisibleContextMarker(contextMarkerId);
+  const keyboardMarker = findVisibleContextMarker(selectedMarker ? String(selectedMarker.id) : null);
+  const contextDesignLevel = contextTarget?.kind === 'design' && architecture ? entityLevelId(architecture, contextTarget.id) : undefined;
+  const contextDesign = contextTarget?.kind === 'design' && contextDesignLevel && activeLayers.has('designs')
+    && (!architectureLevelId || (Array.isArray(architectureLevelId) ? architectureLevelId.includes(contextDesignLevel) : architectureLevelId === contextDesignLevel))
+    ? contextTarget : null;
+  const contextTargetAvailable = !contextTarget || Boolean(contextMarker || contextDesign);
+  useEffect(() => {
+    setSceneContext(null);
+  }, [presentationKey, sceneContextEnabled, contextTargetAvailable]);
+
+  const openSceneSetup = () => {
+    if (!canEditProject || !groundMapInspector) return;
+    groundMapInspector.openSection('ground');
+    setShowControls(false);
+    onEnvironmentControlsOpenChange?.(false);
+  };
+  const contextActions: SceneContextAction[] = [];
+  if (contextMarker) {
+    if (onOpenMarkerDetails) {
+      contextActions.push({ label: 'Open DetailsCard', icon: Info, run: () => onOpenMarkerDetails(markerWithCurrentPosition(contextMarker)) });
+    }
+    contextActions.push({ label: 'Focus', icon: Crosshair, run: () => focusOnMarker(markerWithCurrentPosition(contextMarker)) });
+    const { move, duplicate } = getSceneMarkerContextActions?.(contextMarker) ?? {};
+    if (move) contextActions.push(move);
+    if (duplicate) contextActions.push(duplicate);
+  } else if (contextDesign) {
+    if (onOpenDesignDetailsCard) {
+      contextActions.push({ label: 'Open DetailsCard', icon: Info, run: () => onOpenDesignDetailsCard(contextDesign.id) });
+    }
+    contextActions.push({ label: 'Focus', icon: Crosshair, run: () => focusOnMarker({ position: contextDesign.point }) });
+  } else if (!contextTarget) {
+    if (groundMapInspector && canEditProject) {
+      contextActions.push({ label: 'Scene Setup', icon: Settings, run: openSceneSetup });
+    }
+    contextActions.push(
+      { label: showGrid ? 'Hide Grid' : 'Show Grid', icon: Grid3X3, run: () => setShowGrid(current => !current) },
+      { label: 'Reset View', icon: Crosshair, run: () => zoomToPosition(centerX, centerZ) },
+    );
+  }
+
   return (
     <SceneResourceIssues.Provider value={reportResourceIssue}>
     <SceneResourceStatus.Provider value={reportResourceStatus}>
@@ -3547,6 +3609,10 @@ export function ThreeDScene({
       data-threed-presentation-phase={scenePresentationPhase}
       data-threed-scene-intro={sceneIntro}
     >
+      {sceneContextEnabled && sceneContext && contextTargetAvailable && (
+        <SceneContextMenu request={sceneContext} label={String(contextMarker?.name ?? (contextDesign ? 'Design object' : '3D Scene'))}
+          actions={contextActions} onClose={() => setSceneContext(null)} />
+      )}
       {placementLabel && (
         <div className="pointer-events-none absolute left-3 top-3 z-10 rounded border border-cyan-300/40 bg-black/70 px-3 py-1.5 text-xs text-white shadow-lg backdrop-blur-sm">
           Click the ground to {movingModelName ? 'move' : 'place'} <span className="font-medium">{placementLabel}</span>
@@ -3610,11 +3676,7 @@ export function ThreeDScene({
           <div ref={sceneMenuBounds.ref} style={sceneMenuBounds.style} className="threed-workspace-panel threed-toolbar-dropdown-surface absolute right-0 top-full z-[3000] mt-1 w-56 space-y-0.5 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-foreground/10 p-1.5 pb-2.5 shadow-xl backdrop-blur-sm [scrollbar-width:thin]">
             <div className="text-[10px] text-foreground/60 px-2 py-0.5">Scene</div>
             <fieldset disabled={!canEditProject} className="min-w-0 border-0 p-0 disabled:opacity-60" title={!canEditProject ? "Only the Project owner can change these settings." : undefined}>
-            {groundMapInspector ? <Button type="button" variant="ghost" size="sm" className="h-auto w-full justify-start gap-2 px-2 py-1 text-xs font-normal" onClick={() => {
-              groundMapInspector.openSection('ground');
-              setShowControls(false);
-              onEnvironmentControlsOpenChange?.(false);
-            }}><Settings aria-hidden="true" className="size-3.5 shrink-0" />Scene Setup</Button> : <details><summary className="flex cursor-pointer items-center gap-2 px-2 py-1 text-xs"><Settings aria-hidden="true" className="size-3.5 shrink-0" />Scene Setup</summary>{sceneSetupControls}</details>}
+            {groundMapInspector ? <Button type="button" variant="ghost" size="sm" className="h-auto w-full justify-start gap-2 px-2 py-1 text-xs font-normal" onClick={openSceneSetup}><Settings aria-hidden="true" className="size-3.5 shrink-0" />Scene Setup</Button> : <details><summary className="flex cursor-pointer items-center gap-2 px-2 py-1 text-xs"><Settings aria-hidden="true" className="size-3.5 shrink-0" />Scene Setup</summary>{sceneSetupControls}</details>}
             </fieldset>
             <hr className="my-1 border-foreground/10" />
             <button onClick={onAutoRotateToggle} aria-pressed={autoRotate} className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs transition-colors ${autoRotate ? 'bg-foreground/10 text-foreground' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`}>
@@ -3776,6 +3838,12 @@ export function ThreeDScene({
         gl={{ antialias: true, alpha: false, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
         shadows={{ type: THREE.PCFShadowMap }}
       >
+        <SceneContextPointer enabled={sceneContextEnabled}
+          keyboardTarget={keyboardMarker ? { kind: 'marker', id: String(keyboardMarker.id) } : null}
+          onOpen={request => {
+            setHoveredSceneMarkerIdentity(null);
+            setSceneContext(request);
+          }} />
         {projectId && architecture && <DesignSceneObjects transparencyValue={designTransparencyValue} transparent={designTransparency} document={architecture} projectId={projectId} metersPerSceneUnit={metersPerSceneUnit} selected={selectedArchitectureId} onSelect={onArchitectureSelect} visibleLevelId={architectureLevelId} showRoofs={architectureShowRoofs} visible={activeLayers.has('designs')} />}
         <SceneHoverTitlePosition markerId={hoveredSceneMarker ? String(hoveredSceneMarker.id) : undefined} point={hoveredSceneMarkerIdentity?.point} labelRef={hoverTitleRef} />
         <SceneFrameReadyNotifier
@@ -4063,6 +4131,7 @@ export function ThreeDScene({
               <group
                 key={`threed-marker-${marker.id ?? `${marker.type}-${idx}`}`}
                 name={`threed-marker-${marker.id}`}
+                userData={{ sceneContextMarkerId: String(marker.id) }}
                 onPointerOver={(event) => {
                   if (!markerMatchesPresentationFilter
                     || !activeLayers.has(normalizeSceneLayerType(marker.type))

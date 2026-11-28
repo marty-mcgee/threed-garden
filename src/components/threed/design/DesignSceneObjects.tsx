@@ -31,5 +31,5 @@ export function DesignSceneObjects({ document, projectId, metersPerSceneUnit, se
     const id = event.object.userData.designEntityId;
     if (typeof id === 'string') { event.stopPropagation(); onSelect?.(id); }
   };
-  return <group visible={visible} ref={host} name={`project:${projectId}:architecture`} scale={sceneUnitsPerMetre(metersPerSceneUnit)} onClick={select} />;
+  return <group visible={visible} ref={host} name={`project:${projectId}:architecture`} userData={{ sceneContextArchitecture: true }} scale={sceneUnitsPerMetre(metersPerSceneUnit)} onClick={select} />;
 }

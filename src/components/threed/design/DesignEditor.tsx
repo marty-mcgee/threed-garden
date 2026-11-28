@@ -7,6 +7,7 @@ import { ProjectMeasurementUnits } from '@/components/project/ProjectMeasurement
 import { DesignNameInput } from './DesignNameInput';
 
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
+import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import { Activity, Eye, Settings2, SlidersHorizontal, Building2, Scissors, SquareDashed, BoxSelect, House, DoorOpen, Download, Layers, LockKeyhole, MousePointer2, Move, PanelsTopLeft, Pentagon, PencilRuler, Plus, Redo2, Trash2, Undo2, Upload, Loader2, Fence, BrickWall, Footprints } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -16,6 +17,7 @@ import { defaultDesignWorkspace, reconcileDesignLevels, type ProjectDesignWorksp
 import { DesignImportDialog } from './DesignImportDialog';
 import { DesignAction } from './DesignAction';
 import { DesignFieldHelp } from './DesignFieldHelp';
+import { DesignDetailsCard } from './DesignDetailsCard';
 import { DesignPlan, type DesignTool } from './DesignPlan';
 import { commitDesign, redoDesign, undoDesign, type DesignHistory } from '@/libraries/services/threed/design/history';
 import { architectureIsDirty, importProjectArchitecture, projectArchitectureDraft, reconcileArchitectureSelection, type ProjectArchitectureDraft } from '@/libraries/services/threed/design/project-architecture';
@@ -54,10 +56,17 @@ export interface DesignEditorProps {
   onActionsBusyChange?: (busy: boolean) => void;
   active?: boolean;
   canSave?: boolean;
+  detailsCard?: {
+    host: HTMLElement;
+    leftOffsetRem: number;
+    onClose: () => void;
+  };
   scene?: {
     projectId: number; projectName: string; draft: ProjectArchitectureDraft;
     onChange: (update: (draft: ProjectArchitectureDraft) => ProjectArchitectureDraft) => void;
     onSelect?: (selected: string | null) => void;
+    onOpenDetailsCard?: (id: string) => void;
+    onEditInPlan?: () => void;
     placedModelIds?: string[];
     onMoveModels?: (ids: string[], dx: number, dz: number) => void;
     onSave: () => Promise<void>; saving: boolean;
@@ -70,7 +79,7 @@ type ModelMove = { ids: string[]; dx: number; dz: number };
 const groupsByHistoryStep = new WeakMap<DesignDocument, { before: ThreeDGroup[]; after: ThreeDGroup[] }>();
 const moveByHistoryStep = new WeakMap<DesignDocument, ModelMove>();
 
-export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, selectedModelId, modelImages, terrain, metersPerSceneUnit, onModelSelect, frameRequest, active = true, canSave = true, scene, onActionsBusyChange }: DesignEditorProps = {}) {
+export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, selectedModelId, modelImages, terrain, metersPerSceneUnit, onModelSelect, frameRequest, active = true, canSave = true, detailsCard, scene, onActionsBusyChange }: DesignEditorProps = {}) {
   const controlsHost = useRef<HTMLDivElement>(null);
   const [localDraft, setLocalDraft] = useState(() => projectArchitectureDraft());
   const draft = scene?.draft ?? localDraft, history = draft.history;
@@ -296,6 +305,10 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
     }) });
   }
   const namedObject = wall ?? floor ?? roof ?? opening ?? roofOpening ?? stair;
+  const objectType = stair ? 'Stairs' : wall ? 'Wall' : floor ? floorSurfaceLabel(floor) : roof ? 'Roof'
+    : roofOpening ? (roofOpening.kind === 'skylight' ? 'Skylight' : 'Roof Cutout')
+    : opening ? (opening.kind === 'wall-cutout' ? 'Wall Cutout' : opening.kind === 'door' ? 'Door' : 'Window') : undefined;
+  const showDetailsCard = detailsCard && namedObject && objectType && !selectedModel;
   function updateStair(field: 'startY' | 'endY' | 'stepHeight', value: number) {
     if (!stair || !canSave || importing) return;
     commit({ ...doc, stairs: doc.stairs?.map(item => item.id === stair.id ? { ...item, [field]: value } : item) });
@@ -375,7 +388,7 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
 {drawingActions()}</header>;
   const importDialog = <DesignImportDialog open={importing} onOpenChange={setImporting} onImport={importFile} />;
   const importStatus = <div data-testid="design-save-status" aria-live="polite" className="text-xs text-muted-foreground">{saving ? 'Saving Project...' : scene?.error ? 'Project save failed - edits retained' : dirty ? 'Unsaved Project changes' : 'No unsaved architecture changes'}{!canSave && ' / Sign in as the Project owner to edit.'}</div>;
-  const propertiesPanel = <aside data-testid="design-properties" className={`threed-design-sections flex min-w-0 flex-col gap-2 [&>section]:min-w-0 ${scene ? '' : 'rounded-lg border border-border bg-background p-3'}`}>
+  const workspaceProperties = <>
         <PersistentDetails storageId="design-name" open className="rounded-lg border border-border bg-card p-2 space-y-2" aria-label="Design and navigation"><summary className="cursor-pointer rounded px-1 py-1 hover:bg-muted focus-visible:outline-ring text-xs font-semibold"><Settings2 aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 align-middle text-sky-500 dark:text-sky-400" />Design settings</summary><ProjectMeasurementUnits value={units} onChange={measurementUnits => changeWorkspace({ measurementUnits })} /><label className="block space-y-1 text-xs">Design name<DesignNameInput name={doc.name} onCommit={name => commit({ ...doc, name })} /></label>
         </PersistentDetails><PersistentDetails storageId="levels" open className="rounded-lg border border-border bg-card p-2 space-y-2" aria-label="Levels">
           <summary className="cursor-pointer rounded px-1 py-1 hover:bg-muted focus-visible:outline-ring text-xs font-semibold"><Layers aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 align-middle text-cyan-600 dark:text-cyan-400" />Levels<DesignFieldHelp label="Levels">The 2D plan edits the active level only. Level elevation moves its walls, floors, roofs and openings together. Wall/floor elevations are offsets from that level. New levels start empty; no geometry is copied.</DesignFieldHelp></summary>
@@ -391,7 +404,8 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={gridSnap} onChange={event => setGridSnap(event.target.checked)} />Snap to 6 in grid + endpoints</label>
 
         </PersistentDetails><PersistentDetails storageId="defaults" className="rounded-lg border border-border bg-card p-2"><summary className="cursor-pointer rounded px-1 py-1 hover:bg-muted focus-visible:outline-ring text-xs font-semibold"><PencilRuler aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 align-middle text-amber-600 dark:text-amber-400" />Drawing defaults<DesignFieldHelp label="Drawing defaults">Defaults apply to new geometry. Select an existing object to edit its properties.</DesignFieldHelp></summary><div className="grid grid-cols-2 gap-2">{([{ field: 'wallHeight', label: 'Wall height' }, { field: 'wallThickness', label: 'Wall thickness' }, { field: 'floorThickness', label: 'Floor thickness' }, { field: 'doorHeight', label: 'Door height' }, { field: 'doorWidth', label: 'Door width' }, { field: 'windowHeight', label: 'Window height' }, { field: 'windowWidth', label: 'Window width' }, { field: 'windowSill', label: 'Window sill' }] as const).map(item => <Dimension units={units} key={item.field} label={item.label} value={doc.defaults[item.field]} onChange={value => commit({ ...doc, defaults: { ...doc.defaults, [item.field]: value } })} />)}</div></PersistentDetails>
-        <PersistentDetails storageId="selected-properties" open data-testid="design-selected-properties" className={`${scene ? 'order-first' : ''} space-y-2 rounded-lg border border-border bg-card p-2`}><summary className="cursor-pointer rounded px-1 py-1 hover:bg-muted focus-visible:outline-ring text-xs font-semibold"><SlidersHorizontal aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 align-middle text-emerald-600 dark:text-emerald-400" />{selectedModel ? 'Selected Model' : stair ? 'Selected Stairs' : wall ? 'Selected Wall' : floor ? `Selected ${floorSurfaceLabel(floor)}` : roof ? 'Selected Roof' : roofOpening ? `Selected ${roofOpening.kind === 'skylight' ? 'Skylight' : 'Roof Cutout'}` : opening ? `Selected ${opening.kind === 'wall-cutout' ? 'Wall Cutout' : opening.kind === 'door' ? 'Door' : 'Window'}` : 'Properties'}{selectedModel?.locked && <LockKeyhole aria-label="Model placement locked" className="ml-1.5 inline-block h-3.5 w-3.5 align-middle text-red-500" />}<DesignFieldHelp label="Object properties">Select in either view. {selectedModel?.locked ? 'This Model is locked for editing. Use Unlock Model in DetailsCard to change its position or size.' : 'Drag objects or corners to edit geometry. Hosted openings move along their host.'}</DesignFieldHelp></summary>
+      </>;
+  const selectedFields = <>
           {namedObject && !selectedModel && <label className="block space-y-1 text-xs">Name<DesignNameInput key={namedObject.id} optional disabled={!canSave || importing} name={namedObject.name ?? ""} onCommit={name => {
             commit({ ...doc, version: doc.version >= 9 ? doc.version : 9, [collection]: (doc[collection] ?? []).map(item => {
               if (item.id !== namedObject.id) return item;
@@ -511,11 +525,22 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
             </label>
             {(opening.operation === 'inward' || opening.operation === 'outward') && <Button size="sm" variant="outline" disabled={!canSave || importing} onClick={() => setDoorOperation(opening.operation === 'inward' ? 'outward' : 'inward')}>Flip side</Button>}
           </div>}
-          {opening && <>{opening.kind === 'wall-cutout' && <Button size="sm" disabled={!canSave || importing} onClick={()=>{cancel();setTool('wall-cutout');}}>Edit cutout outline</Button>}<DesignFieldHelp label="Opening properties">Position follows the host wall; elevation follows its level and base. Offset is from the first corner. Deleting the host removes its openings.</DesignFieldHelp><div className="grid grid-cols-2 gap-2">{(['offset', 'width', 'height', ...(opening.kind !== 'door' ? ['sill'] : [])] as (keyof Pick<DesignOpening, 'offset' | 'width' | 'height' | 'sill'>)[]).map(field => <Dimension units={units} key={field} label={field === 'sill' ? 'Sill height' : field[0].toUpperCase() + field.slice(1)} positive={field !== 'offset' && field !== 'sill'} value={opening[field]} onChange={value => updateOpening(field, value)} />)}</div></>}
+          {opening && <>{opening.kind === 'wall-cutout' && <Button size="sm" disabled={!canSave || importing} onClick={() => {
+            cancel();
+            setTool('wall-cutout');
+            if (!active) scene?.onEditInPlan?.();
+            detailsCard?.onClose();
+          }}>Edit cutout outline</Button>}<DesignFieldHelp label="Opening properties">Position follows the host wall; elevation follows its level and base. Offset is from the first corner. Deleting the host removes its openings.</DesignFieldHelp><div className="grid grid-cols-2 gap-2">{(['offset', 'width', 'height', ...(opening.kind !== 'door' ? ['sill'] : [])] as (keyof Pick<DesignOpening, 'offset' | 'width' | 'height' | 'sill'>)[]).map(field => <Dimension units={units} key={field} label={field === 'sill' ? 'Sill height' : field[0].toUpperCase() + field.slice(1)} positive={field !== 'offset' && field !== 'sill'} value={opening[field]} onChange={value => updateOpening(field, value)} />)}</div></>}
           {keys.map((key, index) => { const node = displayed.nodes.find(node => node.id === key)!; return <div key={key} className="mt-2 grid grid-cols-2 gap-2"><Dimension units={units} label={`Corner ${index + 1} X`} positive={false} value={node.x} onChange={value => commit(moveNodes(doc, new Map([[key, { x: value, z: node.z }]])))} /><Dimension units={units} label={`Corner ${index + 1} Z`} positive={false} value={node.z} onChange={value => commit(moveNodes(doc, new Map([[key, { x: node.x, z: value }]])))} /></div>; })}
           {(!!keys.length || !!opening || !!roofOpening) && <Button className="mt-3" size="sm" variant="destructive" onClick={remove}><Trash2 className="mr-1 h-4 w-4" />Delete Selected</Button>}
-        </PersistentDetails>
-      </aside>;
+      </>;
+  const propertiesPanel = <aside data-testid="design-properties" className={`threed-design-sections flex min-w-0 flex-col gap-2 [&>section]:min-w-0 ${scene ? '' : 'rounded-lg border border-border bg-background p-3'}`}>
+    {workspaceProperties}
+    {!showDetailsCard && <PersistentDetails storageId="selected-properties" open data-testid="design-selected-properties" className={`${scene ? 'order-first' : ''} space-y-2 rounded-lg border border-border bg-card p-2`}>
+      <summary className="cursor-pointer rounded px-1 py-1 hover:bg-muted focus-visible:outline-ring text-xs font-semibold"><SlidersHorizontal aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 align-middle text-emerald-600 dark:text-emerald-400" />{selectedModel ? 'Selected Model' : objectType ? `Selected ${objectType}` : 'Properties'}{selectedModel?.locked && <LockKeyhole aria-label="Model placement locked" className="ml-1.5 inline-block h-3.5 w-3.5 align-middle text-red-500" />}<DesignFieldHelp label="Object properties">Select in either view. {selectedModel?.locked ? 'This Model is locked for editing. Use Unlock Model in DetailsCard to change its position or size.' : 'Drag objects or corners to edit geometry. Hosted openings move along their host.'}</DesignFieldHelp></summary>
+      {selectedFields}
+    </PersistentDetails>}
+  </aside>;
   const statusPanel = <PersistentDetails storageId="status" open aria-label="Design status" data-testid="design-status-section" className="shrink-0 rounded-lg border border-border bg-card p-2 text-xs">
     <summary className="cursor-pointer px-1 py-2 font-semibold"><Activity aria-hidden="true" className="mr-1 inline h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />Status<DesignFieldHelp label="Design status">Counts describe the whole Design, including hidden levels. Dimensions use the selected display units; 1 in = 0.0254 m. Geometry uses Project coordinates. Save Project retains architecture edits and supported workspace settings.</DesignFieldHelp></summary><div className="space-y-2">
     <p className="text-xs text-muted-foreground">{doc.walls.length} walls · {doc.floors.length} floors · {doc.stairs?.length ?? 0} stair flights · {doc.nodes.length} nodes · {doc.openings.length} openings / {doc.roofs.length} roofs / {doc.roofOpenings.length} roof openings</p>
@@ -525,10 +550,18 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
   </div></PersistentDetails>;
   const controls = <div ref={controlsHost} className="flex min-h-0 min-w-0 flex-col gap-2 overflow-auto overscroll-contain text-foreground [&_input]:min-w-0 [&_label]:min-w-0 [&_select]:max-w-full" data-testid="design-controls"><fieldset disabled={loading || importing || !canSave} className="min-w-0 border-0 p-0">{propertiesPanel}</fieldset>{statusPanel}</div>;
   const plan = <DesignPlan placedModelIds={scene?.placedModelIds} selectAllRequest={selectAllRequest} groups={draft.groups} onGroupChange={scene && canSave ? changeGroups : undefined} onMixedMove={commitMixedMove} selectedModel={selectedModel} onSaveModel={onSaveModel} modelBusy={modelBusy}
-    visibleLevelIds={visibleLevelIds} onChooseLevel={chooseLevel} onToggleLevel={toggleLevel}
+    visibleLevelIds={visibleLevelIds} onChooseLevel={chooseLevel} onToggleLevel={toggleLevel} onOpenDetailsCard={scene?.onOpenDetailsCard}
     contextActions={actionGroups} showObjectLabels={canSave ? workspace.showObjectLabels ?? true : readOnlyLabels} onShowObjectLabelsChange={showObjectLabels => { if (canSave) changeWorkspace({ showObjectLabels }); else setReadOnlyLabels(showObjectLabels); }} showMeasurements={canSave ? workspace.showMeasurements ?? false : readOnlyMeasurements} onShowMeasurementsChange={showMeasurements => { if (canSave) changeWorkspace({ showMeasurements }); else setReadOnlyMeasurements(showMeasurements); }} selectedModelId={selectedModelId} modelImages={modelImages} terrain={terrain} metersPerSceneUnit={metersPerSceneUnit} onModelSelect={onModelSelect} measurementUnits={units} frameRequest={frameRequest} embedded={Boolean(scene)} drawingActions={scene ? drawingActions : undefined} planView={workspace.plan} onViewChange={plan => changeWorkspace({ plan })} active={active} disabled={!canSave || importing} document={doc} displayDocument={displayed} activeLevelId={activeLevelId} selected={selected} tool={tool} gridSnap={gridSnap} onSelect={select} onCommit={commit} onPreview={previewUpdate} onMessage={setMessage} onDrawComplete={id => { setSelected(id); setTool('select'); }} cancelToken={cancelToken} />;
   if (scene) return <div className="threed-design-editor relative flex h-full min-h-0 min-w-0 overflow-hidden" data-testid="home-editor">
     {importDialog}
+    {showDetailsCard && createPortal(
+      <DesignDetailsCard key={namedObject.id} name={namedObject.name} objectType={objectType} leftOffsetRem={detailsCard.leftOffsetRem}
+        onClose={detailsCard.onClose} onSave={canSave ? scene.onSave : undefined} saving={saving}
+        disabled={!canSave || importing} error={error || scene.error}>
+        {selectedFields}
+      </DesignDetailsCard>,
+      detailsCard.host,
+    )}
     <div id={`design-properties-${scene.projectId}`} tabIndex={-1} role="region" aria-label="Design Properties" data-testid="design-properties-panel" className="threed-design-properties threed-workspace-panel threed-scene-panel-surface threed-scene-sidebar-size flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden rounded-md border p-3 shadow-xl backdrop-blur-md"><DetailsSectionScope.Provider value={`design:${scene.projectId}`}><div className="mb-2 flex shrink-0 flex-wrap items-center gap-2 text-sm font-semibold"><Building2 className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />Design Properties<DesignFieldHelp label="Design Properties">Edit selected geometry and workspace settings. Save Project retains both.</DesignFieldHelp><Button type="button" variant="ghost" className="threed-design-properties-access ml-auto h-11 px-2 text-xs" onClick={() => {
       const canvas = controlsHost.current?.closest('.threed-design-layout')?.querySelector<HTMLElement>('[data-testid="design-scene-column"]');
       canvas?.scrollIntoView({ block: 'start' });

@@ -9,6 +9,7 @@ import { stairFootprint, type PlanPoint, type DesignDocument } from '@/libraries
 import type { ArchitectureMapLine } from '@/components/map/LeafletMap';
 import type { ScenarioStartRequest } from '@/libraries/services/threed/scenario-core';
 import type { SceneResourceIssue } from '@/components/threed/shared/SceneResourceStatus';
+import type { SceneMarkerContextActions } from '@/components/map/panels/SceneContextMenu';
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { AlertTriangle } from 'lucide-react';
@@ -82,6 +83,9 @@ interface UnifiedMapViewProps {
   viewMode: MapViewMode;
   onIncidentSelect?: (incident: TrafficIncident | null) => void;
   onMarkerSelect?: (marker: RuntimeMarker | null) => void;
+  onOpenDesignDetailsCard?: (id: string) => void;
+  getSceneMarkerContextActions?: (marker: RuntimeMarker) => SceneMarkerContextActions;
+  sceneContextBlocked?: boolean;
   onFocusMarker?: (marker: RuntimeMarker) => void;
   selectedIncident?: TrafficIncident | null;
   selectedMarker?: RuntimeMarker | null;
@@ -226,6 +230,9 @@ export function UnifiedMapView({
   viewMode,
   onIncidentSelect,
   onMarkerSelect,
+  onOpenDesignDetailsCard,
+  getSceneMarkerContextActions,
+  sceneContextBlocked,
   onFocusMarker,
   selectedIncident,
   selectedMarker,
@@ -727,6 +734,10 @@ export function UnifiedMapView({
         visibleMarkerIds={visibleThreeDMarkerIds}
         onIncidentClick={handleIncidentClick}
         onMarkerClick={handleMarkerClick}
+        onOpenMarkerDetails={onMarkerSelect}
+        onOpenDesignDetailsCard={onOpenDesignDetailsCard}
+        getSceneMarkerContextActions={getSceneMarkerContextActions}
+        sceneContextBlocked={sceneContextBlocked}
         onClearSelection={() => {
           onIncidentSelect?.(null);
           onMarkerSelect?.(null);

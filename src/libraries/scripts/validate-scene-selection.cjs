@@ -17,6 +17,16 @@ function declaration(file, name) {
   assert(found, name);
   return found;
 }
+function functionDeclaration(file, name) {
+  let found;
+  function visit(node) {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === name) found = node.getText(file);
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  assert(found, name);
+  return found;
+}
 const page = source('src/app/dashboard/scene/SceneWorkspace.tsx');
 let draft = {
   selected: null,
@@ -76,6 +86,29 @@ assert.equal(selectedMarker.position.x, 9);
 selectArchitecture(null);
 assert.equal(selectedMarker, null, 'Blank-plan deselection clears the Model as well');
 
+let detailsSelection, designVisited;
+const detailsBoundary = {
+  selectedProjectId: '17',
+  loading: false,
+  transform: { session: null },
+  activeSceneOperation: null,
+  selectArchitecture,
+  setDesignVisited: value => { designVisited = value; },
+  setDesignDetailsSelection: value => { detailsSelection = value; },
+};
+const openDesignDetails = evaluate(functionDeclaration(page, 'openDesignDetailsCard'), detailsBoundary);
+openDesignDetails('missing-wall');
+assert.equal(detailsSelection, undefined, 'Only a Design object in the current Project can open a DetailsCard.');
+detailsBoundary.activeSceneOperation = { label: 'Placing Model' };
+openDesignDetails('wall');
+assert.equal(detailsSelection, undefined, 'The active Scene operation retains ownership of input.');
+detailsBoundary.activeSceneOperation = null;
+openDesignDetails('wall');
+assert.equal(detailsSelection?.id, 'wall');
+assert.equal(detailsSelection.projectId, '17');
+assert.equal(designVisited, true, 'The shared Design editor is available even when opening from 3D first.');
+assert.equal(boundary.architectureDrafts.current.get('17').history, originalHistory, 'Opening the DetailsCard leaves history intact.');
+
 const editor = source('src/components/threed/design/DesignEditor.tsx');
 let selected, fallback;
 const owner = { current: { onSelect: value => { selected = value; } } };
@@ -112,6 +145,42 @@ function checkWiring(node) {
 checkWiring(page);
 assert(mounted, 'Dashboard wires native Design to the same Project selection callback');
 assert.equal(surfaceCallbacks, 2, 'Both geographic/3D surfaces clear architecture when selecting a Model');
+
+const firstModel = { id: 11, markerId: 'first', markerType: 'models', threedId: 1 };
+const secondModel = { id: 12, markerId: 'second', markerType: 'models', threedId: 1 };
+const character = { id: 20, markerId: 'character', markerType: 'characters', sourceAssetId: 5 };
+const clickedModel = { id: 'second', type: 'models', metadata: { source: 'project-marker' } };
+const calls = [];
+const sceneActionsBoundary = {
+  canEditProject: true,
+  placedMarkers: [firstModel, secondModel, character],
+  controlledCharacterId: null,
+  isProjectModelCanvasLocked: metadata => Boolean(metadata.locked),
+  selectProjectAsset: marker => { calls.push(['select', marker]); return true; },
+  handleMoveModelToggle: id => calls.push(['move', id]),
+  handleMoveModuleToggle: id => calls.push(['move', id]),
+  duplicateModelInstance: record => calls.push(['duplicate', record]),
+  openDuplicateCharacter: record => calls.push(['duplicate', record]),
+  modelCopyBusy: false,
+  characterCopyBusy: false,
+  Move3D: 'Move icon',
+  Copy: 'Copy icon',
+};
+const sceneActions = evaluate(functionDeclaration(page, 'getSceneMarkerContextActions'), sceneActionsBoundary);
+const modelActions = sceneActions(clickedModel);
+modelActions.move.run();
+modelActions.duplicate.run();
+assert.deepEqual(calls, [['select', clickedModel], ['move', 12], ['duplicate', secondModel]]);
+assert(!sceneActions({ ...clickedModel, metadata: { ...clickedModel.metadata, locked: true } }).move, 'Locked Model cannot move');
+assert(!sceneActions({ ...clickedModel, id: 'elsewhere' }).duplicate, 'Only saved Project marker IDs expose Duplicate');
+const clickedCharacter = { id: 'character', type: 'characters' };
+sceneActions(clickedCharacter).duplicate.run();
+assert.deepEqual(calls.at(-1), ['duplicate', character]);
+sceneActionsBoundary.controlledCharacterId = 5;
+assert(!sceneActions(clickedCharacter).move, 'A controlled Character cannot be moved through the menu');
+sceneActionsBoundary.canEditProject = false;
+assert.deepEqual(Object.keys(sceneActions(clickedModel)), [], 'Guests do not get mutation actions');
+console.log('PASS 3D Scene context actions use the clicked saved instance and respect Project ownership, Model locks and Character control.');
 
 const card = source('src/components/map/details/DetailsCard.tsx');
 function checkCard(node, actionRow = false) {

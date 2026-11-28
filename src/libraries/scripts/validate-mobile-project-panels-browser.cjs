@@ -19,6 +19,9 @@ import{ProjectHeaderMenu}from'./src/components/map/header/ProjectHeaderMenu';imp
 import{ProjectMediaViewer}from'./src/components/map/panels/ProjectMediaViewer';
 import{ProjectMultimediaOverlay}from'./src/components/map/panels/ProjectMultimediaOverlay';
 import{ProjectSelectorDialog}from'./src/components/map/panels/ProjectSelectorDialog';
+import{bindSceneContextPointer,pickSceneContextTarget,SceneContextMenu}from'./src/components/map/panels/SceneContextMenu';
+import{BoxGeometry,Group,Mesh,MeshBasicMaterial,PerspectiveCamera,Raycaster,Scene as ThreeScene,Vector2}from'three';
+import{OrbitControls}from'three-stdlib';
 import{projectArchitectureDraft,reconcileArchitectureSelection}from'./src/libraries/services/threed/design/project-architecture';import{validateDesign,newDesign}from'./src/libraries/services/threed/design/document';
 const doc=validateDesign({...newDesign(),nodes:[{id:'a',x:1,z:1},{id:'b',x:5,z:1}],walls:[{id:'wall',levelId:'ground',start:'a',end:'b',height:2.4,thickness:.15,elevation:0}]});
 window.__mounts=0;function Scene(){const[token]=React.useState(()=>++window.__mounts);return <div data-testid="scene">Scene {token}</div>}
@@ -40,17 +43,60 @@ function ProjectChooserFixture(){
  </main>;
 }
 function Fixture(){const[draft,setDraft]=React.useState(()=>projectArchitectureDraft({version:1,document:doc})),[host,setHost]=React.useState(null),[assets,setAssets]=React.useState(false),[readOnly,setReadOnly]=React.useState(false),[containerWidth,setContainerWidth]=React.useState(null),[designActive,setDesignActive]=React.useState(true),[headerOpen,setHeaderOpen]=React.useState(false),[addOpen,setAddOpen]=React.useState(false),[toolsOpen,setToolsOpen]=React.useState(false);
+const [detailsHost,setDetailsHost]=React.useState(null),[detailsId,setDetailsId]=React.useState(null);
+const openDetails=id=>{setDraft(current=>({...current,selected:id}));setDetailsId(id)};
+window.__openDesignDetails=openDetails;
 window.__designActive=setDesignActive;window.__draft=draft;window.__readOnly=setReadOnly;window.__containerWidth=setContainerWidth;window.__selectWall=()=>setDraft(d=>({...d,selected:'wall'}));
 const change=React.useCallback(update=>setDraft(d=>reconcileArchitectureSelection(update(d))),[]),visibility=React.useCallback(()=>{},[]),preview=React.useCallback(()=>{},[]);
 return <main data-testid="project-scene-workspace" style={containerWidth?{width:containerWidth}:undefined} className="relative h-dvh overflow-hidden"><div className="threed-project-toolbar flex max-w-full flex-wrap items-center gap-1"><ProjectHeaderMenu selectedProjectId="15" projectName="A Project with a very long descriptive name that must never force the viewport wider" isOpen={headerOpen} onTrigger={()=>setHeaderOpen(v=>!v)} onDismiss={()=>setHeaderOpen(false)} environments={[]}/><button className="min-h-11 px-3" id="assets-toggle" onClick={()=>setAssets(v=>!v)}>Assets</button><ProjectSceneToolbar selectedProjectId="15" canEditProject={true} viewMode="design" presentationComplete={true} hasThreeDModule={true} projectAssetCount={1} sceneAddMenuOpen={addOpen} onToggleSceneAddMenu={()=>setAddOpen(v=>!v)} setupMenuOpen={toolsOpen} onSetupMenuOpenChange={setToolsOpen} onViewModeChange={()=>{}} onToggleWeather={()=>{}} onToggleMultimedia={()=>{}}/></div>
 <section id="project-weather-overlay" className="pointer-events-none absolute right-2 top-[38px] h-96 w-80 max-w-[calc(100%-1rem)] overflow-hidden">Fixture overlay</section>
 {host&&createPortal(assets?<div data-testid="assets" className="threed-workspace-panel threed-scene-sidebar-size h-full border p-2"><button id="assets-close" onClick={()=>setAssets(false)}>Close Assets</button><input aria-label="Asset search"/></div>:null,host)}
-<DesignWorkspace active={designActive} assetsHostRef={setHost} split={45} onSplitChange={()=>{}} editor={<DesignEditor canSave={!readOnly} scene={{projectId:15,projectName:'Fixture',draft,onChange:change,onSave:async()=>{},saving:false,onPreview:preview,onVisibility:visibility}}/>}><Scene/></DesignWorkspace></main>}
+<div ref={setDetailsHost}/>
+<DesignWorkspace active={designActive} assetsHostRef={setHost} split={45} onSplitChange={()=>{}} editor={<DesignEditor active={designActive} canSave={!readOnly}
+ detailsCard={detailsHost&&detailsId===draft.selected&&detailsId?{host:detailsHost,leftOffsetRem:assets?18:0,onClose:()=>setDetailsId(null)}:undefined}
+ scene={{projectId:15,projectName:'Fixture',draft,onChange:change,onOpenDetailsCard:openDetails,onSave:async()=>{window.__savedDesign=draft.history.present},saving:false,onPreview:preview,onVisibility:visibility}}/>}><Scene/></DesignWorkspace></main>}
 window.fetch=async url=>{
  if(url==='/api/map/projects')return Response.json({projects:[{id:15,name:'Fixture Project'}]});
  throw Error('Unexpected fixture request: '+url);
 };
 const root=createRoot(document.getElementById('root'));
+function SceneMenuFixture(){
+ const canvasRef=React.useRef(null), enabled=React.useRef(true);
+ const [request,setRequest]=React.useState(null);
+ React.useEffect(()=>{
+  const canvas=canvasRef.current, scene=new ThreeScene(), camera=new PerspectiveCamera(45,2,.1,100);
+  const controls=new OrbitControls(camera,canvas);
+  camera.position.set(0,0,6);controls.update();camera.updateMatrixWorld();
+  const geometry=new BoxGeometry(1,1,1), material=new MeshBasicMaterial();
+  const add=(userData,z,entityId)=>{
+    const group=new Group();group.userData=userData;group.position.z=z;
+    const mesh=new Mesh(geometry,material);if(entityId)mesh.userData.designEntityId=entityId;
+    group.add(mesh);scene.add(group);return group;
+  };
+  add({sceneContextArchitecture:true},-2,'wall');
+  const rear=add({sceneContextMarkerId:'rear'},-1);
+  const front=add({sceneContextMarkerId:'front'},0);
+  scene.updateMatrixWorld(true);
+  window.__hideFront=()=>{front.visible=false};
+  window.__hideRear=()=>{rear.visible=false};
+  window.__blockSceneMenu=()=>{enabled.current=false};
+  window.__panTarget=()=>controls.target.toArray().join(',');
+  const stop=bindSceneContextPointer(canvas,()=>enabled.current,(x,y,keyboard)=>{
+   const {left,top,width,height}=canvas.getBoundingClientRect();
+   const pointer=new Vector2(2*(x-left)/width-1,1-2*(y-top)/height);
+   const target=keyboard?{kind:'marker',id:'selected'}:pickSceneContextTarget(scene,camera,pointer,new Raycaster());
+   setRequest({x,y,target,restoreFocus:()=>canvas.focus()});
+  });
+  return()=>{stop();controls.dispose();geometry.dispose();material.dispose()};
+ },[]);
+ return <div className="relative">
+  <canvas ref={canvasRef} id="scene-menu-canvas" width="800" height="400" />
+  <aside id="scene-menu-blocker" className="absolute left-[300px] top-1 z-50 h-20 w-40">Overlay</aside>
+  {request&&<SceneContextMenu request={request} label={request.target?.id??'3D Scene'} onClose={()=>setRequest(null)}
+    actions={[{label:request.target?'Focus':'Scene Setup',icon:()=>null,run:()=>{window.__sceneAction=request.target?.id??'setup'}}]}/>}
+ </div>;
+}
+window.__showSceneMenuFixture=()=>root.render(<SceneMenuFixture/>);
 window.__showWorkspaceFixture=()=>root.render(<Fixture/>);
 root.render(<ProjectChooserFixture/>);`;
   const bundle = (await require('esbuild').build({
@@ -78,7 +124,7 @@ root.render(<ProjectChooserFixture/>);`;
   const css = (await require('postcss')([require('@tailwindcss/postcss')({ base: root })]).process(fs.readFileSync(cssPath, 'utf8'), { from: cssPath })).css;
   const fixture = path.join(temp, 'fixture.html');
   fs.writeFileSync(fixture, `<html class="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';img-src data:;font-src data:"><style>${css}</style></head><body><div id="root"></div><script>window.onerror=(message)=>window.__error=String(message);${bundle.replace(/<\/script/gi, '<\\/script')}</script></body></html>`);
-  child = spawn(browser, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', `--user-data-dir=${path.join(temp, 'profile')}`, '--remote-debugging-pipe'], { windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  child = spawn(browser, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND', `--user-data-dir=${path.join(temp, 'profile')}`, '--remote-debugging-pipe'], { windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   let next = 0, buffer = '';
   const pending = new Map();
   child.on('error', error => { for (const task of pending.values()) task.reject(error); pending.clear(); });
@@ -144,6 +190,59 @@ root.render(<ProjectChooserFixture/>);`;
     for (let i = 0; i < 80 && !await evaluate('!!window.__draft'); i++) await delay(100);
     assert(await evaluate('!!window.__draft'), 'Actual editor mounts: '+await evaluate('window.__error')); await delay(150);
     await evaluate(`window.__plan=document.querySelector('[data-testid="home-plan"]');window.__scene=document.querySelector('[data-testid="scene"]');void 0;`);
+    const wallPoint = await evaluate(`(()=>{
+      const rect=window.__plan.querySelector('line[data-entity="wall"]').getBoundingClientRect();
+      return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+    })()`);
+    const rightClick = async ({ x, y }) => {
+      await call('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'right', clickCount: 1 });
+      await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'right', clickCount: 1 });
+    };
+    const designMenu = 'document.querySelector(\'[data-slot="context-menu-content"][aria-label="2D Design Tools"]\')';
+    assert(await evaluate(`document.elementFromPoint(${wallPoint.x},${wallPoint.y})?.closest('[data-entity]')?.dataset.entity==='wall'`), 'Right-click coordinates reach the Wall.');
+    await rightClick(wallPoint);
+    for (let i = 0; i < 20 && !await evaluate(`!!${designMenu}`); i++) await delay(40);
+    assert(await evaluate(`${designMenu}?.textContent.includes('Duplicate Wall')`), 'The unselected Wall exposes its action in the real browser menu.');
+    assert(await evaluate(`${designMenu}?.textContent.includes('Open DetailsCard')`), 'The unselected Wall exposes Open DetailsCard.');
+    const detailsAction = await evaluate(`(()=>{const row=[...${designMenu}.querySelectorAll('[role=menuitem]')].find(item=>item.textContent.trim()==='Open DetailsCard');
+      const rect=row.getBoundingClientRect();
+      return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+    })()`);
+    await call('Input.dispatchMouseEvent', { type: 'mousePressed', ...detailsAction, button: 'left', clickCount: 1 });
+    await call('Input.dispatchMouseEvent', { type: 'mouseReleased', ...detailsAction, button: 'left', clickCount: 1 });
+    const wallCard = 'document.querySelector(\'[aria-label="Wall DetailsCard"]\')';
+    for (let i = 0; i < 20 && !await evaluate(`!!${wallCard}`); i++) await delay(40);
+    assert(await evaluate(`${wallCard}?.contains(document.querySelector('input[aria-label="Height (in)"]')) && document.querySelectorAll('input[aria-label="Height (in)"]').length===1`), 'The same Wall editor moves into DetailsCard.');
+    await evaluate(`${wallCard}.querySelector('input[aria-label="Object name"]').focus()`);
+    await call('Input.insertText', { text: 'Fixture Wall' });
+    await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter' });
+    await delay(100);
+    assert.equal(await evaluate('window.__draft.history.present.walls[0].name'), 'Fixture Wall');
+    assert.equal(await evaluate('window.__draft.history.past.length'), 1, 'The DetailsCard edit has one Design Undo step.');
+    await evaluate(`[...${wallCard}.querySelectorAll('button')].find(button=>button.textContent==='Save Project').click()`);
+    assert.equal(await evaluate('window.__savedDesign.walls[0].name'), 'Fixture Wall', 'The card saves through the Project handler.');
+    await evaluate(`${wallCard}.querySelector('[aria-label="Close DetailsCard"]').focus()`);
+    await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
+    await delay(80);
+    assert(await evaluate(`!${wallCard} && document.querySelector('input[aria-label="Object name"]').value==='Fixture Wall'`), 'Escape closes the card and the shared sidebar retains the edit.');
+    await evaluate('window.__designActive(false);window.__readOnly(true);window.__openDesignDetails("wall")');
+    await delay(120);
+    assert(await evaluate(`${wallCard} && !${wallCard}.closest('[hidden],[inert]') && ${wallCard}.querySelector('input[aria-label="Object name"]').matches(':disabled') && !${wallCard}.textContent.includes('Save Project')`), 'The read-only DetailsCard stays accessible outside the hidden Design panel.');
+    await evaluate(`${wallCard}.querySelector('[aria-label="Close DetailsCard"]').click();window.__readOnly(false);window.__designActive(true)`);
+    await delay(100);
+    console.log('PASS Design DetailsCard: native menu click, one shared form, Design Undo step, Project Save callback, Escape, and read-only inspection with the Design panel hidden.');
+    const blankPoint = await evaluate(`(()=>{
+      const rect=window.__plan.getBoundingClientRect();
+      return {x:rect.x+rect.width/2,y:rect.y+rect.height*0.7};
+    })()`);
+    assert(await evaluate(`document.elementFromPoint(${blankPoint.x},${blankPoint.y})?.closest('svg')===window.__plan`), 'Blank coordinates reach the plan.');
+    await rightClick(blankPoint);
+    for (let i = 0; i < 20 && !await evaluate(`!!${designMenu}`); i++) await delay(40);
+    assert(await evaluate(`${designMenu}?.textContent.includes('Show Dimensions') && !${designMenu}?.textContent.includes('Duplicate Wall') && !${designMenu}?.textContent.includes('Open DetailsCard')`), 'Blank space shows view commands with a Wall selected.');
+    await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
+    for (let i = 0; i < 20 && await evaluate(`!!${designMenu}`); i++) await delay(40);
+    assert(!await evaluate(`!!${designMenu}`), 'Escape closes the 2D context menu.');
+    console.log('PASS 2D native right-click targets an unselected Wall, shows view commands on blank space, and dismisses with Escape.');
     for (const width of [280, 300, 320, 360, 375, 390, 430, 480, 540, 600, 667, 700, 701, 740, 768, 820, 844, 895, 896, 897, 960, 1024, 1100, 1200, 1280, 1440, 1600, 1920]) {
       await call('Emulation.setDeviceMetricsOverride', { width, height: [667, 844, 1024].includes(width) ? 320 : 844, deviceScaleFactor: 1, mobile: false }); await delay(100);
       const state = await evaluate(`(()=>{const plan=document.querySelector('[data-testid="home-plan"]'),scene=document.querySelector('[data-testid="design-scene-column"]'),props=document.querySelector('[data-testid="design-properties-panel"]');return {planWidth:plan.getBoundingClientRect().width,sceneWidth:scene.getBoundingClientRect().width,display:getComputedStyle(props).display,stable:window.__plan===plan&&window.__scene===document.querySelector('[data-testid="scene"]'),mounts:window.__mounts,overflow:document.documentElement.scrollWidth>innerWidth}})()`);
@@ -214,6 +313,9 @@ root.render(<ProjectChooserFixture/>);`;
     await evaluate('window.__designActive(false)'); await delay(100);
     await evaluate(`document.querySelector('#assets-toggle').click()`); await delay(80);
     assert(await evaluate(`(()=>{const scene=document.querySelector('[data-testid="design-scene-column"]').getBoundingClientRect(),assets=document.querySelector('[data-testid="design-assets-host"]').getBoundingClientRect();return assets.top>=scene.bottom-1})()`), 'Single Scene view also places Assets below canvas');
+    await evaluate('window.__openDesignDetails("wall")'); await delay(100);
+    assert(await evaluate(`(()=>{const card=${wallCard}.getBoundingClientRect();return card.left>=0&&card.right<=innerWidth})()`), 'DetailsCard remains inside the mobile viewport with Assets open');
+    await evaluate(`${wallCard}.querySelector('[aria-label="Close DetailsCard"]').click()`);
     await call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 844, deviceScaleFactor: 1, mobile: false }); await delay(100);
     assert.equal(await evaluate(`getComputedStyle(document.querySelector('[data-testid="design-assets-host"]')).position`), 'absolute');
     assert(await evaluate(`document.querySelector('[data-testid="design-scene-column"]').getBoundingClientRect().width>=1438`), 'Desktop single Scene retains full width');
@@ -224,6 +326,57 @@ root.render(<ProjectChooserFixture/>);`;
     assert(await evaluate(`document.querySelector('input[aria-label="Height (in)"]').matches(':disabled')`));
     const capture = await call('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(temp, 'mobile-properties.png'), Buffer.from(capture.data, 'base64'));
     console.log('PASS native draft/selection retention and read-only guard; real editor/CSS, fixture Scene/Assets. ' + temp);
+    await call('Emulation.setDeviceMetricsOverride', { width: 1100, height: 750, deviceScaleFactor: 1, mobile: false });
+    await evaluate('window.__showSceneMenuFixture()');
+    const sceneMenu = 'document.querySelector(\'[aria-label="3D Scene context menu"]\')';
+    for (let i = 0; i < 40 && !await evaluate('Boolean(window.__panTarget)'); i++) await delay(50);
+    const center = { x: 400, y: 200 };
+    const waitForMenu = async label => {
+      for (let i = 0; i < 20 && !await evaluate(`!!${sceneMenu}`); i++) await delay(40);
+      assert(await evaluate(`${sceneMenu}?.textContent.includes(${JSON.stringify(label)})`), 'Scene context menu shows ' + label);
+    };
+    const closeSceneMenu = async () => {
+      await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
+      await delay(100);
+      assert(await evaluate(`!${sceneMenu} && document.activeElement.id==='scene-menu-canvas'`), 'Escape closes the menu and restores Canvas focus');
+    };
+    await rightClick(center);
+    await waitForMenu('front');
+    assert(await evaluate(`(()=>{const item=${sceneMenu}.querySelector('[role=menuitem]');const r=item.getBoundingClientRect();return item.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()`), 'The pointer can reach the portaled menu');
+    await closeSceneMenu();
+    await evaluate('window.__hideFront()');
+    await rightClick(center);
+    await waitForMenu('rear');
+    await closeSceneMenu();
+    await evaluate('window.__hideRear()');
+    await rightClick(center);
+    await waitForMenu('wall');
+    await closeSceneMenu();
+    await rightClick({ x: 715, y: 210 });
+    await waitForMenu('Scene Setup');
+    await closeSceneMenu();
+    await rightClick({ x: 370, y: 44 });
+    await delay(80);
+    assert(!await evaluate(`!!${sceneMenu}`), 'Right-clicking an overlay leaves the Canvas menu closed');
+    await evaluate("document.getElementById('scene-menu-canvas').focus()");
+    await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'F10', code: 'F10', modifiers: 8 });
+    await waitForMenu('selected');
+    await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowDown', code: 'ArrowDown' });
+    await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter' });
+    await delay(100);
+    assert.equal(await evaluate('window.__sceneAction'), 'selected', 'Keyboard activates an action for the selected target');
+    const beforePan = await evaluate('window.__panTarget()');
+    await call('Input.dispatchMouseEvent', { type: 'mousePressed', ...center, button: 'right', buttons: 2, clickCount: 1 });
+    await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 420, y: 210, button: 'right', buttons: 2 });
+    await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 420, y: 210, button: 'right', clickCount: 1 });
+    await delay(80);
+    assert.notEqual(await evaluate('window.__panTarget()'), beforePan, 'Right-drag pans with the existing OrbitControls');
+    assert(!await evaluate(`!!${sceneMenu}`), 'Right-drag does not open a context menu');
+    await evaluate('window.__blockSceneMenu()');
+    await rightClick(center);
+    await delay(80);
+    assert(!await evaluate(`!!${sceneMenu}`), 'An active Scene operation suppresses the context menu');
+    console.log('PASS 3D Scene gesture and menu: nearest visible mesh, blank Canvas, overlay hit, Escape/focus, keyboard activation, right-drag pans, and blocked interaction. File-only Scene fixture.');
   } finally { await send('Browser.close').catch(() => {}); child.kill(); }
 }
 const timeout = setTimeout(() => { console.error('Mobile panel fixture timeout: ' + temp); child?.kill(); process.exit(1); }, 60000);

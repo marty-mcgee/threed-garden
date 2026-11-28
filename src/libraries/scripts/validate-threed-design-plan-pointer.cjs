@@ -117,8 +117,8 @@ function fixture(overrides = {}) {
     }
   }
   function pointer(name, x = 350, y = 210, options = {}) {
-    const { entity = null, node = null, wallSplit = null, floorEdge = null, roofEdge = null, stairHandle = null, cutoutCorner = null, insert = false, moveHandle = false, ...values } = options;
-    const target = { closest: selector => selector === '[data-stair-handle]' ? (stairHandle ? { getAttribute: () => stairHandle } : null) : selector === '[data-floor-edge]' ? (floorEdge === null ? null : {getAttribute:()=>String(floorEdge)}) : selector === '[data-wall-split]' ? (wallSplit ? { getAttribute: () => wallSplit } : null) : cutoutCorner !== null && selector === '[data-cutout-vertex]' ? { getAttribute: () => String(cutoutCorner), hasAttribute: () => insert } : roofEdge !== null && selector === '[data-roof-edge]' ? { getAttribute: () => String(roofEdge) } : moveHandle && selector === '[data-selection-handle]' ? { getAttribute: () => 'move' } : entity ? { getAttribute: () => entity } : null, getAttribute: name => name === 'data-node' ? node : null };
+    const { entity = null, model = null, node = null, wallSplit = null, floorEdge = null, roofEdge = null, stairHandle = null, cutoutCorner = null, insert = false, moveHandle = false, ...values } = options;
+    const target = { closest: selector => selector === '[data-stair-handle]' ? (stairHandle ? { getAttribute: () => stairHandle } : null) : selector === '[data-floor-edge]' ? (floorEdge === null ? null : {getAttribute:()=>String(floorEdge)}) : selector === '[data-wall-split]' ? (wallSplit ? { getAttribute: () => wallSplit } : null) : cutoutCorner !== null && selector === '[data-cutout-vertex]' ? { getAttribute: () => String(cutoutCorner), hasAttribute: () => insert } : roofEdge !== null && selector === '[data-roof-edge]' ? { getAttribute: () => String(roofEdge) } : moveHandle && selector === '[data-selection-handle]' ? { getAttribute: () => 'move' } : selector === '[data-entity]' && entity ? { getAttribute: () => entity } : selector === '[data-plan-model]' && model ? { getAttribute: () => model } : null, getAttribute: name => name === 'data-node' ? node : null };
     const event = { clientX: x + 100, clientY: y + 50, pointerId: 7, button: 0, altKey: false, shiftKey: false, preventDefault() {}, target, currentTarget: element, ...values };
     svgElement.props[name](event); flush();
   }
@@ -128,6 +128,42 @@ function fixture(overrides = {}) {
     world(x, z) { return { x: props.planView.x + x * props.planView.scale, y: props.planView.y + z * props.planView.scale }; },
   };
   flush(); return api;
+}
+
+{
+  const design = { ...room, version: 9, walls: room.walls.map((wall, i) => ({ ...wall, name: `Wall ${i + 1}` })) };
+  const picks = [];
+  const details = [];
+  const f = fixture({ document: design, selected: 'w0', onModelSelect: id => picks.push(id), onOpenDetailsCard: id => details.push(id),
+    modelImages: [{ id: 'tree', url: null, corners: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 0, z: 1 }] }],
+  });
+  const open = hit => f.pointer('onContextMenuCapture', 130, 80, { button: 2, ...hit });
+  const menu = label => flatten(f.tree).find(item => item.type === 'ContextMenuItem'
+    && flatten(item).some(node => [node.props.children].flat().includes(label)));
+  open({ entity: 'w1' });
+  menu('Open DetailsCard').props.onSelect();
+  assert.deepEqual(details, ['w1'], 'DetailsCard targets the clicked Wall while another Wall is selected.');
+  menu('Duplicate Wall').props.onSelect();
+  f.flush();
+  assert.equal(f.props.document.walls.at(-1).name, 'Wall 2', 'Right-click duplicates the clicked wall, even with a different wall selected.');
+  open({});
+  assert.equal(menu('Duplicate Wall'), undefined, 'Blank canvas cannot duplicate a previously selected wall.');
+  assert.equal(menu('Open DetailsCard'), undefined, 'Blank canvas cannot open a Model DetailsCard.');
+  assert.equal(menu('Zoom to Selection'), undefined, 'Blank canvas commands must not target a previous selection.');
+  assert.ok(menu('Show Dimensions'));
+  open({ model: 'tree' });
+  assert.equal(menu('Duplicate Wall'), undefined, 'A Model footprint cannot inherit wall actions.');
+  assert.deepEqual(picks, [], 'Opening the context menu leaves the current selection in place.');
+  menu('Open DetailsCard').props.onSelect();
+  assert.deepEqual(picks, ['tree'], 'Open DetailsCard selects the clicked Project Model.');
+  f.update({ disabled: true });
+  open({ entity: 'w1' });
+  assert.equal(menu('Duplicate Wall'), undefined, 'Read-only Projects cannot duplicate on right-click.');
+  assert.ok(menu('Select Object'));
+  assert.equal(menu('Open DetailsCard').props.disabled, false, 'Guests can inspect the clicked Wall.');
+  open({ model: 'tree' });
+  assert.equal(menu('Open DetailsCard').props.disabled, false, 'Guests can inspect the clicked Model.');
+  assert.equal(f.calls.commit.length, 1);
 }
 
 // Terrain footprint remains visible above an opaque Model plan image.
@@ -469,6 +505,7 @@ for (const menu of [false, true]) {
   };
   for (const bounds of [[121, 82, 139, 93], [60, 60, 230, 95]]) {
     box(...bounds);
+    f.pointer('onContextMenuCapture', 130, 80, { button: 2, model: 'tree' });
     const [button, item] = duplicateControls();
     assert.equal(button.props.disabled, true);
     assert.equal(item.props.disabled, true);
@@ -486,11 +523,13 @@ for (const menu of [false, true]) {
   assert.deepEqual([start.x, start.z], [1, 1]);
 
   box(60, 60, 230, 84);
+  f.pointer('onContextMenuCapture', 130, 80, { button: 2, entity: 'w0' });
   const [button, item] = duplicateControls();
   assert.equal(button.props.label, 'Duplicate Wall');
   assert.ok(!button.props.disabled && !item.props.disabled);
-  button.props.onClick();
+  item.props.onSelect();
   assert.equal(f.calls.commit.length, 1);
+  assert.equal(f.calls.select.at(-1), null, 'The copied box remains a selection and does not activate an individual object.');
   console.log('PASS: toolbar and context menu follow Design duplication eligibility. Mixed Wall and Model selections move together.');
 }
 // Detach preserves the neighbouring objects; a separate split allocates independent points.

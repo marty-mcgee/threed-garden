@@ -35,7 +35,17 @@ On a placed Character's **DetailsCard**, use the small **Duplicate Character** i
 
 In **Project Terrain**, choose **Duplicate Terrain** to copy the revision shown in the picker. Use **Preview latest revision** first if you want to copy that revision. **Preview copied Terrain** opens revision 1 of the copy. **Use in Project** keeps the current placement settings, and **Save Project** saves the result.
 
+## 3D Scene context menu
+
+Right-click a visible Project object to open its **DetailsCard** or **Focus** the camera on it. Owners can also **Move** or **Duplicate** objects that support those actions. **Open DetailsCard** on a Design object opens the same fields as Design Properties in a movable panel while you stay in the current view.
+
+Right-click empty 3D Scene space to find **Scene Setup**, the grid toggle, and **Reset View**. Scene Setup is available to Project owners. Drag with the right mouse button to pan. With the 3D Scene Canvas focused, press **Shift+F10** or the **Menu** key to open the menu for the selected Project asset. Press **Escape** to dismiss it.
+
 ## 2D Design tools and navigation
+
+Right-click a Design object or Model footprint and choose **Open DetailsCard** to inspect it while staying in Design view. You can also open a Design object's card from **Project Assets → Architecture**. The card shows the available fields for Walls, Roofs, Floors, Decks, Patios, Driveways, Stairs, and hosted openings. Edits use Design Undo and **Save Project**. Guests can inspect fields on read-only Projects.
+
+A Wall also offers **Duplicate Wall**. Right-click a highlighted member of a box selection to act on the selection. Right-click empty plan space for view commands such as **Show Dimensions**.
 
 ![A selected wall connects to Design Properties, with separate Metric and Imperial unit examples.](../../public/learn/illustrations/object-properties.svg)
 
