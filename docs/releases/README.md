@@ -6,7 +6,9 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 ## Release records
 
-- [v0.38.10 - 2D and 3D Canvas Context Menus (release candidate)](v0.38.10.md)
+- [v0.38.11 - ThreeD Learn, User Experience and Documentation (release candidate)](v0.38.11.md)
+
+- [v0.38.10 - 2D and 3D Canvas Context Menus (Developer-confirmed production)](v0.38.10.md#production-status)
 
 - [v0.38.9 - ThreeD Object and Project Duplication](v0.38.9.md)
 

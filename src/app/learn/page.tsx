@@ -1,98 +1,146 @@
 import Link from 'next/link';
-import { APP_DEMO_HREF } from '@/libraries/config/app-links';
-import { ArrowRight, BookOpen, CircleHelp, ExternalLink, Info, ListChecks, Rocket } from 'lucide-react';
-import { LearnPreview } from '@/components/learn/LearnPreview';
+import { Suspense } from 'react';
+import { ArrowRight, BookOpen, ChevronDown, ExternalLink, Focus, HardDriveDownload, PencilRuler } from 'lucide-react';
 import { WhyThreeDApp } from '@/components/home/WhyThreeDApp';
 import { LearnGuideLibrary } from '@/components/learn/LearnGuideLibrary';
-import { LearnGuideIllustration } from '@/components/learn/LearnGuideIllustration';
-import { ModuleIcon } from '@/components/settings/ModuleAppearanceProvider';
-import { Button } from '@/components/ui/button';
+import { LearnPreview } from '@/components/learn/LearnPreview';
 
 export const metadata = {
   description: 'Learn ThreeD App: create Projects, draw designs, prepare Models, explore Multimedia and manage your workspace.',
 };
 
-const documentationRoot = 'https://github.com/marty-mcgee/threed-garden/blob/main/docs/';
+const documentationRoot = 'https://github.com/marty-mcgee/threed-garden';
+
 const guideTopics = [
   {
-    href: '/learn/first-project',
-    label: 'Start your first Project',
-    detail: 'Follow the setup and Save steps',
-    Icon: Rocket,
+    href: '#draw-room',
+    label: 'Draw a room',
+    detail: 'Lay out Walls, Floors, Doors, and Windows in Design.',
+    Icon: PencilRuler,
   },
   {
-    href: '#how-to',
-    label: 'Browse guides',
-    detail: 'Choose a skill to practice',
-    Icon: BookOpen,
+    href: '#object-properties',
+    label: 'Edit an object',
+    detail: 'Open its DetailsCard from the 2D or 3D Canvas.',
+    Icon: Focus,
   },
   {
-    href: '#troubleshooting',
-    label: 'Find a solution',
-    detail: 'Get help with common problems',
-    Icon: CircleHelp,
-  },
-  {
-    href: '#about',
-    label: 'Explore ThreeD App',
-    detail: 'Discover the App and its source',
-    Icon: Info,
+    href: '#save-reopen',
+    label: 'Save and reopen',
+    detail: 'Save your Project and check your work when you reopen it.',
+    Icon: HardDriveDownload,
   },
 ];
-const actionClassName = 'h-auto min-h-12 w-full whitespace-normal rounded-xl px-5 py-3 text-base sm:w-auto [&_svg]:size-5';
+
+const troubleshooting = [
+  {
+    question: 'I cannot edit or save',
+    answer: 'Sign in and open a Project you own. To start your own workspace, choose New Project. If Save fails, keep the page open and retry. You can also export the Design as a backup.',
+  },
+  {
+    question: 'My floor disappeared',
+    answer: 'Click at least three corners, then choose Finish Floor, press Enter, or click the first corner. Escape cancels an unfinished floor.',
+  },
+  {
+    question: 'I cannot find an object',
+    answer: 'Clear the Project Assets search, expand Architecture, and choose Locate on the object. Check its Level and the Designs visibility switch. In Design, try Fit Plan. If a Model reports a loading error, retry before placing another copy.',
+  },
+  {
+    question: 'An import or opening is rejected',
+    answer: 'Check the validation message. Review omitted content before confirming a Design import. Doors and Windows must fit inside their Wall without overlapping another opening.',
+  },
+  {
+    question: 'A Model is Ready but does not look right',
+    answer: 'Open the Model preview and check its loading feedback. Review Required files and Materials in the Model’s Admin Files tab. Materials can come from embedded textures, material colors, or assigned Textures.',
+  },
+  {
+    question: 'I cannot change Users or global Module appearance',
+    answer: 'These changes require an active Super Admin account. Admins manage their own content and personal settings. Check your sidebar preferences if a navigation item is missing.',
+  },
+];
+
+const heroAction = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-emerald-300';
+const resourceAction = 'inline-flex min-h-11 items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors hover:border-emerald-600/50 hover:bg-emerald-500/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 
 export default function LearnPage() {
-  return <main className="threed-presentation min-w-0 text-base leading-relaxed">
-    <section className="threed-workspace-panel threed-presentation-surface threed-presentation-featured border-b">
-      <div className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-12 lg:grid-cols-[.85fr_1.15fr] lg:py-20">
-        <div className="text-center lg:text-left">
-          <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-600/20 bg-emerald-500/10 px-3 py-1 text-sm text-emerald-800 dark:text-emerald-200"><ModuleIcon moduleKey="learn" className="size-4" />Make room for your ideas</span>
-          <h1 className="mb-4 text-4xl font-bold tracking-tight lg:text-6xl">Learn ThreeD</h1>
-          <p className="mb-5 text-lg text-foreground/85 lg:text-xl">Create and save ThreeD Projects, prepare your assets, and find your way around the App.</p>
-          <p className="mx-auto mb-8 max-w-md text-base text-muted-foreground lg:mx-0">Start small: open a Project, make one change, and check that you can reopen it.</p>
-          <div className="flex flex-wrap justify-center gap-3 lg:justify-start">
-            <Button asChild variant="success" size="lg" className={actionClassName}><a href="#how-to"><BookOpen aria-hidden="true" />Browse guides<ArrowRight aria-hidden="true" /></a></Button>
-            <Button asChild variant="outline" size="lg" className={actionClassName}><a href="/learn/first-project"><Rocket aria-hidden="true" />Start your first Project</a></Button>
+  return (
+    <main className="threed-presentation min-w-0 text-base leading-relaxed">
+      <section id="first-project" aria-labelledby="learn-title" className="scroll-mt-24 border-b border-emerald-300/15 bg-[#091c16] text-white">
+        <div className="mx-auto grid max-w-[88rem] items-center gap-8 px-4 py-10 sm:px-8 sm:py-14 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-12 lg:py-16">
+          <div className="min-w-0">
+            <h1 id="learn-title" className="text-[clamp(2.75rem,6vw,5rem)] leading-none font-bold tracking-tight">
+              Learn <span className="text-emerald-300">ThreeD</span>
+            </h1>
+            <p className="mt-5 max-w-md text-lg leading-relaxed text-emerald-50/85 sm:text-xl">
+              Start a Project, draw a plan in 2D, and see it take shape in the 3D Scene.
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link href="/learn/first-project" className={`${heroAction} border-emerald-50 bg-emerald-50 text-emerald-950 hover:border-emerald-200 hover:bg-emerald-200`}>
+                Start your first Project
+                <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+              </Link>
+              <a href="#how-to" className={`${heroAction} border-white/25 text-white hover:bg-white/10`}>
+                <BookOpen aria-hidden="true" className="size-4 shrink-0" />
+                Browse guides
+              </a>
+            </div>
           </div>
-          <Button asChild variant="link" className="mt-3 h-auto min-h-11 max-w-full whitespace-normal text-base"><Link href={APP_DEMO_HREF}>Just exploring? Explore the Garden Project<ArrowRight aria-hidden="true" /></Link></Button>
+          <LearnPreview />
         </div>
-        <LearnPreview />
-      </div>
-    </section>
-    <div className="mx-auto max-w-7xl space-y-14 px-6 py-8 sm:py-12">
-    <WhyThreeDApp />
-    <section aria-labelledby="learn-path-title" className="space-y-6">
-      <div className="text-center"><h2 id="learn-path-title" className="text-2xl font-bold sm:text-3xl">What would you like to do?</h2><p className="mt-2 text-muted-foreground">Start your first Project, pick a skill, or find a little help.</p></div>
-      <nav aria-label="Guide topics" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {guideTopics.map(({ href, label, detail, Icon }) =>
-          <Button key={href} asChild variant="outline" className="group h-auto min-h-32 min-w-0 justify-start gap-3 whitespace-normal rounded-2xl border-emerald-600/25 bg-emerald-500/5 p-4 text-left hover:border-emerald-500/60 hover:bg-emerald-500/10"><a href={href}><span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"><Icon aria-hidden="true" className="size-5" /></span><span className="min-w-0 flex-1"><span className="block text-base font-semibold">{label}</span><span className="mt-1 block text-sm font-normal text-muted-foreground">{detail}</span></span><ArrowRight aria-hidden="true" className="size-4 text-muted-foreground group-hover:text-foreground" /></a></Button>)}
-      </nav>
-    </section>
+      </section>
 
-    <section id="how-to" className="scroll-mt-24 space-y-6">
-      <h2 className="flex items-center justify-center gap-2 pb-2 text-2xl font-semibold tracking-tight"><ListChecks aria-hidden="true" className="size-4 text-cyan-500" />How-to guides</h2>
-      <LearnGuideLibrary />
-    </section>
-    <section className="threed-workspace-panel threed-presentation-surface mx-auto max-w-5xl space-y-4 rounded-2xl border p-6 sm:p-10" aria-labelledby="learn-data-structure-title">
-      <h2 id="learn-data-structure-title" className="text-2xl font-semibold">Understand the App’s data structure</h2>
-      <LearnGuideIllustration topic="top-modules" />
-      <p className="text-muted-foreground">Explore ThreeD, Multimedia, Traffic and Learn, then follow their tables, fields and relationships through the shared Project structure.</p>
-      <Button asChild variant="outline" size="lg" className={actionClassName}><Link href="/learn/data-structure">Explore Data Structure<ArrowRight aria-hidden="true" /></Link></Button>
-    </section>
-    <section id="troubleshooting" className="mx-auto max-w-5xl space-y-4 scroll-mt-24"><h2 className="flex items-center justify-center gap-2 pb-2 text-2xl font-semibold tracking-tight"><CircleHelp aria-hidden="true" className="size-4 text-amber-500" />Troubleshooting</h2>
-      <details className="threed-workspace-panel threed-presentation-surface rounded-xl border p-5 open:border-amber-600/30"><summary className="cursor-pointer font-medium">I cannot edit or save</summary><p className="mt-2 max-w-4xl text-muted-foreground">Check that you are signed in and own the Project. A public Project belonging to someone else is for viewing. Create your own with New Project. If Save reports an error, retain the open page and retry; export architectural content as a backup when available.</p></details>
-      <details className="threed-workspace-panel threed-presentation-surface rounded-xl border p-5 open:border-amber-600/30"><summary className="cursor-pointer font-medium">My floor disappeared</summary><p className="mt-2 max-w-4xl text-muted-foreground">A floor is a draft until you finish it. Click at least three corners, then Finish Floor, Enter or the first corner. Escape cancels unfinished drawing.</p></details>
-      <details className="threed-workspace-panel threed-presentation-surface rounded-xl border p-5 open:border-amber-600/30"><summary className="cursor-pointer font-medium">I cannot find an object</summary><p className="mt-2 max-w-4xl text-muted-foreground">Clear the Project Assets search. Expand Architecture and choose the object, then Locate. Check its active level and the Designs visibility layer. In Design, try Fit Plan. A missing Model file may show a loading warning; retry loading before placing another copy.</p></details>
-      <details className="threed-workspace-panel threed-presentation-surface rounded-xl border p-5 open:border-amber-600/30"><summary className="cursor-pointer font-medium">An import or opening is rejected</summary><p className="mt-2 max-w-4xl text-muted-foreground">Read the validation message. Import accepts supported Design JSON and legacy plans; review any omitted content before proceeding. Doors and windows must fit inside their host wall without overlapping other openings. Cancel leaves your existing content in place.</p></details>
-      <details className="threed-workspace-panel threed-presentation-surface rounded-xl border p-5 open:border-amber-600/30"><summary className="cursor-pointer font-medium">A Model is Ready but does not look right</summary><p className="mt-2 max-w-4xl text-muted-foreground">Ready describes saved setup records. Inspect the Model preview and loading feedback, then review Required files and Materials in its Admin Files tab. A missing thumbnail is separate from geometry loading; a Model can also use embedded textures or material colors without separate Texture assignments.</p></details>
-      <details className="threed-workspace-panel threed-presentation-surface rounded-xl border p-5 open:border-amber-600/30"><summary className="cursor-pointer font-medium">I cannot change Users or global Module appearance</summary><p className="mt-2 max-w-4xl text-muted-foreground">These changes require an active Super Admin account. Ordinary Admins manage their own content and personal settings. A hidden sidebar item can also reflect personal navigation preferences; hiding it does not change your account permissions.</p></details>
-    </section>
-    <section id="about" className="threed-workspace-panel threed-presentation-surface mx-auto max-w-5xl space-y-5 scroll-mt-24 rounded-2xl border p-6 sm:p-10"><h2 className="flex items-center justify-center gap-2 pb-2 text-2xl font-semibold tracking-tight"><Info aria-hidden="true" className="size-4 text-violet-700 dark:text-violet-300" />About ThreeD</h2><p>ThreeD App brings spatial planning, garden layouts, interactive Scenes, Multimedia and Traffic into one application. Use Admin to manage your records and assignments, then the Dashboard to explore content and work in a Project. The spatial tools support exploration and planning; these guides do not establish construction or engineering approval.</p><p>The source is available under the MIT License. The documentation covers user guides, local development, architecture and extension points. Release records preserve historical scope and verification separately from these current instructions.</p>
-      <div className="flex flex-wrap gap-3">
-        <Button asChild variant="outline" size="lg" className={actionClassName}><a href="https://github.com/marty-mcgee/threed-garden" target="_blank" rel="noopener noreferrer">View source on GitHub<ExternalLink aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a></Button>
-        <Button asChild variant="outline" size="lg" className={actionClassName}><a href={`${documentationRoot}README.md`} target="_blank" rel="noopener noreferrer">Read documentation<ExternalLink aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a></Button>
+      <div className="mx-auto max-w-[88rem] space-y-12 px-4 py-10 sm:space-y-16 sm:px-8 sm:py-14">
+        <section aria-labelledby="learn-path-title">
+          <h2 id="learn-path-title" className="scroll-mt-24 text-2xl font-bold tracking-tight sm:text-3xl">Practice a task</h2>
+          <nav aria-label="Practice guides" className="mt-4 grid gap-3 md:grid-cols-3">
+            {guideTopics.map(({ href, label, detail, Icon }) => (
+              <a key={href} href={href} className="group flex min-w-0 items-start gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-emerald-600/50 hover:bg-emerald-500/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                  <Icon aria-hidden="true" className="size-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{label}</span>
+                  <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">{detail}</span>
+                </span>
+                <ArrowRight aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
+              </a>
+            ))}
+          </nav>
+        </section>
+
+        <section id="how-to" aria-labelledby="learn-guides-title" className="scroll-mt-24 space-y-5 border-t pt-8 sm:pt-10">
+          <h2 id="learn-guides-title" className="text-2xl font-bold tracking-tight sm:text-3xl">How-to guides</h2>
+          <Suspense fallback={<p role="status" className="text-muted-foreground">Loading Learn guides…</p>}>
+            <LearnGuideLibrary />
+          </Suspense>
+        </section>
+
+        <section id="troubleshooting" aria-labelledby="learn-help-title" className="grid scroll-mt-24 gap-5 border-t pt-8 sm:pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-10">
+          <h2 id="learn-help-title" className="text-2xl font-bold tracking-tight sm:text-3xl">Troubleshooting</h2>
+          <div className="min-w-0 divide-y overflow-hidden rounded-xl border bg-card">
+            {troubleshooting.map(({ question, answer }) => (
+              <details key={question} className="group">
+                <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-medium hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5 [&::-webkit-details-marker]:hidden">
+                  {question}
+                  <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-open:rotate-180" />
+                </summary>
+                <p className="px-4 pt-1 pb-4 text-sm leading-relaxed text-muted-foreground sm:px-5">{answer}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        <section id="about" aria-labelledby="learn-resources-title" className="scroll-mt-24 space-y-4 border-t pt-8 sm:pt-10">
+          <h2 id="learn-resources-title" className="text-2xl font-bold tracking-tight sm:text-3xl">ThreeD resources</h2>
+          <p className="max-w-2xl text-muted-foreground">Browse the App’s data structure, documentation, and MIT-licensed source code.</p>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/learn/data-structure" className={resourceAction}>Explore Data Structure<ArrowRight aria-hidden="true" className="size-4" /></Link>
+            <a href={`${documentationRoot}/blob/main/docs/README.md`} target="_blank" rel="noopener noreferrer" className={resourceAction}>Read documentation<ExternalLink aria-hidden="true" className="size-4" /><span className="sr-only"> (opens in a new tab)</span></a>
+            <a href={documentationRoot} target="_blank" rel="noopener noreferrer" className={resourceAction}>View source on GitHub<ExternalLink aria-hidden="true" className="size-4" /><span className="sr-only"> (opens in a new tab)</span></a>
+          </div>
+        </section>
+        <WhyThreeDApp />
       </div>
-    </section>
-    </div>
-  </main>;
+    </main>
+  );
 }

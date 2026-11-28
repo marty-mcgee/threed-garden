@@ -2,9 +2,13 @@
 
 ## Current checkpoint
 
-Prepared [v0.38.10 - 2D and 3D Canvas Context Menus](docs/releases/v0.38.10.md) from `main` at `43c7632d`. **Open DetailsCard** in either Canvas selects the clicked object. Native Design objects share a movable DetailsCard and their existing Design Properties fields, Undo, and Save Project. **Project Assets → Architecture** opens the same card. Marty accepted the checkpoint. Route types, fresh TypeScript, 115 CI tasks, the guarded 176-page build, and the final isolated `npm ci` passed. The package and both lockfile versions are `0.38.10`. Manual release is pending.
+The [v0.38.11 release candidate](docs/releases/v0.38.11.md#release-candidate) focuses on Learn ThreeD, User Experience, and Documentation. First Project and Getting Started now guide a user from **Tools → Project Tour** to editing a Wall in DetailsCard and checking it after Save and reopen. The affected starter guides and manual import payload use the current controls. Standalone guides link back to the same search and results page. The isolated checks and signed-in walkthrough evidence are tracked in the release record.
 
-GitHub published [v0.38.9 - ThreeD Object and Project Duplication](https://github.com/marty-mcgee/threed-garden/releases/tag/v0.38.9) on November 28, 2026 at 8:55 a.m. Pacific. The latest verified production deployment in the local release records is [v0.38.6](docs/releases/v0.38.6.md#production-status). Current production was outside this local check.
+The Learn landing page features the real Project 20 capture and **Explore the Garden Project** opens its Design view. First Project, three practice guides, library search, and Troubleshooting have direct entry points.
+
+Marty confirmed [v0.38.10 - 2D and 3D Canvas Context Menus](docs/releases/v0.38.10.md#production-status) reached production on November 28, 2026. Local `main` was at `593e1280`. Both canvases offer **Open DetailsCard** for the clicked object, and native Design objects share a movable card with Design Properties fields, Undo, and Save Project. Candidate validation passed all 115 CI tasks, the guarded 176-page build, and the final isolated `npm ci`. The exact deployed commit and post-deployment browser behavior remain independently unverified.
+
+The last verified GitHub Release is [v0.38.9 - ThreeD Object and Project Duplication](https://github.com/marty-mcgee/threed-garden/releases/tag/v0.38.9), published November 28, 2026 at 8:55 a.m. Pacific. GitHub Release publication for v0.38.10 remains unverified.
 
 Marty confirmed [v0.38.5](docs/releases/v0.38.5.md#production-status) reached production with the ThreeD release skill update. [v0.38.4](docs/releases/v0.38.4.md) set Project 20 as the shared App demo destination. Marty confirmed [v0.38.3](docs/releases/v0.38.3.md#production-status) reached production after verifying Canvas Wall duplication and independent Admin Texture copies.
 

@@ -58,6 +58,9 @@ function harness() {
 }
 
 const contracts = load('src/components/learn/learn-public-data.ts', {});
+const navigation = load('src/components/learn/learn-guide-navigation.ts', {
+  '@/libraries/services/learn/contracts': load('src/libraries/services/learn/contracts.ts', {}),
+});
 const row = slug => ({ slug, title: `Guide ${slug}`, summary: `Summary ${slug}`, updatedAt: '2026-10-27T00:00:00.000Z' });
 const page = (slugs, total = slugs.length, offset = 0, limit = 20) => ({
   success: true,
@@ -167,12 +170,19 @@ const respond = (request, body, status = 200) => request.resolve({ ok: status >=
 
   // Render the real public library with mocked icons/UI and the real request hook.
   const libraryHarness = harness(), listeners = new Map();
-  const browser = { location: { hash: '#draw-room' }, addEventListener: (name, callback) => listeners.set(name, callback), removeEventListener: name => listeners.delete(name) };
+  let location = new URL('https://fixture.test/learn#draw-room');
+  const browser = {
+    get location() { return location; },
+    history: { replaceState: (_, __, href) => { location = new URL(href, location); } },
+    addEventListener: (name, callback) => listeners.set(name, callback),
+    removeEventListener: name => listeners.delete(name),
+  };
   const library = load('src/components/learn/LearnGuideLibrary.tsx', {
     react: libraryHarness.react, 'react/jsx-runtime': runtime, 'next/link': { default: 'link' }, 'lucide-react': icons,
+    'next/navigation': { useSearchParams: () => location.searchParams },
     '@/components/settings/ModuleAppearanceProvider': { ModuleIcon: 'module-icon' },
     '@/components/ui/button': { Button: 'button' }, '@/components/ui/card': { Card: 'card', CardContent: 'content' },
-    './LearnGuideReader': { LearnGuideReader: 'reader' }, './learn-public-data': contracts, './use-public-learn': libraryHarness.hook,
+    './LearnGuideReader': { LearnGuideReader: 'reader' }, './learn-public-data': contracts, './learn-guide-navigation': navigation, './use-public-learn': libraryHarness.hook,
   }, { window: browser });
   const draw = () => libraryHarness.render(() => library.LearnGuideLibrary());
   let tree = draw(); assert.match(text(tree), /Loading Learn guides/); assert.equal(one(tree, node => node.type === 'reader').props.slug, 'draw-room');
@@ -195,24 +205,49 @@ const respond = (request, body, status = 200) => request.resolve({ ok: status >=
   assert.match(searched.url, /search=walls/); assert.match(searched.url, /offset=0/); assert(secondPage.options.signal.aborted);
   respond(searched, page(['walls'])); await flush(); respond(secondPage, page(['stale-page'], 25, 20)); await flush(); tree = draw();
   assert.match(text(tree), /Guide walls/); assert.doesNotMatch(text(tree), /stale-page/);
+  assert.equal(location.search, '?search=walls');
+  assert.equal(location.hash, '#draw-room');
   button(tree, 'Clear').props.onClick(); draw(); respond(libraryHarness.requests.shift(), { error: 'private storage error' }, 503); await flush(); tree = draw();
   assert.match(text(tree), /could not be loaded/); assert.doesNotMatch(text(tree), /private storage error|Guide walls/);
   button(tree, 'Retry guides').props.onClick(); draw(); respond(libraryHarness.requests.shift(), page([])); await flush(); tree = draw();
   assert.match(text(tree), /No Guides are available/); assert.doesNotMatch(text(tree), /Prepare Model Files/);
   browser.location.hash = '#how-to'; listeners.get('hashchange')(); tree = draw(); assert.equal(all(tree, node => node.type === 'reader').length, 0);
+  // Simulate landing again from a standalone guide with the earlier search and page.
+  const returnQuery = '?search=walls+%26+roofs&limit=40&offset=40';
+  location = new URL('/learn' + returnQuery + '#how-to', location);
+  tree = draw();
+  const restored = libraryHarness.requests.shift();
+  assert.match(restored.url, /limit=40&offset=40&search=walls\+%26\+roofs/);
+  assert.equal(one(tree, node => node.type === 'input').props.value, 'walls & roofs');
+  respond(restored, page(['draw-room'], 60, 40, 40)); await flush(); tree = draw();
+  assert.match(text(tree), /Page\s+2\s+of\s+2/);
+  const reopenedGuide = one(tree, node => node.type === 'link' && node.props.href.startsWith('/learn/guides/'));
+  assert.equal(reopenedGuide.props.href, '/learn/guides/draw-room' + returnQuery);
   libraryHarness.unmount(); assert.equal(listeners.size, 0);
 
   const readerHarness = harness(); let slug = 'published';
   const reader = load('src/components/learn/LearnGuideReader.tsx', {
     react: readerHarness.react, 'react/jsx-runtime': runtime, 'next/link': { default: 'link' }, 'lucide-react': icons,
     '@/components/settings/ModuleAppearanceProvider': { ModuleIcon: 'module-icon' }, '@/components/ui/button': { Button: 'button' },
-    './LearnMarkdown': { LearnMarkdown: 'markdown' }, './LearnGuideIllustration': { LearnGuideIllustration: 'illustration' },
+    './LearnMarkdown': { LearnMarkdown: 'markdown' }, './LearnGuideIllustration': { LearnGuideIllustration: 'illustration' }, './learn-guide-navigation': navigation,
     './learn-public-data': contracts, './use-public-learn': readerHarness.hook,
   });
   const read = () => readerHarness.render(() => reader.LearnGuideReader({ slug }));
   assert.match(text(read()), /Loading guide/); respond(readerHarness.requests.shift(), detail('published')); await flush();
   tree = read(); assert.equal(one(tree, node => node.type === 'markdown').props.content, 'Private-to-response body published');
-  slug = 'draw-room'; tree = read();
+  const guideParams = new URL(reopenedGuide.props.href, location).searchParams;
+  const guideRoute = load('src/app/learn/guides/[slug]/page.tsx', {
+    'react/jsx-runtime': runtime, '@/components/learn/LearnGuideReader': { LearnGuideReader: 'reader' },
+    '@/components/learn/learn-guide-navigation': navigation,
+  });
+  const guidePage = await guideRoute.default({ params: Promise.resolve({ slug: 'draw-room' }), searchParams: Promise.resolve(Object.fromEntries(guideParams)) });
+  const readerParams = one(guidePage, node => node.type === 'reader').props;
+  tree = readerHarness.render(() => reader.LearnGuideReader(readerParams));
+  assert.equal(one(tree, node => node.type === 'link').props.href, '/learn' + returnQuery + '#how-to');
+  assert.deepEqual(navigation.readLearnGuideNavigation(key => ({ search: ['ambiguous'], limit: '5', offset: '1000001' })[key]),
+    navigation.readLearnGuideNavigation(() => undefined));
+  slug = 'draw-room';
+  tree = read();
   assert.equal(all(tree, node => node.type === 'illustration').length, 0, 'Loading cannot reveal a stale guide illustration');
   respond(readerHarness.requests.shift(), detail('draw-room')); await flush(); tree = read();
   assert.equal(one(tree, node => node.type === 'illustration').props.topic, 'draw-room');
@@ -224,5 +259,5 @@ const respond = (request, body, status = 200) => request.resolve({ ok: status >=
   slug = 'temporary-error'; read(); respond(readerHarness.requests.shift(), null, 503); await flush(); tree = read(); assert.match(text(tree), /could not be loaded/);
   button(tree, 'Retry guide').props.onClick(); read(); respond(readerHarness.requests.shift(), detail('temporary-error')); await flush(); assert.equal(all(read(), node => node.type === 'markdown').length, 1);
   slug = '../invalid'; assert.match(text(read()), /Guide not found/); assert.equal(readerHarness.requests.length, 0); readerHarness.unmount();
-  console.log('PASS Learn public: safe GFM, fourteen illustrated starter topics, accessible local SVG assets, authored-image preservation, summary paging/search, legacy anchors, stale loads, retry/empty/error states and publication gating (mock HTTP; no server).');
+  console.log('PASS Learn public: safe GFM, fourteen illustrated starter topics, accessible local SVG assets, authored-image preservation, summary paging/search and guide return, legacy anchors, stale loads, retry/empty/error states and publication gating (mock HTTP; no server).');
 })().catch(error => { console.error(error); process.exitCode = 1; });

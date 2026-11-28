@@ -60,13 +60,15 @@ There is no seed on startup, schema creation, page load or public read, and no s
 
 The main `/learn` page leads with **Browse guides** and **Start your first Project**, followed by a separate garden demo link. Topic shortcuts lead to first-Project instructions, guides, troubleshooting and App information. **Open Project workspace** opens the existing workspace; creation and Save still require the appropriate account and ownership. Each published guide has a distinct **Read guide** button.
 
-The guide library defaults to 20 records per page, so the fourteen starter guides fit together when published. Visitors can choose 20, 40 or 60; pagination controls appear only when needed. Search, publication checks and legacy guide anchors retain their existing behavior.
+The guide library defaults to 20 records per page, so the fourteen starter guides fit together when published. Visitors can choose 20, 40, or 60 records. The URL carries the submitted search, page size, and result offset to the standalone reader. **Back to Learn guides** returns to those results. Legacy guide anchors still open the on-page reader, and existing publication checks govern both routes.
 
 ## Visual guides
 
 The [Learn Art Image Development Requirement](LEARN_ART_IMAGE_REQUIREMENT.md) uses captures of actual App screens to document the interface. Created illustrations are supporting material only. It covers capture context, accuracy, accessibility and shared presentation. The existing topic SVGs below remain conceptual support illustrations; they are not actual screen captures.
 
-The public reader and Admin preview share topic-specific, conceptual illustrations for all fourteen starter-guide slugs. The Learn landing page also illustrates the first Project and the four peer Top Modules. These are explanatory drawings, not screenshots or additional interactive controls.
+The Learn landing page opens with the [Project 20 App capture](../../public/learn/screenshots/inglenook-home-design-project-20.webp). **Explore the Garden Project** uses the shared `APP_DEMO_HREF` to open that Project in Design view. The page links to the First Project walkthrough, and its practice links open the matching Guides in the on-page reader.
+
+The public reader and Admin preview share topic-specific artwork for all fourteen starter-guide slugs. The reader shows an actual App capture where one is mapped and uses conceptual drawings for the remaining topics.
 
 The SVG assets live in [public/learn/illustrations](../../public/learn/illustrations). Their accessible descriptions and captions are maintained in [guide-illustrations.ts](../../src/components/learn/guide-illustrations.ts); [LearnGuideIllustration](../../src/components/learn/LearnGuideIllustration.tsx) reserves image dimensions and scales each image to its container. README and the linked user/help Markdown reuse those same assets.
 

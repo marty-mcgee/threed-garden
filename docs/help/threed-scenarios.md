@@ -20,7 +20,7 @@ The detail view shows the Project's current active ThreeD asset inventory. Its c
 ## Open a saved Scenario in the Scene
 
 1. Open the Project at `/dashboard/scene`.
-2. Choose **Setup → Scenarios**, then **Choose Scenario**. The chooser lists active saved Scenarios for this Project.
+2. Choose **Tools → Scenarios**, then **Choose Scenario**. The chooser lists active saved Scenarios for this Project.
 3. Review the loaded **Scenario type**, **Field Model** or **Environment Model**, and **Sensor Group** where applicable.
 4. Resolve missing or inactive references. The Setup checks describe available assignments; check actual placement and interaction separately.
 5. When setup is ready, choose **Open Scenario**.
@@ -75,6 +75,6 @@ A ball saved inside a Sensor does not count again merely because the Project rel
 
 **Environment → Show Physics Debug** displays active collider wireframes and focused Sensor guides. Counts can continue while those outlines are hidden.
 
-**Setup → Project Tour** opens separate getting-started guidance. Opening it closes the Scenarios panel, and opening Scenarios closes the Tour. Project Assets remains independently available. Instruction and Sensor overlays adjust around open panels; dimmed controls cannot receive input until the higher-priority panel closes.
+**Tools → Project Tour** opens getting-started guidance. Opening it closes the Scenarios panel, and opening Scenarios closes the Tour. Project Assets remains independently available. Instruction and Sensor overlays adjust around open panels; dimmed controls cannot receive input until the higher-priority panel closes.
 
 Related details: [ThreeD controls](../users/THREED_CONTROLS.md), [Physics Sensors and Sensor Groups](../developers/THREED_PHYSICS_SENSORS.md), and the [Scenario implementation record](../plans/v0.20.5.md).

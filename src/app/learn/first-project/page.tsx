@@ -25,16 +25,16 @@ export default function FirstProjectPage() {
         <figcaption className="text-sm text-muted-foreground">Create a Project from a Template — actual App screenshot supplied November 14, 2026. ThreeD Starter is selected; enter a Project Name to enable Create &amp; Open Project. Select the image to inspect the controls at full size.</figcaption>
       </figure>
       <ol className="list-decimal space-y-2 pl-5">
-        <li><Link className="underline" href="/dashboard/scene">Open the Project workspace</Link>. Use Select Project, then Create New Project. If a Project is already open, choose New Project from its menu. Select ThreeD Starter, enter a Project Name, then Create &amp; Open Project. Tools &gt; Project Tour helps with initial setup.</li>
-        <li>Choose 3D and practice dragging to orbit and scrolling to zoom. Choose Design to reveal the drawing plan below the Scene.</li>
-        <li>Choose Wall in the plan toolbar and click two points. Choose Select, click the wall and change Height in Properties. Expect the wall to update in both views.</li>
-        <li>Choose Save ThreeD Project from the Project menu or use the Save icon. Wait for confirmation; read any error before leaving.</li>
-        <li>Return to Dashboard and open that Project again. Choose Design, select the wall from Architecture in Project Assets and confirm the saved height. You should still be able to edit it.</li>
+        <li>On <Link className="underline" href="/dashboard">Dashboard</Link>, choose <strong>Create Project</strong>. In the Project workspace, you can also use <strong>Select Project → Create New Project</strong> or choose <strong>New Project</strong> from the menu of a Project you own. Select <strong>ThreeD Starter</strong>, enter a <strong>Project Name</strong>, then choose <strong>Create &amp; Open Project</strong>.</li>
+        <li>Open <strong>Tools → Project Tour</strong> for setup guidance. Choose <strong>Design</strong> to show the 2D Design Canvas below the 3D Scene.</li>
+        <li>Choose <strong>Wall</strong> in the 2D toolbar and click two points. Switch to <strong>Select</strong>, right-click the Wall, and choose <strong>Open DetailsCard</strong>. You can also select the Wall under <strong>Project Assets → Architecture</strong>. Change <strong>Height</strong> in the card and check the result in the 3D Scene.</li>
+        <li>Choose <strong>Save ThreeD Project</strong> from the Project menu or use the toolbar Save icon. Wait for <strong>ThreeD Project saved</strong> before leaving. If an error appears, read it and keep your draft open.</li>
+        <li>Return to <Link className="underline" href="/dashboard">Dashboard</Link> and reopen your Project. Choose <strong>Design</strong>, select the Wall under <strong>Project Assets → Architecture</strong>, and check its saved height in DetailsCard.</li>
       </ol>
       <p className="text-sm text-muted-foreground">No account yet? <Link href={APP_DEMO_HREF} className="underline">Explore the Garden Project</Link> for orbit and zoom, or browse public Projects from Dashboard. Public access does not grant permission to save changes.</p>
       <div className="flex flex-wrap gap-3">
         <Button asChild variant="success" size="lg" className={actionClassName}><Link href="/dashboard/scene"><Rocket aria-hidden="true" />Open Project workspace<ArrowRight aria-hidden="true" /></Link></Button>
-        <Button asChild variant="outline" size="lg" className={actionClassName}><a href="/learn"><BookOpen aria-hidden="true" />Choose a guide</a></Button>
+        <Button asChild variant="outline" size="lg" className={actionClassName}><Link href="/learn#how-to"><BookOpen aria-hidden="true" />Choose a guide</Link></Button>
       </div>
     </CardContent></Card>
   </main>;

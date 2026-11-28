@@ -8,7 +8,7 @@ A **Simulation** runs supported Actions through a Project's participating ThreeD
 
 *Conceptual illustration: Open Scenario provides guidance; Run Simulation executes supported Actions.*
 
-1. Open **Admin → ThreeD → Simulations** and choose **Add Simulation**. From a Project's **Setup → Simulations** controls, **Create Simulation** opens the same Admin creation workflow with the available Project context.
+1. Open **Admin → ThreeD → Simulations** and choose **Add Simulation**. From a Project's **Tools → Simulations** controls, **Create Simulation** opens the same Admin creation workflow with the available Project context.
 2. Choose an owned Project and its assigned ThreeD module, then enter a name and slug.
 3. Choose saved Project participants. For Soccer, use the same movable Character and target ball for **Run to target ball** and **Kick ball (foot contact)**.
 4. In **Actions**, set order, timeouts and Stop/Continue behavior. A blocked or interrupted approach always stops; Continue applies to failed kicks.
@@ -33,7 +33,7 @@ Preview movement remains inside this Canvas. It does not change the Project Scen
 
 ## Run in the Project
 
-1. Open the Project at `/dashboard/scene`, then **Setup → Simulations**.
+1. Open the Project at `/dashboard/scene`, then **Tools → Simulations**.
 2. Select an available saved Simulation. Use **Refresh Simulations** after changing a definition; refresh does not run Actions or reload the Scene.
 3. Read any disabled-state guidance. Finish placement or editing and resolve missing participants, mappings or Sensors.
 4. Choose **Run Simulation**. Read the current Action and completion, failure, cancellation or timeout feedback.

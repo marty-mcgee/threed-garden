@@ -8,12 +8,12 @@ Start at **Learn ThreeD** (`/learn`) for guided tasks, or open **Dashboard** (`/
 
 *Conceptual illustration: Start with one small change you can save and verify.*
 
-1. Sign in at `/auth/sign-in`, or choose **Create an account** there if you are new. Then choose **Create Project** on Dashboard. In the Project workspace, use **Select Project → Create New Project**; if a Project is already open, its menu offers **New Project**.
+1. Sign in at `/auth/sign-in`, or choose **Create an account** there if you are new. Then choose **Create Project** on Dashboard. In the Project workspace, you can also use **Select Project → Create New Project** or choose **New Project** from the menu of a Project you own.
 2. Enter a **Project Name**, choose **ThreeD Starter**, then select **Create & Open Project**. Choose the Public Project setting deliberately; owning a Project is still required to edit and save it.
-3. Open **Setup → Project Tour** for initial guidance. Use **3D** to explore the Scene or **Design** to open its editable plan.
-4. Make one small change: draw a wall in Design, or use **Add → Models** to place an available Library Model.
-5. Choose **Save ThreeD Project** in the Project menu, or the far-right Save icon. Wait for confirmation before leaving.
-6. Reopen the same Project from Dashboard and inspect the saved change.
+3. Open **Tools → Project Tour** for initial guidance. Choose **Design** to show the 2D Design Canvas below the 3D Scene.
+4. Choose **Wall** and click two points. Switch to **Select**, right-click the Wall, and choose **Open DetailsCard**. You can also select it under **Project Assets → Architecture**. Change **Height** in the card and check the result in the 3D Scene.
+5. Choose **Save ThreeD Project** in the Project menu or use the toolbar Save icon. Wait for **ThreeD Project saved** before leaving.
+6. Reopen the same Project from Dashboard. In **Design**, select the Wall under **Project Assets → Architecture** and check its saved height in DetailsCard.
 
 The Home garden demo supports orbit and zoom; it is an illustration, not a saved Project editor. Viewing another person's public Project does not grant permission to change it.
 

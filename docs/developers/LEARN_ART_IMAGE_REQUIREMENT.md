@@ -50,7 +50,7 @@ The current shared implementation is documented in [Learn visual authoring](THRE
 The existing v0.31.3 topic images remain conceptual support illustrations. This requirement does not reclassify them as screenshots or claim that every guide already has an actual screen capture.
 
 - Shared App/Markdown artwork lives in [public/learn/illustrations](../../public/learn/illustrations). Repository-only artwork can remain in [docs/images/illustrations](../images/illustrations).
-- [guide-illustrations.ts](../../src/components/learn/guide-illustrations.ts) maps recognized topics to their alternative text and captions. [LearnGuideIllustration](../../src/components/learn/LearnGuideIllustration.tsx) renders them in the public reader, landing page and Admin preview.
+- [guide-illustrations.ts](../../src/components/learn/guide-illustrations.ts) maps recognized topics to their alternative text and captions. [LearnGuideIllustration](../../src/components/learn/LearnGuideIllustration.tsx) renders them in the public reader and Admin preview. The [Learn landing preview](../../src/components/learn/LearnPreview.tsx) shows the actual Project 20 workspace capture.
 - Known starter-guide slugs gain their matching image through presentation. Existing database Markdown remains authoritative; an artwork change does not require another starter import or a content rewrite.
 - A custom guide can include an appropriate image through ordinary Markdown. New custom slugs receive no unrelated automatic picture. Referencing the matching built-in asset in the body suppresses its automatic copy.
 - App image URLs use `/learn/illustrations/<topic>.svg`. Repository Markdown uses the appropriate relative path to the same file. Verify both consumers when sharing an asset.

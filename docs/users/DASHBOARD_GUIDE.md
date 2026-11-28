@@ -21,15 +21,15 @@ Sign in and create your own Project to edit and save. Other people's public Proj
 | **3D, Design, 2D, Combined** | Switch views of the same Project. Design includes the editable architectural plan; 2D is the geographic Map. |
 | **Assets** | Open Project Assets to select instances already in this Project. |
 | **Add** | Place Shapes, Models, Characters, FarmBots, Beds or Plantings using their available workflows. In 2D-only mode, use **Add Model** for Map placement. |
-| **Setup → Project Tour** | Review initial Project guidance. |
-| **Setup → Scenarios / Simulations** | Open plan guidance or supported Action runs. |
-| **Environment** | Adjust Scene presentation, Ground Map, camera and Layers. |
+| **Tools → Project Tour** | Review initial Project guidance. |
+| **Tools → Scenarios / Simulations** | Open plan guidance or supported Action runs. |
+| **Scene** | Adjust Scene presentation, Ground Map, camera and Layers. |
 | **Weather** | View the Project's Weather overlay. |
 | **Save** | Save the complete supported ThreeD Project snapshot. |
 
 Open **Scene > Scene Setup** to see the ground surface and its dimensions. For procedural ground, choose **Manual** to enter a side length and elevation in Project units. Drag the Scene Setup title or focus it and use the arrow keys to move the panel. Use **Save Project** at the bottom to retain the settings and panel position. The same panel contains Ground Map, Lighting and Environment Model. **Choose Environment Model** opens the Model Library.
 
-Hover or focus an icon to read its tooltip. An active placement/repositioning operation appears in the header; its X cancels that operation. **Setup → Reset Overlay Positions** restores overlay placement when panels are difficult to find.
+Hover or focus an icon to read its tooltip. An active placement or repositioning operation appears in the header. Use its X button to cancel the operation.
 
 Modules must be enabled for the Project, and assets must meet their module's activity, assignment and access requirements. An Active Library record does not appear in every Project automatically.
 
@@ -44,7 +44,7 @@ Modules must be enabled for the Project, and assets must meet their module's act
 1. Open your Project and choose **Design**. Project Assets and Design Properties occupy the left side; the Scene is above the plan on the right. Drag the horizontal divider to resize the rows.
 2. Use the tools at the **upper-right inside the 2D canvas**. **Wall** places connected wall segments; **Floor** completes a polygon after at least three corners. Finish Floor, Enter or the first corner finishes it; Escape cancels the draft.
 3. Place **Door** or **Window** on a wall with enough space. **Roof** supports Flat, Shed and Gable forms; **Skylight** and **Roof Cutout** place supported openings on a host roof.
-4. Select an architectural object in either view or under **Project Assets → Architecture**, then edit its supported **Design Properties**. Drawing defaults affect new geometry; selected-object Properties edit existing geometry.
+4. Right-click an architectural object in either canvas and choose **Open DetailsCard**, or select it under **Project Assets → Architecture**. Edit its supported fields in the card. In Design, you can also select it and edit its fields in **Design Properties**.
 5. Choose **Design settings → Project measurement units**. Imperial uses inch inputs and foot rulers; Metric uses centimetre inputs and metre rulers. Rotation uses degrees. Changing units does not resize objects.
 6. Use **Undo** or **Redo** to review an edit, then **Save ThreeD Project**.
 
@@ -99,7 +99,7 @@ A legacy plan import does not restore catalog Models, their assets or every old 
 
 Movable Characters expose **Take Control** and **Release Control** in their DetailsCard. Use the [Character controls](THREED_CONTROLS.md#characters) guide for movement, compatible Animation assignments and supported target interactions.
 
-A **Scenario** is a plan: **Setup → Scenarios → Open Scenario** displays setup guidance. A **Simulation** executes supported Actions and collects Results: open **Setup → Simulations**, choose a saved definition and use **Run Simulation**. A Scenario is not required.
+Use **Tools → Scenarios → Open Scenario** to display plan guidance. To run supported Actions and collect Results, open **Tools → Simulations**, choose a saved definition, and use **Run Simulation**. A Simulation can run without a Scenario.
 
 The current Scene runner supports Run to target ball and Kick ball with one Character and one ball. Owner runs save Results; public visitor runs remain local. **Retry result save** saves the same attempt without rerunning Actions. Read the [Scenario guide](../help/threed-scenarios.md) and [Simulation guide](../help/threed-simulations.md) before preparing a run.
 
