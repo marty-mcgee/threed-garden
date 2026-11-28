@@ -16,9 +16,29 @@ async function main() {
   const source = `import React from 'react';import{createRoot}from'react-dom/client';import{createPortal}from'react-dom';
 import{DesignEditor}from'./src/components/threed/design/DesignEditor';import{DesignWorkspace}from'./src/components/threed/design/DesignWorkspace';
 import{ProjectHeaderMenu}from'./src/components/map/header/ProjectHeaderMenu';import{ProjectSceneToolbar}from'./src/components/map/header/ProjectSceneToolbar';
+import{ProjectMediaViewer}from'./src/components/map/panels/ProjectMediaViewer';
+import{ProjectMultimediaOverlay}from'./src/components/map/panels/ProjectMultimediaOverlay';
+import{ProjectSelectorDialog}from'./src/components/map/panels/ProjectSelectorDialog';
 import{projectArchitectureDraft,reconcileArchitectureSelection}from'./src/libraries/services/threed/design/project-architecture';import{validateDesign,newDesign}from'./src/libraries/services/threed/design/document';
 const doc=validateDesign({...newDesign(),nodes:[{id:'a',x:1,z:1},{id:'b',x:5,z:1}],walls:[{id:'wall',levelId:'ground',start:'a',end:'b',height:2.4,thickness:.15,elevation:0}]});
 window.__mounts=0;function Scene(){const[token]=React.useState(()=>++window.__mounts);return <div data-testid="scene">Scene {token}</div>}
+function ProjectChooserFixture(){
+ const [open,setOpen]=React.useState(false);
+ const [menuOpen,setMenuOpen]=React.useState(false);
+ const [multimediaOpen,setMultimediaOpen]=React.useState(true);
+ const [viewerOpen,setViewerOpen]=React.useState(true);
+ return <main data-testid="project-scene-workspace" className="relative h-dvh backdrop-blur-sm">
+  <div className="threed-project-toolbar relative z-50">
+   <ProjectHeaderMenu selectedProjectId="15" projectName="Current Project" isOpen={menuOpen} environments={[]}
+    onTrigger={()=>setMenuOpen(value=>!value)} onDismiss={()=>setMenuOpen(false)}
+    onChooseProject={()=>{setMenuOpen(false);setOpen(true)}}/>
+  </div>
+  <ProjectSelectorDialog open={open} onOpenChange={setOpen} onSelect={()=>{}} onCreateNew={()=>{}}/>
+  <ProjectMultimediaOverlay projectId="15" open={multimediaOpen} onClose={()=>setMultimediaOpen(false)}/>
+  {viewerOpen&&<ProjectMediaViewer presented kind="image" name="Floor plan" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3C/svg%3E"
+   initialView={{left:30,top:52,width:960,height:420,zoom:225}} onClose={()=>setViewerOpen(false)}/>}
+ </main>;
+}
 function Fixture(){const[draft,setDraft]=React.useState(()=>projectArchitectureDraft({version:1,document:doc})),[host,setHost]=React.useState(null),[assets,setAssets]=React.useState(false),[readOnly,setReadOnly]=React.useState(false),[containerWidth,setContainerWidth]=React.useState(null),[designActive,setDesignActive]=React.useState(true),[headerOpen,setHeaderOpen]=React.useState(false),[addOpen,setAddOpen]=React.useState(false),[toolsOpen,setToolsOpen]=React.useState(false);
 window.__designActive=setDesignActive;window.__draft=draft;window.__readOnly=setReadOnly;window.__containerWidth=setContainerWidth;window.__selectWall=()=>setDraft(d=>({...d,selected:'wall'}));
 const change=React.useCallback(update=>setDraft(d=>reconcileArchitectureSelection(update(d))),[]),visibility=React.useCallback(()=>{},[]),preview=React.useCallback(()=>{},[]);
@@ -26,7 +46,13 @@ return <main data-testid="project-scene-workspace" style={containerWidth?{width:
 <section id="project-weather-overlay" className="pointer-events-none absolute right-2 top-[38px] h-96 w-80 max-w-[calc(100%-1rem)] overflow-hidden">Fixture overlay</section>
 {host&&createPortal(assets?<div data-testid="assets" className="threed-workspace-panel threed-scene-sidebar-size h-full border p-2"><button id="assets-close" onClick={()=>setAssets(false)}>Close Assets</button><input aria-label="Asset search"/></div>:null,host)}
 <DesignWorkspace active={designActive} assetsHostRef={setHost} split={45} onSplitChange={()=>{}} editor={<DesignEditor canSave={!readOnly} scene={{projectId:15,projectName:'Fixture',draft,onChange:change,onSave:async()=>{},saving:false,onPreview:preview,onVisibility:visibility}}/>}><Scene/></DesignWorkspace></main>}
-createRoot(document.getElementById('root')).render(<Fixture/>);`;
+window.fetch=async url=>{
+ if(url==='/api/map/projects')return Response.json({projects:[{id:15,name:'Fixture Project'}]});
+ throw Error('Unexpected fixture request: '+url);
+};
+const root=createRoot(document.getElementById('root'));
+window.__showWorkspaceFixture=()=>root.render(<Fixture/>);
+root.render(<ProjectChooserFixture/>);`;
   const bundle = (await require('esbuild').build({
     stdin: { contents: source, resolveDir: root, loader: 'tsx' },
     bundle: true,
@@ -42,6 +68,8 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`;
         build.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({ contents: 'export default()=>()=>null;', loader: 'js' }));
         build.onResolve({ filter: /^next\/link$/ }, args => ({ path: args.path, namespace: 'mock-link' }));
         build.onLoad({ filter: /.*/, namespace: 'mock-link' }, () => ({ resolveDir: root, contents: 'import React from "react";export default p=>React.createElement("a",p,p.children);', loader: 'js' }));
+        build.onResolve({ filter: /^next-auth\/react$/ }, () => ({ path: 'session', namespace: 'mock-session' }));
+        build.onLoad({ filter: /.*/, namespace: 'mock-session' }, () => ({ contents: 'export function useSession(){return {status:"loading"}}' }));
       },
     }],
     logLevel: 'silent',
@@ -71,6 +99,48 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`;
     const evaluate = async expression => { const r = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); assert(!r.exceptionDetails, JSON.stringify(r.exceptionDetails)); return r.result.value; };
     await call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 844, deviceScaleFactor: 1, mobile: false });
     await call('Page.navigate', { url: pathToFileURL(fixture).href });
+    const viewer = "document.querySelector('button[aria-label=\"Close Media viewer\"]')?.closest('section')";
+    for (let i = 0; i < 80 && !await evaluate(`!!${viewer}`); i++) await delay(100);
+    const viewerPoint = 'document.elementFromPoint(330, 125)';
+    const multimedia = "document.getElementById('project-multimedia-overlay')";
+    const multimediaPoint = 'document.elementFromPoint(innerWidth - 32, 55)';
+    assert(await evaluate(`(window.__viewer=${viewer})?.contains(${viewerPoint})`), 'The open Media viewer owns the backdrop test point before opening Choose Project');
+    assert(await evaluate(`(window.__multimedia=${multimedia})?.contains(${multimediaPoint})`), 'The open Project Multimedia panel owns its backdrop test point before opening Choose Project');
+    const clickProjectMenuButton = async label => {
+      const point = await evaluate(`(()=>{
+        const button=[...document.querySelectorAll('button')].find(item=>item.textContent.trim()===${JSON.stringify(label)});
+        const bounds=button.getBoundingClientRect(), x=bounds.x+bounds.width/2, y=bounds.y+bounds.height/2;
+        const media=window.__viewer.getBoundingClientRect();
+        return {x,y,hit:button.contains(document.elementFromPoint(x,y)),overlapsViewer:x>media.left&&x<media.right&&y>media.top&&y<media.bottom};
+      })()`);
+      if (label === 'Choose Project') assert(point.overlapsViewer, 'The Media viewer overlaps the Choose Project row in this fixture');
+      assert(point.hit, `A pointer click reaches the ${label} button`);
+      await call('Input.dispatchMouseEvent', { type: 'mousePressed', x: point.x, y: point.y, button: 'left', clickCount: 1 });
+      await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1 });
+    };
+    await clickProjectMenuButton('Current Project');
+    await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab' });
+    assert(await evaluate("!!document.activeElement.closest('[popover=manual]')"), 'Tab from the Project button enters the open menu');
+    await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
+    assert(await evaluate("!document.querySelector('[popover=manual]')&&document.activeElement.textContent.trim()==='Current Project'"), 'Escape closes the menu and returns focus to the Project button');
+    await clickProjectMenuButton('Current Project');
+    await clickProjectMenuButton('Choose Project');
+    const dialog = "document.querySelector('[data-slot=dialog-content]')";
+    for (let i = 0; i < 40 && !await evaluate(`Boolean(${dialog}?.textContent.includes('Fixture Project'))`); i++) await delay(50);
+    await delay(250);
+    assert(await evaluate(`(()=>{
+      const input=${dialog}.querySelector('input');
+      const {x,y,width,height}=input.getBoundingClientRect();
+      return input===document.elementFromPoint(x+width/2,y+height/2);
+    })()`), 'Choose Project search is physically reachable in front of the open Media viewer');
+    assert(await evaluate(`${viewerPoint}?.dataset.slot==='dialog-overlay'`), 'Choose Project backdrop covers the open Media viewer');
+    assert(await evaluate(`${multimediaPoint}?.dataset.slot==='dialog-overlay'`), 'Choose Project backdrop covers the Project Multimedia panel');
+    await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
+    for (let i = 0; i < 40 && await evaluate(`!!${dialog}`); i++) await delay(50);
+    assert(await evaluate(`!(${dialog})&&window.__viewer===${viewer}&&window.__viewer.contains(${viewerPoint})`), 'Escape dismisses Choose Project and exposes the same Media viewer');
+    assert(await evaluate(`window.__multimedia===${multimedia}&&window.__multimedia.contains(${multimediaPoint})`), 'Escape exposes the same Project Multimedia panel');
+    console.log('PASS Project menu opens Choose Project above both Multimedia overlays. Escape reveals both.');
+    await evaluate('window.__showWorkspaceFixture()');
     for (let i = 0; i < 80 && !await evaluate('!!window.__draft'); i++) await delay(100);
     assert(await evaluate('!!window.__draft'), 'Actual editor mounts: '+await evaluate('window.__error')); await delay(150);
     await evaluate(`window.__plan=document.querySelector('[data-testid="home-plan"]');window.__scene=document.querySelector('[data-testid="scene"]');void 0;`);
@@ -99,9 +169,9 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`;
       console.log('PASS actual responsive panel layout at ' + width + 'px');
       for (const label of ['Add', 'A Project with']) {
         await evaluate(`Array.from(document.querySelectorAll('.threed-project-toolbar button')).find(b=>b.textContent.trim().startsWith(${JSON.stringify(label)})).click()`); await delay(80);
-        assert(await evaluate(`(()=>{const menu=Array.from(document.querySelectorAll('.threed-project-toolbar .threed-workspace-panel')).find(e=>getComputedStyle(e).position==='absolute');if(!menu)return false;const b=menu.getBoundingClientRect();return b.left>=7&&b.right<=innerWidth-7&&b.top>=0&&b.bottom<=innerHeight-7&&menu.scrollHeight>=menu.clientHeight})()`), 'Custom menu stays reachable at ' + width + ': ' + label);
-        if (label === 'Add') await evaluate(`Array.from(document.querySelectorAll('.threed-project-toolbar button')).find(b=>b.textContent.trim()==='Add').click()`);
-        else { await call('Input.dispatchKeyEvent', {type:'keyDown',key:'Escape',code:'Escape'}); await evaluate(`Array.from(document.querySelectorAll('.threed-project-toolbar button')).find(b=>b.textContent.includes('A Project with')).click()`); }
+        const menuSelector = '.threed-project-toolbar .threed-workspace-panel' + (label === 'Add' ? ':not([popover])' : '[popover=manual]');
+        assert(await evaluate(`(()=>{const menu=document.querySelector(${JSON.stringify(menuSelector)});if(!menu)return false;const b=menu.getBoundingClientRect();return b.left>=7&&b.right<=innerWidth-7&&b.top>=0&&b.bottom<=innerHeight-7&&menu.scrollHeight>=menu.clientHeight})()`), 'Custom menu stays reachable at ' + width + ': ' + label);
+        await evaluate(`Array.from(document.querySelectorAll('.threed-project-toolbar button')).find(b=>b.textContent.trim().startsWith(${JSON.stringify(label)})).click()`);
       }
     }
     await call('Emulation.setTouchEmulationEnabled', { enabled: true });

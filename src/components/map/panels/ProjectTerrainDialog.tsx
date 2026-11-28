@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Copy } from 'lucide-react';
 import { generateTerrainDefinition, parseTerrainDefinition, type ProjectTerrainSurface, type TerrainDefinition } from '@/libraries/services/threed/terrains/terrain-core';
+import { ProjectAssetCopyDialog, type ProjectAssetCopyAttempt } from './ProjectAssetCopyDialog';
 
 interface TerrainListItem {
   id: number;
@@ -18,7 +20,37 @@ interface Props {
   onClose: () => void;
 }
 
-export function ProjectTerrainDialog({ open, projectId, modules, surface, onChange, onClose }: Props) {
+async function readSavedTerrain(id: number) {
+  const response = await fetch(`/api/threed/terrains?id=${id}`, { cache: 'no-store' });
+  const result = await response.json();
+  if (!response.ok || !result.success || result.data?.id !== id) throw new Error(result.error || 'Could not load Terrain.');
+  const terrain = result.data as { name: string; revisions: Array<TerrainDefinition & { revision: number }> };
+  if (!terrain.revisions[0]) throw new Error('Terrain has no saved revision.');
+  return terrain;
+}
+
+async function readTerrainList(): Promise<TerrainListItem[]> {
+  const response = await fetch('/api/threed/terrains', { cache: 'no-store' });
+  const result = await response.json();
+  if (!response.ok || !result.success) throw new Error(result.error || 'Could not load Terrains.');
+  return result.data;
+}
+
+async function readTerrainSummary(id: number): Promise<TerrainListItem> {
+  const terrain = await readSavedTerrain(id);
+  return {
+    id,
+    name: terrain.name,
+    revision: terrain.revisions[0].revision,
+  };
+}
+
+export function ProjectTerrainDialog(props: Props) {
+  const attempts = useRef(new Map<string, ProjectAssetCopyAttempt>());
+  return props.open ? <TerrainPicker key={props.projectId} {...props} attempts={attempts.current} /> : null;
+}
+
+function TerrainPicker({ projectId, modules, surface, onChange, onClose, attempts }: Props & { attempts: Map<string, ProjectAssetCopyAttempt> }) {
   const [items, setItems] = useState<TerrainListItem[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [selectedRevision, setSelectedRevision] = useState<number | null>(null);
@@ -28,26 +60,30 @@ export function ProjectTerrainDialog({ open, projectId, modules, surface, onChan
   const [moduleId, setModuleId] = useState(modules[0]?.id ?? 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [copySource, setCopySource] = useState<TerrainListItem | null>(null);
 
   useEffect(() => {
-    if (!open) return;
     let active = true;
     setModuleId(surface?.placement.threedId ?? modules[0]?.id ?? 0);
     setSelectedId(surface?.placement.terrainId ?? null);
     setSelectedRevision(surface?.placement.terrainRevision ?? null);
     setSelectedDefinition(surface?.definition ?? null);
     setError('');
-    void fetch('/api/threed/terrains', { cache: 'no-store' })
-      .then(async response => {
-        const result = await response.json();
-        if (!response.ok || !result.success) throw new Error(result.error || 'Could not load Terrains.');
-        if (active) setItems(result.data);
+    void readTerrainList()
+      .then(async owned => {
+        if (!active) return;
+        setItems(owned);
+        const pinnedId = surface?.placement.terrainId;
+        if (pinnedId && !owned.some(item => item.id === pinnedId)) {
+          const item = await readTerrainSummary(pinnedId);
+          if (active) setItems(current => [...current, item]);
+        }
       })
       .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'Could not load Terrains.'); });
     return () => { active = false; };
-  }, [open, projectId, modules, surface]);
+  }, [projectId, modules, surface]);
 
-  if (!open) return null;
+  const selectedItem = items.find(item => item.id === selectedId);
   const preview = selectedDefinition ?? generateTerrainDefinition(seed);
   const samples = preview.heightsM;
   const highest = Math.max(1, ...samples.map(Math.abs));
@@ -57,31 +93,54 @@ export function ProjectTerrainDialog({ open, projectId, modules, surface, onChan
     return <rect key={index} x={index % preview.columns} y={Math.floor(index / preview.columns)} width="1" height="1" fill={`hsl(${hue} 38% ${lightness}%)`} />;
   });
 
+  async function previewSaved(id: number, revision?: number) {
+    const terrain = await readSavedTerrain(id);
+    const latest = terrain.revisions[0].revision;
+    const shown = revision === undefined ? terrain.revisions[0] : terrain.revisions.find(item => item.revision === revision);
+    if (!shown) throw new Error('Could not load the requested Terrain revision.');
+    const definition = parseTerrainDefinition(shown);
+    const item = {
+      id,
+      name: terrain.name,
+      revision: latest,
+    };
+    setItems(current => current.some(entry => entry.id === id)
+      ? current.map(entry => entry.id === id ? item : entry)
+      : [item, ...current]);
+    setSelectedId(id);
+    setSelectedRevision(shown.revision);
+    setSelectedDefinition(definition);
+  }
+
   async function selectSaved(id: number) {
     setBusy(true);
     setError('');
     try {
-      const response = await fetch(`/api/threed/terrains?id=${id}`, { cache: 'no-store' });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error || 'Could not load Terrain.');
-      const latest = result.data.revisions[0];
-      if (!latest) throw new Error('Terrain has no saved revision.');
-      setSelectedId(id);
-      setSelectedRevision(latest.revision);
-      setSelectedDefinition(parseTerrainDefinition({
-        formatVersion: latest.formatVersion,
-        widthM: latest.widthM,
-        lengthM: latest.lengthM,
-        columns: latest.columns,
-        rows: latest.rows,
-        heightsM: latest.heightsM,
-        appearance: latest.appearance,
-      }));
+      await previewSaved(id);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load Terrain.');
     } finally {
       setBusy(false);
     }
+  }
+
+  if (copySource) {
+    return <ProjectAssetCopyDialog
+      kind="terrain"
+      sourceId={copySource.id}
+      sourceName={copySource.name}
+      terrainRevision={copySource.revision}
+      description={`Copy revision ${copySource.revision} of ${copySource.name} into revision 1 of a new Terrain.`}
+      attempts={attempts}
+      primaryResultLabel="Preview copied Terrain"
+      onSaved={(id, name) => setItems(current => current.some(item => item.id === id) ? current : [{
+        id,
+        name,
+        revision: 1,
+      }, ...current])}
+      onCreated={id => previewSaved(id, 1)}
+      onClose={() => setCopySource(null)}
+    />;
   }
 
   async function attach() {
@@ -154,15 +213,23 @@ export function ProjectTerrainDialog({ open, projectId, modules, surface, onChan
       <div className="grid gap-3 sm:grid-cols-[1fr_160px]">
         <div className="space-y-2">
           <label className="block text-xs">Saved Terrain
-            <select className="mt-1 w-full rounded border bg-background p-2" value={selectedId ?? ''} onChange={event => {
+            <select className="mt-1 w-full rounded border bg-background p-2" value={selectedId ?? ''} disabled={busy} onChange={event => {
               const id = Number(event.target.value);
               if (id) void selectSaved(id);
               else { setSelectedId(null); setSelectedRevision(null); setSelectedDefinition(null); }
             }}>
               <option value="">Generate new Terrain</option>
-              {items.map(item => <option key={item.id} value={item.id}>{item.name} · revision {item.revision}</option>)}
+              {items.map(item => <option key={item.id} value={item.id}>{item.name} · revision {item.id === selectedId ? selectedRevision ?? item.revision : item.revision}</option>)}
             </select>
           </label>
+          {selectedItem && selectedRevision && <div className="flex flex-wrap items-center gap-2">
+            <button type="button" disabled={busy} onClick={() => setCopySource({ ...selectedItem, revision: selectedRevision })}
+              className="inline-flex items-center gap-1.5 rounded border px-2 py-1 text-xs disabled:opacity-50">
+              <Copy aria-hidden="true" className="size-3.5" />Duplicate Terrain
+            </button>
+            {selectedRevision !== selectedItem.revision && <button type="button" disabled={busy} onClick={() => void selectSaved(selectedItem.id)}
+              className="rounded border px-2 py-1 text-xs disabled:opacity-50">Preview latest revision {selectedItem.revision}</button>}
+          </div>}
           {selectedId === null && <div className="grid grid-cols-[1fr_90px] gap-2">
             <label className="text-xs">Name<input className="mt-1 w-full rounded border bg-background p-2" value={name} maxLength={255} onChange={event => setName(event.target.value)} /></label>
             <label className="text-xs">Seed<input className="mt-1 w-full rounded border bg-background p-2" type="number" step="1" value={seed} onChange={event => {

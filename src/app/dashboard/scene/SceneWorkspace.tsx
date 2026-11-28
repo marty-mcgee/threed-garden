@@ -41,6 +41,7 @@ import { ProjectAssetsPanel } from '@/components/map/panels/ProjectAssetsPanel';
 import { ProjectSelectorDialog } from '@/components/map/panels/ProjectSelectorDialog';
 import { ProjectTemplateDialog } from '@/components/map/panels/ProjectTemplateDialog';
 import { ProjectDuplicateDialog, type ProjectDuplicateAttempt } from '@/components/map/panels/ProjectDuplicateDialog';
+import { ProjectAssetCopyDialog, type ProjectAssetCopyAttempt } from '@/components/map/panels/ProjectAssetCopyDialog';
 import { ProjectHeaderMenu } from '@/components/map/header/ProjectHeaderMenu';
 import { ProjectSceneToolbar } from '@/components/map/header/ProjectSceneToolbar';
 import { AddShapeDialog } from '@/components/map/panels/AddShapeDialog';
@@ -98,6 +99,11 @@ import type {
   ThreeDModelLibraryItem,
 } from '@/libraries/types/threed';
 import {
+  resolveThreeDCharacterLibraryAccess,
+  type ThreeDCharacterLibraryCandidate,
+  type ThreeDCharacterModelCandidate,
+} from '@/libraries/services/threed/characters/character-library-access-core';
+import {
   createThreeDOrchestrationLifecycleState,
   createThreeDCharacterOrchestrationRequest,
   planThreeDInteractionApproach,
@@ -112,7 +118,8 @@ import {
   isMatchingThreeDActionTarget,
 } from '@/libraries/services/threed/orchestration/action-target-core';
 import { applyThreeDProjectClientTransaction } from '@/libraries/services/threed/markers/project-marker-client-state-core';
-import { THREED_MODEL_PLACEMENT_EVENT, isProjectModelCanvasLocked, isProjectModelEnvironment, type ThreeDModelPlacement, type UpdateProjectModelInstanceInput } from '@/libraries/services/threed/models/project-model-instance-core';
+import { THREED_MODEL_PLACEMENT_EVENT, createProjectModelCopyRequest, isProjectModelCanvasLocked, isProjectModelEnvironment, type ThreeDModelPlacement, type UpdateProjectModelInstanceInput } from '@/libraries/services/threed/models/project-model-instance-core';
+import { currentModelAssets, refreshModelMarkerData } from '@/libraries/services/threed/models/model-snapshot-assets';
 import { ProjectDetailsSections } from '@/components/map/details/PersistentDetails';
 import { SensorGroupsWorkspace, useSensorGroups } from '@/components/threed/physics/SensorGroupsWorkspace';
 import { SceneTransformWorkspace, useSceneTransform } from '@/components/threed/transform/SceneTransformWorkspace';
@@ -138,6 +145,18 @@ import {
   type ProjectOverlayPositions,
   type ThreeDProjectViewState,
 } from '@/libraries/services/threed/markers/project-view-state-core';
+
+interface CharacterCopyPlacement {
+  projectId: string;
+  copyFromMarkerId: number;
+}
+
+interface CharacterCopySource {
+  id: number;
+  name: string;
+  threedId?: number;
+  placement: CharacterCopyPlacement;
+}
 
 // ✅ v0.16.0-centaur: Polished Details Card — key-value grid, position coords, clear controls
 function selectedProjectMarkerRecordId(selected: any): number | null {
@@ -245,6 +264,9 @@ function UnifiedMapPageInner() {
   const [isProjectTemplateDialogOpen, setIsProjectTemplateDialogOpen] = useState(false);
   const [duplicateDialogProject, setDuplicateDialogProject] = useState<string | null>(null);
   const duplicateAttempts = useRef(new Map<number, ProjectDuplicateAttempt>());
+  const [characterCopy, setCharacterCopy] = useState<CharacterCopySource | null>(null);
+  const characterCopyAttempts = useRef(new Map<string, ProjectAssetCopyAttempt>());
+  const copiedCharacterPlacements = useRef(new Map<number, CharacterCopyPlacement>());
   const [isProjectSummaryOpen, setIsProjectSummaryOpen] = useState(false);
   const dismissProjectSummary = useCallback(() => setIsProjectSummaryOpen(false), []);
   const [data, setData] = useState<UnifiedMapData>(getDefaultMapData());
@@ -254,8 +276,10 @@ function UnifiedMapPageInner() {
   const [savingProjectMarkers, setSavingProjectMarkers] = useState(false);
   const [overlayPositions, setOverlayPositions] = useState<ProjectOverlayPositions>({});
   const saveRequestRef = useRef(0);
+  const unconfirmedModelCopies = useRef(new Set<string>());
   useEffect(() => {
     setDuplicateDialogProject(null);
+    setCharacterCopy(null);
     setOverlayPositions({});
     saveRequestRef.current += 1;
     setSavingProjectMarkers(false);
@@ -322,6 +346,7 @@ function UnifiedMapPageInner() {
   const [libraryModelSearch, setLibraryModelSearch] = useState('');
   const [inspectedLibraryModelId, setInspectedLibraryModelId] = useState<number | null>(null);
   const [libraryCharacters, setLibraryCharacters] = useState<ThreeDCharacterLibraryItem[]>([]);
+  const characterLibraryNeedsRefresh = useRef(false);
   const [libraryFarmBots, setLibraryFarmBots] = useState<ThreeDFarmBotLibraryItem[]>([]);
   const [loadingLibraryModels, setLoadingLibraryModels] = useState(false);
   const [loadingLibraryCharacters, setLoadingLibraryCharacters] = useState(false);
@@ -898,7 +923,12 @@ function UnifiedMapPageInner() {
     setInspectedLibraryModelId(modelId);
   }, [inspectedLibraryModelId]);
 
-  const openCharacterLibrary = useCallback(async () => {
+  const beginCharacterLibraryPlacement = useCallback((character: ThreeDCharacterLibraryItem) => {
+    setPlacementCharacter(character);
+    setViewMode(current => current === '2d' ? '3d' : current);
+  }, [setViewMode]);
+
+  const openCharacterLibrary = useCallback(async (copy?: ThreeDCharacterLibraryItem) => {
     setIsProjectAssetsOpen(false);
     setIsSetupMenuOpen(false);
     setIsSceneAddMenuOpen(false);
@@ -906,16 +936,18 @@ function UnifiedMapPageInner() {
     setPlacementFarmBot(null);
     setIsModelLibraryOpen(false);
     setPlacementModel(null);
-    setPlacementCharacter(null);
+    if (copy) beginCharacterLibraryPlacement(copy);
+    else setPlacementCharacter(null);
     setIsBedPlacementOpen(false);
     setBedPlacementActive(false);
     setIsPlantingPlacementOpen(false);
     setPlantingPlacementActive(false);
     setIsCharacterLibraryOpen(true);
     setIsProjectSummaryOpen(false);
-    if (libraryCharacters.length > 0 || loadingLibraryCharacters) return;
+    if (copy || loadingLibraryCharacters || (libraryCharacters.length > 0 && !characterLibraryNeedsRefresh.current)) return;
 
     setLoadingLibraryCharacters(true);
+    characterLibraryNeedsRefresh.current = false;
     try {
       const response = await fetch('/api/threed/characters?scope=library&limit=100');
       const result = await response.json().catch(() => null);
@@ -924,6 +956,7 @@ function UnifiedMapPageInner() {
       }
       setLibraryCharacters(Array.isArray(result.data) ? result.data : []);
     } catch (error) {
+      characterLibraryNeedsRefresh.current = true;
       console.error('Failed to load ThreeD Character Library', {
         errorName: error instanceof Error ? error.name : 'UnknownError',
       });
@@ -934,7 +967,7 @@ function UnifiedMapPageInner() {
     } finally {
       setLoadingLibraryCharacters(false);
     }
-  }, [libraryCharacters.length, loadingLibraryCharacters]);
+  }, [beginCharacterLibraryPlacement, libraryCharacters.length, loadingLibraryCharacters]);
 
   const openFarmBotLibrary = useCallback(async () => {
     setIsProjectAssetsOpen(false);
@@ -1112,7 +1145,11 @@ function UnifiedMapPageInner() {
   }, [captureProjectWorkspace, loading, projectTerrain, selectedProjectId]);
 
   const handleSaveThreeDProject = useCallback(async () => {
-    if (!selectedProjectId || !canEditProject || savingProjectMarkers || projectSaveBusy.current) return;
+    if (!selectedProjectId || !canEditProject || savingProjectMarkers || projectSaveBusy.current || placingModelRef.current) return;
+    if (unconfirmedModelCopies.current.has(selectedProjectId)) {
+      showToastRef.current('Reload this Project before saving so the Model copy can be confirmed.', 'error');
+      return;
+    }
     const requestId = ++saveRequestRef.current;
     projectSaveBusy.current = true; setArchitectureSaveError('');
     setSavingProjectMarkers(true);
@@ -1583,6 +1620,7 @@ function UnifiedMapPageInner() {
 
       if (outcome.status === 'loaded') {
         const { session } = outcome;
+        unconfirmedModelCopies.current.delete(String(selectedProjectId));
         setProjectTerrain(session.terrain);
         setSavedTerrainPlacement(JSON.stringify(session.terrain?.placement ?? null));
         projectConfigurationRef.current = { projectId: String(selectedProjectId), stamp: session.configurationStamp };
@@ -1778,6 +1816,9 @@ function UnifiedMapPageInner() {
     setPlacingCharacter(true);
     const placementScope = characterPlacementScopeRef.current;
     try {
+      const copiedPlacement = copiedCharacterPlacements.current.get(placementCharacter.id);
+      const copyFromMarkerId = copiedPlacement?.projectId === selectedProjectId
+        ? copiedPlacement.copyFromMarkerId : undefined;
       const response = await fetch('/api/project/threed-markers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1786,6 +1827,7 @@ function UnifiedMapPageInner() {
           threedId: placementThreedId,
           character: placementCharacter,
           position,
+          copyFromMarkerId,
         })),
       });
       const result = await response.json().catch(() => null);
@@ -1798,6 +1840,7 @@ function UnifiedMapPageInner() {
         markers: { upsert: [result.data.marker as ProjectThreeDMarkerRecord] },
         sources: { characters: { upsert: [result.data.character] } },
       }));
+      if (copyFromMarkerId !== undefined) copiedCharacterPlacements.current.delete(placementCharacter.id);
       setPlacementCharacter(null);
       if (projectSetupSessionProjectId === selectedProjectId) {
         setIsCharacterLibraryOpen(false);
@@ -2932,6 +2975,113 @@ function UnifiedMapPageInner() {
     setSelectedMarker(currentPosition ? { ...marker, position: currentPosition } : marker);
   }, [resolveRuntimeMarkerPosition, groundMapInspector?.setOpen, selectArchitecture]);
 
+  const modelCopyBusy = placingModel || savingProjectMarkers || updatingModelInstanceId != null
+    || deletingModelInstanceId != null || Boolean(transform.session || movingModelInstance);
+  const placedMarkers = data.threed.raw?.projectThreedMarkers;
+  const modelCopySource = canEditProject && selectedMarker?.metadata?.source === 'project-marker'
+    ? placedMarkers?.find(marker => marker.markerId === selectedMarker.id && marker.markerType === 'models' && marker.threedId)
+    : undefined;
+  const characterCopySource = canEditProject && selectedMarker?.type === 'characters'
+    ? placedMarkers?.find(marker => marker.markerId === selectedMarker.id && marker.markerType === 'characters' && marker.sourceAssetId > 0)
+    : undefined;
+  const characterCopyMarkerId = characterCopySource?.id;
+  const characterCopyBusy = savingProjectMarkers || loadingLibraryCharacters || Boolean(transform.session || activeSceneOperation);
+
+  async function placeCharacterCopy(id: number) {
+    const session = characterPlacementScopeRef.current;
+    if (!canEditProject || !characterCopy || !selectedProjectId || characterCopy.placement.projectId !== selectedProjectId
+      || session.projectId !== selectedProjectId || characterCopyBusy || projectSaveBusy.current) {
+      throw new Error('Finish the current Project operation before placing the saved Character copy.');
+    }
+    const moduleId = projectThreeDModules.find(module => module.id === characterCopy.threedId)?.id
+      ?? projectThreeDModules[0]?.id;
+    if (!moduleId) throw new Error('Assign an active ThreeD module to this Project before placing the saved Character copy.');
+
+    const response = await fetch(`/api/threed/characters?id=${id}`, { cache: 'no-store' });
+    const result = await response.json().catch(() => null);
+    if (characterPlacementScopeRef.current !== session || projectSaveBusy.current) {
+      throw new Error('Reopen the Project to place the saved Character copy.');
+    }
+    const character: (Omit<ThreeDCharacterLibraryItem, 'model' | 'libraryAccess'> & ThreeDCharacterLibraryCandidate & {
+      model: (ThreeDCharacterLibraryItem['model'] & ThreeDCharacterModelCandidate) | null;
+    }) | undefined = result?.data;
+    if (!response.ok || !result?.success || character?.id !== id) {
+      throw new Error(result?.error || 'Could not load the saved Character copy. Try Place Copy again.');
+    }
+    const libraryAccess = resolveThreeDCharacterLibraryAccess(character, character.model);
+    if (!libraryAccess.eligible || !character.model) {
+      throw new Error('The copy is saved. Review its Character status and Model in Admin before placement.');
+    }
+    const copy: ThreeDCharacterLibraryItem = {
+      ...character,
+      model: character.model,
+      libraryAccess: { eligible: true, runtime: libraryAccess.runtime, issues: [] },
+    };
+    copiedCharacterPlacements.current.set(id, characterCopy.placement);
+    setLibraryCharacters(current => [copy, ...current.filter(item => item.id !== id)]);
+    setPlacementThreedId(moduleId);
+    await openCharacterLibrary(copy);
+  }
+
+  async function duplicateModelInstance() {
+    const source = modelCopySource;
+    if (!selectedProjectId || !source || !placedMarkers || loading || modelCopyBusy
+      || projectSaveBusy.current || placingModelRef.current || designModelSaveBusy.current) return;
+    const unconfirmed = 'Could not confirm the Model copy. Reload this Project before saving or trying again.';
+    if (unconfirmedModelCopies.current.has(selectedProjectId)) {
+      showToastRef.current(unconfirmed, 'error');
+      return;
+    }
+    const revision = saveRequestRef.current;
+    const isCurrentProject = () => planImageProjectRef.current === selectedProjectId && saveRequestRef.current === revision;
+    const corners = planModelImages.projectId === Number(selectedProjectId) ? planModelImages.images[source.markerId]?.corners : undefined;
+    const width = corners ? Math.abs(corners[1].x - corners[0].x) + Math.abs(corners[2].x - corners[0].x) : 2.5;
+    placingModelRef.current = true;
+    setPlacingModel(true);
+    try {
+      const input = createProjectModelCopyRequest(Number(selectedProjectId), source, placedMarkers, width);
+      const response = await fetch('/api/project/threed-markers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      }).catch(() => null);
+      const result = await response?.json().catch(() => null);
+      if (!isCurrentProject()) {
+        if (planImageProjectRef.current === selectedProjectId) unconfirmedModelCopies.current.add(selectedProjectId);
+        return;
+      }
+      const record: (ProjectThreeDMarkerRecord & { projectId: number }) | undefined = result?.data;
+      if (!response?.ok || !result?.success || record?.projectId !== input.projectId
+        || record.markerType !== 'models' || record.sourceAssetId !== source.sourceAssetId
+        || !Number.isSafeInteger(record.id) || record.id === source.id || !record.markerId || record.markerId === source.markerId) {
+        if (response && response.status >= 400 && response.status < 500) throw new Error(result?.error || 'Model copy failed.');
+        unconfirmedModelCopies.current.add(selectedProjectId);
+        throw new Error(unconfirmed);
+      }
+      setData(current => {
+        const model = current.threed.raw?.models.find(item => item.id === record.sourceAssetId)
+          ?? libraryModels.find(item => item.id === record.sourceAssetId)
+          ?? {
+            ...currentModelAssets(source.data),
+            metadata: source.data.metadata,
+            modelName: source.data.modelName,
+          };
+        const created = {
+          ...record,
+          data: refreshModelMarkerData(record.data, record.sourceAssetId, model),
+        };
+        return applyThreeDProjectClientTransaction(current, { markers: { upsert: [created] } });
+      });
+      showToastRef.current(`${record.name} added to the Project`, 'success');
+    } catch (error) {
+      if (!isCurrentProject()) return;
+      showToastRef.current(error instanceof Error ? error.message : 'Model copy failed.', 'error');
+    } finally {
+      placingModelRef.current = false;
+      setPlacingModel(false);
+    }
+  }
+
   // Keep Project data loading visually continuous with the ThreeD Scene
   // presentation that follows it.
   if (loading) {
@@ -2954,7 +3104,7 @@ function UnifiedMapPageInner() {
   const scenarioOverlayLeftOffsetRem = (isLeftSceneWorkspaceOpen ? 18.75 : 0.75)
     + (selectedMarker || selectedIncident || groupInspector !== null || groundMapInspector?.open ? 18.75 : 0);
   const scenarioOverlaysObscured = isScenariosOpen || isProjectSetupOpen || isSetupMenuOpen || isSceneAddMenuOpen || isProjectSummaryOpen;
-  const duplicateDisabled = loading || isDefaultView || savingProjectMarkers || designActionsBusy
+  const duplicateDisabled = loading || isDefaultView || savingProjectMarkers || placingModel || designActionsBusy
     || (viewMode !== '2d' && !isThreeDPresentationComplete) || !!sensorGroupsWorkspace?.loading
     || updatingModelInstanceId != null || deletingModelInstanceId != null;
   const openDuplicateDialog = () => {
@@ -2977,6 +3127,21 @@ function UnifiedMapPageInner() {
         onSelect={handleProjectSelect}
         onCreateNew={() => setIsProjectTemplateDialogOpen(true)}
       />
+      {canEditProject && characterCopy && characterCopy.placement.projectId === selectedProjectId && <ProjectAssetCopyDialog
+        key={characterCopy.id}
+        kind="character"
+        sourceId={characterCopy.id}
+        sourceName={characterCopy.name}
+        description={`Create a Character from the saved settings for ${characterCopy.name}. Then choose its spawn location in the Scene.`}
+        attempts={characterCopyAttempts.current}
+        primaryResultLabel="Place Copy"
+        onSaved={id => {
+          characterLibraryNeedsRefresh.current = true;
+          copiedCharacterPlacements.current.set(id, characterCopy.placement);
+        }}
+        onCreated={placeCharacterCopy}
+        onClose={() => setCharacterCopy(null)}
+      />}
       <AddShapeDialog open={isAddShapeOpen} onOpenChange={setIsAddShapeOpen} onCreate={createSceneShape} />
       {!loading && canEditProject && selectedProjectId && <AssemblyPlacementDialog
         key={selectedProjectId}
@@ -3054,7 +3219,8 @@ function UnifiedMapPageInner() {
           return captureProjectSnapshot(true);
         }}
         begin={() => {
-          if (duplicateDisabled || projectSaveBusy.current || designModelSaveBusy.current) throw new Error('Wait for the current Project edit to finish.');
+          if (duplicateDisabled || projectSaveBusy.current || placingModelRef.current || designModelSaveBusy.current) throw new Error('Wait for the current Project edit to finish.');
+          if (unconfirmedModelCopies.current.has(selectedProjectId)) throw new Error('Reload this Project to confirm the Model copy before using Save As.');
           const requestId = ++saveRequestRef.current;
           projectSaveBusy.current = true;
           return () => {
@@ -3140,7 +3306,7 @@ function UnifiedMapPageInner() {
           workspaceSaveMessage={architectureSaveError ? `Save failed: ${architectureSaveError}` : architectureIsDirty(architectureDraft) || workspaceFeedback.dirty || JSON.stringify(projectTerrain?.placement ?? null) !== savedTerrainPlacement ? 'Unsaved architecture or workspace; Save Project to keep changes' : 'Workspace unchanged since loading or last Save'}
           workspaceDirty={architectureIsDirty(architectureDraft) || workspaceFeedback.dirty || JSON.stringify(projectTerrain?.placement ?? null) !== savedTerrainPlacement}
           designHistoryHostRef={setDesignHistoryHost}
-          saveDisabled={loading || !canEditProject || (viewMode === 'design' && designActionsBusy)}
+          saveDisabled={loading || !canEditProject || placingModel || (viewMode === 'design' && designActionsBusy)}
           duplicateDisabled={duplicateDisabled}
           onDuplicateProject={openDuplicateDialog}
           selectedProjectId={selectedProjectId}
@@ -3410,10 +3576,7 @@ function UnifiedMapPageInner() {
         loading={loadingLibraryCharacters}
         placing={placingCharacter}
         placementCharacter={placementCharacter}
-        onSelectCharacter={(character) => {
-          setPlacementCharacter(character);
-          setViewMode(current => current === '2d' ? '3d' : current);
-        }}
+        onSelectCharacter={beginCharacterLibraryPlacement}
         onCancelPlacement={() => setPlacementCharacter(null)}
         onClose={() => {
           setPlacementCharacter(null);
@@ -3698,6 +3861,18 @@ function UnifiedMapPageInner() {
         updatingModelInstanceId={updatingModelInstanceId}
         onDeleteModelInstance={handleDeleteModelInstance}
         deletingModelInstanceId={deletingModelInstanceId}
+        onDuplicateModel={modelCopySource ? duplicateModelInstance : undefined}
+        modelCopyBusy={modelCopyBusy}
+        onDuplicateCharacter={characterCopySource && characterCopyMarkerId && selectedProjectId ? () => setCharacterCopy({
+          id: characterCopySource.sourceAssetId,
+          name: characterCopySource.name,
+          threedId: characterCopySource.threedId,
+          placement: {
+            projectId: selectedProjectId,
+            copyFromMarkerId: characterCopyMarkerId,
+          },
+        }) : undefined}
+        characterCopyBusy={characterCopyBusy}
         movingModelInstanceId={(movingModelInstance?.planting || movingModelInstance?.module) ? null : movingModelInstance?.id ?? null}
         onMoveModelToggle={handleMoveModelToggle}
         onUpdateBedInstance={handleUpdateBedInstance}

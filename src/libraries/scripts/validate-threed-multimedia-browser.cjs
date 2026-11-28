@@ -8,6 +8,7 @@ const root = path.resolve(__dirname, '../../..');
 // Diagnostic comparison: remove only the Design fixture's media provider,
 // keeping the same editor, section owner, inputs and assertions.
 const isolateDesign = process.argv.includes('--design-without-multimedia');
+const modelCopyOnly = process.argv.includes('--model-copy-only');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'threed-multimedia-browser-'));
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const browser = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(fs.existsSync);
@@ -90,8 +91,11 @@ return <SceneMultimediaProvider key={workspaceKey} projectId={project} initialWo
 <MultimediaSimulationControls context={{...scene,projectId:project}} subscribeSensors={fn=>{listeners.add(fn);return()=>listeners.delete(fn)}} launch={{simulation,kickMappings:[],saveResults:true,request,stopRequest,onStatus}}/>
 </main></SceneMultimediaProvider>};
 function DesignFixture(){
+ const [modelCopyBusy,setModelCopyBusy]=useState(false);
+ window.__finishModelCopy=()=>setModelCopyBusy(false);
  const [model,setModel]=useState({id:'tree-instance',name:'Tree',positionX:16,positionY:2,positionZ:7,scaleMultiplier:1});
  const [modelSelected,setModelSelected]=useState(false);
+ window.__selectModelForCopy=()=>setModelSelected(true);
  const [modelLocked,setModelLocked]=useState(false),[modelEnvironment,setModelEnvironment]=useState(false),[modelRevision,setModelRevision]=useState(0),[lockError,setLockError]=useState('');
  window.__modelLocked=modelLocked;window.__setModelEnvironment=setModelEnvironment;
  window.__reopenModel=()=>{setModelLocked(window.__storedModelLock||false);setModelRevision(value=>value+1)};
@@ -111,7 +115,7 @@ function DesignFixture(){
  const DesignProvider=${isolateDesign ? 'React.Fragment' : 'SceneMultimediaProvider'};
  return <DesignProvider ${isolateDesign ? '' : 'projectId={7}'}><ProjectDetailsSections.Provider value={{sections:draft.workspace.sections,change:(key,open)=>setDraft(current=>({...current,workspace:{...current.workspace,sections:{...current.workspace.sections,[key]:open}}}))}}>
  <div data-testid="project-scene-workspace" style={{height:'90vh',position:'relative'}}><DesignWorkspace active={true} editor={<DesignEditor selectedModel={modelSelected?planModel:null} selectedModelId={modelSelected?model.id:null} modelImages={images} metersPerSceneUnit={.3048} onSaveModel={saveModel} onModelSelect={id=>{window.__lastPlanModel=id;setModelSelected(id===model.id);setDraft(current=>({...current,selected:null}))}} scene={{projectId:7,projectName:'Local Design',draft,onChange:setDraft,onSelect:select,onSave:()=>{},saving:false,onPreview:preview,onVisibility:visibility}}/>}><div className="h-full">Scene placeholder; Canvas is outside this input test.
- {modelSelected&&<DetailsCard selected={placedModel} projectId="7" sceneAvailable={true} controlledCharacterId={null} liveControlledCharacterPosition={null} onTakeControl={()=>{}} onReleaseControl={()=>{}} onClose={()=>setModelSelected(false)} onUpdateModelInstance={updateModel} onDeleteModelInstance={()=>{}} onMoveModelToggle={()=>{window.__moveToggled=true}}/>}
+ {modelSelected&&<DetailsCard selected={placedModel} projectId="7" sceneAvailable={true} controlledCharacterId={null} liveControlledCharacterPosition={null} onTakeControl={()=>{}} onReleaseControl={()=>{}} onClose={()=>setModelSelected(false)} onUpdateModelInstance={updateModel} onDeleteModelInstance={()=>{}} onMoveModelToggle={()=>{window.__moveToggled=true}} onDuplicateModel={()=>{window.__copiedModelId=placedModel.id;setModelCopyBusy(true)}} modelCopyBusy={modelCopyBusy}/>}
  {lockError&&<p role="alert">{lockError}</p>}
  </div></DesignWorkspace></div>
  </ProjectDetailsSections.Provider></DesignProvider>;
@@ -172,6 +176,29 @@ createRoot(document.getElementById('root')).render(<App/>);
       throw Error('Browser condition timed out: ' + expression + ' | ' + await evaluate('JSON.stringify({text:document.body.innerText,errors:window.__errors,root:!!document.getElementById("root"),counts:window.__counts})') + ' | ' + temp);
     };
     const button = label => `Array.from(document.querySelectorAll('button')).find(e=>e.textContent===${JSON.stringify(label)})`;
+    if (modelCopyOnly) {
+      await call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 950, deviceScaleFactor: 1, mobile: false });
+      await call('Page.navigate', { url: require('node:url').pathToFileURL(fixture).href });
+      await waitFor('typeof window.__showDesign === "function"');
+      await evaluate('window.__showDesign()');
+      await waitFor('typeof window.__selectModelForCopy === "function"');
+      await evaluate('window.__selectModelForCopy()');
+      const copyButton = `document.querySelector('button[aria-label="Duplicate Model"]')`;
+      await waitFor(`!!${copyButton}`);
+      assert(await evaluate(`${copyButton}.querySelector('svg') && !${copyButton}.textContent.trim()`), 'DetailsCard offers a labeled icon-only Duplicate Model action');
+      const copyPoint = await evaluate(`(()=>{
+        const button=${copyButton}, rect=button.getBoundingClientRect(), x=rect.x+rect.width/2, y=rect.y+rect.height/2;
+        return {x,y,hit:button.contains(document.elementFromPoint(x,y))};
+      })()`);
+      assert(copyPoint.hit, 'Physical click reaches the DetailsCard Duplicate Model icon');
+      await call('Input.dispatchMouseEvent', { type: 'mousePressed', x: copyPoint.x, y: copyPoint.y, button: 'left', clickCount: 1 });
+      await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: copyPoint.x, y: copyPoint.y, button: 'left', clickCount: 1 });
+      await waitFor(`window.__copiedModelId==='tree-instance' && ${copyButton}.disabled`);
+      await evaluate('window.__finishModelCopy()');
+      await waitFor(`!${copyButton}.disabled`);
+      console.log('PASS native DetailsCard Duplicate Model icon dispatches the selected instance and disables during the request.');
+      return;
+    }
     for (const [theme, width] of [['dark', 1440], ['light', 375]]) {
       await call('Emulation.setDeviceMetricsOverride', { width, height: 950, deviceScaleFactor: 1, mobile: false });
       await call('Page.navigate', { url: require('node:url').pathToFileURL(fixture).href });

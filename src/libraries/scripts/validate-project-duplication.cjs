@@ -163,10 +163,15 @@ async function main() {
     requestKey: randomUUID(),
     snapshot: {
       architecture: { version: 1, document: edited },
-      markers: [{ markerId: 'house-model', moduleType: 'models', assetId: 52, name: 'House', label: 'House', icon: 'box', color: '#fff', position: { x: 6, y: 0, z: 0 }, isActive: true, isVisible: true, metadata: {}, data: {} }],
+      markers: [{
+        markerId: 'house-model', moduleType: 'models', assetId: 52, name: 'House', label: 'Entrance', icon: 'box', color: '#fff',
+        position: { x: 6, y: 0, z: 0 }, isActive: true, isVisible: false,
+        metadata: { collisionMode: 'triangle-surface', physicsVolumeSensor: false },
+        data: { scale: '0.55', scaleMultiplier: 1.2375, rotationYInstance: 0.725 },
+      }],
       viewState: { version: 1, savedAt: new Date().toISOString(), viewMode: 'design', panelHeight: 50, cameraMode: 'orbit', multimedia: { open: true, albumId: null, trackId: null, reference: { mediaId: 8 } } },
       groups: [{ id: groupId, name: 'Entrance', entityIds: ['wall', 'stairs'], markerIds: ['house-model'] }],
-      terrain: { id: placementId, threedId: 3, terrainId: 4, terrainRevision: 2, centerXM: 9, centerZM: 2, rotationYDeg: 0, scale: 1 },
+      terrain: { id: placementId, threedId: 3, terrainId: 4, terrainRevision: 2, centerXM: 9, centerZM: 2, rotationYDeg: 12.75, scale: 1.125 },
       expectedConfiguration: { savedAt: null, measurementUnits: 'metric' },
     },
   };
@@ -217,10 +222,16 @@ async function main() {
   assert.notEqual(marker.id, 74);
   assert.equal(marker.source_asset_id, 52);
   assert.equal(Number(marker.position_x), 6);
+  assert.equal(marker.label, 'Entrance');
+  assert.equal(marker.is_visible, 0);
+  assert.deepEqual(JSON.parse(marker.data), input.snapshot.markers[0].data);
+  assert.deepEqual(JSON.parse(marker.metadata), input.snapshot.markers[0].metadata);
   const terrain = row('select * from project_terrain_placements where project_id=?', id);
   assert.notEqual(terrain.id, placementId);
   assert.equal(terrain.terrain_revision, 2);
   assert.equal(terrain.center_x_m, 9);
+  assert.equal(terrain.rotation_y_deg, 12.75);
+  assert.equal(terrain.scale, 1.125);
   assert.equal(row('select file_path from threed_ground_maps where project_id=?', id).file_path, 'fixture-ground.png');
   assert.equal(row('select count(*) as n from threed_simulation_results where project_id=?', id).n, 0);
   assert.equal(JSON.parse(row('select document from threed_designs where project_id=?', id).document).nodes[1].x, 6);
@@ -292,12 +303,52 @@ async function main() {
     method: 'POST', body: JSON.stringify({ kind: 'terrain', name: input.name, sourceId: 18, requestKey: input.requestKey }),
   }));
   assert.equal(collision.status, 409);
-  seed('threed_models', { id: 110, user_id: 'owner', model_name: 'Door', main_model_file_id: 120, is_public: 1 });
+  seed('threed_models', { id: 110, user_id: 'owner', model_name: 'Door', main_model_file_id: 120, is_public: 1, scale: '2.50', rotation_y: '37.25', offset_z: '-1.25' });
   seed('threed_model_files', { id: 120, model_id: 110, user_id: 'owner', file_path: '/door.glb' });
-  seed('threed_characters', { id: 110, user_id: 'owner', character_id: 'guide', model_id: 110 });
+  seed('threed_characters', { id: 110, user_id: 'owner', character_id: 'guide', model_id: 110, scale: '0.75', scale_multiplier: '1.50', color_tint: '#abcdef', movement_pattern: 'patrol' });
   seed('threed_character_animation_assignments', { character_id: 110, user_id: 'owner', mode: 'disabled', action_key: 'walk' });
   seed('threed_terrains', { id: 110, user_id: 'owner' });
-  seed('threed_terrain_revisions', { terrain_id: 110, revision: 5, heights_m: [0, 1, 2, 3] });
+  const appearance = { display: { showWater: false }, camera: { target: [1, 2, 3] } };
+  seed('threed_terrain_revisions', { terrain_id: 110, revision: 5, heights_m: [0, 1, 2, 3], appearance });
+  const terrainRequest = {
+    kind: 'terrain',
+    sourceId: 110,
+    name: 'Reviewed Terrain',
+    requestKey: randomUUID(),
+    terrainRevision: 5,
+  };
+  const sendTerrain = (changes = {}) => duplicateObject(new Request('http://fixture/api/threed/duplicate', {
+    method: 'POST',
+    body: JSON.stringify({ ...terrainRequest, ...changes }),
+  }));
+  for (const terrainRevision of [0, -1, 1.5, 2147483648, '5', null]) {
+    assert.equal((await sendTerrain({ terrainRevision })).status, 400);
+  }
+  assert.equal((await sendTerrain({ kind: 'model' })).status, 400);
+  const reviewed = await sendTerrain();
+  assert.equal(reviewed.status, 201);
+  const reviewedId = (await reviewed.json()).id;
+  seed('threed_terrain_revisions', { terrain_id: 110, revision: 6, heights_m: [4, 5, 6, 7] });
+  const readSurface = id => JSON.parse(row('select heights_m from threed_terrain_revisions where terrain_id=? and revision=1', id).heights_m);
+  const terrainReplay = await sendTerrain();
+  assert.equal(terrainReplay.status, 200);
+  assert.deepEqual(await terrainReplay.json(), { id: reviewedId, created: false });
+  assert.deepEqual(readSurface(reviewedId), [0, 1, 2, 3]);
+  const freshKey = randomUUID();
+  const beforeStale = row('select count(*) as n from threed_terrains').n;
+  const missingRevision = await sendTerrain({ requestKey: freshKey, terrainRevision: 4 });
+  assert.equal(missingRevision.status, 409);
+  assert.match((await missingRevision.json()).error, /refresh/i);
+  assert.equal(row('select count(*) as n from threed_terrains').n, beforeStale);
+  assert.equal(row('select count(*) as n from threed_duplicate_receipts where request_key=?', freshKey).n, 0);
+  const pinnedTerrain = await sendTerrain({ requestKey: randomUUID() });
+  assert.equal(pinnedTerrain.status, 201);
+  const pinnedId = (await pinnedTerrain.json()).id;
+  assert.deepEqual(readSurface(pinnedId), [0, 1, 2, 3]);
+  assert.deepEqual(JSON.parse(row('select appearance from threed_terrain_revisions where terrain_id=?', pinnedId).appearance), appearance);
+  const refreshed = await sendTerrain({ requestKey: freshKey, terrainRevision: 6 });
+  assert.equal(refreshed.status, 201);
+  assert.deepEqual(readSurface((await refreshed.json()).id), [4, 5, 6, 7]);
   const textureUrl = 'https://fixture.public.blob.vercel-storage.com/threed/users/owner/textures/source/wood.png';
   seed('threed_model_textures', { id: 110, user_id: 'owner', file_name: 'wood.png', file_path: textureUrl, mime_type: 'image/png' });
   for (const kind of ['model', 'character', 'terrain', 'texture']) {
@@ -313,9 +364,13 @@ async function main() {
       assert.notEqual(file.id, 120);
       assert.equal(file.file_path, '/door.glb');
       assert.equal(row('select main_model_file_id from threed_models where id=?', id).main_model_file_id, file.id);
+      assert.deepEqual(row('select scale, rotation_y, offset_z from threed_models where id=?', id),
+        row('select scale, rotation_y, offset_z from threed_models where id=110'));
     } else if (kind === 'character') {
       assert.notEqual(row('select character_id from threed_characters where id=?', id).character_id, 'guide');
       assert.equal(row('select mode from threed_character_animation_assignments where character_id=?', id).mode, 'disabled');
+      assert.deepEqual(row('select scale, scale_multiplier, color_tint, movement_pattern from threed_characters where id=?', id),
+        row('select scale, scale_multiplier, color_tint, movement_pattern from threed_characters where id=110'));
     } else {
       if (kind === 'texture') {
         assert.equal(blobCopies.length, 1);
@@ -324,6 +379,7 @@ async function main() {
         assert.notEqual(row('select file_path from threed_model_textures where id=?', id).file_path, textureUrl);
       } else {
         assert.equal(row('select revision from threed_terrain_revisions where terrain_id=?', id).revision, 1);
+        assert.deepEqual(readSurface(id), [4, 5, 6, 7], 'Admin duplication without a revision still copies latest.');
       }
     }
     actor = 'visitor';

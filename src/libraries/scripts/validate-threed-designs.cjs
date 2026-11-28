@@ -259,11 +259,13 @@ function findLoad(node){if(ts.isVariableDeclaration(node)&&node.name.getText(sce
 async function hydrateDashboard(loaded, drafts, projectId='15', observed={}){
  const context={projectConfigurationRef:{current:null},selectedProjectId:projectId,architectureDrafts:drafts,architectureIsDirty:architecture.architectureIsDirty,hydrateArchitectureDraft:architecture.hydrateArchitectureDraft,
  defaultDesignWorkspace:workspace.defaultDesignWorkspace,
+ unconfirmedModelCopies:{current:new Set([projectId])},
  loadProjectSession:async(id,receive)=>receive({status:'loaded',session:loaded}),URL,window:{location:{href:'http://local/dashboard/scene?view=design'}},
  lastProjectThreeDViewStateRef:{current:null},lastProjectMapViewStateRef:{current:null},showToastRef:{current:()=>{}},Date,
  emptyProjectScenarioPanelState:()=>({})};
  for(const name of new Set(clientLoadSource.match(/\bset[A-Z]\w+|renderArchitecture/g)))context[name]=value=>{observed[name]=value};
  await vm.runInNewContext(compile('('+clientLoadSource+')'),context)();
+ assert.equal(context.unconfirmedModelCopies.current.has(projectId),false,'Loading the current Project clears an unconfirmed Model copy guard.');
  return drafts.current.get(projectId);
 }
 let clientSaveSource, captureWorkspaceSource, captureSnapshotSource, openCopySource;
@@ -289,6 +291,7 @@ async function checkClientSave(model,view) {
  let finish, transportCount=0, body, feedback;
  const drafts={current:new Map([['15',draft]])};
 const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:null,measurementUnits:'imperial'}}},selectedProjectId:'15',canEditProject:true,loading:false,savingProjectMarkers:false,projectSaveBusy:{current:false},saveRequestRef:{current:0},architectureDrafts:drafts,acknowledgeArchitecture:architecture.acknowledgeArchitecture,parseProjectArchitecture:architecture.parseProjectArchitecture,
+ placingModelRef:{current:false},unconfirmedModelCopies:{current:new Set()},
  projectTerrain:null,confirmsTerrainPlacement:(requested,saved)=>requested===null && saved==null,setSavedTerrainPlacement:()=>{},
  projectMarkerSnapshotProviderRef:{current:()=>[model]},showToastRef:{current:()=>{}},setSavingProjectMarkers:()=>{},setArchitectureSaveError:value=>feedback=value,
  projectThreeDViewStateProviderRef:{current:null},lastProjectThreeDViewStateRef:{current:null},projectMapViewStateProviderRef:{current:null},lastProjectMapViewStateRef:{current:null},initialProjectViewState:null,
@@ -306,6 +309,10 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  drafts.current.set('15', draft);
  context.workspaceFeedback={acknowledge:()=>{}};
  const callback=vm.runInNewContext(compile('('+clientSaveSource+')'),context);
+ context.placingModelRef.current=true;await callback();assert.equal(transportCount,0,'Project Save waits for a Model placement.');
+ context.placingModelRef.current=false;
+ context.unconfirmedModelCopies.current.add('15');await callback();assert.equal(transportCount,0,'Project Save waits for an unconfirmed Model copy.');
+ context.unconfirmedModelCopies.current.clear();
  const pending=callback();await callback();assert.equal(transportCount,1,'Duplicate click must not start a second Project Save.');
  assert.equal(body.projectId,15);assert.equal(body.markers[0].data.filePath,model.data.filePath);assert.equal(body.architecture.document.openings[0].id,'door');
  assert.deepEqual(body.viewState.multimedia,{open:true,albumId:28,trackId:71,reference:savedFileOverlay},'Project Save captures the selected Track and the open reference file');

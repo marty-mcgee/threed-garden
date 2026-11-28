@@ -1,3 +1,5 @@
+import type { CharacterPhysicsSettings } from './character-physics';
+
 const MAX_HORIZONTAL_POSITION = 10_000;
 const MAX_VERTICAL_POSITION = 1_000;
 const MAX_ROTATION = 10_000;
@@ -46,6 +48,8 @@ export interface CreateProjectCharacterPlacementInput {
   projectId: number;
   threedId: number;
   characterId: number;
+  copyFromMarkerId?: number;
+  characterPhysics?: CharacterPhysicsSettings;
   positionX: number;
   positionY: number;
   positionZ: number;
@@ -115,6 +119,9 @@ export function parseCreateProjectCharacterPlacement(
     projectId: positiveId(body.projectId, 'projectId'),
     threedId: positiveId(body.threedId, 'threedId'),
     characterId: positiveId(body.characterId, 'characterId'),
+    ...(body.copyFromMarkerId === undefined ? {} : {
+      copyFromMarkerId: positiveId(body.copyFromMarkerId, 'copyFromMarkerId'),
+    }),
     ...transform(body),
   };
 }

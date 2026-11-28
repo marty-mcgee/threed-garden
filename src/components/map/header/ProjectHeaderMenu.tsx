@@ -122,7 +122,7 @@ export function ProjectHeaderMenu({
       </div>
 
       {selectedProjectId && isOpen && (
-        <div ref={menuBounds.ref} style={menuBounds.style} className="threed-workspace-panel absolute left-0 top-full z-[2000] mt-1 max-h-[70dvh] w-72 max-w-[calc(100vw-2rem)] space-y-2 overflow-y-auto overscroll-contain rounded-lg border p-2 shadow-xl">
+        <div ref={menuBounds.ref} popover="manual" style={menuBounds.style} className="threed-workspace-panel absolute left-0 top-full z-[2000] mt-1 max-h-[70dvh] w-72 max-w-[calc(100vw-2rem)] space-y-2 overflow-y-auto overscroll-contain rounded-lg border p-2 shadow-xl">
           {!canEditProject && <p className="px-1 text-xs text-muted-foreground">Read-only view. Only the Project owner can use editing and management actions.</p>}
           <div className="space-y-1.5 px-1">
             <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">

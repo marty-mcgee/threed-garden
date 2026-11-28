@@ -75,6 +75,87 @@ function mount(attempts = new Map()) {
 }
 
 const receipt = { success: true, data: { projectId: 80, name: 'Home v001' } };
+
+function mountAssetCopy(attempts, kind = 'character', terrainRevision) {
+  const slots = [], requests = [], saved = [], used = [];
+  let cursor = 0, closes = 0;
+  const react = {
+    useState(initial) {
+      const slot = cursor++;
+      if (!(slot in slots)) slots[slot] = initial;
+      return [slots[slot], next => { slots[slot] = next; }];
+    },
+    useRef(initial) { return slots[cursor++] ??= { current: initial }; },
+    useId() { return 'copy-name'; },
+    useEffect(effect) { slots[cursor++] ??= { cleanup: effect() }; },
+  };
+  const exports = {};
+  vm.runInNewContext(compile('src/components/map/panels/ProjectAssetCopyDialog.tsx'), {
+    exports,
+    crypto: require('node:crypto').webcrypto,
+    require: name => name === 'react' ? react : name === 'react/jsx-runtime' ? { jsx, jsxs: jsx, Fragment: 'Fragment' } : ui,
+    fetch: (url, options) => new Promise((resolve, reject) => {
+      assert.equal(url, '/api/threed/duplicate');
+      assert.equal(options.method, 'POST');
+      requests.push({ body: options.body, resolve, reject });
+    }),
+  });
+  const props = {
+    kind, terrainRevision, attempts, sourceId: 19, sourceName: 'Source',
+    description: 'Copy the source', primaryResultLabel: 'Use copy',
+    onSaved: id => saved.push(id),
+    onCreated: id => used.push(id),
+    onClose: () => closes++,
+  };
+  function find(type, label) {
+    cursor = 0;
+    return elements(exports.ProjectAssetCopyDialog(props)).find(node => node.type === type &&
+      (label === undefined || node.props.children === label));
+  }
+  return {
+    props, requests, saved, used, find, submit: () => find('form').props.onSubmit({ preventDefault() {} }),
+    unmount: () => slots.forEach(slot => slot?.cleanup?.()), closes: () => closes,
+  };
+}
+
+async function checkAssetCopy() {
+  const attempts = new Map();
+  const character = mountAssetCopy(attempts);
+  const pending = character.submit();
+  await character.submit();
+  assert.equal(character.requests.length, 1);
+  character.requests[0].resolve(Response.json({ id: 22 }, { status: 201 }));
+  await pending;
+  assert.deepEqual(character.saved, [22]);
+  assert.deepEqual(character.used, [], 'Saving a Character must not start placement');
+  character.props.onCreated = () => { throw new Error('Temporary placement lookup error'); };
+  await character.find('Button', 'Use copy').props.onClick();
+  character.props.onCreated = id => character.used.push(id);
+  await character.find('Button', 'Use copy').props.onClick();
+  assert.deepEqual(character.used, [22]);
+  assert.equal(character.requests.length, 1, 'Retrying use of the saved copy must not create another');
+  assert.equal(character.closes(), 1);
+
+  const terrain = mountAssetCopy(attempts, 'terrain', 3);
+  const interrupted = terrain.submit();
+  terrain.requests[0].reject(new Error('Connection interrupted'));
+  await interrupted;
+  terrain.unmount();
+  const reopened = mountAssetCopy(attempts, 'terrain', 4);
+  const retry = reopened.submit();
+  assert.equal(reopened.requests[0].body, terrain.requests[0].body, 'Retry keeps the original source revision');
+  assert.equal(JSON.parse(reopened.requests[0].body).terrainRevision, 3);
+  reopened.unmount();
+  reopened.requests[0].resolve(Response.json({ id: 31 }, { status: 200 }));
+  await retry;
+  assert.deepEqual(reopened.saved, [], 'A closed dialog leaves its former picker untouched');
+  const confirmed = mountAssetCopy(attempts, 'terrain', 4);
+  await confirmed.find('Button', 'Use copy').props.onClick();
+  assert.deepEqual(confirmed.used, [31]);
+  assert.equal(confirmed.requests.length, 0, 'Reopening an acknowledged copy preserves the destination');
+  console.log('PASS: Dashboard asset copy waits for explicit use, reuses the submitted Terrain revision on retry, and recovers the confirmed destination across reopen.');
+}
+
 async function main() {
   const first = mount();
   const submitted = first.submit();
@@ -151,5 +232,6 @@ async function main() {
   assert.deepEqual(rejected.opened, []);
   assert.equal(rejected.attempts.get(18).createdId, undefined);
   console.log('PASS: Project duplicate dialog captures once, verifies destination, replays ambiguous requests across reopen, retains newer edits and respects Project transition guards.');
+  await checkAssetCopy();
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

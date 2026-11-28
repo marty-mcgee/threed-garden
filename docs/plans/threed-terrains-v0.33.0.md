@@ -22,6 +22,7 @@ Apply the [Terrains list settings migration](../developers/sql/threed-terrains-l
 
 ## Current App boundary
 
+- In **Project Assets**, open **Add Terrain** or **Change Terrain**, select a saved Terrain, and choose **Duplicate Terrain**. The dialog identifies the displayed revision, including the pinned revision when opening the Project's Terrain. Name the copy, then choose **Preview copied Terrain** to inspect its revision 1. **Use in Project** applies that surface to the current placement draft. **Save Project** keeps the placement.
 - The active 3D Scene is owned by `ThreeDScene.tsx` and its persistent Canvas/Rapier world. `SceneEnvironment.tsx` supplies the procedural ground presentation and placement surface.
 - A Project may own one `threed_ground_maps` image record. Its flat image transform is stored in versioned Project view state and saved through Project Save. The current visual modes are procedural, image, and hidden. This **Ground Map** is not yet a 3D terrain.
 - A reusable Model placed as an Environment/Base Map is another existing path. That role provides the behavioral precedent, but does not make a Terrain definition a Model or turn the Project-owned Ground Map image into a reusable record. Keep the reusable Terrain definition and each Project placement distinct.

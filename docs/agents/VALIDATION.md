@@ -452,6 +452,7 @@ For the FarmBot parent-identity schema revision, inspect the `db:push` proposal 
 ## v0.19.6 ThreeD Dashboard Project template and onboarding checks
 
 - From the Dashboard Project menu, confirm the 80%-opaque menu presents compact **Choose Project** and **New Project** actions without obscuring the complete Scene.
+- Leave Project Multimedia open and drag a reference photo over the area below the Project name. Open the Project menu and confirm **Choose Project** is clickable above the photo. Confirm the chooser and its backdrop cover both Multimedia overlays, the search field is clickable, and Escape reveals both overlays. The offline `threed-mobile-panels-browser` check covers this workflow.
 - Select **New Project** and confirm the template dialog opens without navigating to Admin. Create a private **ThreeD Starter** and verify the Project plus its new active ThreeD module are created together and the Dashboard opens the new Project directly.
 - Confirm the Project Tour appears only after Scene presentation completes at **0 of 3**. Place an Environment, Character, and ordinary Model in turn; after each successful placement, confirm the Library closes and the Tour returns at **1 of 3**, **2 of 3**, then **3 of 3**.
 - Close the Tour deliberately and confirm it stays closed. Change Projects and confirm no Tour session, selection, placement, or DetailsCard carries into the incoming Project.

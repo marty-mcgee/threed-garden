@@ -14,7 +14,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useProjectOverlayPosition } from '../panels/ProjectOverlayLayout';
 import { useSession } from 'next-auth/react';
 import { hasModelLoadFailure, subscribeModelLoadFailures } from '@/libraries/services/threed/models/model-load-failures';
-import { Box, Radio, Crosshair, ExternalLink, Gamepad2, Pause, ScanSearch, X } from 'lucide-react';
+import { Box, Copy, Radio, Crosshair, ExternalLink, Gamepad2, Pause, ScanSearch, X } from 'lucide-react';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import type { RuntimeMarker, ThreeDActionTarget } from '@/libraries/types/map';
 import type { ThreeDRuntimeMarkerPositionResolver } from '@/components/map/UnifiedMapView';
@@ -106,7 +106,7 @@ function ModelFileNotice({ type, data }: { type: string; data: Record<string, an
   );
 }
 
-export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSensor, selected, projectId, projectMarkers, onSelectProjectMarker, leftOffsetRem = 0.75, onClose, sceneAvailable, controlledCharacterId, liveControlledCharacterPosition, liveCharacterRotation, onTakeControl, onReleaseControl, cameraMode, onCameraModeChange, onZoomCenter, actionTarget, orchestrationStatus, onSetActionTarget, onClearActionTarget, onFocusActionTarget, resolveRuntimeMarkerPosition, onUpdateModelInstance, updatingModelInstanceId, onDeleteModelInstance, deletingModelInstanceId, movingModelInstanceId, onMoveModelToggle, onUpdateBedInstance, updatingBedMarkerId, onDeleteBedInstance, deletingBedMarkerId, onUpdateFarmBotInstance, updatingFarmBotMarkerId, onDeleteFarmBotInstance, deletingFarmBotMarkerId, onUpdatePlantingInstance, updatingPlantingMarkerId, onDeletePlantingInstance, deletingPlantingMarkerId, movingPlantingMarkerId, onMovePlantingToggle, movingModuleMarkerId, onMoveModuleToggle, onUpdatePhysicsSensors, updatingPhysicsSensorMarkerId, placingPhysicsSensor, physicsSensorPlacementResult, onBeginPhysicsSensorPlacement, onCancelPhysicsSensorPlacement, onZoomToPhysicsSensor, onUpdateCharacterPosition, updatingCharacterMarkerId, onDeleteCharacterInstance, deletingCharacterMarkerId }: {
+export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSensor, selected, projectId, projectMarkers, onSelectProjectMarker, leftOffsetRem = 0.75, onClose, sceneAvailable, controlledCharacterId, liveControlledCharacterPosition, liveCharacterRotation, onTakeControl, onReleaseControl, cameraMode, onCameraModeChange, onZoomCenter, actionTarget, orchestrationStatus, onSetActionTarget, onClearActionTarget, onFocusActionTarget, resolveRuntimeMarkerPosition, onUpdateModelInstance, updatingModelInstanceId, onDeleteModelInstance, deletingModelInstanceId, onDuplicateModel, modelCopyBusy, onDuplicateCharacter, characterCopyBusy, movingModelInstanceId, onMoveModelToggle, onUpdateBedInstance, updatingBedMarkerId, onDeleteBedInstance, deletingBedMarkerId, onUpdateFarmBotInstance, updatingFarmBotMarkerId, onDeleteFarmBotInstance, deletingFarmBotMarkerId, onUpdatePlantingInstance, updatingPlantingMarkerId, onDeletePlantingInstance, deletingPlantingMarkerId, movingPlantingMarkerId, onMovePlantingToggle, movingModuleMarkerId, onMoveModuleToggle, onUpdatePhysicsSensors, updatingPhysicsSensorMarkerId, placingPhysicsSensor, physicsSensorPlacementResult, onBeginPhysicsSensorPlacement, onCancelPhysicsSensorPlacement, onZoomToPhysicsSensor, onUpdateCharacterPosition, updatingCharacterMarkerId, onDeleteCharacterInstance, deletingCharacterMarkerId }: {
   selected: any;
   metersPerSceneUnit?: number;
   projectId: string | null;
@@ -138,6 +138,10 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSens
   updatingModelInstanceId?: number | null;
   onDeleteModelInstance?: (instanceId: number, name: string) => void;
   deletingModelInstanceId?: number | null;
+  onDuplicateModel?: () => void;
+  modelCopyBusy?: boolean;
+  onDuplicateCharacter?: () => void;
+  characterCopyBusy?: boolean;
   movingModelInstanceId?: number | null;
   onMoveModelToggle?: (instanceId: number, name: string) => void;
   onUpdateBedInstance?: (markerId: number, input: {
@@ -306,6 +310,11 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSens
   ) && selected.metadata?.source === 'project-marker'
     && Number.isSafeInteger(modelInstanceId)
     && modelInstanceId > 0;
+  const copyAction = isProjectModelInstance && onDuplicateModel
+    ? { label: 'Duplicate Model', run: onDuplicateModel, busy: modelCopyBusy }
+    : isProjectCharacterInstance && onDuplicateCharacter
+      ? { label: 'Duplicate Character', run: onDuplicateCharacter, busy: characterCopyBusy }
+      : null;
   const bedMarkerId = Number(d.projectMarkerId);
   const isProjectBedInstance = (normalizedType === 'bed' || normalizedType === 'beds')
     && (selected.metadata?.source === 'project-marker' || selected.metadata?.source === 'project-snapshot')
@@ -561,6 +570,16 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSens
         >
           <ExternalLink className="h-3.5 w-3.5" />
         </a>
+        {copyAction && (
+          <button type="button" aria-label={copyAction.label} title={copyAction.label} disabled={copyAction.busy}
+            onClick={event => {
+              event.stopPropagation();
+              copyAction.run();
+            }}
+            className="flex h-7 w-7 items-center justify-center rounded bg-foreground/5 text-foreground/60 transition-colors hover:bg-foreground/10 hover:text-foreground disabled:opacity-40">
+            <Copy aria-hidden="true" className="h-3.5 w-3.5" />
+          </button>
+        )}
         <DetailsCardActionsSlot />
       </div>
 

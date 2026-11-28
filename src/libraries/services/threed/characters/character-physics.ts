@@ -72,3 +72,12 @@ export function resolveCharacterPhysics(value: unknown): CharacterPhysics {
   return [key, typeof n === 'number' && Number.isFinite(n) && n >= field.min && n <= field.max ? n : field.default];
  })) as CharacterPhysics;
 }
+
+export function characterPhysicsForCopy(value: unknown, projectMetresPerSceneUnit: number): CharacterPhysicsSettings | undefined {
+ if (value == null) return undefined;
+ if (typeof value === 'object' && ('version' in value || 'units' in value || 'values' in value)) {
+  return parseCharacterPhysicsSettings(value, projectMetresPerSceneUnit);
+ }
+ // Legacy placements may store only overrides. Preserve their effective defaults.
+ return resolveCharacterPhysics(value);
+}

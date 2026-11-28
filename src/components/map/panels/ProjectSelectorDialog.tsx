@@ -71,7 +71,7 @@ export function ProjectSelectorDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[80vh] max-w-md flex flex-col">
+      <DialogContent layerClassName="z-[5100]" className="max-h-[80vh] max-w-md flex flex-col">
         <DialogHeader>
           <DialogTitle>Select a Project</DialogTitle>
         </DialogHeader>

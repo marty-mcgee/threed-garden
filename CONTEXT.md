@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Preparing [v0.38.8](docs/releases/v0.38.8.md) for ThreeD release skill parameters, carrying forward the work validated for [v0.38.7](docs/releases/v0.38.7.md). [v0.38.6](docs/releases/v0.38.6.md#production-status) is deployed to Production and published on GitHub.
+Preparing [v0.38.9 - ThreeD Object and Project Duplication](docs/releases/v0.38.9.md). Scene Model and Character copies retain saved placement settings. Project Terrain copies the displayed revision and keeps the placement transform when applied. Project Save As and the Admin and Design duplication checks cover settings and copied references. The Project chooser opens above Multimedia overlays. The latest locally documented production deployment and GitHub Release are [v0.38.6](docs/releases/v0.38.6.md#production-status). This checkpoint carries forward the release skill changes from [v0.38.7](docs/releases/v0.38.7.md) and [v0.38.8](docs/releases/v0.38.8.md).
 
 Marty confirmed [v0.38.5](docs/releases/v0.38.5.md#production-status) reached production with the ThreeD release skill update. [v0.38.4](docs/releases/v0.38.4.md) set Project 20 as the shared App demo destination. Marty confirmed [v0.38.3](docs/releases/v0.38.3.md#production-status) reached production after verifying Canvas Wall duplication and independent Admin Texture copies.
 

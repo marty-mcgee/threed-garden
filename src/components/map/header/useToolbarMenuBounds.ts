@@ -12,6 +12,9 @@ export function useToolbarMenuBounds(open: boolean, align: 'start' | 'end' = 'st
     if (!open || !menu) return;
     const trigger = menu.parentElement;
     if (!trigger) return;
+    // The Project menu uses the browser's top layer to clear body-level Media viewers.
+    const topLayer = menu.popover === 'manual' && typeof menu.showPopover === 'function';
+    if (topLayer) menu.showPopover();
     const measure = () => {
       const viewport = window.visualViewport;
       const left = (viewport?.offsetLeft ?? 0) + 8;
@@ -20,17 +23,19 @@ export function useToolbarMenuBounds(open: boolean, align: 'start' | 'end' = 'st
       const anchor = trigger.getBoundingClientRect();
       const toolbar = trigger.closest('.threed-project-toolbar')?.getBoundingClientRect();
       const top = Math.min(bottom - 44, Math.max((viewport?.offsetTop ?? 0) + 8, toolbar?.bottom ?? anchor.bottom));
-      // Dashboard's backdrop filter creates a containing block for fixed elements.
-      // Convert viewport bounds into the menu's actual positioning parent's space.
-      const parent = menu.offsetParent instanceof HTMLElement ? menu.offsetParent : trigger;
-      const origin = parent.getBoundingClientRect();
+      // Inline menus are positioned within the Dashboard's filtered stacking context.
+      const parent = topLayer ? null : menu.offsetParent instanceof HTMLElement ? menu.offsetParent : trigger;
+      const origin = parent?.getBoundingClientRect();
+      const offsetX = parent && origin ? origin.left + parent.clientLeft - parent.scrollLeft : 0;
+      const offsetY = parent && origin ? origin.top + parent.clientTop - parent.scrollTop : 0;
       const anchorLeft = align === 'end' ? anchor.right - menu.offsetWidth : anchor.left;
       setStyle({
-        position: 'absolute',
-        top: top - origin.top - parent.clientTop + parent.scrollTop,
-        left: Math.max(left, Math.min(anchorLeft, right - menu.offsetWidth)) - origin.left - parent.clientLeft + parent.scrollLeft,
+        position: topLayer ? 'fixed' : 'absolute',
+        top: top - offsetY,
+        left: Math.max(left, Math.min(anchorLeft, right - menu.offsetWidth)) - offsetX,
         right: 'auto',
-        marginTop: 0,
+        bottom: 'auto',
+        margin: 0,
         maxWidth: Math.max(0, right - left),
         maxHeight: Math.max(44, bottom - top),
       });
@@ -40,6 +45,7 @@ export function useToolbarMenuBounds(open: boolean, align: 'start' | 'end' = 'st
     const toolbar = trigger.closest('.threed-project-toolbar');
     if (toolbar) observer.observe(toolbar);
     window.addEventListener('resize', measure);
+    if (topLayer) window.addEventListener('scroll', measure);
     viewportSubscribe(true);
     measure();
     function viewportSubscribe(add: boolean) {
@@ -55,6 +61,10 @@ export function useToolbarMenuBounds(open: boolean, align: 'start' | 'end' = 'st
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', measure);
+      if (topLayer) {
+        window.removeEventListener('scroll', measure);
+        if (menu.isConnected && menu.matches(':popover-open')) menu.hidePopover();
+      }
       viewportSubscribe(false);
     };
   }, [open, align]);

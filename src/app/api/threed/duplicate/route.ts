@@ -62,12 +62,16 @@ async function copyCharacter(tx: Transaction, owner: string, source: number, nam
   return copy.id;
 }
 
-async function copyTerrain(tx: Transaction, owner: string, source: number, name: string) {
+async function copyTerrain(tx: Transaction, owner: string, source: number, name: string, revision?: number) {
   const [row] = await tx.select().from(threedTerrains).where(and(eq(threedTerrains.id, source), eq(threedTerrains.userId, owner))).for('share');
   if (!row) throw new CopyError('Terrain not found.', 404);
-  const [surface] = await tx.select().from(threedTerrainRevisions).where(eq(threedTerrainRevisions.terrainId, source)).orderBy(desc(threedTerrainRevisions.revision)).limit(1);
-  if (!surface) throw new CopyError('The Terrain has no saved revision.', 409);
-  const [copy] = await tx.insert(threedTerrains).values({ userId: owner, name, sortOrder: row.sortOrder, isActive: row.isActive }).returning({ id: threedTerrains.id });
+  const [surface] = await tx.select().from(threedTerrainRevisions).where(and(
+    eq(threedTerrainRevisions.terrainId, source),
+    revision === undefined ? undefined : eq(threedTerrainRevisions.revision, revision),
+  )).orderBy(desc(threedTerrainRevisions.revision)).limit(1);
+  if (!surface) throw new CopyError('The selected Terrain revision is unavailable. Refresh the Terrain list and try again.', 409);
+  const { id, createdAt: _createdAt, updatedAt, ...settings } = row;
+  const [copy] = await tx.insert(threedTerrains).values({ ...settings, name }).returning({ id: threedTerrains.id });
   const { createdAt, ...geometry } = surface;
   await tx.insert(threedTerrainRevisions).values({ ...geometry, terrainId: copy.id, revision: 1 });
   return copy.id;
@@ -105,14 +109,20 @@ export async function POST(request: Request) {
     const owner = (await auth())?.user?.id;
     if (!owner) throw new CopyError('Sign in to duplicate a record.', 401);
     const input = await request.json().catch(() => null);
-    const { kind, sourceId, requestKey } = input ?? {};
+    const { kind, sourceId, requestKey, terrainRevision } = input ?? {};
     const name = typeof input?.name === 'string' ? input.name.trim() : '';
     if (!['model', 'character', 'terrain', 'texture'].includes(kind) || !Number.isSafeInteger(sourceId) || sourceId <= 0 || sourceId > 2147483647 || !name || name.length > 120 || typeof requestKey !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(requestKey)) throw new CopyError('Invalid duplication request.', 400);
+    if (terrainRevision !== undefined && (kind !== 'terrain' || !Number.isSafeInteger(terrainRevision) || terrainRevision < 1 || terrainRevision > 2147483647)) {
+      throw new CopyError('Specify a positive integer revision for a Terrain.', 400);
+    }
     const result = await db.transaction(async tx => {
       const reservation = await reserveDuplicate(tx, { userId: owner, requestKey, sourceId, kind, name });
       if (reservation.existingId) return { id: reservation.existingId, created: false };
-      const copy = kind === 'model' ? copyModel : kind === 'character' ? copyCharacter : kind === 'terrain' ? copyTerrain : copyTexture;
-      const id = await copy(tx, owner, sourceId, name, requestKey);
+      let id: number;
+      if (kind === 'terrain') id = await copyTerrain(tx, owner, sourceId, name, terrainRevision);
+      else if (kind === 'texture') id = await copyTexture(tx, owner, sourceId, name, requestKey);
+      else if (kind === 'model') id = await copyModel(tx, owner, sourceId, name);
+      else id = await copyCharacter(tx, owner, sourceId, name);
       await completeDuplicate(tx, reservation, id);
       return { id, created: true };
     }, { isolationLevel: 'repeatable read' });

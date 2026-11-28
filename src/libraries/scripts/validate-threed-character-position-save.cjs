@@ -96,6 +96,8 @@ const savePosition = (ok) => callback('src/app/dashboard/scene/SceneWorkspace.ts
     multimediaWorkspaceProviderRef: { current: () => ({ albumId: null, trackId: null }) },
     projectConfigurationRef: { current: { projectId: '5', stamp: { savedAt: null, measurementUnits: 'imperial' } } },
     canEditProject: true, loading: false, projectSaveBusy: { current: false },
+    placingModelRef: { current: false },
+    unconfirmedModelCopies: { current: new Map() },
     parseProjectArchitecture: value => ({ version: value.version, document: architectureDocument.validateDesign(value.document) }),
     architectureDrafts: { current: new Map([['5', { history: { present: architectureDocument.newDesign() }, selected: null }]]) },
     acknowledgeArchitecture: (draft, captured) => ({ ...draft, saved: JSON.stringify(captured.document) }),

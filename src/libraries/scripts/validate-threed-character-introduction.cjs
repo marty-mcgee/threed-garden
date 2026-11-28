@@ -66,6 +66,7 @@ assert.match(route, /CHARACTER_SPAWN_CLEARANCE \*\* 2/, 'Server clearance shares
     const context = {
       selectedProjectId: '16', placementThreedId: 1, placementCharacter: { name: 'Farmer', libraryAccess: { runtime: 'ecctrl' } },
       placingCharacterRef: { current: false }, characterPlacementScopeRef: { current: { projectId: '16' } },
+      copiedCharacterPlacements: { current: new Map() },
       projectSetupSessionProjectId: null,
       createProjectCharacterLibraryPlacementRequest: input => input,
       applyThreeDProjectClientTransaction: (current, update) => { calls.push(['transaction', update]); return current; },

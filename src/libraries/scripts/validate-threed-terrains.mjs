@@ -975,3 +975,108 @@ assert.deepEqual(parseTerrainDefinition({ ...definition, appearance: { ...defini
 assert.equal(savePayload.definition.appearance.brushSettings.radiusM, 8);
 for (const bad of [{ ...brushSettings, radiusM: 0 }, { ...brushSettings, strengthM: 101 }, { ...brushSettings, feather: NaN }, { ...brushSettings, fillArea: 'true' }, { ...brushSettings, extra: true }]) assert.throws(() => parseTerrainBrushSettings(bad));
 console.log('Sculpt brush settings validate, round-trip in Terrain revisions and join the existing manual Save payload.');
+
+// Exercise the Project picker against owner-list and detail responses, leaving the copy POST to the shared dialog.
+{
+  const state = [], requests = [], applied = [];
+  let index = 0, latest = 4, copyReadable = false;
+  const copiedDefinition = generateTerrainDefinition(55);
+  const pinned = {
+    terrainId: 10,
+    terrainRevision: 2,
+    threedId: 3,
+    centerXM: 12,
+    centerZM: 8,
+    rotationYDeg: 30,
+    scale: 1.5,
+    id: 'pinned',
+  };
+  const props = {
+    open: true,
+    projectId: 18,
+    modules: [{ id: 3, name: 'ThreeD' }],
+    surface: { placement: pinned, name: 'Garden', definition },
+    onChange: surface => applied.push(surface),
+    onClose() {},
+  };
+  const mockReact = {
+    useRef(initial) {
+      const slot = index++;
+      return state[slot] ??= { current: initial };
+    },
+    useState(initial) {
+      const slot = index++;
+      if (!(slot in state)) state[slot] = initial;
+      return [state[slot], value => { state[slot] = typeof value === 'function' ? value(state[slot]) : value; }];
+    },
+    useEffect(effect) {
+      const slot = index++;
+      if (!(slot in state)) state[slot] = effect();
+    },
+  };
+  const picker = { exports: {} };
+  runInNewContext(ts.transpileModule(readFileSync(new URL('../../components/map/panels/ProjectTerrainDialog.tsx', import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
+  }).outputText, {
+    exports: picker.exports,
+    require(name) {
+      if (name === 'react') return mockReact;
+      if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+      if (name === 'lucide-react') return { Copy: 'Copy' };
+      if (name.endsWith('/terrain-core')) return terrainCore;
+      if (name.endsWith('/ProjectAssetCopyDialog')) return { ProjectAssetCopyDialog: 'CopyDialog' };
+      throw new Error(name);
+    },
+    async fetch(url, options) {
+      requests.push([url, options.method ?? 'GET']);
+      const ok = url !== '/api/threed/terrains?id=11' || copyReadable;
+      let data;
+      if (url === '/api/threed/terrains') data = [{ id: 10, name: 'Garden', revision: latest }];
+      else if (url === '/api/threed/terrains?id=10') data = { id: 10, name: 'Garden', revisions: [{ ...definition, revision: latest }] };
+      else if (url === '/api/threed/terrains?id=11') data = { id: 11, name: 'Garden copy', revisions: [{ ...copiedDefinition, revision: 1 }] };
+      else if (!url.startsWith('/api/project/assets')) throw new Error(url);
+      return { ok, json: async () => ({ success: ok, data, assigned: false }) };
+    },
+  });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  function render() {
+    index = 0;
+    const inner = picker.exports.ProjectTerrainDialog(props);
+    return nodes(inner.type(inner.props));
+  }
+  const button = text => render().find(node => node.type === 'button' && [node.props.children].flat().includes(text));
+  render();
+  await settle();
+  latest = 5;
+  button('Duplicate Terrain').props.onClick();
+  await settle();
+  let dialog = render().find(node => node.type === 'CopyDialog').props;
+  assert.equal(dialog.terrainRevision, 2);
+  assert.match(dialog.description, /Copy revision 2/);
+  const attempts = dialog.attempts;
+  dialog.onSaved(12, 'Deferred Terrain');
+  dialog.onClose();
+  assert.ok(render().some(node => node.type === 'option' && node.props.value === 12 && node.props.children.includes('Deferred Terrain')));
+  assert.equal(render().find(node => node.type === 'select').props.value, 10);
+  latest = 6;
+  button('Duplicate Terrain').props.onClick();
+  await settle();
+  dialog = render().find(node => node.type === 'CopyDialog').props;
+  assert.equal(dialog.terrainRevision, 2);
+  assert.equal(dialog.attempts, attempts);
+  dialog.onSaved(11, 'Garden copy');
+  await assert.rejects(dialog.onCreated(11), /Could not load Terrain/);
+  copyReadable = true;
+  await dialog.onCreated(11);
+  dialog.onClose();
+  assert.equal(applied.length, 0);
+  assert.ok(requests.every(([, method]) => method === 'GET'));
+  assert.equal(render().find(node => node.type === 'select').props.value, 11);
+  button('Use in Project').props.onClick();
+  await settle();
+  assert.deepEqual({ ...applied[0].placement }, { ...pinned, terrainId: 11, terrainRevision: 1 });
+  assert.deepEqual(applied[0].definition, copiedDefinition);
+  assert.equal(applied[0].name, 'Garden copy');
+  assert.deepEqual(requests.filter(([, method]) => method === 'POST'), [['/api/project/assets', 'POST']]);
+  console.log('Terrain copy uses the displayed pinned revision, previews revision 1, and keeps the Project placement transform on Use in Project.');
+}

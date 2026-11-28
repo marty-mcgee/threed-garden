@@ -58,12 +58,14 @@ export function createProjectCharacterLibraryPlacementRequest(input: {
   threedId: number;
   character: { id: number; scaleMultiplier: string | number | null };
   position: ThreeDScenePlacementPosition;
+  copyFromMarkerId?: number;
 }): CreateProjectCharacterPlacementInput {
   return {
     markerType: 'characters',
     projectId: Number(input.projectId),
     threedId: input.threedId,
     characterId: input.character.id,
+    ...(input.copyFromMarkerId === undefined ? {} : { copyFromMarkerId: input.copyFromMarkerId }),
     positionX: input.position.x,
     positionY: input.position.y,
     positionZ: input.position.z,

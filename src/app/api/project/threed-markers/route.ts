@@ -8,7 +8,7 @@ import { saveProjectDesignProjection, ProjectDesignProjectionError } from '@/lib
 import { retryDisconnectedRead } from '@/libraries/db/read-retry';
 import { databaseConnectionDiagnostic } from '@/libraries/db/connection-diagnostics';
 import { bedPlantingGeometry, bedLocalPoint, bedWorldPoint } from '@/libraries/services/threed/beds/bed-planting-bounds';
-import { parseCharacterPhysicsSettings, CharacterPhysicsInputError } from '@/libraries/services/threed/characters/character-physics';
+import { characterPhysicsForCopy, parseCharacterPhysicsSettings, CharacterPhysicsInputError } from '@/libraries/services/threed/characters/character-physics';
 import { CHARACTER_SPAWN_CLEARANCE } from '@/libraries/services/threed/characters/character-controller-dimensions';
 import { refreshModelMarkerData, currentPlantingModelId } from '@/libraries/services/threed/models/model-snapshot-assets';
 import { modelSelection } from '@/libraries/services/threed/models/model-primary-file';
@@ -78,6 +78,7 @@ import {
 import {
   parseCreateProjectModelInstance,
   parseUpdateProjectModelInstance,
+  readProjectModelCopySettings,
   ProjectModelInstanceInputError,
   assertProjectModelTransformUpdate,
   ProjectModelTransformLockedError,
@@ -86,7 +87,7 @@ import { IMPORTED_SENSOR_GROUP, removeLegacyAttachedSensors } from '@/libraries/
 import { readSensorGroups } from '@/libraries/services/threed/physics/sensor-group-core';
 import { validatePhysicsSensorCuboids } from '@/libraries/services/threed/physics/sensor-cuboid-core';
 import { parseTerrainPlacement, TerrainInputError } from '@/libraries/services/threed/terrains/terrain-core';
-import { projectTerrainPlacements, threedTerrainRevisions, threedTerrains } from '@/libraries/schema/threed';
+import { projectTerrainPlacements, threedDuplicateReceipts, threedTerrainRevisions, threedTerrains } from '@/libraries/schema/threed';
 
 const MAX_REQUEST_BYTES = 1_048_576;
 
@@ -940,10 +941,40 @@ export async function POST(request: NextRequest) {
       const positionY = input.positionY.toFixed(3);
       const positionZ = input.positionZ.toFixed(3);
       const markerId = `characters-${eligible.character.id}`;
+      const characterPhysics = 'characterPhysics' in body
+        ? parseCharacterPhysicsSettings(body.characterPhysics, Number(ownedProject.metersPerSceneUnit))
+        : undefined;
       const created = await db.transaction(async (tx) => {
         await tx.execute(
           sql`select pg_advisory_xact_lock(hashtext(${`project-threed-characters:${input.projectId}`}))`,
         );
+        const [copy] = input.copyFromMarkerId === undefined ? [] :
+          await tx.select({ marker: projectThreedMarkers }).from(projectThreedMarkers)
+            .innerJoin(threedDuplicateReceipts, and(
+              eq(threedDuplicateReceipts.userId, userId),
+              eq(threedDuplicateReceipts.kind, 'character'),
+              eq(threedDuplicateReceipts.sourceId, projectThreedMarkers.sourceAssetId),
+              eq(threedDuplicateReceipts.destinationId, input.characterId),
+            )).where(and(
+              eq(projectThreedMarkers.id, input.copyFromMarkerId),
+              eq(projectThreedMarkers.projectId, input.projectId),
+              eq(projectThreedMarkers.userId, userId),
+              eq(projectThreedMarkers.markerType, 'characters'),
+            )).limit(1);
+        if (input.copyFromMarkerId !== undefined && !copy) return null;
+        const source = copy?.marker;
+        const {
+          id: _sourceId, projectMarkerId: _projectMarkerId, instanceId: _instanceId,
+          markerId: _markerId, placementRevision: _placementRevision,
+          latitude: _latitude, longitude: _longitude, altitude: _altitude,
+          ...sourceData
+        } = (source?.data ?? {}) as Record<string, unknown>;
+        const {
+          characterPhysics: savedPhysics, savedAt: _savedAt, positionSource: _positionSource, ...sourceMetadata
+        } = (source?.metadata ?? {}) as Record<string, unknown>;
+        const physics = source
+          ? characterPhysicsForCopy(savedPhysics, Number(ownedProject.metersPerSceneUnit))
+          : characterPhysics;
         const [existingMarker] = await tx.select({ id: projectThreedMarkers.id })
           .from(projectThreedMarkers)
           .where(and(
@@ -1008,12 +1039,18 @@ export async function POST(request: NextRequest) {
 
         const markerData = {
           ...eligible.character,
+          ...sourceData,
+          id: eligible.character.id,
+          characterId: eligible.character.characterId,
+          name: eligible.character.name,
+          modelId: eligible.character.modelId,
+          isMovable: eligible.character.isMovable,
           model: eligible.model,
           positionX: input.positionX,
           positionY: input.positionY,
           positionZ: input.positionZ,
-          rotation: input.rotation,
-          scaleMultiplier: input.scaleMultiplier,
+          rotation: source ? (sourceData.rotation ?? 0) : input.rotation,
+          scaleMultiplier: source ? (sourceData.scaleMultiplier ?? 1) : input.scaleMultiplier,
         };
         const [marker] = await tx.insert(projectThreedMarkers).values({
           userId,
@@ -1028,16 +1065,18 @@ export async function POST(request: NextRequest) {
           positionZ,
           ...geographic,
           positionSource: 'asset',
-          color: '#8b5cf6',
-          icon: '🧚',
-          label: eligible.character.name,
-          isVisible: true,
-          isActive: true,
+          color: source?.color ?? '#8b5cf6',
+          icon: source?.icon ?? '🧚',
+          label: source && source.label !== source.name ? source.label : eligible.character.name,
+          isVisible: source?.isVisible ?? true,
+          isActive: source?.isActive ?? true,
           data: markerData,
           metadata: {
+            ...sourceMetadata,
             source: 'project-marker',
             placementKind: 'character-library',
             characterRuntime: eligible.libraryAccess.runtime,
+            ...(physics === undefined ? {} : { characterPhysics: physics }),
           },
         }).returning();
         return {
@@ -1047,6 +1086,7 @@ export async function POST(request: NextRequest) {
         };
       });
 
+      if (!created) return NextResponse.json({ success: false, error: 'Source Character placement not found' }, { status: 404 });
       return NextResponse.json({ success: true, data: created }, { status: 201 });
     }
 
@@ -1080,6 +1120,18 @@ export async function POST(request: NextRequest) {
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtext(${`project-threed-markers:${input.projectId}`}))`,
       );
+      const [copySource] = input.copyFromMarkerId === undefined ? [] :
+        await tx.select().from(projectThreedMarkers).where(and(
+          eq(projectThreedMarkers.id, input.copyFromMarkerId),
+          eq(projectThreedMarkers.projectId, input.projectId),
+          eq(projectThreedMarkers.userId, userId),
+          eq(projectThreedMarkers.threedId, input.threedId),
+          eq(projectThreedMarkers.markerType, 'models'),
+          eq(projectThreedMarkers.sourceAssetId, input.modelId),
+        )).limit(1).for('share');
+      if (input.copyFromMarkerId !== undefined && !copySource) return null;
+      const copySettings = copySource ? readProjectModelCopySettings(copySource) : null;
+
       await tx.insert(projectAssets).values({
           userId,
           projectId: input.projectId,
@@ -1106,6 +1158,7 @@ export async function POST(request: NextRequest) {
         });
 
       const markerId = `models-${crypto.randomUUID()}`;
+      const instanceName = input.instanceName || model.modelName;
       const [created] = await tx.insert(projectThreedMarkers).values({
         userId,
         projectId: input.projectId,
@@ -1113,33 +1166,36 @@ export async function POST(request: NextRequest) {
         markerType: 'models',
         sourceAssetId: input.modelId,
         markerId,
-        name: input.instanceName || model.modelName,
+        name: instanceName,
         positionX: input.positionX.toFixed(3),
         positionY: input.positionY.toFixed(3),
         positionZ: input.positionZ.toFixed(3),
         ...geographic,
         positionSource: 'asset',
-        color: '#06b6d4',
-        icon: '🧊',
-        label: input.instanceName || model.modelName,
-        isVisible: input.isVisible,
-        isActive: input.isActive,
+        color: copySource?.color ?? '#06b6d4',
+        icon: copySource?.icon ?? '🧊',
+        label: copySource && copySource.label !== copySource.name ? copySource.label : instanceName,
+        isVisible: copySource?.isVisible ?? input.isVisible,
+        isActive: copySource?.isActive ?? input.isActive,
         data: {
           modelId: input.modelId,
-          rotationX: input.rotationX,
-          rotationYInstance: input.rotationY,
-          rotationZ: input.rotationZ,
-          scaleMultiplier: input.scaleMultiplier,
+          ...(copySettings ? copySettings.data : {
+            rotationX: input.rotationX,
+            rotationYInstance: input.rotationY,
+            rotationZ: input.rotationZ,
+            scaleMultiplier: input.scaleMultiplier,
+          }),
         },
         metadata: {
-          ...input.metadata,
+          ...(copySettings?.metadata ?? input.metadata),
           source: 'project-marker',
-          placementRole: input.placementRole,
+          placementRole: copySettings?.placementRole ?? input.placementRole,
         },
       }).returning();
       return created;
     });
 
+    if (!marker) return NextResponse.json({ success: false, error: 'Source Model placement not found' }, { status: 404 });
     return NextResponse.json({ success: true, data: marker }, { status: 201 });
   } catch (error) {
     if (

@@ -37,14 +37,20 @@ const room = document.validateDesign({
 });
 
 {
-  const ids = new Set([...room.walls, ...room.floors].map(item => item.id));
-  const result = properties.duplicateDesignSelection(room, ids, crypto.randomUUID);
+  const styled = structuredClone(room);
+  styled.version = 11;
+  styled.walls[0].name = 'Entry Wall';
+  styled.walls[0].appearance = { color: '#aabbcc', transparency: 25, texture: 'https://fixture.public.blob.vercel-storage.com/wood.png' };
+  const ids = new Set([...styled.walls, ...styled.floors].map(item => item.id));
+  const result = properties.duplicateDesignSelection(styled, ids, crypto.randomUUID);
   const reopened = document.validateDesign(plain(result.document));
   assert.equal(result.copies.size, 5);
   assert.equal(reopened.nodes.length, 8);
   const floor = reopened.floors.find(item => item.id === result.copies.get('floor'));
   const wall = reopened.walls.find(item => item.id === result.copies.get('w0'));
   assert.deepEqual(plain(floor.vertices.slice(0, 2)), [wall.start, wall.end]);
+  assert.equal(wall.name, styled.walls[0].name);
+  assert.deepEqual(plain(wall.appearance), styled.walls[0].appearance);
   assert.equal(room.nodes.length, 4);
 }
 

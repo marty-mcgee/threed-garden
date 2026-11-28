@@ -29,6 +29,12 @@ When a nested Physics Sensor is selected in Project Assets, its focused inspecto
 
 The toolbar separates Project guidance from live Scene presentation: **Project Tour** owns setup/Help and **Scene** owns Scene presentation. The **DetailsCard** remains responsible for the selected marker's actions and editing. See [ThreeD Ground Maps](THREED_GROUND_MAPS.md) for image-ground setup and alignment.
 
+Select a placed Model and click the **Duplicate Model** icon in its DetailsCard. The Project saves a separate placement named with `(Copy)` beside the original. The copy uses the same Library Model and retains the saved placement settings, including scale, rotation, offsets, transform lock, visibility, and physics. Its sensors retain their Sensor Group assignments and start with their own counts. Use **Save Model** to apply any edits you want to include before duplicating.
+
+On a placed Character's **DetailsCard**, use the small **Duplicate Character** icon and name the copy. **Create copy** saves a separate Character using the original's catalog settings. **Place Copy** also brings across the saved Project placement settings, including scale, facing, tint, visibility, and Character Physics. Click an available spawn location in the Scene.
+
+In **Project Terrain**, choose **Duplicate Terrain** to copy the revision shown in the picker. Use **Preview latest revision** first if you want to copy that revision. **Preview copied Terrain** opens revision 1 of the copy. **Use in Project** keeps the current placement settings, and **Save Project** saves the result.
+
 ## 2D Design tools and navigation
 
 ![A selected wall connects to Design Properties, with separate Metric and Imperial unit examples.](../../public/learn/illustrations/object-properties.svg)

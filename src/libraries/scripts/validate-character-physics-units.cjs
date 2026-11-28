@@ -9,7 +9,7 @@ function load(file, overrides = {}) {
   file = path.resolve(file);
   if (!Object.keys(overrides).length && cache.has(file)) return cache.get(file);
   const module = { exports: {} };
-  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(code, { module, exports: module.exports, TextEncoder, require(name) {
     if (name in overrides) return overrides[name];
     if (name.startsWith('.') || name.startsWith('@/')) {
@@ -92,3 +92,156 @@ assert.ok(editorHarness(undefined).nodes().some(n => n.props.children === 'Legac
 const future = editorHarness({...valid, version: 2});
 assert.equal(future.nodes().find(n => n.type === 'button' && n.props.children === 'Convert to physical units').props.disabled, true, 'Unknown versions cannot be overwritten with defaults');
 console.log('PASS: legacy compatibility, physical conversion, bounds, calibration rejection, snapshot round-trip, metadata preservation, editor conversion/Save/failure/busy/instance isolation.');
+
+async function checkCharacterPlacementPhysics() {
+  const routeFile = 'src/app/api/project/threed-markers/route.ts';
+  const source = ts.createSourceFile(routeFile, fs.readFileSync(routeFile, 'utf8'), ts.ScriptTarget.Latest);
+  const declaration = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'POST');
+  const compiled = ts.transpileModule(declaration.getText(source), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const placement = load('src/libraries/services/threed/characters/project-character-placement-core.ts');
+  const assetTable = {};
+  const markerTable = new Proxy({}, { get: (_, key) => 'marker.' + String(key) });
+  const receiptTable = new Proxy({}, { get: (_, key) => 'receipt.' + String(key) });
+  const saved = [];
+  let failMarker = false;
+  let sourceMarker = null;
+  const db = {
+    async transaction(callback) {
+      const pending = [];
+      const result = await callback({
+        execute: async () => {},
+        select() {
+          let copying = false;
+          const query = {
+            from: () => query,
+            where(predicate) {
+              if (copying) assert.deepEqual(plain(predicate), [
+                ['marker.id', 77], ['marker.projectId', 3], ['marker.userId', 'owner'], ['marker.markerType', 'characters'],
+              ]);
+              return query;
+            },
+            innerJoin(table, predicate) {
+              assert.equal(table, receiptTable);
+              assert.deepEqual(plain(predicate), [
+                ['receipt.userId', 'owner'], ['receipt.kind', 'character'],
+                ['receipt.sourceId', 'marker.sourceAssetId'], ['receipt.destinationId', 12],
+              ]);
+              copying = true;
+              return query;
+            },
+            limit: async () => copying && sourceMarker ? [{ marker: sourceMarker }] : [],
+          };
+          return query;
+        },
+        insert(table) {
+          assert([assetTable, markerTable].includes(table));
+          return { values(row) {
+            if (table === markerTable && failMarker) throw new Error('Mock marker write failed');
+            pending.push({ table, row });
+            return { returning: async () => [row] };
+          } };
+        },
+      });
+      saved.push(...pending);
+      return result;
+    },
+  };
+  const context = {
+    exports: {},
+    ...placement,
+    ...service,
+    db,
+    projectAssets: assetTable,
+    projectThreedMarkers: markerTable,
+    threedDuplicateReceipts: receiptTable,
+    auth: async () => ({ user: { id: 'owner' } }),
+    readJsonBody: async body => body,
+    requireOwnedProject: async () => ({ metersPerSceneUnit: '0.3048' }),
+    requireActiveThreeDAssignment: async () => ({ id: 1 }),
+    readEligibleCharacter: async (_, id) => ({
+      character: { id, name: 'Kai (Copy)' },
+      libraryAccess: { runtime: 'ecctrl' },
+      model: { id: 7 },
+    }),
+    CHARACTER_SPAWN_CLEARANCE: 2,
+    getMarkerGeographicValues: () => ({}),
+    eq: (field, value) => [field, value],
+    and: (...predicates) => predicates,
+    sql: () => undefined,
+    NextResponse: { json: (body, options) => ({ body, status: options.status }) },
+    ProjectModelInstanceInputError: class extends Error {},
+    ProjectBedPlacementInputError: class extends Error {},
+    ProjectPlantingPlacementInputError: class extends Error {},
+    ProjectFarmBotPlacementInputError: class extends Error {},
+    getSafeDatabaseError: () => ({}),
+    databaseConnectionDiagnostic: () => ({}),
+    console: { error() {} },
+  };
+  vm.runInNewContext(compiled, context);
+  const create = options => context.exports.POST({
+    markerType: 'characters',
+    projectId: 3,
+    threedId: 8,
+    characterId: 12,
+    positionX: 4,
+    positionY: 0,
+    positionZ: -2,
+    ...options,
+  });
+  const legacy = { ...plain(defaults), walkSpeed: 4 };
+  const physical = plain(convert(legacy, .3048));
+  for (const characterPhysics of [legacy, physical]) {
+    const response = await create({ rotation: -30, scaleMultiplier: 1.75, characterPhysics });
+    assert.equal(response.status, 201);
+    assert.equal(saved.at(-2).table, assetTable);
+    assert.equal(saved.at(-1).table, markerTable);
+    const marker = saved.at(-1).row;
+    assert.equal(response.body.data.marker, marker);
+    assert.equal(marker.data.scaleMultiplier, 1.75);
+    assert.equal(marker.data.rotation, -30);
+    assert.equal(marker.metadata.characterRuntime, 'ecctrl');
+    assert.deepEqual(plain(marker.metadata.characterPhysics), characterPhysics);
+  }
+  const normal = await create({});
+  assert.equal(normal.status, 201);
+  assert.equal(normal.body.data.marker.data.scaleMultiplier, 1);
+  assert.equal(normal.body.data.marker.data.rotation, 0);
+  assert(!Object.hasOwn(normal.body.data.marker.metadata, 'characterPhysics'));
+  const beforeMissingSource = saved.length;
+  assert.equal((await create({ copyFromMarkerId: 77 })).status, 404);
+  assert.equal(saved.length, beforeMissingSource);
+  sourceMarker = {
+    name: 'Kai',
+    label: 'Gate attendant',
+    color: '#123456',
+    icon: 'person',
+    isVisible: false,
+    isActive: true,
+    data: { id: 5, projectMarkerId: 77, positionX: 30, scale: '0.75', scaleMultiplier: 1.375, colorTint: '#abcdef', rotation: 33.125 },
+    metadata: { characterPhysics: physical, presentation: { note: 'Night shift' } },
+  };
+  const copied = (await create({ copyFromMarkerId: 77 })).body.data.marker;
+  assert.equal(copied.data.id, 12);
+  assert.equal(copied.data.projectMarkerId, undefined);
+  assert.equal(copied.data.positionX, 4);
+  assert.equal(copied.data.scale, '0.75');
+  assert.equal(copied.data.scaleMultiplier, 1.375);
+  assert.equal(copied.data.rotation, 33.125);
+  assert.equal(copied.data.colorTint, '#abcdef');
+  assert.equal(copied.label, 'Gate attendant');
+  assert.equal(copied.isVisible, false);
+  assert.deepEqual(plain(copied.metadata.characterPhysics), physical);
+  assert.deepEqual(plain(copied.metadata.presentation), sourceMarker.metadata.presentation);
+  const before = saved.length;
+  for (const bad of [null, { ...legacy, mass: 0 }, { ...physical, version: 2 }, convert(legacy, 1)]) {
+    assert.equal((await create({ characterPhysics: bad })).status, 400);
+    assert.equal(saved.length, before, 'Rejected physics cannot create an asset assignment or marker');
+  }
+  failMarker = true;
+  assert.equal((await create({ characterPhysics: physical })).status, 500);
+  assert.equal(saved.length, before, 'Marker write failure rolls back its asset assignment');
+  console.log('PASS: Character placement POST copies the owned source and settings through its receipt, preserves ordinary defaults, and rolls back a failed write. Mock persistence.');
+}
+checkCharacterPlacementPhysics().catch(error => { console.error(error); process.exitCode = 1; });

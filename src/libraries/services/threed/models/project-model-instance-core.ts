@@ -1,5 +1,7 @@
-import { legacySensorArray, removeLegacyAttachedSensors, readModelVolumeSensor } from '../physics/sensor-legacy-compat';
-import { validatePhysicsSensorCuboids } from '../physics/sensor-cuboid-core';
+import { legacySensorArray, removeLegacyAttachedSensors, readModelVolumeSensor, withoutLegacySensorMetadata } from '../physics/sensor-legacy-compat';
+import { readPhysicsSensorCuboids, validatePhysicsSensorCuboids } from '../physics/sensor-cuboid-core';
+import { currentModelAssets, modelMarkerSnapshotData } from './model-snapshot-assets';
+import type { ProjectThreeDMarkerRecord } from '@/libraries/types/map';
 
 const MAX_INSTANCE_NAME_LENGTH = 120;
 const MAX_POSITION = 1_000_000;
@@ -250,6 +252,7 @@ export interface CreateProjectModelInstanceInput {
   projectId: number;
   threedId: number;
   modelId: number;
+  copyFromMarkerId?: number;
   instanceName: string | null;
   positionX: number;
   positionY: number;
@@ -270,6 +273,9 @@ export function parseCreateProjectModelInstance(value: unknown): CreateProjectMo
     projectId: requirePositiveId(body.projectId, 'projectId'),
     threedId: requirePositiveId(body.threedId, 'threedId'),
     modelId: requirePositiveId(body.modelId, 'modelId'),
+    ...(body.copyFromMarkerId === undefined ? {} : {
+      copyFromMarkerId: requirePositiveId(body.copyFromMarkerId, 'copyFromMarkerId'),
+    }),
     instanceName: readOptionalName(body.instanceName),
     positionX: readBoundedNumber(body.positionX ?? 0, 'positionX', -MAX_POSITION, MAX_POSITION),
     positionY: readBoundedNumber(body.positionY ?? 0, 'positionY', -MAX_POSITION, MAX_POSITION),
@@ -287,6 +293,92 @@ export function parseCreateProjectModelInstance(value: unknown): CreateProjectMo
     isActive: readOptionalBoolean(body.isActive, 'isActive') ?? true,
     metadata: readOptionalMetadata(body.metadata) ?? {},
     placementRole: readOptionalPlacementRole(body.placementRole) ?? 'object',
+  };
+}
+
+/** Retain the saved placement's parameters. Identity and render resources are rebuilt for the copy. */
+export function readProjectModelCopySettings(source: { data: unknown; metadata: unknown }) {
+  const saved = source.data && typeof source.data === 'object' && !Array.isArray(source.data)
+    ? source.data as Record<string, unknown> : {};
+  const savedMetadata = source.metadata && typeof source.metadata === 'object' && !Array.isArray(source.metadata)
+    ? source.metadata as Record<string, unknown> : {};
+  const data = modelMarkerSnapshotData(saved);
+  for (const key of [
+    ...Object.keys(currentModelAssets(undefined)),
+    'id',
+    'projectMarkerId',
+    'instanceId',
+    'markerId',
+    'modelId',
+    'instanceName',
+    'placementRevision',
+    'positionX',
+    'positionY',
+    'positionZ',
+    'latitude',
+    'longitude',
+    'altitude',
+  ]) {
+    delete data[key];
+  }
+
+  const metadata = withoutLegacySensorMetadata(savedMetadata);
+  delete metadata.assemblyPlacement;
+  delete metadata.savedAt;
+  delete metadata.positionSource;
+  if (!Array.isArray(metadata.physicsSensorCuboids) && legacySensorArray(savedMetadata) !== undefined) {
+    metadata.physicsSensorCuboids = readPhysicsSensorCuboids(savedMetadata);
+  }
+  if (metadata.physicsVolumeSensor === true || metadata.physicsVolumeSensor === undefined) {
+    const volumeSensor = readModelVolumeSensor(savedMetadata);
+    if (volumeSensor) metadata.physicsVolumeSensor = volumeSensor;
+  }
+
+  const isEnvironment = isProjectModelEnvironment(metadata);
+  return {
+    data,
+    placementRole: isEnvironment ? 'environment' : 'object',
+    metadata: {
+      ...metadata,
+      collisionMode: resolveProjectModelCollisionMode(metadata, isEnvironment),
+    },
+  };
+}
+
+export function createProjectModelCopyRequest(
+  projectId: number,
+  source: ProjectThreeDMarkerRecord,
+  markers: readonly ProjectThreeDMarkerRecord[],
+  footprintWidth: number,
+): Pick<CreateProjectModelInstanceInput, 'projectId' | 'threedId' | 'modelId' | 'instanceName' | 'positionX' | 'positionY' | 'positionZ'>
+  & { copyFromMarkerId: number } {
+  if (source.markerType !== 'models') {
+    throw new ProjectModelInstanceInputError('Choose a placed Model to duplicate.');
+  }
+  const x = Number(source.positionX);
+  const z = Number(source.positionZ);
+  const step = Math.max(1, footprintWidth + 0.5);
+  const occupied = markers.filter(marker => marker.markerType === 'models' && Math.abs(Number(marker.positionZ) - z) < 0.001);
+  let copyX = NaN;
+  for (let slot = 1; slot <= occupied.length + 1; slot++) {
+    const available = [x + slot * step, x - slot * step].find(candidate =>
+      Math.abs(candidate) <= MAX_POSITION && occupied.every(marker => Math.abs(Number(marker.positionX) - candidate) >= step - 0.001),
+    );
+    if (available === undefined) continue;
+    copyX = available;
+    break;
+  }
+  if (!Number.isFinite(copyX)) throw new ProjectModelInstanceInputError('No space beside this Model. Move the Model and try again.');
+  const suffix = ' (Copy)';
+  return {
+    projectId,
+    threedId: requirePositiveId(source.threedId, 'threedId'),
+    modelId: source.sourceAssetId,
+    copyFromMarkerId: requirePositiveId(source.id, 'copyFromMarkerId'),
+    instanceName: (source.name.trim() || 'Model').slice(0, MAX_INSTANCE_NAME_LENGTH - suffix.length) + suffix,
+    positionX: copyX,
+    positionY: readBoundedNumber(source.positionY, 'positionY', -MAX_POSITION, MAX_POSITION),
+    positionZ: readBoundedNumber(source.positionZ, 'positionZ', -MAX_POSITION, MAX_POSITION),
   };
 }
 

@@ -6,6 +6,8 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 ## Release records
 
+- [v0.38.9 - ThreeD Object and Project Duplication (release candidate)](v0.38.9.md)
+
 - [v0.38.8 - ThreeD Release Skill Parameters (release candidate)](v0.38.8.md)
 
 - [v0.38.7 - Verify Production Status in ThreeD Release Summaries (validated checkpoint carried into v0.38.8)](v0.38.7.md)
