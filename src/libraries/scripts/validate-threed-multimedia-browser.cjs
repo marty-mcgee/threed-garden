@@ -9,6 +9,7 @@ const root = path.resolve(__dirname, '../../..');
 // keeping the same editor, section owner, inputs and assertions.
 const isolateDesign = process.argv.includes('--design-without-multimedia');
 const modelCopyOnly = process.argv.includes('--model-copy-only');
+const assetSectionsOnly = process.argv.includes('--asset-sections-only');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'threed-multimedia-browser-'));
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const browser = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(fs.existsSync);
@@ -26,7 +27,7 @@ import{ProjectMultimediaAssets}from'./src/components/map/panels/ProjectMultimedi
 import{DetailsCard}from'./src/components/map/details/DetailsCard';
 import{DesignEditor}from'./src/components/threed/design/DesignEditor';
 import{DesignWorkspace}from'./src/components/threed/design/DesignWorkspace';
-import{ProjectDetailsSections}from'./src/components/map/details/PersistentDetails';
+import{DetailsSectionScope,ProjectDetailsSections}from'./src/components/map/details/PersistentDetails';
 import{projectArchitectureDraft}from'./src/libraries/services/threed/design/project-architecture';
 import{newDesign}from'./src/libraries/services/threed/design/document';
 import{DesignGeometryCache}from'./src/libraries/services/threed/design/geometry';
@@ -80,13 +81,28 @@ window.__requests=[];window.fetch=async(url,init={})=>{
  }
  throw Error('Unexpected network boundary '+url);
 };
+function FixtureAssets({project}){
+ const [workspace,setWorkspace]=useState(()=>projectArchitectureDraft().workspace);
+ const [search,setSearch]=useState(''),[revision,setRevision]=useState(0);
+ window.__assetsWorkspace=workspace;
+ window.__setAssetSearch=setSearch;
+ window.__saveAssetSections=()=>window.__savedAssetSections=JSON.stringify({version:1,savedAt:new Date().toISOString(),viewMode:'3d',panelHeight:50,cameraMode:'orbit',design:workspace});
+ window.__restoreAssetSections=()=>{
+  setWorkspace(parseThreeDProjectViewState(JSON.parse(window.__savedAssetSections)).design);
+  setRevision(value=>value+1);
+ };
+ const sections={sections:workspace.sections,change:(key,open)=>setWorkspace(current=>({...current,sections:{...current.sections,[key]:open}}))};
+ return <ProjectDetailsSections.Provider value={sections}><DetailsSectionScope.Provider value={'assets:'+project}>
+ <div data-testid="multimedia-assets"><ProjectMultimediaAssets key={project+':'+search+':'+revision} projectId={String(project)} search={search}/></div>
+ </DetailsSectionScope.Provider></ProjectDetailsSections.Provider>;
+}
 function Fixture(){const[project,setProject]=useState(7),[selected,setSelected]=useState('radio'),[request,setRequest]=useState(0),[stopRequest,setStop]=useState(0),[preview,setPreview]=useState(false),[sessionTick,setSessionTick]=useState(0),[savedPreview,setSavedPreview]=useState(null),[workspaceKey,setWorkspaceKey]=useState(0);const previewRef=React.useRef(null),workspaceCapture=React.useRef(null);window.__sessionChange=value=>{window.__session=value;setSavedPreview(null);setSessionTick(v=>v+1)};
 const registerWorkspace=useCallback(capture=>{workspaceCapture.current=capture},[]);
 window.__savePreview=()=>{window.__savedPreview=parseThreeDProjectViewState({version:1,savedAt:new Date().toISOString(),viewMode:'3d',panelHeight:50,cameraMode:'orbit',multimedia:{open:preview,...workspaceCapture.current()}}).multimedia};
 window.__reopenPreview=()=>{setSavedPreview(window.__savedPreview);setPreview(window.__savedPreview.open);setWorkspaceKey(value=>value+1)};
 window.__setProject=value=>{setSavedPreview(null);setProject(value)};window.__select=setSelected;window.__run=()=>setRequest(v=>v+1);window.__stop=()=>setStop(v=>v+1);
 const onStatus=useCallback((busy,state,error)=>{window.__simulation={busy,state,error}},[]);
-return <SceneMultimediaProvider key={workspaceKey} projectId={project} initialWorkspace={savedPreview||undefined} workspaceSavedAt={savedPreview?'fixture-saved':undefined} onRegisterWorkspace={registerWorkspace} onOpenProjectPreview={()=>setPreview(true)}><main className="relative mx-auto min-h-screen max-w-lg space-y-4 p-4"><h1 className="text-xl font-bold">Project · Design: Radio</h1><div data-testid="multimedia-assets"><ProjectMultimediaAssets projectId={String(project)} search=""/></div><ProjectMultimediaToolbarButton open={preview} onClick={()=>setPreview(value=>!value)} triggerRef={previewRef}/><ProjectMultimediaOverlay open={preview} key={project} projectId={String(project)} onClose={()=>{setPreview(false);previewRef.current?.focus()}}/><SceneMultimediaBridge context={{...scene,projectId:project}} subscribe={fn=>{listeners.add(fn);return()=>listeners.delete(fn)}}/>
+return <SceneMultimediaProvider key={workspaceKey} projectId={project} initialWorkspace={savedPreview||undefined} workspaceSavedAt={savedPreview?'fixture-saved':undefined} onRegisterWorkspace={registerWorkspace} onOpenProjectPreview={()=>setPreview(true)}><main className="relative mx-auto min-h-screen max-w-lg space-y-4 p-4"><h1 className="text-xl font-bold">Project · Design: Radio</h1><FixtureAssets key={project} project={project}/><ProjectMultimediaToolbarButton open={preview} onClick={()=>setPreview(value=>!value)} triggerRef={previewRef}/><ProjectMultimediaOverlay open={preview} key={project} projectId={String(project)} onClose={()=>{setPreview(false);previewRef.current?.focus()}}/><SceneMultimediaBridge context={{...scene,projectId:project}} subscribe={fn=>{listeners.add(fn);return()=>listeners.delete(fn)}}/>
 {selected&&<DetailsCard key={project+':'+selected} projectId={project} selected={markers.find(marker=>marker.id===selected)} controlledCharacterId={9} onClose={()=>setSelected(null)}/>}
 <MultimediaSimulationControls context={{...scene,projectId:project}} subscribeSensors={fn=>{listeners.add(fn);return()=>listeners.delete(fn)}} launch={{simulation,kickMappings:[],saveResults:true,request,stopRequest,onStatus}}/>
 </main></SceneMultimediaProvider>};
@@ -199,10 +215,37 @@ createRoot(document.getElementById('root')).render(<App/>);
       console.log('PASS native DetailsCard Duplicate Model icon dispatches the selected instance and disables during the request.');
       return;
     }
+    async function checkAssetSection() {
+      const details = 'document.querySelector(\'[data-testid="multimedia-assets"] details\')';
+      const savedOpen = 'window.__assetsWorkspace.sections["threed:details:v1:assets:7:multimedia"]';
+      const toggle = () => evaluate(`${details}.querySelector('summary').click()`);
+      await waitFor(`${details}?.open === true`);
+      assert.equal(await evaluate(savedOpen), undefined, 'Legacy workspaces use the open default.');
+      await toggle();
+      await waitFor(`${details}.open === false && ${savedOpen} === false`);
+      await evaluate(`window.__collapsedAssets=${details};window.__setAssetSearch('Project')`);
+      await waitFor(`${details} !== window.__collapsedAssets && !${details}.open`);
+      await evaluate('window.__saveAssetSections()');
+      assert.equal(await evaluate('JSON.parse(window.__savedAssetSections).design.sections["threed:details:v1:assets:7:multimedia"]'), false);
+      await toggle();
+      await waitFor(`${details}.open && ${savedOpen} === true`);
+      await evaluate('window.__restoreAssetSections()');
+      await waitFor(`!${details}.open && ${savedOpen} === false`);
+      await toggle();
+      await waitFor(`${details}.open && ${savedOpen} === true`);
+      await evaluate('window.__saveAssetSections()');
+      await toggle();
+      await waitFor(`!${details}.open && ${savedOpen} === false`);
+      await evaluate('window.__restoreAssetSections();window.__setAssetSearch("")');
+      await waitFor(`${details}.open && ${savedOpen} === true`);
+      console.log('PASS native Project Assets Multimedia: default open, search remount, and saved open/closed state restored from Project workspace JSON.');
+    }
     for (const [theme, width] of [['dark', 1440], ['light', 375]]) {
       await call('Emulation.setDeviceMetricsOverride', { width, height: 950, deviceScaleFactor: 1, mobile: false });
       await call('Page.navigate', { url: require('node:url').pathToFileURL(fixture).href });
       await waitFor(`!!document.querySelector('select[aria-label="Scene Album"]')`);
+      if (theme === 'dark') await checkAssetSection();
+      if (assetSectionsOnly) return;
       assert(await evaluate(`document.querySelector('select[aria-label="Scene Album"]').closest('details').getBoundingClientRect().width>200`), 'Actual DetailsCard gives Multimedia a full-width section outside its action row');
       await evaluate(`document.documentElement.className=${JSON.stringify(theme)};document.querySelector('details').open=true;`);
       await evaluate(`const album=document.querySelector('select[aria-label="Scene Album"]');album.value='28';album.dispatchEvent(new Event('change',{bubbles:true}));`);
@@ -286,9 +329,8 @@ createRoot(document.getElementById('root')).render(<App/>);
       await evaluate(`window.__failProjectAlbums=true;document.querySelector('button[aria-label="Project Multimedia"]').click();Array.from(document.querySelectorAll('#project-multimedia-overlay button')).find(b=>b.textContent==='Refresh Albums').click()`);
       await waitFor(`document.getElementById('project-multimedia-overlay').textContent.includes('Mock Album read failed')`);
       await evaluate(`window.__failProjectAlbums=false;Array.from(document.querySelectorAll('#project-multimedia-overlay button')).find(b=>b.textContent==='Refresh Albums').click()`);
-      await waitFor(`!!Array.from(document.querySelectorAll('#project-multimedia-overlay button')).find(b=>b.textContent.includes('Project Only'))`);
-      await evaluate(`Array.from(document.querySelectorAll('#project-multimedia-overlay button')).find(b=>b.textContent.includes('Project Only')).click()`);
-      await waitFor(`!!document.querySelector('select[aria-label="Project Multimedia Track"]')`);
+      // The selected Album stays in the Track pane while the list reloads.
+      await waitFor(`Array.from(document.querySelectorAll('#project-multimedia-overlay button[aria-pressed="false"]')).some(b=>b.textContent.includes('TRADE')) && document.querySelector('select[aria-label="Project Multimedia Track"]')?.value==='32'`);
       await evaluate(`window.__sessionChange({data:null,status:'unauthenticated'})`);
       await waitFor(`!document.querySelector('select[aria-label="Project Multimedia Track"]')&&document.querySelector('video').paused`);
       await waitFor(`!!Array.from(document.querySelectorAll('#project-multimedia-overlay button')).find(b=>b.textContent.includes('Project Only'))`);
@@ -343,7 +385,14 @@ createRoot(document.getElementById('root')).render(<App/>);
         await waitFor(`window.__designDraft.workspace.sections['threed:details:v1:design:7:selected-properties']===false`);
         assert.equal(await evaluate(`window.__designDraft.workspace.sections['threed:details:v1:design:7:selected-properties']`), false);
         await evaluate('window.__activateUpperLevel()');await waitFor("window.__designDraft.workspace.levelId==='upper'");
-        const point = await evaluate(`(()=>{const s=document.querySelector('[data-testid="home-plan"]'),r=s.getBoundingClientRect(),g=[...s.children].find(e=>e.hasAttribute('transform')),m=g.transform.baseVal.consolidate().matrix;return{x:r.x+m.e+1.5*m.a,y:r.y+m.f}})()`);
+        const { hit, ...point } = await evaluate(`(()=>{
+          const wall = document.querySelector('line[data-entity="wall"]');
+          const rect = wall.getBoundingClientRect();
+          const x = rect.left + rect.width / 4;
+          const y = rect.top + rect.height / 2;
+          return { x, y, hit: document.elementFromPoint(x,y)?.closest('[data-entity]')?.getAttribute('data-entity') };
+        })()`);
+        assert.equal(hit, 'wall', 'The fixed toolbar leaves the Wall at the default plan origin reachable.');
         await call('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
         await call('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
         await waitFor(`window.__designDraft.selected==='wall'&&document.querySelector('[data-testid="design-selected-properties"]').open`);

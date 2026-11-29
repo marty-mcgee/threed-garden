@@ -6,7 +6,7 @@ In the Design toolbar, choose **Show Dimensions** beside the object Labels toggl
 
 Select a Wall, Floor, Roof, Door, Window, or Skylight and open **Design Properties ? Appearance**. The color picker starts at the object type's plan color. Pick a swatch or enter a six-digit hex color and press Enter. Choose a Color, a saved Texture, or a 3D Scene transparency value from 0% (opaque) to 100% (transparent). Use **Reset appearance** to restore the native material. **Save Project** keeps the finish. Cutouts have a 2D appearance and remain holes in 3D.
 
-In the Scene menu, **Show Design Transparency** sets a temporary transparency percentage for the 3D Scene. Clear **Scene Default** in Appearance to enter an object transparency from 0 to 100. Check it again to inherit the Scene setting. An explicit object transparency takes precedence over the Scene percentage, including 0% (opaque). An explicit object color takes precedence over its type color. Reset appearance restores the defaults.
+In the Scene menu, **Show Design Transparency** enables the transparency slider for the 3D Scene. **Save Project** keeps both the switch and the percentage. Clear **Scene Default** in Appearance to enter an object transparency from 0 to 100. Check it again to inherit the Scene setting. An explicit object transparency takes precedence over the Scene percentage, including 0% (opaque). An explicit object color takes precedence over its type color. Reset appearance restores the defaults.
 
 ## Dashboard workspace header
 
@@ -51,13 +51,17 @@ A Wall also offers **Duplicate Wall**. Right-click a highlighted member of a box
 
 *Conceptual illustration: Select the object before editing. A unit change does not resize it.*
 
-In Design mode, the drawing toolbar is inside the upper-right of the 2D canvas, clear of the X/Z rulers. Groups are **Select, Select Objects, Pan | Wall, Floor, Roof | Door, Window | Skylight, Roof Cutout | Fit Plan, Zoom to Selection, Reset View**. Hover or focus a button for its tooltip.
+In Design mode, the drawing toolbar is inside the upper-right of the 2D Canvas, clear of the X/Z rulers. The buttons stay in the same order as you draw or select. Unavailable actions are disabled. Hover or focus a button for its tooltip. Scroll the toolbar horizontally on narrower canvases to reach the remaining controls.
 
 At the bottom-left of the 2D Canvas, click a **Level name** to show it and make it active for drawing. The **Active** label and the **Active level** dropdown in Design Properties mark the same Level. Use the **eye button** to show or hide a Level in both 2D and 3D. Hidden Level names appear gray to match the crossed-out eye. Hiding the active Level switches drawing to the first visible Level in the strip. If you hide every Level, drawing pauses until you show one.
 
+To reposition a Level, choose it in the Canvas strip or under **Design Properties → Levels**. Enter signed offsets in **Move Level** and choose **Apply Move**. X and Z move its Walls, Floors, Roofs, outdoor surfaces, and Stairs across the plan. Y raises or lowers the Level, and hosted openings follow their Walls or Roofs. Undo reverses the whole move. Use **Save Project** to keep it.
+
+To move individual Design objects to a different Level, select an object or use **Select Objects** to select several. Choose **Move to Level** from the 2D Canvas toolbar or right-click menu. Pick an existing Level or choose **New Level** and enter its name and elevation. **Move Objects** activates the destination and keeps the objects at the same X/Z with their height offsets measured from the destination. To move an opening, select its host Wall or Roof. Undo restores the transfer and removes any Level created with it.
+
 Choose **Select Objects** and click objects one by one to add them, or drag a rectangle in either direction around the walls, floors or roofs you want to move on visible levels. Release to outline fully enclosed objects in yellow. Drag the yellow **Drag to move** handle beside the selection or any highlighted member to move the selection. The **Create ThreeD Group** action sits beside **Select Objects**. To inspect one object in Design Properties, choose **Select** and click it. Openings follow their hosts. If a selected object shares a corner with an unselected one, moving separates that corner so the neighboring object stays in place. Undo restores the original connections.
 
-With the canvas focused, press **Ctrl+A** or **Cmd+A** to select the Design across levels and all placed Models in the Project. Drag a highlighted member to move the selection on X/Z. Choose **Create ThreeD Group**, enter a name, and use **Save Project** to keep its membership. Use the **ThreeD Groups** list in Select Objects to recall it. **Ungroup** removes the group and keeps its members in place.
+With the canvas focused, press **Ctrl+A** or **Cmd+A** to select the Design across levels and all placed Models in the Project. Drag a highlighted member to move the selection on X/Z. Choose **Create ThreeD Group**, enter a name, and use **Save Project** to keep its membership. Pick a saved group under **Design Properties → ThreeD Groups** to enter **Select Objects** with that group selected. **Ungroup** removes the group and keeps its members in place.
 
 With Wall selected, drag between endpoints or click each endpoint. Click again to extend the wall, or press Escape to finish. Other tools support dragging a blank area to pan. Panning retains the active tool, selected entity and unfinished drawing points. Select and Pan remain separate tools. Use Pan, Alt-drag or middle-drag to pan even when starting over an object. Wheel zoom stays anchored to the pointer; use Fit Plan or Zoom to Selection to frame content. Save Project uses the existing architecture and workspace snapshot.
 
@@ -179,6 +183,8 @@ Live media, collision behavior and save/reopen still need Developer acceptance. 
 In **Admin > Multimedia > Media**, upload a supported image, audio or video file and save. Album is optional.
 
 As the Project owner, open **Project Assets > Multimedia > Reference Media** or the toolbar's **Multimedia** panel. Both list Media assigned directly to the Project and Media assigned in Admin through an active Multimedia module on that Project. A file assigned both ways appears once.
+
+**Save Project** remembers whether the **Multimedia** section in Project Assets is expanded or collapsed.
 
 Select a photo or video to open a floating viewer inside the App. Drag its title bar to move it or its lower-right handle to resize it. You can also focus either handle and use the arrow keys. The viewer stays open while you close the list and work on the Design. Use the viewer's close button, or press Escape while it has focus, to dismiss it.
 

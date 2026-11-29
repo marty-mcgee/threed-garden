@@ -1,4 +1,4 @@
-import { INCH, stairEnvelope, stairFootprint, stairLayout, stairNormalizedOutline, cutoutBounds, moveNodes, openingFootprint, roofFrame, roofOpeningFootprint, roundMetres, validateDesign, type DesignDocument, type DesignStairs, type PlanPoint } from './document';
+import { INCH, stairEnvelope, stairFootprint, stairLayout, stairNormalizedOutline, cutoutBounds, moveNodes, openingFootprint, roofFrame, roofOpeningFootprint, roundMetres, validateDesign, type DesignDocument, type DesignLevel, type DesignStairs, type PlanPoint } from './document';
 
 export function entityPoints(doc: DesignDocument, id: string | null): PlanPoint[] {
   const wall = doc.walls.find(e => e.id === id), polygon = doc.floors.find(e => e.id === id) ?? doc.roofs.find(e => e.id === id);
@@ -178,6 +178,65 @@ export function editObject(doc: DesignDocument, id: string, edit: ObjectEdit): D
     }) };
   }
   return validateDesign(next);
+}
+
+/** Split each boundary node once so selected shapes retain their shared corners. */
+export function detachDesignSelectionNodes(doc: DesignDocument, selected: ReadonlySet<string>, makeId: () => string) {
+  const moving = new Set<string>(), stationary = new Set<string>();
+  for (const shape of [...doc.walls, ...doc.floors, ...doc.roofs, ...(doc.stairs ?? [])]) {
+    const refs = selected.has(shape.id) ? moving : stationary;
+    const ids = 'vertices' in shape ? shape.vertices : 'anchor' in shape ? [shape.anchor] : [shape.start, shape.end];
+    for (const id of ids) refs.add(id);
+  }
+  const replacements = new Map<string, string>();
+  for (const id of moving) if (stationary.has(id)) replacements.set(id, makeId());
+  const remap = (id: string) => replacements.get(id) ?? id;
+  const movableBase = replacements.size ? {
+    ...doc,
+    nodes: [...doc.nodes, ...doc.nodes.filter(node => replacements.has(node.id)).map(node => ({ ...node, id: remap(node.id) }))],
+    walls: doc.walls.map(wall => selected.has(wall.id) ? { ...wall, start: remap(wall.start), end: remap(wall.end) } : wall),
+    floors: doc.floors.map(floor => selected.has(floor.id) ? { ...floor, vertices: floor.vertices.map(remap) } : floor),
+    roofs: doc.roofs.map(roof => selected.has(roof.id) ? { ...roof, vertices: roof.vertices.map(remap) } : roof),
+    ...(doc.stairs && { stairs: doc.stairs.map(stair => selected.has(stair.id) ? { ...stair, anchor: remap(stair.anchor) } : stair) }),
+  } : doc;
+  return { movableBase, nodes: [...moving].map(remap) };
+}
+
+/** Reassign selected shapes to a Level with their plan positions and relative elevations intact. */
+export function moveDesignSelectionToLevel(doc: DesignDocument, selected: ReadonlySet<string>, destination: string | DesignLevel, makeId: () => string): DesignDocument {
+  const levelId = typeof destination === 'string' ? destination : destination.id;
+  const exists = doc.levels.some(level => level.id === levelId);
+  if (typeof destination === 'string' && !exists) throw new Error('Choose an existing Level.');
+  if (typeof destination !== 'string' && exists) throw new Error('The new Level already exists.');
+  if (!selected.size) throw new Error('Select Design objects to move to a Level.');
+
+  const sourceLevels = new Map([...doc.walls, ...doc.floors, ...doc.roofs, ...(doc.stairs ?? [])].map(shape => [shape.id, shape.levelId]));
+  const hosts = new Map([
+    ...doc.openings.map(opening => [opening.id, opening.wallId] as const),
+    ...doc.roofOpenings.map(opening => [opening.id, opening.roofId] as const),
+  ]);
+  const moving = new Set<string>();
+  for (const id of selected) {
+    const source = sourceLevels.get(id);
+    if (source) {
+      if (source !== levelId) moving.add(id);
+    } else {
+      const host = hosts.get(id);
+      if (!host) throw new Error('A selected Design object is unavailable.');
+      if (!selected.has(host)) throw new Error('Select the host Wall or Roof to move its opening to another Level.');
+    }
+  }
+  if (!moving.size) return doc;
+  const { movableBase } = detachDesignSelectionNodes(doc, moving, makeId);
+  const assignLevel = <T extends { id: string; levelId: string }>(shape: T) => moving.has(shape.id) ? { ...shape, levelId } : shape;
+  return validateDesign({
+    ...movableBase,
+    levels: typeof destination === 'string' ? doc.levels : [...doc.levels, destination],
+    walls: movableBase.walls.map(assignLevel),
+    floors: movableBase.floors.map(assignLevel),
+    roofs: movableBase.roofs.map(assignLevel),
+    ...(movableBase.stairs && { stairs: movableBase.stairs.map(assignLevel) }),
+  });
 }
 
 /** Copy each referenced node once, including nodes shared across selected shapes. */

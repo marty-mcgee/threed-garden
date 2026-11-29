@@ -2234,8 +2234,10 @@ export function ThreeDScene({
   const [showGrid, setShowGrid] = useState(false);
   const [showSensors, setShowSensors] = useState(false);
   const [showSimulations, setShowSimulations] = useState(true);
-  const [designTransparencyValue, setDesignTransparencyValue] = useState(50);
+  const savedDesignTransparencyValue = initialViewState?.designTransparencyValue ?? 50;
+  const [designTransparencyValue, setDesignTransparencyValue] = useState(savedDesignTransparencyValue);
   const [designTransparency, setDesignTransparency] = useState(initialViewState?.designTransparency ?? projectAppearance?.designTransparency ?? false);
+  useEffect(() => setDesignTransparencyValue(savedDesignTransparencyValue), [projectId, savedDesignTransparencyValue]);
   useEffect(() => setDesignTransparency(initialViewState?.designTransparency ?? projectAppearance?.designTransparency ?? false), [projectId, initialViewState?.designTransparency, projectAppearance?.designTransparency]);
   const sensorsOverlay = useProjectOverlayPosition('sensors');
   const [activeScenario, setActiveScenario] = useState<ScenarioStartRequest | null>(null);
@@ -3092,7 +3094,9 @@ export function ThreeDScene({
         groundMap,
         autoRotate: Boolean(autoRotate),
         showGrid,
-        showSimulations, designTransparency,
+        showSimulations,
+        designTransparency,
+        designTransparencyValue,
         showGizmo: showGizmoCube,
         showControls,
         physicsDebug,
@@ -3117,7 +3121,7 @@ export function ThreeDScene({
       };
     });
     return () => onViewStateProviderChange(null);
-  }, [sunlight, extraGround, groundMap, activeLayers, activeScenario, autoRotate, availableLayers, controlsReady, envPreset, onViewStateProviderChange, physicsDebug, projectId, scenarioInstructionVisible, showControls, showGizmoCube, showGrid, showSensors, showSimulations, designTransparency, viewPresets]);
+  }, [sunlight, extraGround, groundMap, activeLayers, activeScenario, autoRotate, availableLayers, controlsReady, envPreset, onViewStateProviderChange, physicsDebug, projectId, scenarioInstructionVisible, showControls, showGizmoCube, showGrid, showSensors, showSimulations, designTransparency, designTransparencyValue, viewPresets]);
 
   useEffect(() => {
     if (!controlsReady || !controlsRef.current) return;

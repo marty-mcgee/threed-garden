@@ -9,20 +9,21 @@ import { DesignNameInput } from './DesignNameInput';
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
-import { Activity, Eye, Settings2, SlidersHorizontal, Building2, Scissors, SquareDashed, BoxSelect, House, DoorOpen, Download, Layers, LockKeyhole, MousePointer2, Move, PanelsTopLeft, Pentagon, PencilRuler, Plus, Redo2, Trash2, Undo2, Upload, Loader2, Fence, BrickWall, Footprints } from 'lucide-react';
+import { Activity, Eye, Settings2, SlidersHorizontal, Building2, Scissors, SquareDashed, BoxSelect, House, DoorOpen, Download, Group, Layers, LockKeyhole, MousePointer2, Move, PanelsTopLeft, Pentagon, PencilRuler, Plus, Redo2, Trash2, Undo2, Upload, Loader2, Fence, BrickWall, Footprints } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DetailsSectionScope, PersistentDetails } from '@/components/map/details/PersistentDetails';
 import { defaultDesignWorkspace, reconcileDesignLevels, type ProjectDesignWorkspaceState } from '@/libraries/services/threed/design/workspace-state';
 import { DesignImportDialog } from './DesignImportDialog';
+import { DesignMoveToLevelDialog } from './DesignMoveToLevelDialog';
 import { DesignAction } from './DesignAction';
 import { DesignFieldHelp } from './DesignFieldHelp';
 import { DesignDetailsCard } from './DesignDetailsCard';
 import { DesignPlan, type DesignTool } from './DesignPlan';
 import { commitDesign, redoDesign, undoDesign, type DesignHistory } from '@/libraries/services/threed/design/history';
 import { architectureIsDirty, importProjectArchitecture, projectArchitectureDraft, reconcileArchitectureSelection, type ProjectArchitectureDraft } from '@/libraries/services/threed/design/project-architecture';
-import { editObject, objectProperties, setStairOutline, setStairPosition, type ObjectEdit } from '@/libraries/services/threed/design/object-properties';
-import { stairLayout, floorSurfaceLabel, planObjectColor, doorIsHinged, doorIsOpen, doorOperations, type DoorHingeSide, type DoorOperation, distance, entityLevelId, formatLength, INCH, moveNodes, parseDesign, removeEntity, removeLevel, signedArea, validateDesign, type DesignAppearance, type DesignDocument, type DesignRoof, type DesignRoofOpening, type DesignOpening } from '@/libraries/services/threed/design/document';
+import { editObject, moveDesignSelectionToLevel, objectProperties, setStairOutline, setStairPosition, type ObjectEdit } from '@/libraries/services/threed/design/object-properties';
+import { stairLayout, floorSurfaceLabel, planObjectColor, doorIsHinged, doorIsOpen, doorOperations, type DoorHingeSide, type DoorOperation, distance, entityLevelId, formatLength, INCH, moveLevel, moveNodes, parseDesign, removeEntity, removeLevel, signedArea, validateDesign, type DesignAppearance, type DesignDocument, type DesignLevel, type DesignRoof, type DesignRoofOpening, type DesignOpening } from '@/libraries/services/threed/design/document';
 const Preview = dynamic(() => import('./DesignPreview').then(module => module.DesignPreview), { ssr: false, loading: () => <div className="h-full min-h-0 rounded border p-4 text-xs">Loading Live 3D…</div> });
 
 function Dimension({ units, label, value, onChange, positive = true }: { units: 'imperial' | 'metric'; label: string; value: number; onChange: (value: number) => void; positive?: boolean }) {
@@ -33,6 +34,44 @@ function Dimension({ units, label, value, onChange, positive = true }: { units: 
   return <label className="block space-y-1 text-xs"><span>{label} ({suffix})</span><Input type="number" aria-label={`${label} (${suffix})`} className="h-8" step=".25" min={positive ? INCH / factor : undefined} value={text}
     onChange={event => { setText(event.target.value); const number = Number(event.target.value); if (event.target.value.trim() && Number.isFinite(number) && (!positive || number * factor >= INCH)) onChange(number * factor); }}
     onBlur={() => setText(String(Number((value / factor).toFixed(4))))} /></label>;
+}
+
+function MoveLevelForm({ units, disabled, onMove }: {
+  units: 'imperial' | 'metric';
+  disabled: boolean;
+  onMove: (offset: { x: number; y: number; z: number }) => void;
+}) {
+  const [error, setError] = useState('');
+  const factor = units === 'metric' ? .01 : INCH;
+  const suffix = units === 'metric' ? 'cm' : 'in';
+  return <form aria-label="Move Level" onSubmit={event => {
+    event.preventDefault();
+    if (disabled) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    try {
+      onMove({
+        x: Number(fields.get('x')) * factor,
+        y: Number(fields.get('y')) * factor,
+        z: Number(fields.get('z')) * factor,
+      });
+      form.reset();
+      setError('');
+    } catch (failure) { setError((failure as Error).message); }
+  }}>
+    <fieldset disabled={disabled} className="min-w-0 space-y-2 rounded-md border border-border px-2 pb-2">
+      <legend className="px-1 text-xs font-semibold">Move Level</legend>
+      <p className="text-xs text-muted-foreground">Offsets from the current position.</p>
+      <div className="grid grid-cols-3 gap-1">
+        {(['x', 'y', 'z'] as const).map(axis => <label key={axis} className="block space-y-1 text-xs">
+          <span>{axis.toUpperCase()} ({suffix})</span>
+          <Input type="number" name={axis} aria-label={`${axis.toUpperCase()} offset (${suffix})`} step="any" defaultValue="0" className="h-8 px-1.5" />
+        </label>)}
+      </div>
+      <Button type="submit" size="sm" variant="outline"><Move aria-hidden="true" className="size-3.5" />Apply Move</Button>
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    </fieldset>
+  </form>;
 }
 
 function Scalar({ label, value, onChange, max }: { label: string; value: number; onChange: (value: number) => void; max: number }) {
@@ -76,6 +115,14 @@ export interface DesignEditorProps {
   };
 }
 type ModelMove = { ids: string[]; dx: number; dz: number };
+interface LevelMoveRequest {
+  document: DesignDocument;
+  ids: ReadonlySet<string>;
+  sourceLevelIds: ReadonlySet<string>;
+  count: number;
+  keepBox: boolean;
+  newLevel: DesignLevel;
+}
 const groupsByHistoryStep = new WeakMap<DesignDocument, { before: ThreeDGroup[]; after: ThreeDGroup[] }>();
 const moveByHistoryStep = new WeakMap<DesignDocument, ModelMove>();
 
@@ -143,6 +190,14 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
 
   const [message, setMessage] = useState('Ready to draw.'), [error, setError] = useState('');
   const [importing, setImporting] = useState(false);
+  const [levelMoveRequest, setLevelMoveRequest] = useState<LevelMoveRequest | null>(null);
+  const [movedLevelSelection, setMovedLevelSelection] = useState<ReadonlySet<string>>();
+  const [groupSelectionRequest, setGroupSelectionRequest] = useState<ThreeDGroup>();
+  useEffect(() => {
+    setLevelMoveRequest(null);
+    setMovedLevelSelection(undefined);
+    setGroupSelectionRequest(undefined);
+  }, [scene?.projectId, active]);
   useEffect(() => { onActionsBusyChange?.(importing || loading || !canSave); }, [importing, loading, canSave, onActionsBusyChange]);
 
   const importingRef = useRef(importing); importingRef.current = importing;
@@ -206,9 +261,12 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
     setTool('select');
     setMessage('Editing this visible level. Other level visibility is retained.');
   }
-  function addLevel() {
+  function nextLevel(elevation = Math.min(100, Math.max(...doc.levels.map(level => level.elevation)) + 108 * INCH)): DesignLevel {
     let number = 2; while (doc.levels.some(level => level.name.toLowerCase() === `level ${number}`)) number++;
-    const next = { id: crypto.randomUUID(), name: `Level ${number}`, elevation: Math.min(100, Math.max(...doc.levels.map(level => level.elevation)) + 108 * INCH) };
+    return { id: crypto.randomUUID(), name: `Level ${number}`, elevation };
+  }
+  function addLevel() {
+    const next = nextLevel();
     cancel(); commit({ ...doc, levels: [...doc.levels, next] }); changeWorkspace({ levelId: next.id, visibleLevelIds: [...visibleLevelIds, next.id] }); setSelected(null); setTool('select'); setMessage('Empty level added. Set its elevation, then draw walls and floors. Other levels are retained.');
   }
   function deleteLevel() {
@@ -217,6 +275,54 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
     if (occupied && !window.confirm(`Delete ${level.name} and all its Design objects? Undo can restore them.`)) return;
     cancel(); commit(removeLevel(doc, activeLevelId)); changeWorkspace({ levelId: doc.levels.find(other => other.id !== activeLevelId)!.id, visibleLevelIds: visibleLevelIds.filter(id => id !== activeLevelId) }); setSelected(null); setTool('select'); setMessage('Level removed. Undo restores the level and its geometry together.');
   }
+  const canMoveToLevel = active && canSave && !importing && !saving;
+  function requestLevelMove(ids: ReadonlySet<string>, keepBox: boolean) {
+    if (!canMoveToLevel) return;
+    if (doc.openings.some(opening => ids.has(opening.id) && !ids.has(opening.wallId))
+      || doc.roofOpenings.some(opening => ids.has(opening.id) && !ids.has(opening.roofId))) {
+      setMessage('Select the host Wall or Roof to move its opening to another Level.');
+      return;
+    }
+    const objects = [...doc.walls, ...doc.floors, ...doc.roofs, ...(doc.stairs ?? [])].filter(object => ids.has(object.id));
+    if (!objects.length) return;
+    const sourceLevelIds = new Set(objects.map(object => object.levelId));
+    const source = doc.levels.find(item => item.id === (sourceLevelIds.has(activeLevelId) ? activeLevelId : objects[0].levelId));
+    setLevelMoveRequest({
+      document: doc,
+      ids: new Set(ids),
+      sourceLevelIds,
+      count: objects.length,
+      keepBox,
+      newLevel: nextLevel(source?.elevation),
+    });
+  }
+  function applyLevelMove(destination: string | DesignLevel) {
+    const request = levelMoveRequest;
+    if (!request || !canMoveToLevel || request.document !== doc) throw new Error('The Design changed. Reopen Move to Level to try again.');
+    const next = moveDesignSelectionToLevel(doc, request.ids, destination, () => crypto.randomUUID());
+    if (next === doc) return;
+    const levelId = typeof destination === 'string' ? destination : destination.id;
+    const primary = !request.keepBox && selected && request.ids.has(selected) ? selected : null;
+    cancel();
+    updateDraft(current => {
+      const state = current.workspace ?? defaultDesignWorkspace();
+      return {
+        ...current,
+        history: commitDesign(current.history, next),
+        selected: primary,
+        workspace: {
+          ...state,
+          levelId,
+          selectedEntityId: primary,
+          ...(state.visibleLevelIds || !state.showAllLevels ? { visibleLevelIds: [...new Set([...visibleLevelIds, levelId])] } : {}),
+        },
+      };
+    });
+    setMovedLevelSelection(request.keepBox ? request.ids : undefined);
+    setTool(request.keepBox ? 'objects' : 'select');
+    setError('');
+    setMessage(`Moved to ${next.levels.find(level => level.id === levelId)!.name}.`);
+  }
   const [selectAllRequest, setSelectAllRequest] = useState(0);
   function selectAllObjects() {
     cancel();
@@ -224,6 +330,15 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
     setTool('objects');
     setSelectAllRequest(n => n + 1);
     setMessage('All Design objects and placed Models selected. Drag a highlighted member to move the selection.');
+  }
+  function selectGroup(id: string) {
+    const group = draft.groups?.find(item => item.id === id);
+    if (!group) return;
+    cancel();
+    setSelected(null);
+    setTool('objects');
+    setGroupSelectionRequest({ ...group });
+    setMessage(`Selected ThreeD Group “${group.name}”. Drag the yellow handle to move it.`);
   }
   function commitMixedMove(document: DesignDocument, ids: string[], dx: number, dz: number) {
     if (!scene?.onMoveModels) throw new Error('Model movement is unavailable.');
@@ -264,7 +379,7 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
   }
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
-      if (!active || !canSave || importing || loading) return;
+      if (!active || !canSave || importing || loading || levelMoveRequest) return;
       if ((event.target as Element)?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' && (event.target as Element)?.closest?.('[aria-label="Design plan canvas"]')) {
         event.preventDefault();
@@ -388,7 +503,7 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
       { label: 'Export JSON', icon: Download, disabled: importing || loading, run: exportFile },
     ] },
   ];
-  const drawingActions = (groupControls?: ReactNode) => <nav aria-label="ThreeD Design Action Tools" className={`flex min-w-0 max-w-full flex-wrap items-center gap-1 ${scene ? "[&_button]:h-7 [&_button]:w-7 [&_svg]:size-3.5" : ""}`}>
+  const drawingActions = (groupControls?: ReactNode) => <nav aria-label="ThreeD Design Action Tools" className={`flex min-w-0 max-w-full flex-wrap items-center gap-1 ${scene ? "[&_svg]:size-3.5" : ""}`}>
     {actionGroups.map(group => <div key={group.label} role="group" aria-label={group.label} className="flex shrink-0 items-center gap-1 rounded-md border border-border bg-muted/40 p-1">
       {group.actions.map(action => <Fragment key={action.label}><DesignAction label={action.label} disabled={action.disabled} variant={'active' in action && action.active ? (scene ? 'secondary' : 'default') : 'outline'} aria-pressed={'active' in action ? action.active : undefined} onClick={action.run}><action.icon className={`h-4 w-4 ${'active' in action && action.active && !scene ? '' : group.color} ${action.label === 'Import JSON' && importing ? 'animate-spin' : ''}`} aria-hidden="true" /></DesignAction>{action.label === 'Select Objects' && groupControls}</Fragment>)}
     </div>)}
@@ -396,19 +511,40 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
   const header =     <header className="flex shrink-0 flex-wrap items-center gap-2 border-b pb-2"><div className="flex min-w-0 flex-wrap items-center gap-2"><Building2 className="h-5 w-5 text-cyan-400" /><h1 className="text-base font-semibold">ThreeD Design</h1><DesignFieldHelp label="ThreeD Design">Draw architectural content in the active Project Scene. Save Project stores editable parameters and existing Scene objects together. Export JSON makes a portable architectural backup. Wall centers and floor corners share node IDs.</DesignFieldHelp><span className="text-xs text-muted-foreground">{scene?.projectName ?? 'Local tools preview'}</span></div>
 {drawingActions()}</header>;
   const importDialog = <DesignImportDialog open={importing} onOpenChange={setImporting} onImport={importFile} />;
+  const levelMoveDialog = canMoveToLevel && levelMoveRequest && <DesignMoveToLevelDialog
+    levels={doc.levels} sourceLevelIds={levelMoveRequest.sourceLevelIds} selectionCount={levelMoveRequest.count}
+    units={units} newLevel={levelMoveRequest.newLevel} onMove={applyLevelMove} onClose={() => setLevelMoveRequest(null)} />;
   const importStatus = <div data-testid="design-save-status" aria-live="polite" className="text-xs text-muted-foreground">{saving ? 'Saving Project...' : scene?.error ? 'Project save failed - edits retained' : dirty ? 'Unsaved Project changes' : 'No unsaved architecture changes'}{!canSave && ' / Sign in as the Project owner to edit.'}</div>;
   const workspaceProperties = <>
         <PersistentDetails storageId="design-name" open className="rounded-lg border border-border bg-card p-2 space-y-2" aria-label="Design and navigation"><summary className="cursor-pointer rounded px-1 py-1 hover:bg-muted focus-visible:outline-ring text-xs font-semibold"><Settings2 aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 align-middle text-sky-500 dark:text-sky-400" />Design settings</summary><ProjectMeasurementUnits value={units} onChange={measurementUnits => changeWorkspace({ measurementUnits })} /><label className="block space-y-1 text-xs">Design name<DesignNameInput name={doc.name} onCommit={name => commit({ ...doc, name })} /></label>
         </PersistentDetails><PersistentDetails storageId="levels" open className="rounded-lg border border-border bg-card p-2 space-y-2" aria-label="Levels">
-          <summary className="cursor-pointer rounded px-1 py-1 hover:bg-muted focus-visible:outline-ring text-xs font-semibold"><Layers aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 align-middle text-cyan-600 dark:text-cyan-400" />Levels<DesignFieldHelp label="Levels">The 2D plan edits the active level only. Level elevation moves its walls, floors, roofs and openings together. Wall/floor elevations are offsets from that level. New levels start empty; no geometry is copied.</DesignFieldHelp></summary>
+          <summary className="cursor-pointer rounded px-1 py-1 hover:bg-muted focus-visible:outline-ring text-xs font-semibold"><Layers aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 align-middle text-cyan-600 dark:text-cyan-400" />Levels<DesignFieldHelp label="Levels">Choose the Level to edit. Move Level applies X, Y, and Z offsets to its Design objects together. X and Z move across the plan. Y changes the Level elevation.</DesignFieldHelp></summary>
           <label className="block space-y-1 text-xs">Active level<select aria-label="Active level" className="h-8 w-full rounded border border-input bg-background text-foreground px-2" value={activeLevelId} disabled={importing} onChange={event => chooseLevel(event.target.value)}>{!level && <option value="" disabled>No visible Level</option>}{[...doc.levels].sort((a, b) => a.elevation - b.elevation).map(level => <option key={level.id} value={level.id}>{level.name} · {displayLength(level.elevation)}</option>)}</select></label>
           {level && <>
           <label className="block space-y-1 text-xs">Level name<Input aria-label="Level name" maxLength={60} value={level.name} disabled={importing} onChange={event => commit({ ...doc, levels: doc.levels.map(item => item.id === activeLevelId ? { ...item, name: event.target.value } : item) })} /></label>
           <Dimension units={units} label="Level elevation" positive={false} value={level.elevation} onChange={value => commit({ ...doc, levels: doc.levels.map(item => item.id === activeLevelId ? { ...item, elevation: value } : item) })} />
+          <MoveLevelForm key={`${scene?.projectId ?? 'local'}:${level.id}:${units}`} units={units}
+            disabled={!active || !canSave || importing || saving} onMove={offset => {
+              const next = moveLevel(doc, level.id, offset);
+              if (next === doc) { setMessage('No Level position changed.'); return; }
+              cancel();
+              commit(next);
+              setTool('select');
+              setMessage(`Moved ${level.name}.`);
+            }} />
           </>}
           <div className="flex gap-1"><Button size="sm" variant="outline" disabled={importing || doc.levels.length >= 20} onClick={addLevel}><Plus className="mr-1 h-3 w-3" />Add Level</Button><Button size="sm" variant="outline" disabled={importing || !level || doc.levels.length === 1} onClick={deleteLevel}><Trash2 className="mr-1 h-3 w-3" />Delete Level</Button></div>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" aria-label="Show active level in 2D and 3D" disabled={!level} checked={Boolean(level)} onChange={() => toggleLevel(activeLevelId)} />Show active level in 2D and 3D</label>
         </PersistentDetails>
+        {scene && <PersistentDetails storageId="three-d-groups" className="space-y-2 rounded-lg border border-border bg-card p-2" aria-label="ThreeD Groups">
+          <summary className="cursor-pointer rounded px-1 py-1 text-xs font-semibold hover:bg-muted focus-visible:outline-ring"><Group aria-hidden="true" className="mr-1 inline-block size-3.5 align-middle text-cyan-600 dark:text-cyan-400" />ThreeD Groups</summary>
+          <label className="block space-y-1 text-xs">Select ThreeD Group
+            <select aria-label="Select ThreeD Group" className="h-8 w-full rounded border border-input bg-background px-2 text-foreground" value="" disabled={!active || !draft.groups?.length} onChange={event => selectGroup(event.target.value)}>
+              <option value="" disabled>{draft.groups?.length ? 'Choose a group' : 'No ThreeD Groups'}</option>
+              {draft.groups?.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
+            </select>
+          </label>
+        </PersistentDetails>}
         <PersistentDetails storageId="navigation" open className="rounded-lg border border-border bg-card p-2 space-y-2" aria-label="Drawing navigation"><summary className="cursor-pointer rounded px-1 py-1 hover:bg-muted focus-visible:outline-ring text-xs font-semibold"><Eye aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 align-middle text-violet-500 dark:text-violet-400" />View settings<DesignFieldHelp label="Drawing navigation">With Wall selected, drag between endpoints or click each endpoint. Use Alt-drag or middle-drag to pan while drawing. Pan works anywhere; wheel zooms at the pointer. Endpoint snapping uses 10 pixels. Shift constrains angles. Fit Plan frames the active level.</DesignFieldHelp></summary><label className="flex items-center gap-2 text-xs"><input type="checkbox" aria-label="Show roofs in 3D" checked={showRoofs} onChange={event => setShowRoofs(event.target.checked)} />Show roofs in 3D</label>
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={gridSnap} onChange={event => setGridSnap(event.target.checked)} />Snap to 6 in grid + endpoints</label>
 
@@ -571,11 +707,13 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
     {(error || scene?.error) && <p role="alert" className="text-red-400">{error || scene?.error}</p>}
   </div></PersistentDetails>;
   const controls = <div ref={controlsHost} className="flex min-h-0 min-w-0 flex-col gap-2 overflow-auto overscroll-contain text-foreground [&_input]:min-w-0 [&_label]:min-w-0 [&_select]:max-w-full" data-testid="design-controls"><fieldset disabled={loading || importing || !canSave} className="min-w-0 border-0 p-0">{propertiesPanel}</fieldset>{statusPanel}</div>;
-  const plan = <DesignPlan placedModelIds={scene?.placedModelIds} selectAllRequest={selectAllRequest} groups={draft.groups} onGroupChange={scene && canSave ? changeGroups : undefined} onMixedMove={commitMixedMove} selectedModel={selectedModel} onSaveModel={onSaveModel} modelBusy={modelBusy}
+  const plan = <DesignPlan placedModelIds={scene?.placedModelIds} selectAllRequest={selectAllRequest} groups={draft.groups} groupSelectionRequest={groupSelectionRequest} onGroupChange={scene && canSave ? changeGroups : undefined} onMixedMove={commitMixedMove} selectedModel={selectedModel} onSaveModel={onSaveModel} modelBusy={modelBusy}
     visibleLevelIds={visibleLevelIds} onChooseLevel={chooseLevel} onToggleLevel={toggleLevel} onOpenDetailsCard={scene?.onOpenDetailsCard}
+    onMoveToLevel={canMoveToLevel ? requestLevelMove : undefined} movedLevelSelection={movedLevelSelection}
     contextActions={actionGroups} showObjectLabels={canSave ? workspace.showObjectLabels ?? true : readOnlyLabels} onShowObjectLabelsChange={showObjectLabels => { if (canSave) changeWorkspace({ showObjectLabels }); else setReadOnlyLabels(showObjectLabels); }} showMeasurements={canSave ? workspace.showMeasurements ?? false : readOnlyMeasurements} onShowMeasurementsChange={showMeasurements => { if (canSave) changeWorkspace({ showMeasurements }); else setReadOnlyMeasurements(showMeasurements); }} selectedModelId={selectedModelId} modelImages={modelImages} terrain={terrain} metersPerSceneUnit={metersPerSceneUnit} onModelSelect={onModelSelect} measurementUnits={units} frameRequest={frameRequest} embedded={Boolean(scene)} drawingActions={scene ? drawingActions : undefined} planView={workspace.plan} onViewChange={plan => changeWorkspace({ plan })} active={active} disabled={!canSave || importing} document={doc} displayDocument={displayed} activeLevelId={activeLevelId} selected={selected} tool={tool} gridSnap={gridSnap} onSelect={select} onCommit={commit} onPreview={previewUpdate} onMessage={setMessage} onDrawComplete={id => { setSelected(id); setTool('select'); }} cancelToken={cancelToken} />;
   if (scene) return <div className="threed-design-editor relative flex h-full min-h-0 min-w-0 overflow-hidden" data-testid="home-editor">
     {importDialog}
+    {levelMoveDialog}
     {showDetailsCard && createPortal(
       <DesignDetailsCard key={namedObject.id} name={namedObject.name} objectType={objectType} leftOffsetRem={detailsCard.leftOffsetRem}
         onClose={detailsCard.onClose} onSave={canSave ? scene.onSave : undefined} saving={saving}
@@ -600,7 +738,7 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
       {plan}
     </div>
   </div>;
-  return <div className="flex h-full min-h-0 flex-col gap-2 text-foreground" data-testid="home-editor">{header}{importDialog}
+  return <div className="flex h-full min-h-0 flex-col gap-2 text-foreground" data-testid="home-editor">{header}{importDialog}{levelMoveDialog}
     <div className="min-h-0 flex-1 overflow-y-auto"><div data-testid="home-workspace" className="grid min-h-full min-w-0 gap-3 lg:h-full lg:min-h-[560px] lg:grid-cols-[minmax(10rem,15rem)_minmax(0,1fr)]"><fieldset disabled={loading || importing || !canSave} className="min-h-0 min-w-0 overflow-y-auto border-0 p-0">{propertiesPanel}</fieldset><div data-testid="home-viewports" className="grid min-h-[560px] min-w-0 grid-rows-2 gap-3">{plan}<Preview document={displayed} selected={selected} onSelect={select} visibleLevelId={visibleLevelIds} showRoofs={showRoofs} /></div></div></div>{statusPanel}
   </div>;
 }

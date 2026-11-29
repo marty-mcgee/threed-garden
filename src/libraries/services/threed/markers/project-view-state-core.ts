@@ -71,6 +71,7 @@ export interface ProjectThreeDViewState {
   showControls?: boolean;
   showSimulations?: boolean;
   designTransparency?: boolean;
+  designTransparencyValue?: number;
   physicsDebug?: boolean;
   scenarioRuntime?: ProjectScenarioRuntimeState;
   sensorState?: ProjectSensorSnapshot;
@@ -450,6 +451,10 @@ export function parseThreeDProjectViewState(value: unknown): ThreeDProjectViewSt
     if (typeof threeD.environment !== 'string' || !ENVIRONMENTS.has(threeD.environment)) {
       throw new ProjectViewStateError();
     }
+    const transparency = threeD.designTransparencyValue;
+    if (transparency !== undefined && (typeof transparency !== 'number' || !Number.isInteger(transparency))) {
+      throw new ProjectViewStateError();
+    }
     result.threeD = {
       ...(threeD.cameraZoom !== undefined ? { cameraZoom: finite(threeD.cameraZoom, .001, 1000) } : {}),
       ...(threeD.cameraFov !== undefined ? { cameraFov: finite(threeD.cameraFov, 1, 179) } : {}),
@@ -462,6 +467,7 @@ export function parseThreeDProjectViewState(value: unknown): ThreeDProjectViewSt
       showGrid: boolean(threeD.showGrid),
       showGizmo: boolean(threeD.showGizmo),
       ...(threeD.designTransparency === undefined ? {} : { designTransparency: boolean(threeD.designTransparency) }),
+      ...(transparency === undefined ? {} : { designTransparencyValue: finite(transparency, 0, 100) }),
       ...(threeD.showSimulations === undefined ? {} : { showSimulations: boolean(threeD.showSimulations) }),
       ...(threeD.showControls === undefined ? {} : { showControls: boolean(threeD.showControls) }),
       ...(threeD.physicsDebug === undefined ? {} : { physicsDebug: boolean(threeD.physicsDebug) }),

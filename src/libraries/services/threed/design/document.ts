@@ -219,7 +219,8 @@ export function validateDesign(value: unknown): DesignDocument {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail('Invalid Design appearance.');
       const a = raw as Record<string, unknown>;
       const appearance: DesignAppearance = {};
-      for (const key of Object.keys(a)) {
+      // Project Save compares parsed documents before and after JSONB storage.
+      for (const key of Object.keys(a).sort()) {
         const v = a[key];
         if (key === 'color' && typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) appearance.color = v;
         else if (key === 'transparency' && typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100) appearance.transparency = v;
@@ -531,6 +532,24 @@ export function levelDocument(doc: DesignDocument, levelId: string): DesignDocum
   return pruneNodes({ ...doc, walls, floors, roofs,
     ...(doc.stairs && { stairs: doc.stairs.filter(stair => stair.levelId === levelId) }),
     roofOpenings: doc.roofOpenings.filter(opening => roofIds.has(opening.roofId)), openings: doc.openings.filter(opening => hosts.has(opening.wallId)) });
+}
+/** Move the Level's shared plan nodes and its elevation as a single Design edit. */
+export function moveLevel(doc: DesignDocument, levelId: string, offset: PlanPoint & { y: number }): DesignDocument {
+  const level = doc.levels.find(item => item.id === levelId);
+  if (!level) return fail('Missing level.');
+  if (![offset.x, offset.y, offset.z].every(Number.isFinite)) return fail('Enter numeric X, Y, and Z offsets.');
+  const dx = roundMetres(offset.x), dy = roundMetres(offset.y), dz = roundMetres(offset.z);
+  const nodes = dx || dz ? levelDocument(doc, levelId).nodes : [];
+  if (!nodes.length && !dy) return doc;
+
+  const positions = new Map(nodes.map(node => [node.id, {
+    x: node.x + dx,
+    z: node.z + dz,
+  }]));
+  return validateDesign({
+    ...moveNodes(doc, positions),
+    levels: doc.levels.map(item => item.id === levelId ? { ...item, elevation: roundMetres(item.elevation + dy) } : item),
+  });
 }
 export function removeLevel(doc: DesignDocument, levelId: string): DesignDocument {
   if (!doc.levels.some(level => level.id === levelId)) return fail('Missing level.');

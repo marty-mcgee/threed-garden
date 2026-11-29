@@ -98,12 +98,14 @@ const request = (body, origin = 'https://offline.invalid')=>({url:'https://offli
   const savedView={version:1,savedAt:'2026-10-15T12:00:00.000Z',viewMode:'design',panelHeight:45,cameraMode:'stationary',
     overlayPositions:{details:{x:.7,y:.2}}, workspace:{selectedMarkerId:'models-ball',panel:'assets',assetSearch:'ball',assetType:'models'},
     threeD:{cameraPosition:{x:10,y:8,z:10},cameraTarget:{x:0,y:0,z:0},cameraFov:55,activeLayers:['models','designs'],availableLayers:['models','designs'],environment:'park',autoRotate:false,showGrid:false,showGizmo:false,viewPresets:[{id:'wide',name:'Wide',position:{x:10,y:8,z:10},target:{x:0,y:0,z:0},layers:['models'],createdAt:'2026-10-15T12:00:00.000Z'}]}};
+  savedView.threeD.designTransparencyValue = 62;
   current.config={measurementUnits:'imperial',threeDViewState:savedView,threeDArchitecture:{version:1,document:room},unrelated:{retained:true}};
   const baseline=copy(current.config),expected=configuration.projectConfigurationStamp(baseline);
   const edited=await route.PATCH(request({name:'Unified Project Save',description:'Details and configuration together',isPublic:true,isActive:false,configuration:{expected,changes:{measurementUnits:'metric',viewMode:'combined',threeD:{showGrid:true,environment:'studio',designTransparency:true}}}}));
   assert.equal(edited.status,200);assert.equal(current.config.measurementUnits,'metric');assert.equal(current.config.threeDViewState.viewMode,'combined');
   assert.equal(current.name,'Unified Project Save');assert.equal(current.description,'Details and configuration together');assert.equal(current.isPublic,true);assert.equal(current.isActive,false);
   assert.equal(current.config.threeDViewState.threeD.showGrid,true);assert.equal(current.config.threeDViewState.threeD.designTransparency,true);assert.equal(current.config.threeDViewState.threeD.environment,'studio');
+  assert.equal(current.config.threeDViewState.threeD.designTransparencyValue,62,'Changing the Admin toggle preserves the saved Scene transparency percentage.');
   assert.deepEqual(copy(current.config.threeDArchitecture),baseline.threeDArchitecture);
   assert.deepEqual(copy(current.config.threeDViewState.threeD.cameraPosition),savedView.threeD.cameraPosition);
   assert.deepEqual(copy(current.config.threeDViewState.threeD.viewPresets),savedView.threeD.viewPresets);
@@ -189,5 +191,5 @@ const request = (body, origin = 'https://offline.invalid')=>({url:'https://offli
   owned=authenticated=true; fail=true;
   assert.equal((await route.PATCH(request({measurementUnits:'metric'}))).status,500);
   assert.equal(current.config.measurementUnits,'imperial');
-  console.log('PASS: Project units defaults/legacy precedence, calibrated formatting, session hydration/dirty/isolation, mocked Admin create/update/auth/validation/failure and unrelated config preservation.');
+  console.log('PASS: Project units defaults/legacy precedence, calibrated formatting, session hydration/dirty/isolation, mocked Admin create/update/auth/validation/failure and Scene transparency preservation.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -52,6 +52,19 @@ window.__loadStairFixture=()=>setDraft(current=>{
  const stairs={id:'stairs',anchor:'stair-start',levelId:'ground',direction:0,startY:0,endY:.75,stepLength:.28,stepHeight:.2,width:1.2};
  return projectArchitectureDraft({version:1,document:validateDesign({...document,nodes:[...document.nodes,{id:stairs.anchor,x:2,z:2}],stairs:[stairs]})});
 });
+window.__loadLevelFixture=()=>setDraft(()=>projectArchitectureDraft({
+ version:1,
+ document:validateDesign({
+  ...doc,
+  levels:[...doc.levels,{id:'upper',name:'Upper',elevation:3}],
+  nodes:[...doc.nodes,{id:'upper-a',x:4,z:4},{id:'upper-b',x:8,z:4}],
+  walls:[...doc.walls,{id:'upper-wall',levelId:'upper',start:'upper-a',end:'upper-b',height:2.4,thickness:.15,elevation:0}],
+ }),
+}));
+window.__loadGroupFixture=()=>setDraft(current=>{
+ const groups=[{id:'5107caec-ea40-4de1-8ed1-49adcc778fb6',name:'Fixture Group',entityIds:['wall','door'],markerIds:[]}];
+ return {...current,groups,savedGroups:JSON.stringify(groups)};
+});
 window.__designActive=setDesignActive;window.__draft=draft;window.__readOnly=setReadOnly;window.__containerWidth=setContainerWidth;window.__selectWall=()=>setDraft(d=>({...d,selected:'wall'}));
 const change=React.useCallback(update=>setDraft(d=>reconcileArchitectureSelection(update(d))),[]),visibility=React.useCallback(()=>{},[]),preview=React.useCallback(()=>{},[]);
 return <main data-testid="project-scene-workspace" style={containerWidth?{width:containerWidth}:undefined} className="relative h-dvh overflow-hidden"><div className="threed-project-toolbar flex max-w-full flex-wrap items-center gap-1"><ProjectHeaderMenu selectedProjectId="15" projectName="A Project with a very long descriptive name that must never force the viewport wider" isOpen={headerOpen} onTrigger={()=>setHeaderOpen(v=>!v)} onDismiss={()=>setHeaderOpen(false)} environments={[]}/><button className="min-h-11 px-3" id="assets-toggle" onClick={()=>setAssets(v=>!v)}>Assets</button><ProjectSceneToolbar selectedProjectId="15" canEditProject={true} viewMode="design" presentationComplete={true} hasThreeDModule={true} projectAssetCount={1} sceneAddMenuOpen={addOpen} onToggleSceneAddMenu={()=>setAddOpen(v=>!v)} setupMenuOpen={toolsOpen} onSetupMenuOpenChange={setToolsOpen} onViewModeChange={()=>{}} onToggleWeather={()=>{}} onToggleMultimedia={()=>{}}/></div>
@@ -196,6 +209,50 @@ root.render(<ProjectChooserFixture/>);`;
     for (let i = 0; i < 80 && !await evaluate('!!window.__draft'); i++) await delay(100);
     assert(await evaluate('!!window.__draft'), 'Actual editor mounts: '+await evaluate('window.__error')); await delay(150);
     await evaluate(`window.__plan=document.querySelector('[data-testid="home-plan"]');window.__scene=document.querySelector('[data-testid="scene"]');void 0;`);
+    const designToolbar = 'document.querySelector(\'[data-testid="design-canvas-tools"]\')';
+    const designButton = label => `${designToolbar}.querySelector(${JSON.stringify(`button[aria-label="${label}"]`)})`;
+    const toolbarLayout = () => evaluate(`(()=>{
+      const toolbar=${designToolbar};
+      return {
+        width:toolbar.getBoundingClientRect().width,
+        scrollWidth:toolbar.scrollWidth,
+        controls:[...toolbar.querySelectorAll('button,select')].map(control=>{
+          const label=control.getAttribute('aria-label');
+          return label==='Duplicate Wall'?'Duplicate Selection':label;
+        }),
+      };
+    })()`);
+    const idleToolbar = await toolbarLayout();
+    assert(await evaluate(`${designButton('Duplicate Selection')}.disabled && ${designButton('Move to Level')}.disabled && ${designButton('Ungroup')}.disabled`), 'Selection commands stay visible and disabled with nothing selected.');
+    await evaluate('window.__selectWall()');
+    await delay(80);
+    assert.deepEqual(await toolbarLayout(), idleToolbar, 'Selecting a Wall keeps toolbar width, button count and order.');
+    assert(await evaluate(`!${designButton('Duplicate Wall')}.disabled && !${designButton('Move to Level')}.disabled && !${designButton('Connect Wall Endpoints')}.disabled`), 'A selected Wall enables its edit commands.');
+    for (const name of ['Wall', 'Floor', 'Roof', 'Select Objects']) {
+      await evaluate(`${designButton(name)}.click()`);
+      await delay(80);
+      assert.equal(await evaluate(`${designButton(name)}.getAttribute('aria-pressed')`), 'true');
+      assert.deepEqual(await toolbarLayout(), idleToolbar, `${name} keeps toolbar width, control count and order.`);
+    }
+    await evaluate(`${designButton('Select')}.click();window.__loadGroupFixture()`);
+    const groupPicker = "document.querySelector('[data-testid=design-properties-panel] select[aria-label=\"Select ThreeD Group\"]')";
+    for (let i = 0; i < 20 && !await evaluate(`Boolean(${groupPicker})`); i++) await delay(40);
+    await evaluate(`(()=>{
+      const picker=${groupPicker}, section=picker.closest('details');
+      if(section&&!section.open)section.querySelector('summary').click();
+    })()`);
+    assert(await evaluate(`Boolean(${groupPicker}.getBoundingClientRect().width) && !${designToolbar}.querySelector('select')`), 'The saved ThreeD Group picker is visible in Design Properties.');
+    await evaluate(`(()=>{
+      const picker=${groupPicker};
+      picker.value=[...picker.options].find(option=>option.textContent==='Fixture Group').value;
+      picker.dispatchEvent(new Event('change',{bubbles:true}));
+    })()`);
+    for (let i = 0; i < 20 && !await evaluate(`window.__plan.querySelector('[data-selection-handle="move"]')?.textContent.includes('2 selected')`); i++) await delay(40);
+    assert(await evaluate(`${designButton('Select Objects')}.getAttribute('aria-pressed')==='true' && window.__plan.querySelector('[data-selection-handle="move"]')?.textContent.includes('2 selected') && !${designButton('Ungroup')}.disabled`), 'Choosing the Group enters Select Objects and selects both members.');
+    assert.deepEqual(await toolbarLayout(), idleToolbar, 'Selecting a saved ThreeD Group leaves the toolbar layout stable.');
+    await evaluate(`${designButton('Select')}.click()`);
+    await delay(80);
+    console.log('PASS Design toolbar keeps its width, control count and order across tools and selections. Choose a saved ThreeD Group in Design Properties.');
     const wallPoint = await evaluate(`(()=>{
       const rect=window.__plan.querySelector('line[data-entity="wall"]').getBoundingClientRect();
       return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};
@@ -316,6 +373,128 @@ root.render(<ProjectChooserFixture/>);`;
     await delay(80);
     assert(await evaluate('!window.__plan.querySelector(\'[data-stair-outline-point]\')'));
     console.log('PASS Stair outline: click the flight to expose points, snap a dragged point to the grid beyond the old footprint, and remove an original corner by context menu.');
+    await evaluate('window.__loadLevelFixture()');
+    await delay(80);
+    const levelSelect = 'document.querySelector(\'select[aria-label="Active level"]\')';
+    assert.equal(await evaluate(`${levelSelect}.value`), 'ground');
+    await evaluate(`${levelSelect}.focus()`);
+    for (const type of ['keyDown', 'keyUp']) {
+      await call('Input.dispatchKeyEvent', { type, key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
+    }
+    await delay(80);
+    assert.equal(await evaluate(`${levelSelect}.value`), 'upper', 'The native Level dropdown chooses the move target.');
+    const levelBefore = await evaluate('window.__draft.history.present');
+    const moveLevel = 'document.querySelector(\'form[aria-label="Move Level"]\')';
+    for (const [axis, value] of [['X', '12'], ['Y', '-6'], ['Z', '3.125']]) {
+      const selector = JSON.stringify(`input[aria-label="${axis} offset (in)"]`);
+      await evaluate(`(()=>{const input=${moveLevel}.querySelector(${selector});input.focus();input.select()})()`);
+      await call('Input.insertText', { text: value });
+      assert.equal(await evaluate(`${moveLevel}.querySelector(${selector}).value`), value);
+    }
+    assert.equal(await evaluate('window.__draft.history.past.length'), 0, 'Typing offsets leaves the Level and history unchanged.');
+    await evaluate(`Array.from(${moveLevel}.querySelectorAll('button')).find(button=>button.textContent.trim()==='Apply Move').click()`);
+    await delay(80);
+    const levelAfter = await evaluate('window.__draft.history.present');
+    assert.equal(await evaluate('window.__draft.history.past.length'), 1, 'Apply Move adds one Design Undo entry.');
+    assert.equal(await evaluate(`${levelSelect}.value`), 'upper', 'The moved Level stays active.');
+    assert.deepEqual(levelAfter.levels, [levelBefore.levels[0], { ...levelBefore.levels[1], elevation: 2.8476 }]);
+    assert.deepEqual(levelAfter.nodes, [
+      ...levelBefore.nodes.slice(0, 2),
+      { id: 'upper-a', x: 4.3048, z: 4.079375 },
+      { id: 'upper-b', x: 8.3048, z: 4.079375 },
+    ]);
+    assert.deepEqual(levelAfter.walls, levelBefore.walls, 'Moving a Level keeps the Walls and their references.');
+    assert.deepEqual(levelAfter.openings, levelBefore.openings, 'The other Level keeps its openings.');
+    await evaluate('document.querySelector(\'button[aria-label="Undo"]\').click()');
+    await delay(80);
+    assert.deepEqual(await evaluate('window.__draft.history.present'), levelBefore, 'Undo restores all three axes together.');
+    await evaluate('window.__selectWall()');
+    await delay(80);
+    console.log('PASS Move Level: the Level dropdown targets the signed XYZ move, Apply Move records one edit, and Undo restores it.');
+    const levelEye = name => `document.querySelector('button[aria-label="Show ${name} in 2D and 3D"]')`;
+    const moveDialog = 'document.querySelector(\'[role="dialog"]\')';
+    const destinationLevel = `${moveDialog}.querySelector('select[aria-label="Destination Level"]')`;
+    const openMoveFromToolbar = () => evaluate('document.querySelector(\'button[aria-label="Move to Level"]\').click()');
+    const moveToLevel = async (destination, open = openMoveFromToolbar) => {
+      await open();
+      for (let i = 0; i < 20 && !await evaluate(`Boolean(${moveDialog}?.textContent.includes('Move to Level'))`); i++) await delay(40);
+      await evaluate(`(()=>{const select=${destinationLevel};select.value=${JSON.stringify(destination)};select.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+    };
+    const applyObjectMove = async () => {
+      await evaluate(`[...${moveDialog}.querySelectorAll('button')].find(button=>button.textContent.trim()==='Move Objects').click()`);
+      await delay(80);
+      assert(await evaluate(`!${moveDialog}`), 'An applied object move closes the dialog.');
+    };
+    const activeLevel = () => evaluate(`${levelSelect}.value`);
+    const historySize = () => evaluate('window.__draft.history.past.length');
+    const currentDesign = () => evaluate('window.__draft.history.present');
+    const undoObjectMove = async () => {
+      await evaluate('document.querySelector(\'button[aria-label="Undo"]\').click()');
+      await delay(80);
+      assert.deepEqual(await currentDesign(), levelBefore, 'One Undo restores all original Level memberships and geometry.');
+    };
+    await evaluate(`${levelEye('Upper')}.click()`);
+    assert.equal(await evaluate(`${levelEye('Upper')}.getAttribute('aria-pressed')`), 'false');
+    await moveToLevel('upper', async () => {
+      const point = await evaluate(`(()=>{
+        const bounds=window.__plan.querySelector('line[data-entity="wall"]').getBoundingClientRect();
+        const x=bounds.left+bounds.width*.75,y=bounds.top+bounds.height/2;
+        return {x,y,hit:document.elementFromPoint(x,y)?.closest('[data-entity]')?.dataset.entity};
+      })()`);
+      assert.equal(point.hit, 'wall', JSON.stringify(point));
+      await rightClick(point);
+      const item = `[...${designMenu}?.querySelectorAll('[role=menuitem]')??[]].find(item=>item.textContent.trim()==='Move to Level')`;
+      for (let i = 0; i < 20 && !await evaluate(`Boolean(${item})`); i++) await delay(40);
+      assert(await evaluate(`Boolean(${item})`), JSON.stringify(await evaluate(`${designMenu}?.textContent`)));
+      await evaluate(`(${item}).click()`);
+    });
+    assert(await evaluate(`![...${destinationLevel}.options].some(option=>option.value==='ground')`), 'The picker omits the single source Level.');
+    await applyObjectMove();
+    const reassigned = await currentDesign();
+    assert.equal(await activeLevel(), 'upper');
+    assert.equal(await evaluate(`${levelEye('Upper')}.getAttribute('aria-pressed')`), 'true', 'The destination becomes visible.');
+    assert.equal(await evaluate('window.__draft.selected'), 'wall');
+    assert.equal(await historySize(), 1);
+    assert.deepEqual(reassigned, {
+      ...levelBefore,
+      walls: [{ ...levelBefore.walls[0], levelId: 'upper' }, levelBefore.walls[1]],
+    }, 'The Wall and its opening retain identity and X/Z geometry after changing Levels.');
+    await undoObjectMove();
+
+    await evaluate('document.querySelector(\'button[aria-label="Select Objects"]\').click()');
+    await delay(80);
+    for (const id of ['wall', 'upper-wall']) {
+      const point = await evaluate(`(()=>{
+        const line=window.__plan.querySelector('line[data-entity="${id}"]');
+        const rect=line.getBoundingClientRect(), x=rect.left+rect.width/2, y=rect.top+rect.height/2;
+        return {x,y,hit:document.elementFromPoint(x,y)?.closest('[data-entity]')?.dataset.entity};
+      })()`);
+      assert.equal(point.hit, id);
+      await call('Input.dispatchMouseEvent', { type: 'mousePressed', x: point.x, y: point.y, button: 'left', clickCount: 1 });
+      await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1 });
+    }
+    await moveToLevel('New Level');
+    for (const [label, value] of [['New Level name', 'Mezzanine'], ['New Level elevation (in)', '144.5']]) {
+      await evaluate(`(()=>{const input=${moveDialog}.querySelector(${JSON.stringify(`input[aria-label="${label}"]`)});input.focus();input.select()})()`);
+      await call('Input.insertText', { text: value });
+    }
+    await applyObjectMove();
+    const relevelled = await currentDesign();
+    const mezzanine = relevelled.levels.find(item => item.name === 'Mezzanine');
+    assert(mezzanine, 'Moving to New Level creates the requested Level.');
+    assert.equal(mezzanine.elevation, 3.6703);
+    assert.equal(await activeLevel(), mezzanine.id);
+    assert.equal(await evaluate(`${levelEye('Mezzanine')}.getAttribute('aria-pressed')`), 'true');
+    assert.equal(await historySize(), 1);
+    assert.deepEqual(relevelled, {
+      ...levelBefore,
+      levels: [...levelBefore.levels, mezzanine],
+      walls: levelBefore.walls.map(item => ({ ...item, levelId: mezzanine.id })),
+    }, 'Both Walls and their hosted opening move together with unchanged identities and X/Z positions.');
+    await undoObjectMove();
+    await evaluate('document.querySelector(\'button[aria-label="Select"]\').click();window.__selectWall()');
+    await delay(80);
+    console.log('PASS Move to Level: move one Wall into a hidden Level and two selected Walls into a new Level. Each operation is undoable in one step.');
     for (const width of [280, 300, 320, 360, 375, 390, 430, 480, 540, 600, 667, 700, 701, 740, 768, 820, 844, 895, 896, 897, 960, 1024, 1100, 1200, 1280, 1440, 1600, 1920]) {
       await call('Emulation.setDeviceMetricsOverride', { width, height: [667, 844, 1024].includes(width) ? 320 : 844, deviceScaleFactor: 1, mobile: false }); await delay(100);
       const state = await evaluate(`(()=>{const plan=document.querySelector('[data-testid="home-plan"]'),scene=document.querySelector('[data-testid="design-scene-column"]'),props=document.querySelector('[data-testid="design-properties-panel"]');return {planWidth:plan.getBoundingClientRect().width,sceneWidth:scene.getBoundingClientRect().width,display:getComputedStyle(props).display,stable:window.__plan===plan&&window.__scene===document.querySelector('[data-testid="scene"]'),mounts:window.__mounts,overflow:document.documentElement.scrollWidth>innerWidth}})()`);

@@ -10,14 +10,22 @@ for (const name of ['ThreeDScene', 'ThreeDDesign']) {
   const file = `src/components/map/${name}.tsx`;
   const ast = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const expressions = {};
-  let hydrate, provider, inventory, designVisibility;
+  let hydrate, provider, inventory, designVisibility, restoreTransparency, restoreTransparencyDeps, providerDeps;
   function visit(node) {
     if (ts.isVariableDeclaration(node) && ts.isArrayBindingPattern(node.name) && node.name.elements[0]?.getText(ast) === 'viewPresets') expressions.viewPresets = node.initializer.getText(ast);
-    if (ts.isVariableDeclaration(node) && ['saveCurrentView', 'deleteViewPreset', 'viewPresets', 'availableLayers'].includes(node.name.getText(ast))) {
+    if (ts.isVariableDeclaration(node) && ['saveCurrentView', 'deleteViewPreset', 'viewPresets', 'availableLayers', 'savedDesignTransparencyValue'].includes(node.name.getText(ast))) {
       expressions[node.name.getText(ast)] = node.initializer.getText(ast);
       if (node.name.getText(ast) === 'availableLayers') inventory = node.initializer.arguments[0].getText(ast);
     }
     if (ts.isCallExpression(node) && node.expression.getText(ast) === 'useLayoutEffect' && node.arguments[0]?.getText(ast).includes('setViewPresets(')) hydrate = node.arguments[0].getText(ast);
+    if (ts.isCallExpression(node) && node.expression.getText(ast) === 'useEffect') {
+      const effect = node.arguments[0]?.getText(ast);
+      if (effect?.includes('setDesignTransparencyValue(')) {
+        restoreTransparency = effect;
+        restoreTransparencyDeps = node.arguments[1]?.getText(ast);
+      }
+      if (effect?.includes('onViewStateProviderChange(() =>')) providerDeps = node.arguments[1]?.getText(ast);
+    }
     if (ts.isCallExpression(node) && node.expression.getText(ast) === 'onViewStateProviderChange' && node.arguments[0]?.getText(ast).includes('cameraPosition:')) provider = node.arguments[0].getText(ast);
     if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(ast) === 'DesignSceneObjects') {
       designVisibility = node.attributes.properties.find(prop => prop.name?.getText(ast) === 'visible')?.initializer.expression.getText(ast);
@@ -33,9 +41,10 @@ for (const name of ['ThreeDScene', 'ThreeDDesign']) {
     newPresetName: 'Field', activeLayers: new Set(['models', 'designs']), availableLayers: ['models', 'designs'],
     projectId: 15, sensorCounterStateRef: { current: { counts: {}, occupied: [] } },
     envPreset: 'sunset', sunlight: {}, extraGround: {}, groundMap: {}, autoRotate: false,
-    showGrid: false, showSimulations: true, designTransparency: false, showGizmoCube: true, showControls: false,
+    showGrid: false, showSimulations: true, designTransparency: false, designTransparencyValue: 37, showGizmoCube: true, showControls: false,
     physicsDebug: false, activeScenario: null, scenarioInstructionVisible: false, showSensors: false,
     setViewPresets(value) { context.pendingRender = value; },
+    setDesignTransparencyValue(value) { context.designTransparencyValue = value; },
     setNewPresetName() {}, setShowPresetDialog() {}, confirm: () => true,
     alert(message) { throw Error(message); },
     useState(initial) { return [initial, () => {}]; },
@@ -53,6 +62,17 @@ for (const name of ['ThreeDScene', 'ThreeDDesign']) {
   assert.equal(saved.viewPresets.length, 1, name);
   assert.equal(saved.viewPresets[0].name, 'Field');
   assert.deepEqual(saved.viewPresets[0].layers, ['models', 'designs']);
+  if (name === 'ThreeDScene') {
+    assert.equal(saved.designTransparencyValue, 37, 'The slider value is captured even while transparency is off.');
+    assert.match(providerDeps, /\bdesignTransparencyValue\b/, 'Changing only the percentage refreshes the Save provider.');
+    assert.match(restoreTransparencyDeps, /\bprojectId\b/, 'Project changes restore the percentage even if the saved value is identical.');
+    for (const value of [37, 0, undefined]) {
+      context.initialViewState = { ...saved, designTransparencyValue: value };
+      context.savedDesignTransparencyValue = evaluate(expressions.savedDesignTransparencyValue);
+      evaluate(restoreTransparency)();
+      assert.equal(capture().designTransparencyValue, value ?? 50);
+    }
+  }
   context.initialViewState = saved;
   assert.equal(evaluate(expressions.viewPresets)[0].length, 1, 'Reopen starts from saved views, not an empty snapshot');
   evaluate(hydrate)();

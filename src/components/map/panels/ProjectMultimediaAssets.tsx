@@ -5,6 +5,7 @@ import { useSession } from 'next-auth/react';
 import { ProjectReferenceMedia } from './ProjectReferenceMedia';
 import { ModuleIcon } from '@/components/settings/ModuleAppearanceProvider';
 import { Button } from '@/components/ui/button';
+import { PersistentDetails } from '../details/PersistentDetails';
 import { useSceneMultimedia } from '../multimedia/SceneMultimediaProvider';
 
 type Album = {
@@ -50,7 +51,7 @@ export function ProjectMultimediaAssets({ projectId, search, canEdit = false }: 
   }, [projectId, search, offset, retry, key, status]);
 
   const current = result?.key === key ? result : null;
-  return <details open className="rounded-md border border-foreground/10 p-1">
+  return <PersistentDetails storageId="multimedia" open className="rounded-md border border-foreground/10 p-1">
     <summary className="cursor-pointer px-1 py-2 text-xs font-semibold">
       <ModuleIcon moduleKey="multimedia" className="mr-1 inline size-3.5" />Multimedia
     </summary>
@@ -80,5 +81,5 @@ export function ProjectMultimediaAssets({ projectId, search, canEdit = false }: 
         {current?.hasMore && <Button size="xs" variant="ghost" onClick={() => setPage({ scope, offset: offset + 50 })}>Next</Button>}
       </div>
     </div>
-  </details>;
+  </PersistentDetails>;
 }

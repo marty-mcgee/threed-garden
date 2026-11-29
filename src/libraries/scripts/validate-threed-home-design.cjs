@@ -12,6 +12,7 @@ require.extensions['.ts'] = (module, filename) => {
 const D = require('../services/threed/design/document.ts');
 const H = require('../services/threed/design/history.ts');
 const G = require('../services/threed/design/geometry.ts');
+const P = require('../services/threed/design/object-properties.ts');
 if (previous) require.extensions['.ts'] = previous; else delete require.extensions['.ts'];
 const near = (a, b) => assert(Math.abs(a - b) < 1e-5, `${a} differs from ${b}`);
 {
@@ -471,8 +472,122 @@ const shiftedSky=D.validateDesign({...apertured,roofOpenings:apertured.roofOpeni
 apertureOwner.update(shiftedSky,'skylight');assert.equal(apertureOwner.group.children.find(o=>o.name==='roof'),apertureRoof);assert.equal(apertureDisposals,1);assert.equal(skyDisposals,2);assert.equal(skyMaterialDisposals,2);
 assert.equal(D.removeEntity(apertured,'roof-cutout').roofOpenings.length,1);assert.equal(D.removeEntity(apertured,'roof').roofOpenings.length,0);assert.equal(D.removeLevel(apertured,'upper').roofOpenings.length,0);assert.equal(D.levelDocument(apertured,'ground').roofOpenings.length,0);assert.equal(D.entityLevelId(apertured,'skylight'),'upper');
 assert.deepEqual(H.undoDesign(H.commitDesign(H.designHistory(apertured),D.removeEntity(apertured,'roof'))).present,apertured);
-const translated=D.validateDesign(D.moveNodes(apertured,new Map(apertured.nodes.filter(n=>n.id.startsWith('upper-')).map(n=>[n.id,{x:n.x+10,z:n.z+5}]))));
-apertureOwner.update(translated,null);apertureOwner.group.updateMatrixWorld(true);assert.equal(rayDown(apertureRoof,10+36*D.INCH,5+60*D.INCH).length,0);assert(rayDown(apertureOwner.group.children.find(o=>o.name==='skylight'),10+72*D.INCH,5+30*D.INCH).length);
+{
+  const original = D.validateDesign({
+    ...apertured,
+    version: 15,
+    nodes: [
+      ...apertured.nodes,
+      { id: 'upper-stair-anchor', x: 4, z: 2 },
+      { id: 'orphan', x: 7, z: 3 },
+    ],
+    stairs: [{
+      id: 'upper-stair',
+      levelId: 'upper',
+      anchor: 'upper-stair-anchor',
+      direction: 90,
+      startY: -.6,
+      endY: 0,
+      stepHeight: .2,
+      stepLength: .3,
+      width: 1,
+      outline: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }, { x: 0, z: .75 }],
+    }],
+  });
+  const offset = { x: 10, y: -.5, z: 5 };
+  const translated = D.moveLevel(original, 'upper', offset);
+  assert.equal(translated.version, original.version);
+  assert.deepEqual(translated.levels, [original.levels[0], { ...original.levels[1], elevation: 108 * D.INCH + offset.y }]);
+  assert.deepEqual(translated.nodes, original.nodes.map(node => node.id.startsWith('upper-') ? {
+    ...node,
+    x: D.roundMetres(node.x + offset.x),
+    z: D.roundMetres(node.z + offset.z),
+  } : node));
+  for (const collection of ['walls', 'floors', 'roofs', 'stairs', 'openings', 'roofOpenings'])
+    assert.deepEqual(translated[collection], original[collection], collection);
+  assert.deepEqual(D.parseDesign(JSON.stringify(translated)), translated);
+  assert.equal(D.moveLevel(original, 'upper', { x: 0, y: 0, z: 0 }), original);
+
+  const history = H.commitDesign(H.designHistory(original), translated);
+  assert.equal(history.past.length, 1);
+  assert.deepEqual(H.undoDesign(history).present, original);
+  assert.deepEqual(H.redoDesign(H.undoDesign(history)).present, translated);
+  const originalText = JSON.stringify(original);
+  for (const invalid of [{ ...offset, x: -1001 }, { ...offset, y: 100 }, { ...offset, z: 1001 }, { ...offset, y: NaN }])
+    assert.throws(() => D.moveLevel(original, 'upper', invalid));
+  assert.throws(() => D.moveLevel(original, 'missing', offset));
+  assert.equal(JSON.stringify(original), originalText);
+
+  apertureOwner.update(original, null);
+  apertureOwner.group.updateMatrixWorld(true);
+  const movedIds = ['upper-ab', 'upper-floor', 'upper-stair', 'upper-door', 'upper-window', 'roof', 'skylight'];
+  const bounds = id => new THREE.Box3().setFromObject(apertureOwner.group.getObjectByName(id));
+  const before = movedIds.map(bounds);
+  const groundBefore = apertureOwner.group.getObjectByName('ab').geometry;
+  const skylightBefore = rayDown(apertureOwner.group.getObjectByName('skylight'), 72 * D.INCH, 30 * D.INCH)[0].point.y;
+  apertureOwner.update(translated, null);
+  apertureOwner.group.updateMatrixWorld(true);
+  for (const [index, id] of movedIds.entries()) {
+    const after = bounds(id);
+    for (const axis of ['x', 'y', 'z']) {
+      near(after.min[axis], before[index].min[axis] + offset[axis]);
+      near(after.max[axis], before[index].max[axis] + offset[axis]);
+    }
+  }
+  assert.equal(apertureOwner.group.getObjectByName('ab').geometry, groundBefore);
+  assert.equal(rayDown(apertureRoof, offset.x + 36 * D.INCH, offset.z + 60 * D.INCH).length, 0);
+  const skylightAfter = rayDown(apertureOwner.group.getObjectByName('skylight'), offset.x + 72 * D.INCH, offset.z + 30 * D.INCH)[0].point.y;
+  near(skylightAfter, skylightBefore + offset.y);
+  console.log('Passed: atomic Level X/Y/Z move, shared nodes, hosted openings, Stairs, other Level isolation, Undo/Redo and invalid bounds.');
+
+  let nextId = 0;
+  const makeId = () => 'transfer-point-' + ++nextId;
+  const selected = new Set(['upper-ab', 'upper-floor', 'upper-stair', 'upper-door', 'ab']);
+  const reassigned = P.moveDesignSelectionToLevel(original, selected, 'ground', makeId);
+  const movedWall = reassigned.walls.find(wall => wall.id === 'upper-ab');
+  const movedFloor = reassigned.floors.find(floor => floor.id === 'upper-floor');
+  const movedStair = reassigned.stairs.find(stair => stair.id === 'upper-stair');
+  assert.deepEqual(reassigned.levels, original.levels);
+  assert.deepEqual(reassigned.walls.find(wall => wall.id === 'ab'), original.walls.find(wall => wall.id === 'ab'));
+  assert.deepEqual(reassigned.nodes.slice(0, original.nodes.length), original.nodes);
+  assert.equal(reassigned.nodes.length - original.nodes.length, 4, 'Split the four Floor/Roof boundary points once each.');
+  assert.deepEqual([movedWall.start, movedWall.end], movedFloor.vertices.slice(0, 2));
+  assert.deepEqual(reassigned.roofs, original.roofs, 'The unselected Roof retains its original Level and points.');
+  assert.equal(movedStair.anchor, original.stairs[0].anchor);
+  assert.deepEqual(D.stairFootprint(reassigned, movedStair), D.stairFootprint(original, original.stairs[0]));
+  assert.deepEqual(reassigned.openings, original.openings);
+  assert.deepEqual(reassigned.roofOpenings, original.roofOpenings);
+  const coordinates = (design, id) => P.entityPoints(design, id).map(({ x, z }) => ({ x, z }));
+  for (const id of ['upper-ab', 'upper-floor', 'upper-stair', 'upper-door']) {
+    assert.equal(D.entityLevelId(reassigned, id), 'ground', id);
+    assert.deepEqual(coordinates(reassigned, id), coordinates(original, id), id);
+  }
+  near(D.entityElevation(reassigned, movedWall), movedWall.elevation);
+  assert.equal(P.moveDesignSelectionToLevel(reassigned, selected, 'ground', makeId), reassigned);
+
+  const newLevel = {
+    id: 'roof-level',
+    name: 'Roof Level',
+    elevation: 6,
+  };
+  const newRoof = P.moveDesignSelectionToLevel(reassigned, new Set(['roof', 'upper-bc', 'upper-cd', 'upper-da']), newLevel, makeId);
+  assert.deepEqual(newRoof.levels.at(-1), newLevel);
+  assert.deepEqual(newRoof.nodes, reassigned.nodes, 'An exclusive point needs no replacement.');
+  assert.equal(D.entityLevelId(newRoof, 'roof-cutout'), newLevel.id);
+  assert.equal(D.entityLevelId(newRoof, 'skylight'), newLevel.id);
+  assert.deepEqual(newRoof.roofOpenings, reassigned.roofOpenings);
+  near(D.entityElevation(newRoof, newRoof.roofs[0]), newLevel.elevation + original.roofs[0].elevation);
+  const transferHistory = H.commitDesign(H.designHistory(reassigned), newRoof);
+  assert.deepEqual(H.undoDesign(transferHistory).present, reassigned);
+  assert.deepEqual(H.redoDesign(H.undoDesign(transferHistory)).present, newRoof);
+  assert.throws(() => P.moveDesignSelectionToLevel(original, new Set(['upper-door']), 'ground', makeId), /host Wall or Roof/);
+  assert.throws(() => P.moveDesignSelectionToLevel(original, new Set(['upper-ab', 'missing']), 'ground', makeId), /unavailable/);
+  assert.throws(() => P.moveDesignSelectionToLevel(original, selected, 'missing', makeId), /existing Level/);
+  assert.throws(() => P.moveDesignSelectionToLevel(original, selected, { ...newLevel, name: 'Ground' }, makeId), /unique/);
+  assert.throws(() => P.moveDesignSelectionToLevel(original, selected, 'ground', () => 'a'), /unique/);
+  assert.equal(JSON.stringify(original), originalText);
+  console.log('Passed: selected objects move to existing and new Levels with shared points, relative elevations, stable IDs, hosted openings and atomic Undo.');
+}
 for(const direction of [0,37,90])for(const kind of ['flat','shed','gable'])for(const reverse of [false,true]){
  const angle=direction*Math.PI/180;
  const variant=D.validateDesign({...apertured,nodes:apertured.nodes.map(n=>({...n,x:10+n.x*Math.cos(angle)-n.z*Math.sin(angle),z:5+n.x*Math.sin(angle)+n.z*Math.cos(angle)})),roofs:[{...roof,kind,direction,vertices:reverse?[roof.vertices[0],...roof.vertices.slice(1).reverse()]:roof.vertices}]});

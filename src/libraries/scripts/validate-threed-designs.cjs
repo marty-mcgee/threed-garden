@@ -12,7 +12,8 @@ const root = 'src/libraries/services/threed/design/';
 const sceneUnits = load('src/libraries/services/threed/scene-units.ts');
 const measurementUnits = load('src/libraries/services/project/measurement-units.ts', {'../threed/scene-units':sceneUnits});
 const metaTags = load('src/libraries/config/meta-tags.ts', {'@/libraries/utils/input-validation': require('../utils/input-validation.ts')});
-const configuration = load('src/libraries/services/project/configuration.ts', {'@/libraries/config/meta-tags':metaTags,'./measurement-units':measurementUnits,'../threed/markers/project-view-state-core':{parseThreeDProjectViewState:value=>value}});
+const viewStateCore = require('../services/threed/markers/project-view-state-core.ts');
+const configuration = load('src/libraries/services/project/configuration.ts', {'@/libraries/config/meta-tags':metaTags,'./measurement-units':measurementUnits,'../threed/markers/project-view-state-core':viewStateCore});
 const document = load(root+'document.ts', {'../scene-units':sceneUnits}), history = load(root+'history.ts', {'./document':document});
 const workspace = load(root+'workspace-state.ts');
 const architecture = load(root+'project-architecture.ts', {'./document':document,'./history':history,'./workspace-state':workspace});
@@ -206,25 +207,42 @@ const orm=Object.fromEntries(['and','eq','inArray','notInArray'].map(name=>[name
 orm.sql=(strings,...values)=>({strings:[...strings],values});
 let signedIn=true,owned=true,fail=false,missingUpdate=false,workspaceWriteFault=null,writes=0,conditions=[],assignments=[{moduleId:7,assetType:'threed_models',assetId:20}];
 let stored={config:{unrelated:{keep:true}},markers:[]};
+function reorderJsonbKeys(value) {
+ if (Array.isArray(value)) return value.map(reorderJsonbKeys);
+ if (!value || typeof value !== 'object') return value;
+ return Object.fromEntries(Object.keys(value)
+  .sort((a, b) => a.length - b.length || a.localeCompare(b))
+  .map(key => [key, reorderJsonbKeys(value[key])]));
+}
 const modelPolicyNames = ['isProjectModelEnvironment', 'isProjectModelTransformLocked', 'isProjectModelCanvasLocked', 'isProjectModelMovableBall', 'ProjectModelTransformLockedError', 'assertProjectModelTransformUpdate', 'projectModelSnapshotLock'];
 const modelPolicyAst = ts.createSourceFile('model.ts', fs.readFileSync('src/libraries/services/threed/models/project-model-instance-core.ts', 'utf8'), ts.ScriptTarget.Latest, true);
 const modelPolicy = {};
 vm.runInNewContext(ts.transpileModule(modelPolicyAst.statements.filter(node => modelPolicyNames.includes(node.name?.text)).map(node => node.getText(modelPolicyAst)).join('\n'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: modelPolicy });
 const db={select(){const q={};const chain={from(table){q.table=table;return chain;},innerJoin(){return chain;},limit(){return chain;},where(condition){conditions.push(condition);return chain;},then(resolve,reject){return Promise.resolve(q.table===tables.project?(owned?[{id:15,userId:'owner',metersPerSceneUnit:'.3048'}]:[]):assignments).then(resolve,reject);}};return chain;},
- async transaction(fn){writes++;const pending=structuredClone(stored);const tx={select(){let table;const query={from(value){table=value;return query;},where(){return query;},limit(){return query;},for:async()=>table===tables.projectThreedMarkers?pending.markers.filter(row=>row.markerType==='models'):[{config:pending.config}]};return query;},execute:async()=>{},insert(table){return{values(rows){if ([tables.threedGroups,tables.threedGroupDesignMembers,tables.threedGroupModelMembers].includes(table)) { pending[table.name]=structuredClone(rows);return; } pending.markers=structuredClone(rows);return{onConflictDoUpdate(){return{returning:async()=>rows};}}}};},delete(table){return{where:async()=>{if(table===tables.threedGroups) for(const name of ['threedGroups','threedGroupDesignMembers','threedGroupModelMembers']) pending[name]=[];}};},update(){return{set(values){const delta=JSON.parse(values.config.values[1]);return{where(){return{returning:async()=>{if(fail)throw Error('mock transaction failure');if(missingUpdate)return [];pending.config={...pending.config,...delta};const returned=structuredClone(pending.config);if(workspaceWriteFault==='missing')delete returned.threeDViewState;if(workspaceWriteFault==='reordered')returned.threeDViewState=Object.fromEntries(Object.entries(returned.threeDViewState).reverse());if(workspaceWriteFault==='stale')returned.threeDViewState={...returned.threeDViewState,panelHeight:33};return [{config:returned}];}};}};}};}};
+ async transaction(fn){writes++;const pending=structuredClone(stored);const tx={select(){let table;const query={from(value){table=value;return query;},where(){return query;},limit(){return query;},for:async()=>table===tables.projectThreedMarkers?pending.markers.filter(row=>row.markerType==='models'):[{config:pending.config}]};return query;},execute:async()=>{},insert(table){return{values(rows){if ([tables.threedGroups,tables.threedGroupDesignMembers,tables.threedGroupModelMembers].includes(table)) { pending[table.name]=structuredClone(rows);return; } pending.markers=structuredClone(rows);return{onConflictDoUpdate(){return{returning:async()=>rows};}}}};},delete(table){return{where:async()=>{if(table===tables.threedGroups) for(const name of ['threedGroups','threedGroupDesignMembers','threedGroupModelMembers']) pending[name]=[];}};},update(){return{set(values){const delta=JSON.parse(values.config.values[1]);return{where(){return{returning:async()=>{
+   if (fail) throw Error('mock transaction failure');
+   if (missingUpdate) return [];
+   pending.config = { ...pending.config, ...delta };
+   if (workspaceWriteFault === 'reordered') pending.config = reorderJsonbKeys(pending.config);
+   const returned = structuredClone(pending.config);
+   if (workspaceWriteFault === 'missing') delete returned.threeDViewState;
+   if (workspaceWriteFault === 'stale') returned.threeDViewState.panelHeight = 33;
+   if (workspaceWriteFault === 'changed-appearance') returned.threeDArchitecture.document.walls[0].appearance.transparency = 36;
+   return [{config: returned}];
+ }};}};}};}};
  const result=await fn(tx);stored=pending;return result;}};
-class MarkerError extends Error{};class ViewError extends Error{};class PlantingError extends Error{};
+class MarkerError extends Error{};class PlantingError extends Error{};
 const scope={...tables,...orm,...modelPolicy,db,Buffer,Date,console:{error(){}},NextResponse:{json:(body,options)=>({body,status:options?.status??200})},
- ...measurementUnits, ...configuration, ...load(root+'groups.ts',{}),
+ ...measurementUnits, ...configuration, ...viewStateCore, ...load(root+'groups.ts',{}),
  // Projection storage has its own focused validator; this fixture isolates the Project roundtrip.
  saveProjectDesignProjection:async()=>{},ProjectDesignProjectionError:class extends Error{},CharacterPhysicsInputError:class extends Error{},
  TerrainInputError:class extends Error{},
  auth:async()=>signedIn?{user:{id:'owner'}}:null,MAX_REQUEST_BYTES:1048576,
  parsePositiveId:value=>Number.isSafeInteger(Number(value))&&Number(value)>0?Number(value):null,
  parseTerrainPlacement:value=>value,
- parseProjectThreeDMarkerSnapshot:value=>value,parseThreeDProjectViewState:value=>value,
+ parseProjectThreeDMarkerSnapshot:value=>value,
  parseProjectArchitecture:architecture.parseProjectArchitecture,ProjectArchitectureError:architecture.ProjectArchitectureError,
- ProjectMarkerSnapshotError:MarkerError,ProjectViewStateError:ViewError,ProjectPlantingPlacementInputError:PlantingError,
+ ProjectMarkerSnapshotError:MarkerError,ProjectPlantingPlacementInputError:PlantingError,
  PROJECT_ASSET_TYPE_BY_MARKER:{models:'threed_models'},getMarkerGeographicValues:()=>({latitude:null,longitude:null}),
 };
 const compile=text=>ts.transpileModule(text,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
@@ -249,7 +267,7 @@ const mapDb={select(selection){let table;const chain={from(value){table=value;re
  return Promise.resolve(records).then(resolve,reject);}};return chain;}};
 const get=vm.runInNewContext(compile(functionSource(mapRoute,'readGroups')+'\n'+functionSource(mapRoute,'GET')+'\nGET;'),{...scope,...tables,exports:{},db:mapDb,URL,
  or:(...args)=>({args}),desc:value=>value,sql:orm.sql,getTableColumns:table=>table,modelSelection:()=>({}),retryDisconnectedRead:fn=>fn(),
- readProjectArchitecture:architecture.readProjectArchitecture,readProjectSetup:()=>undefined,readThreeDProjectViewStateFromConfig:config=>config?.threeDViewState,
+ readProjectArchitecture:architecture.readProjectArchitecture,
  readProjectMeasurementUnits:measurementUnits.readProjectMeasurementUnits,
  canRenderAssignedModel:()=>true,currentModelAssets:model=>({filePath:model.filePath}),sceneTextureResources:async()=>[],
  MARKER_ASSET_TYPE_BY_MODULE:{models:'threed_models'},databaseConnectionDiagnostic:()=>({}),
@@ -290,13 +308,14 @@ const savedFileOverlay = {
 async function checkClientSave(model,view) {
  let finish, transportCount=0, body, feedback;
  const drafts={current:new Map([['15',draft]])};
+ const scene = { ...view.threeD, designTransparency: false, designTransparencyValue: 37 };
 const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:null,measurementUnits:'imperial'}}},selectedProjectId:'15',canEditProject:true,loading:false,savingProjectMarkers:false,projectSaveBusy:{current:false},saveRequestRef:{current:0},architectureDrafts:drafts,acknowledgeArchitecture:architecture.acknowledgeArchitecture,parseProjectArchitecture:architecture.parseProjectArchitecture,
  placingModelRef:{current:false},unconfirmedModelCopies:{current:new Set()},
  projectTerrain:null,confirmsTerrainPlacement:(requested,saved)=>requested===null && saved==null,setSavedTerrainPlacement:()=>{},
  projectMarkerSnapshotProviderRef:{current:()=>[model]},showToastRef:{current:()=>{}},setSavingProjectMarkers:()=>{},setArchitectureSaveError:value=>feedback=value,
- projectThreeDViewStateProviderRef:{current:null},lastProjectThreeDViewStateRef:{current:null},projectMapViewStateProviderRef:{current:null},lastProjectMapViewStateRef:{current:null},initialProjectViewState:null,
+ projectThreeDViewStateProviderRef:{current:()=>scene},lastProjectThreeDViewStateRef:{current:null},projectMapViewStateProviderRef:{current:null},lastProjectMapViewStateRef:{current:null},initialProjectViewState:null,
  multimediaProjectId:'15',multimediaWorkspaceProviderRef:{current:()=>({albumId:28,trackId:71,reference:savedFileOverlay})},
- PROJECT_VIEW_STATE_VERSION:3,viewMode:'design',panelHeight:50,cameraMode:'stationary',groundMapInspector:null,groupInspector:null,sensorInspector:null,defaultDesignWorkspace:()=>({}),selectedMarker:null,isProjectAssetsOpen:false,isModelLibraryOpen:false,projectAssetSearch:'',projectAssetType:'all',isProjectSetupOpen:false,overlayPositions:{},scenarioPanelState:{},isScenariosOpen:false,
+ PROJECT_VIEW_STATE_VERSION:viewStateCore.PROJECT_VIEW_STATE_VERSION,viewMode:'design',panelHeight:50,cameraMode:'stationary',groundMapInspector:null,groupInspector:null,sensorInspector:null,defaultDesignWorkspace:workspace.defaultDesignWorkspace,selectedMarker:null,isProjectAssetsOpen:false,isModelLibraryOpen:false,projectAssetSearch:'',projectAssetType:'all',isProjectSetupOpen:false,overlayPositions:{},scenarioPanelState:viewStateCore.emptyProjectScenarioPanelState(),isScenariosOpen:false,
  fetch:async(url,options)=>{assert.equal(url,'/api/project/threed-markers');assert.equal(options.method,'PUT');transportCount++;body=JSON.parse(options.body);return new Promise(resolve=>finish=resolve);},
  setData:()=>{},applyThreeDProjectClientTransaction:()=>{},renderArchitecture:()=>{},setLastUpdated:()=>{},Date,JSON,console:{error(){}}
  };
@@ -329,17 +348,21 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  const unconfirmed=callback();finish({ok:true,json:async()=>({success:true,data:{projectId:15,markers:[],markerCount:0}})});await unconfirmed;
  assert.match(feedback,/did not confirm/);assert(architecture.architectureIsDirty(drafts.current.get('15')));
  // Latest editor state -> actual client Save -> PUT transaction -> GET -> session -> actual Dashboard hydration.
- drafts.current.set('15',{...draft,workspace:{...workspace.defaultDesignWorkspace(),plan:{x:-321,y:224,scale:73},showMeasurements:true,visibleLevelIds:[],selectedEntityId:'door',split:62,sections:{'design:properties':false}}});
+ const multimediaSection = 'threed:details:v1:assets:15:multimedia';
+ drafts.current.set('15',{...draft,workspace:{...workspace.defaultDesignWorkspace(),plan:{x:-321,y:224,scale:73},showMeasurements:true,visibleLevelIds:[],selectedEntityId:'door',split:62,sections:{'design:properties':false,[multimediaSection]:false}}});
  context.overlayPositions={details:{x:0.7,y:0.2}};
  context.projectConfigurationRef.current={projectId:'15',stamp:configuration.projectConfigurationStamp(stored.config)};
  context.fetch=async(url,options)=>{body=JSON.parse(options.body);const result=await save(request(body));return {ok:result.status===200,status:result.status,json:async()=>result.body};};
  await callback();assert.equal(feedback,'');assert(!architecture.architectureIsDirty(drafts.current.get('15')));
  const response=await get({url:'http://local/api/map/threed?projectId=15'});assert.equal(response.status,200);
  const loaded=session.buildThreeDProjectSession(response.body,'15');assert(loaded.success);assert.equal(loaded.session.savedViewState.design.showMeasurements,true);
+ assert.equal(loaded.session.savedViewState.threeD.designTransparency,false);
+ assert.equal(loaded.session.savedViewState.threeD.designTransparencyValue,37,'Project Save retains the transparency percentage while the toggle is off.');
  const fresh={current:new Map([['15',architecture.projectArchitectureDraft()]])};
  const hydration={};const restored=await hydrateDashboard(loaded.session,fresh,'15',hydration);
  assert.deepEqual(JSON.parse(JSON.stringify(loaded.session.savedViewState.multimedia)),{open:true,albumId:28,trackId:71,reference:savedFileOverlay},'Multimedia state survives the actual mocked PUT/GET/session roundtrip');
  assert.equal(hydration.setMultimediaProjectId,'15','Dashboard restores the saved open Multimedia overlay');
+ assert.equal(restored.workspace.sections[multimediaSection],false,'The Project Assets Multimedia section restores closed independently of the overlay.');
  assert.equal(JSON.stringify(inventory.architectureAssets(restored.history.present)),JSON.stringify(inventory.architectureAssets(source)),'Assets reconstruct from the actual mocked Project Save/GET/hydration roundtrip.');
  assert.equal(JSON.stringify(restored.history.present),JSON.stringify(source));assert(!architecture.architectureIsDirty(restored));
  const forkedDocument = structuredClone(restored.history.present);
@@ -378,7 +401,7 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
 }
 const model={markerId:'model-20',moduleType:'models',assetId:20,name:'Existing Model',position:{x:10,y:0,z:5},positionSource:'project',isVisible:true,isActive:true,data:{rotationY:25,scale:2,filePath:'saved.glb',materials:{map:'saved.png'}},metadata:{keep:'settings'}};
 const savedViewPreset={id:'room-view',name:'Room view',position:{x:10,y:8,z:12},target:{x:4,y:0,z:4},layers:['models','designs'],createdAt:'2026-10-09T00:00:00.000Z'};
-const view={version:1,savedAt:'2026-10-09T00:00:00.000Z',viewMode:'design',panelHeight:50,cameraMode:'stationary',threeD:{cameraPosition:savedViewPreset.position,cameraTarget:savedViewPreset.target,activeLayers:['models','designs'],availableLayers:['models','designs'],environment:'sunset',autoRotate:false,showGrid:false,showGizmo:true,viewPresets:[savedViewPreset]}};
+const view={version:1,savedAt:'2026-10-09T00:00:00.000Z',viewMode:'design',panelHeight:50,cameraMode:'stationary',threeD:{cameraPosition:savedViewPreset.position,cameraTarget:savedViewPreset.target,activeLayers:['models','designs'],availableLayers:['models','designs'],environment:'sunset',autoRotate:false,showGrid:false,showGizmo:true,designTransparency:true,designTransparencyValue:63,viewPresets:[savedViewPreset]}};
 const request=(body)=>({text:async()=>JSON.stringify(body)});
 async function run(){
  await checkStaleLoads();
@@ -398,6 +421,8 @@ async function run(){
  assert.deepEqual(JSON.parse(JSON.stringify(mixedSave.body.data.groups)),[mixed]);
  const mixedGet=await get({url:'http://local/api/map/threed?projectId=15'});
  assert.deepEqual(JSON.parse(JSON.stringify(mixedGet.body.projectContext.groups)),[mixed]);
+ assert.equal(mixedGet.body.projectContext.viewState.threeD.designTransparency,true);
+ assert.equal(mixedGet.body.projectContext.viewState.threeD.designTransparencyValue,63,'The Project GET route restores the enabled Scene transparency and percentage.');
  const beforeInvalid=JSON.stringify(stored);
  assert.equal((await save(request({...input,groups:[{...mixed,markerIds:['missing']}],expectedConfiguration}))).status,400);
  assert.equal(JSON.stringify(stored),beforeInvalid);
@@ -452,10 +477,18 @@ async function run(){
    assert.throws(() => document.validateDesign({...styled,walls:styled.walls.map(wall => ({...wall,appearance:invalid}))}));
  for (const key of ["walls","floors","roofs","openings","roofOpenings"]) assert(complete[key].every(item => item.name === "Named " + item.id));
  assert.throws(()=>document.validateDesign({...labeled,version:8}));
- assert.equal((await save(request({...input,architecture:{version:1,document:complete}}))).status,200);
+ const styledInput = { ...input, architecture: { version: 1, document: complete } };
+ workspaceWriteFault = 'reordered';
+ assert.equal((await save(request(styledInput))).status, 200, 'Reordered JSONB keys in object appearance must survive Project Save.');
+ const beforeAppearanceFault = structuredClone(stored);
+ workspaceWriteFault = 'changed-appearance';
+ assert.equal((await save(request(styledInput))).status, 500, 'Changed appearance values must still fail Save confirmation.');
+ assert.deepEqual(stored, beforeAppearanceFault, 'A changed appearance value rolls back the full snapshot.');
+ workspaceWriteFault = null;
  const fullResponse=await get({url:'http://local/api/map/threed?projectId=15'}),fullSession=session.buildThreeDProjectSession(fullResponse.body,'15');assert(fullSession.success);
  const fullDraft=await hydrateDashboard(fullSession.session,{current:new Map([['15',architecture.projectArchitectureDraft()]])});
  assert.equal(JSON.stringify(fullDraft.history.present),JSON.stringify(complete),'Stable level/entity IDs, dimensions, doors, roofs and roof openings survive PUT/GET/hydration.');assert(!architecture.architectureIsDirty(fullDraft));
+ console.log('PASS: reordered JSONB appearance keys survive Project Save/reopen; changed appearance values roll back the snapshot.');
  const outdoorFloors = ['deck', 'patio', 'driveway'].map(surface => ({
    ...complete.floors[0],
    id: surface + '-1',
@@ -747,7 +780,7 @@ async function run(){
  }
  cache.update(source, null);
  const geometryIdentity=wall.geometry;cache.update(source,'floor');assert.equal(wall.geometry,geometryIdentity);assert.equal(existing.parent,world);assert.equal(existing.position.x,10);cache.dispose();assert.equal(existing.parent,world,'Architecture cleanup must retain the Model owner.');
- console.log('PASS: actual Project snapshot transaction and load roundtrip with existing Model, room/floor/door, owner guards, malformed/oversized input rejection, atomic failure, legacy Save preservation, pending-edit acknowledgment, safe merge/replace IDs and real Scene-unit geometry. No database connection.');
+ console.log('PASS: actual Project snapshot transaction and load roundtrip with existing Model, room/floor/door, Scene transparency, owner guards, malformed/oversized input rejection, atomic failure, legacy Save preservation, pending-edit acknowledgment, safe merge/replace IDs and real Scene-unit geometry. No database connection.');
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});
 

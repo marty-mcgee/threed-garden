@@ -4,7 +4,7 @@ import type { DesignModelSelection, SaveDesignModel } from './DesignModelPropert
 
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode, type SetStateAction, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Copy, Group, Ungroup, Scissors, Link2, Unlink2, CircleMinus, Check, Eye, EyeOff, Focus, Maximize, RotateCcw, Tags, Ruler, MousePointer2, Info, type LucideIcon } from 'lucide-react';
+import { Copy, Group, Ungroup, Scissors, Link2, Unlink2, CircleMinus, Check, Eye, EyeOff, Focus, Maximize, RotateCcw, Tags, Ruler, MousePointer2, Info, Layers, type LucideIcon } from 'lucide-react';
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu';
 import { WallCutoutEditor } from './WallCutoutEditor';
 import { DesignAction } from './DesignAction';
@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { doorIsHinged, doorIsOpen, hingedDoorSwing, nearestRoofEdge, withinRoof, cutoutBounds, distance, insidePolygon, roofFrame, roofOpeningFootprint, INCH, levelDocument, visibleLevelsDocument, mergeNodes, moveNodes, openingFootprint, roundMetres, screenToPlan, snapPoint, validateDesign, signedArea, wallFrame, wallHeightAt, wallPlanGeometry,
   stairEnvelope, stairFootprint, stairLayout, stairLocalOutline, stairNormalizedOutline, planObjectColor, floorSurfaceLabel, type DesignStairs, type DesignWall, type FloorSurface, type PlanObject, type DesignDocument, type PlanPoint, type PlanView } from '@/libraries/services/threed/design/document';
 import { formatPlanLength, framePlan, gridFeet as planGridFeet, rulerTicks, RULER_SIZE, zoomPlan } from '@/libraries/services/threed/design/plan-navigation';
-import { duplicateDesignSelection, entityPoints, setStairFootprint, setStairOutline } from '@/libraries/services/threed/design/object-properties';
+import { detachDesignSelectionNodes, duplicateDesignSelection, entityPoints, setStairFootprint, setStairOutline } from '@/libraries/services/threed/design/object-properties';
 import type { ModelPlanImage } from '@/libraries/services/threed/models/model-plan-image';
 import { terrainHeightAt, terrainPlanCells, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 import { wallFootprint } from '@/libraries/services/threed/design/geometry';
@@ -29,8 +29,11 @@ type PlanMenuTarget =
 export interface DesignContextGroup { label: string; color: string; actions: { label: string; icon: LucideIcon; disabled?: boolean; active?: boolean; run: () => void }[] }
 interface Props {
   onChooseLevel?: (id: string) => void;
+  onMoveToLevel?: (ids: ReadonlySet<string>, keepBox: boolean) => void;
+  movedLevelSelection?: ReadonlySet<string>;
   onOpenDetailsCard?: (id: string) => void;
   groups?: ThreeDGroup[];
+  groupSelectionRequest?: ThreeDGroup;
   onGroupChange?: (groups: ThreeDGroup[]) => void;
   onMixedMove?: (doc: DesignDocument, ids: string[], dx: number, dz: number) => void;
   selectAllRequest?: number;
@@ -160,7 +163,7 @@ function planDimensionChains(points: PlanPoint[], scale: number, units: 'imperia
   });
 }
 
-export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixedMove, selectAllRequest = 0, selectedModel, onSaveModel, modelBusy = false, visibleLevelIds, onChooseLevel, onToggleLevel, onOpenDetailsCard, contextActions = [], showObjectLabels, onShowObjectLabelsChange, showMeasurements, onShowMeasurementsChange, selectedModelId, modelImages = [], terrain, metersPerSceneUnit = 1, onModelSelect, measurementUnits = 'imperial', frameRequest, drawingActions, planView, onViewChange, toolbarHost, embedded = false, active: enabled = true, disabled = false, document: doc, displayDocument = doc, activeLevelId, selected, tool, gridSnap, onSelect, onCommit, onPreview, onMessage, onDrawComplete, cancelToken }: Props) {
+export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds, onGroupChange, onMixedMove, selectAllRequest = 0, selectedModel, onSaveModel, modelBusy = false, visibleLevelIds, onChooseLevel, onMoveToLevel, movedLevelSelection, onToggleLevel, onOpenDetailsCard, contextActions = [], showObjectLabels, onShowObjectLabelsChange, showMeasurements, onShowMeasurementsChange, selectedModelId, modelImages = [], terrain, metersPerSceneUnit = 1, onModelSelect, measurementUnits = 'imperial', frameRequest, drawingActions, planView, onViewChange, toolbarHost, embedded = false, active: enabled = true, disabled = false, document: doc, displayDocument = doc, activeLevelId, selected, tool, gridSnap, onSelect, onCommit, onPreview, onMessage, onDrawComplete, cancelToken }: Props) {
   const [connectFloors, setConnectFloors] = useState(true);
   const [splitStart, setSplitStart] = useState<string | null>(null);
   const [connectWalls, setConnectWalls] = useState(true);
@@ -202,6 +205,14 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
     setMarquee(null);
     if (tool === 'objects') svg.current?.focus();
   }, [tool, cancelToken, activeLevelId, enabled, disabled, shownLevels.join('|')]);
+  useEffect(() => {
+    if (movedLevelSelection) setBoxed(new Set(movedLevelSelection));
+  }, [movedLevelSelection]);
+  useEffect(() => {
+    if (!groupSelectionRequest) return;
+    setBoxed(new Set(groupSelectionRequest.entityIds));
+    setModelIds(groupSelectionRequest.markerIds);
+  }, [groupSelectionRequest]);
   useEffect(() => {
     if (selectAllRequest === lastSelectAll.current) return;
     lastSelectAll.current = selectAllRequest;
@@ -379,27 +390,7 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
   }
 
   function prepareBoxMove() {
-    const moving = new Set<string>(), stationary = new Set<string>();
-    for (const shape of [...doc.walls, ...doc.floors, ...doc.roofs]) {
-      const refs = boxed.has(shape.id) ? moving : stationary;
-      for (const id of 'vertices' in shape ? shape.vertices : [shape.start, shape.end]) refs.add(id);
-    }
-    for (const stair of doc.stairs ?? []) {
-      (boxed.has(stair.id) ? moving : stationary).add(stair.anchor);
-    }
-    // Split shared boundary nodes only for the moving group. Preview and commit reuse the same IDs.
-    const replacements = new Map<string, string>();
-    for (const id of moving) if (stationary.has(id)) replacements.set(id, makeId());
-    const remap = (id: string) => replacements.get(id) ?? id;
-    const movableBase = replacements.size ? {
-      ...doc,
-      nodes: [...doc.nodes, ...doc.nodes.filter(n => replacements.has(n.id)).map(n => ({ ...n, id: remap(n.id) }))],
-      walls: doc.walls.map(w => boxed.has(w.id) ? { ...w, start: remap(w.start), end: remap(w.end) } : w),
-      floors: doc.floors.map(f => boxed.has(f.id) ? { ...f, vertices: f.vertices.map(remap) } : f),
-      ...(doc.stairs && { stairs: doc.stairs.map(s => boxed.has(s.id) ? { ...s, anchor: remap(s.anchor) } : s) }),
-      roofs: doc.roofs.map(r => boxed.has(r.id) ? { ...r, vertices: r.vertices.map(remap) } : r),
-    } : doc;
-    return { movableBase, nodes: [...moving].map(remap) };
+    return detachDesignSelectionNodes(doc, boxed, makeId);
   }
 
   function groupOffsetInScene(drag: Gesture, point: PlanPoint) {
@@ -993,29 +984,32 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
     { label: 'Zoom to Selection', icon: Focus, disabled: !selectionPoints.length, run: () => fitPlan(true) },
     { label: 'Reset View', icon: RotateCcw, run: () => setView({ x: 80, y: 80, scale: 45 }) },
   ] };
-  const groupActions: DesignContextGroup['actions'] = [];
-  if (onGroupChange) {
-    const matched = groups.find(group => boxed.size === group.entityIds.length && modelIds.length === group.markerIds.length
-      && group.entityIds.every(id => boxed.has(id)) && group.markerIds.every(id => modelIds.includes(id)));
-    if (matched) groupActions.unshift({
-      label: 'Ungroup',
-      icon: Ungroup,
-      disabled,
-      run: () => onGroupChange(groups.filter(group => group.id !== matched.id)),
-    });
-    groupActions.unshift({
+  const matchedGroup = groups.find(group => boxed.size === group.entityIds.length && modelIds.length === group.markerIds.length
+    && group.entityIds.every(id => boxed.has(id)) && group.markerIds.every(id => modelIds.includes(id)));
+  const groupActions: DesignContextGroup['actions'] = [
+    {
       label: 'Create ThreeD Group',
       icon: Group,
-      disabled: disabled || tool !== 'objects' || Boolean(matched) || boxed.size + modelIds.length < 2,
+      disabled: !enabled || disabled || !onGroupChange || tool !== 'objects' || Boolean(matchedGroup) || boxed.size + modelIds.length < 2,
       run: () => {
+        if (!onGroupChange) return;
         const name = window.prompt('Name this ThreeD Group')?.trim();
         if (!name) return;
         if (name.length > 120) { onMessage('Use a group name of 120 characters or fewer.'); return; }
         onGroupChange([...groups, { id: crypto.randomUUID(), name, entityIds: [...boxed], markerIds: modelIds }]);
         onMessage('ThreeD Group created. Save Project to keep it.');
       },
-    });
-  }
+    },
+    {
+      label: 'Ungroup',
+      icon: Ungroup,
+      disabled: !enabled || disabled || !onGroupChange || tool !== 'objects' || !matchedGroup,
+      run: () => {
+        if (matchedGroup) onGroupChange?.(groups.filter(group => group.id !== matchedGroup.id));
+      },
+    },
+  ];
+  const menuGroupActions = onGroupChange ? groupActions.slice(0, matchedGroup ? 2 : 1) : [];
   const selectionCount = tool === 'objects' ? boxed.size + modelIds.length : 0;
   const outlines = selectionCount ? [
     ...(visible.stairs ?? []).filter(s => boxed.has(s.id)).map(s => stairFootprint(displayDocument, s)),
@@ -1036,10 +1030,6 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
   }
   const handleX = Number.isFinite(minX) ? view.x + (minX + maxX) / 2 * view.scale - 102 : size.width / 2 - 102;
   const handleY = Number.isFinite(minZ) ? view.y + minZ * view.scale - 46 : size.height / 2;
-  const groupPicker = tool === 'objects' && groups.length > 0 && <select aria-label="Select ThreeD Group" value="" onChange={event => {
-    const group = groups.find(item => item.id === event.target.value);
-    if (group) { setBoxed(new Set(group.entityIds)); setModelIds(group.markerIds); }
-  }}><option value="">ThreeD Groups</option>{groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}</select>;
   const sharedEnds = (editableWall ? [editableWall.start, editableWall.end] : editableFloor?.vertices ?? []).filter(id =>
     doc.walls.some(w => w.id !== editableWall?.id && (w.start === id || w.end === id))
     || doc.stairs?.some(s => s.anchor === id)
@@ -1063,9 +1053,10 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
     } catch (error) { onMessage((error as Error).message); }
   }
   const singleSelection = tool === 'select' && selected && entityPoints(active, selected).length ? [selected] : [];
-  const duplicateIds = tool === 'objects' ? boxed : new Set(singleSelection);
+  const selectedDesignIds = tool === 'objects' ? boxed : new Set(singleSelection);
   const includesModels = tool === 'objects' && modelIds.length > 0;
-  const showDuplicate = enabled && !disabled && !editingHidden && (duplicateIds.size > 0 || includesModels);
+  const canEditSelection = enabled && !disabled && !editingHidden;
+  const showDuplicate = canEditSelection && (selectedDesignIds.size > 0 || includesModels);
   function duplicateLabel(ids: ReadonlySet<string>, hasModels: boolean) {
     if (hasModels) return 'Duplicate Selection (Design objects only)';
     return ids.size === 1 && doc.walls.some(wall => ids.has(wall.id)) ? 'Duplicate Wall' : 'Duplicate Selection';
@@ -1086,9 +1077,16 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
       onMessage('Duplicated. Drag the highlighted copy to move it.');
     } catch (error) { onMessage((error as Error).message); }
   }
-  const duplicateButton = showDuplicate && <DesignAction label={duplicateLabel(duplicateIds, includesModels)} disabled={includesModels} onClick={() => {
-    if (!includesModels) duplicateSelection(duplicateIds, tool === 'objects');
+  const canEditDesignSelection = canEditSelection && selectedDesignIds.size > 0 && !includesModels;
+  const duplicateButton = <DesignAction label={duplicateLabel(selectedDesignIds, includesModels)} disabled={!canEditDesignSelection} onClick={() => {
+    if (canEditDesignSelection) duplicateSelection(selectedDesignIds, tool === 'objects');
   }}><Copy className="size-3.5" aria-hidden="true" /></DesignAction>;
+  const moveLevelLabel = (hasModels: boolean) => hasModels ? 'Move to Level (Design objects only)' : 'Move to Level';
+  const moveLevelButton = <DesignAction label={moveLevelLabel(includesModels)} disabled={!canEditDesignSelection || !onMoveToLevel} onClick={() => {
+    if (canEditDesignSelection) onMoveToLevel?.(selectedDesignIds, tool === 'objects');
+  }}>
+    <Layers className="size-3.5" aria-hidden="true" />
+  </DesignAction>;
 
   function captureMenuTarget(event: React.MouseEvent<SVGSVGElement>) {
     if (!enabled || gesture.current || modelGesture.current) {
@@ -1125,29 +1123,30 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
     ? menuTarget.id : null;
   const menuModel = menuTarget?.kind === 'model' && displayedImages.some(image => image.id === menuTarget.id) ? menuTarget.id : null;
   const menuUsesSelection = !menuTarget || menuTarget.kind === 'selection';
-  const menuDuplicateIds = menuDesign ? new Set([menuDesign]) : duplicateIds;
+  const menuDesignIds = menuDesign ? new Set([menuDesign]) : selectedDesignIds;
   const menuHasModels = menuUsesSelection && includesModels;
   const showMenuDuplicate = menuUsesSelection ? showDuplicate : enabled && !disabled && Boolean(menuDesign);
+  const canMoveMenuSelection = menuUsesSelection ? canEditSelection : enabled && !disabled && Boolean(menuDesign);
+  const showMenuMoveLevel = canMoveMenuSelection && menuDesignIds.size > 0 && Boolean(onMoveToLevel);
   const hasMenuActions = menuDesign || (menuModel && onModelSelect) || showMenuDuplicate || menuRemoval;
   const menuGroups = menuTarget
     ? [
-      ...(menuTarget.kind === 'selection' && selectionCount > 0 && groupActions.length ? [{ ...viewGroup, label: 'Selection actions', actions: groupActions }] : []),
+      ...(menuTarget.kind === 'selection' && selectionCount > 0 && menuGroupActions.length ? [{ ...viewGroup, label: 'Selection actions', actions: menuGroupActions }] : []),
       { ...viewGroup, actions: viewGroup.actions.filter(action => menuTarget.kind === 'selection' || action.label !== 'Zoom to Selection') },
     ]
-    : [...contextActions.map(group => ({ ...group, actions: group.actions.flatMap(action => action.label === 'Select Objects' ? [action, ...groupActions] : [action]) })), viewGroup];
-  const wallControls = (tool === 'wall' || editableWall) && <>
-    <DesignAction label="Connect Wall Endpoints" aria-pressed={connectWalls} variant={connectWalls ? 'secondary' : 'outline'} onClick={() => setConnectWalls(!connectWalls)}><Link2 aria-hidden="true" className="size-3.5" /></DesignAction>
-    {editableWall && <DesignAction label="Detach Wall" disabled={!sharedEnds.length} onClick={detachShape}><Unlink2 aria-hidden="true" className="size-3.5" /></DesignAction>}
+    : [...contextActions.map(group => ({ ...group, actions: group.actions.flatMap(action => action.label === 'Select Objects' ? [action, ...menuGroupActions] : [action]) })), viewGroup];
+  const wallControls = <>
+    <DesignAction label="Connect Wall Endpoints" disabled={!canEditSelection || (tool !== 'wall' && !editableWall)} aria-pressed={connectWalls} variant={connectWalls ? 'secondary' : 'outline'} onClick={() => setConnectWalls(!connectWalls)}><Link2 aria-hidden="true" className="size-3.5" /></DesignAction>
+    <DesignAction label="Detach Wall" disabled={!editableWall || !sharedEnds.length} onClick={detachShape}><Unlink2 aria-hidden="true" className="size-3.5" /></DesignAction>
   </>;
-  const floorControls = (isFloorTool(tool) || editableFloor) && <>
-    <DesignAction label={`Connect ${floorLabel} Corners`} aria-pressed={connectFloors} onClick={() => setConnectFloors(!connectFloors)}><Link2 className="size-3.5" /></DesignAction>
-    {editableFloor && <>
-      <DesignAction label={`Detach ${floorLabel}`} disabled={!sharedEnds.length} onClick={detachShape}><Unlink2 className="size-3.5" /></DesignAction>
-      <DesignAction label={`Split ${floorLabel}`} aria-pressed={Boolean(splitStart)} disabled={!activePoint?.startsWith('node:') || editableFloor.vertices.length < 4} onClick={() => {
-        setSplitStart(splitStart ? null : activePoint!.slice(5));
-        if (!splitStart) onMessage(`Click a non-adjacent corner to split the ${floorLabel}.`);
-      }}><Scissors className="size-3.5" /></DesignAction>
-    </>}
+  const splitCorner = activePoint?.startsWith('node:') ? activePoint.slice(5) : undefined;
+  const floorControls = <>
+    <DesignAction label={`Connect ${floorLabel} Corners`} disabled={!canEditSelection || (!isFloorTool(tool) && !editableFloor)} aria-pressed={connectFloors} onClick={() => setConnectFloors(!connectFloors)}><Link2 className="size-3.5" /></DesignAction>
+    <DesignAction label={`Detach ${floorLabel}`} disabled={!editableFloor || !sharedEnds.length} onClick={detachShape}><Unlink2 className="size-3.5" /></DesignAction>
+    <DesignAction label={`Split ${floorLabel}`} aria-pressed={Boolean(splitStart)} disabled={!splitCorner || !editableFloor || editableFloor.vertices.length < 4} onClick={() => {
+      setSplitStart(splitStart ? null : splitCorner ?? null);
+      if (!splitStart) onMessage(`Click a non-adjacent corner to split the ${floorLabel}.`);
+    }}><Scissors className="size-3.5" /></DesignAction>
   </>;
   const removeButton = <DesignAction label="Remove Point" disabled={!toolbarRemoval || toolbarRemoval.disabled} onClick={() => toolbarRemoval?.run()}><CircleMinus className="size-3.5" aria-hidden="true" /></DesignAction>;
   const groupControls = groupActions.map(action => <DesignAction key={action.label} label={action.label} disabled={action.disabled} onClick={action.run}><action.icon className="size-3.5" aria-hidden="true" /></DesignAction>);
@@ -1156,10 +1155,10 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
     {cutoutWall && <WallCutoutEditor key={cutoutWall.id + (selectedWallCutout?.id ?? '')} doc={doc} wall={cutoutWall} opening={selectedWallCutout} units={measurementUnits}
       onCancel={() => onDrawComplete(selectedWallCutout?.id ?? cutoutWall.id)}
       onFinish={(next,id) => { onCommit(next); onDrawComplete(id); onMessage('Wall Cutout finished. Save Project to keep it.'); }} />}
-    {embedded && enabled && <div data-testid="design-canvas-tools" role="toolbar" aria-label="Design drawing and view tools" className="threed-workspace-panel threed-scene-panel-surface absolute z-10 flex max-w-[calc(100%-40px)] flex-nowrap items-center gap-1 overflow-x-auto [&>nav]:flex-nowrap [&>nav]:shrink-0 rounded-md border p-1 shadow-md" style={{ right: 8, top: RULER_SIZE + 8 }} onPointerDown={event => event.stopPropagation()} onWheel={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>{drawingActions ? drawingActions(groupControls) : groupControls}{duplicateButton}{wallControls}{floorControls}{removeButton}{groupPicker}{viewActions}</div>}
+    {embedded && enabled && <div data-testid="design-canvas-tools" role="toolbar" aria-label="Design drawing and view tools" className="threed-workspace-panel threed-scene-panel-surface absolute z-10 flex max-w-[calc(100%-40px)] flex-nowrap items-center gap-1 overflow-x-auto rounded-md border p-0.5 shadow-md [scrollbar-width:thin] [&>nav]:flex-nowrap [&>nav]:shrink-0 [&_[role=group]]:p-0.5 [&_button]:h-7 [&_button]:w-7" style={{ right: 8, top: RULER_SIZE + 2 }} onPointerDown={event => event.stopPropagation()} onWheel={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>{drawingActions ? drawingActions(groupControls) : groupControls}{duplicateButton}{moveLevelButton}{wallControls}{floorControls}{removeButton}{viewActions}</div>}
     {!embedded && <div data-testid="design-plan-header" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2 text-xs">
       <span className="font-semibold">2D Plan · {doc.levels.find(level => level.id === activeLevelId)?.name ?? 'No active Level'} · X / Z · {measurementUnits === 'metric' ? `${Number((gridFeet * 12 * INCH).toFixed(4))} m` : `${gridFeet} ft`} grid</span>
-      <div className="flex items-center gap-2"><span>{Number(view.scale.toFixed(2))} px/m</span>{groupControls}{duplicateButton}{wallControls}{floorControls}{removeButton}{viewActions}</div>
+      <div className="flex flex-wrap items-center gap-2"><span>{Number(view.scale.toFixed(2))} px/m</span>{groupControls}{duplicateButton}{moveLevelButton}{wallControls}{floorControls}{removeButton}{viewActions}</div>
     </div>}
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
     <ContextMenu onOpenChange={open => { if (!open) { setMenuPoint(null); setMenuTarget(null); } }}><ContextMenuTrigger asChild><svg onContextMenuCapture={captureMenuTarget} ref={svg} data-testid="home-plan" aria-label="ThreeD Design 2D plan" tabIndex={0} width="100%" height="100%" className="block min-h-0 w-full flex-1 touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-cyan-400" style={{ cursor: tool === 'pan' ? 'grab' : tool === 'select' ? 'default' : 'crosshair' }}
@@ -1372,8 +1371,11 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
       {menuDesign && <ContextMenuItem disabled={!enabled} onSelect={() => onSelect(menuDesign)}><MousePointer2 className="size-3.5" aria-hidden="true" />Select Object</ContextMenuItem>}
       {menuModel && onModelSelect && <ContextMenuItem disabled={!enabled} onSelect={() => onModelSelect(menuModel)}><Info className="size-3.5" aria-hidden="true" />Open DetailsCard</ContextMenuItem>}
       {showMenuDuplicate && <ContextMenuItem disabled={menuHasModels} onSelect={() => {
-        if (!menuHasModels) duplicateSelection(menuDuplicateIds, menuUsesSelection && tool === 'objects');
-      }}><Copy className="size-3.5" aria-hidden="true" />{duplicateLabel(menuDuplicateIds, menuHasModels)}</ContextMenuItem>}
+        if (!menuHasModels) duplicateSelection(menuDesignIds, menuUsesSelection && tool === 'objects');
+      }}><Copy className="size-3.5" aria-hidden="true" />{duplicateLabel(menuDesignIds, menuHasModels)}</ContextMenuItem>}
+      {showMenuMoveLevel && <ContextMenuItem disabled={menuHasModels} onSelect={() => onMoveToLevel?.(menuDesignIds, menuUsesSelection && tool === 'objects')}>
+        <Layers className="size-3.5" aria-hidden="true" />{moveLevelLabel(menuHasModels)}
+      </ContextMenuItem>}
       {menuRemoval && <ContextMenuItem disabled={menuRemoval.disabled} onSelect={menuRemoval.run} aria-label="Remove Point"><CircleMinus className="size-3.5" aria-hidden="true" />Remove Point</ContextMenuItem>}
       {hasMenuActions && <ContextMenuSeparator />}
       {menuGroups.map((group, index) => <div key={group.label}>

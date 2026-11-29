@@ -160,6 +160,18 @@ for (const visible of [false, true]) {
 assert.equal(parseThreeDProjectViewState(saved).threeD?.showSimulations, undefined);
 assert.throws(() => parseThreeDProjectViewState({...saved, threeD: {...saved.threeD, showSimulations: 'false'}}));
 
+assert.equal(parseThreeDProjectViewState(saved).threeD?.designTransparencyValue, undefined, 'Older Project snapshots can omit the percentage.');
+for (const [enabled, value] of [[true, 0], [true, 100], [false, 37]] as const) {
+ const input = { ...saved, threeD: { ...saved.threeD, designTransparency: enabled, designTransparencyValue: value } };
+ const restored = parseThreeDProjectViewState(JSON.parse(JSON.stringify(input))).threeD;
+ assert.equal(restored?.designTransparency, enabled);
+ assert.equal(restored?.designTransparencyValue, value);
+}
+for (const invalid of [-1, 101, 12.5, '37', null, NaN, Infinity]) {
+ assert.throws(() => parseThreeDProjectViewState({ ...saved, threeD: { ...saved.threeD, designTransparencyValue: invalid } }));
+}
+console.log('PASS: Scene transparency switch and percentage round-trip, including 0%, disabled settings, and legacy saves.');
+
 // Designs is a Project Scene visibility layer, including within named-view snapshots.
 const designPreset = {...preset,layers:['models','designs']};
 const designView = {...expanded,threeD:{...expanded.threeD,activeLayers:['models','designs'],availableLayers:['models','designs'],viewPresets:[designPreset]}};
