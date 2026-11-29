@@ -3,7 +3,7 @@ import { Buffer } from 'node:buffer';
 import { Box3, Euler, Quaternion, Vector3 } from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { inspectObjGeometry, MAX_OBJ_BYTES } from '../models/model-obj-core';
-import { entityElevation, roofProfile, roundMetres, validateDesign, wallFrame, type DesignDocument, type DesignFloor, type DesignOpening, type DesignRoof } from './document';
+import { entityElevation, EPS, formatLength, roofProfile, roundMetres, validateDesign, wallFrame, type DesignDocument, type DesignFloor, type DesignOpening, type DesignRoof } from './document';
 
 type RecordValue = Record<string, unknown>;
 type Triple = [number, number, number];
@@ -210,7 +210,15 @@ export function reconstructLegacyOpenings(
       candidates.push({ id: `legacy-opening-${placement.legacyId}`, wallId: wall.id, kind, offset: roundMetres(projection - width / 2), width: roundMetres(width), height: roundMetres(height), sill: Math.abs(sill) <= 1e-6 ? 0 : sill });
     }
     if (intersected !== 1 || candidates.length !== 1) { warnings.push(`${label}: mask intersects ${intersected} walls with ${candidates.length} exact rectangular host matches; explicit host review is required.`); continue; }
-    try { result = validateDesign({ ...result, openings: [...result.openings, candidates[0]] }); convertedLegacyIds.push(placement.legacyId); }
+    const [opening] = candidates;
+    const host = result.walls.find(wall => wall.id === opening.wallId)!;
+    const endClearance = 2 * host.thickness;
+    // Automatic recovery retains its original review boundary for near-corner masks.
+    if (opening.offset < endClearance - EPS || opening.offset + opening.width > wallFrame(result, host).length - endClearance + EPS) {
+      warnings.push(`${label}: ${kind === 'door' ? 'Door' : 'Window'} does not fit its host wall. Automatic conversion requires ${formatLength(endClearance)} clear at both ends.`);
+      continue;
+    }
+    try { result = validateDesign({ ...result, openings: [...result.openings, opening] }); convertedLegacyIds.push(placement.legacyId); }
     catch (error) { warnings.push(`${label}: ${error instanceof Error ? error.message : 'Native opening validation failed.'}`); }
   }
   if (convertedLegacyIds.length) warnings.push('Native opening recovery replaces the converted catalog placements with the current generic frames/door leaves. Their appearance differs from the legacy Models; review the result.');

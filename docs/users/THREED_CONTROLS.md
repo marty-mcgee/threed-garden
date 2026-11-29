@@ -75,17 +75,23 @@ Select the surface to change its thickness, top elevation, Color, Texture, or 3D
 
 Choose **Stairs** and click the center of the first end of the flight. Move the pointer along the direction of travel and click again to finish. The distance between clicks sets the initial number of steps. Each new flight starts with a 10-inch tread, 36-inch width and 7-inch rise.
 
-With **Select**, drag the body of the flight to move it, or drag any corner to resize its rectangular footprint. The opposite corner stays in place. Drag the cyan point at the end to turn the flight around its starting point. Footprint edits preserve both Y elevations and the step count.
+With **Select**, click a flight to reveal its outline points. Drag any point, including past the original footprint, or use an edge **+** to add a point. To align a dragged point with the 6-inch grid, turn on **Snap to 6 in grid + endpoints** in **View settings**. Right-click a point and choose **Remove Point**, or use **Remove Point** in the toolbar. Keep at least three points in a single outline with no crossing edges. Drag the body to move the whole flight. Point edits preserve both Y elevations and the step count.
 
 In Design Properties, **Position X** and **Position Z** place the center of the footprint, as they do for Floors. **Width** measures across the flight and **Run** measures along it. Resizing or rotating here keeps the footprint centered. Use **Flip X** or **Flip Z** to mirror the flight. Expand **Starting edge position** to enter exact coordinates for that edge.
 
 Under **Stair dimensions**, edit **Start Y**, **End Y**, **Step length**, or **Maximum step height**. Both elevations are relative to the flight's Level. Set End Y below Start Y for descending stairs. The flight uses equal rises to reach End Y exactly. For example, a 30-inch climb with a 7-inch maximum uses five 6-inch rises. Changing the tread length adjusts the total horizontal run. **Save Project** keeps the flight and its settings.
 
+The 3D treads and collision follow tapered, angled, and concave outlines. Each edit can be undone. **Reset rectangle** fills the current width and run with a rectangular outline.
+
 Use **Connect Wall Endpoints** in the Wall toolbar to choose how you draw or split. With it off, each Wall has independent endpoints, even where coordinates coincide. Select an existing Wall and choose **Detach Wall** to release its shared endpoints. To reconnect, turn the toggle on and drag an endpoint onto another Wall endpoint. Use **Create ThreeD Group** for named selection and movement.
 
 Select a Wall and click its midpoint **+** to split it into two Walls. Drag the handle to bend the shared endpoint as you split. **Undo** reverses the split and drag together.
 
-Select a Door and choose **Door operation** in Design Properties. Hinged Doors show a swing arc on the plan. Check **Open** to swing a hinged leaf or slide the moving panel behind the fixed one. Clear it to close the Door. **Flip side** reverses the swing relative to the Wall. Sliding Glass and Sliding Wood Doors show two panels on separate tracks. A **Garage Door** closes vertically across the opening and stows overhead when **Open** is checked. The dashed rectangle in plan view shows the raised door overhead. **Save Project** keeps the choice.
+Select a Door in Design Properties or open its **DetailsCard**. **Door operation** chooses Inwards or Outwards for a hinged Door. **Hinge side** chooses the jamb closest to the Wall’s first or last point. **Flip Side** switches jambs and keeps the selected operation. In the 2D Canvas, the yellow dot marks the selected Door’s hinge and the dashed arc previews its swing, including while the Door is closed. Check **Open** to swing the leaf into that position in the 3D Scene. **Save Project** keeps both settings.
+
+Sliding Glass and Sliding Wood Doors show two panels on separate tracks. Checking **Open** slides the moving panel behind the fixed one. A **Garage Door** closes vertically across the opening and stows overhead when **Open** is checked. The dashed rectangle in plan view shows the raised door overhead.
+
+Place or drag Doors and Windows to within one inch of a free Wall endpoint. At a joined corner, the available space depends on the shape of the Wall joint. The 2D Canvas stops the opening at the allowed position, even when grid snapping is on.
 
 Choose **Wall Cutout** beside **Door** and **Window**, then click the wall in the plan. Draw at least three corners in the face view and choose **Finish Cutout**. The outline can meet the base, ends or sloped top. Other openings appear as guides. To reshape it later, select the cutout and choose **Edit cutout outline**. Click a corner to highlight it in pink, then choose **Remove Point** (circled minus) in the toolbar. You can also right-click the corner and choose **Remove Point**, or Shift-click it. This also works on selected Roof Cutouts, Roofs and Floors in the plan. Finished polygons need at least three corners. Drag a yellow corner or use an edge **+**, then finish and **Save Project**.
 

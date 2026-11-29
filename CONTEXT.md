@@ -2,6 +2,12 @@
 
 ## Current checkpoint
 
+The [v0.38.12 release candidate](docs/releases/v0.38.12.md) includes Stairs outline editing, Door controls, and Wall opening placement. Select Stairs in the 2D Canvas to edit the outline directly. Points can move beyond the previous bounds or be removed down to a valid triangle. Dragged points follow the 6-inch Project grid when grid snapping is enabled. The 3D Scene and collision geometry follow concave outlines and split treads. A local Edge fixture verified clicking, dragging and snapping beyond the footprint, and removing a corner. Geometry, Rapier, and mocked Save/reopen checks passed. Marty confirmed on November 29, 2026 that the [Design v15 migration](docs/releases/sql/threed-designs-v15.sql) was applied to production. The isolated release checks and final clean install passed. Manual commit and deployment are pending.
+
+Hinged Doors now have independent swing and hinge-jamb controls in Design Properties and DetailsCard. The selected Door’s hinge and swing preview appear in the 2D Canvas, and the open leaf uses the matching pose in the 3D Scene. Marty confirmed on November 29, 2026 that the [Design v14 migration](docs/releases/sql/threed-designs-v14.sql) was applied and verified. Mocked browser, geometry, and Project Save/reopen checks passed.
+
+Doors and Windows can sit one inch from a free Wall end. At joined corners, rectangular opening clearance now follows the miter footprint, with the previous limit retained for fallback joints. Placement, drag, and validation share those limits. No additional migration is required.
+
 The [v0.38.11 release candidate](docs/releases/v0.38.11.md#release-candidate) focuses on Learn ThreeD, User Experience, and Documentation. First Project and Getting Started now guide a user from **Tools → Project Tour** to editing a Wall in DetailsCard and checking it after Save and reopen. The affected starter guides and manual import payload use the current controls. Standalone guides link back to the same search and results page. The isolated checks and signed-in walkthrough evidence are tracked in the release record.
 
 The Learn landing page features the real Project 20 capture and **Explore the Garden Project** opens its Design view. First Project, three practice guides, library search, and Troubleshooting have direct entry points.

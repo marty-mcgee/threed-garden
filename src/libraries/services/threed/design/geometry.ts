@@ -1,30 +1,9 @@
 import { TextureLoader, RepeatWrapping, SRGBColorSpace, type Texture, BoxGeometry, BufferGeometry, Float32BufferAttribute, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Shape, ShapeUtils, Vector2 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { doorIsOpen, wallOpeningFace, nearestRoofEdge, distance, entityElevation, entityLevelId, EPS, INCH, planObjectColor, polygonIssue, roofOpeningFootprint, roofProfile, signedArea, stairLayout, wallFrame, wallHeightAt, type DesignDocument, type DesignOpening, type DesignRoof, type DesignRoofOpening, type DesignStairs, type DesignWall, type PlanPoint } from './document';
+import { doorIsOpen, hingedDoorSwing, wallOpeningFace, nearestRoofEdge, distance, entityElevation, entityLevelId, EPS, INCH, planObjectColor, polygonIssue, roofOpeningFootprint, roofProfile, signedArea, stairLayout, stairLocalOutline, wallFrame, wallHeightAt, wallPlanGeometry, type DesignDocument, type DesignOpening, type DesignRoof, type DesignRoofOpening, type DesignStairs, type DesignWall, type PlanPoint } from './document';
 /** Same footprint drives SVG and 3D. Two-way corners miter; acute joins cap at 4 half-widths. */
 export function wallFootprint(doc: DesignDocument, wall: DesignWall): PlanPoint[] {
-  const nodes = new Map(doc.nodes.map(node => [node.id, node]));
-  const a = nodes.get(wall.start)!, b = nodes.get(wall.end)!;
-  const span = distance(a, b); if (span < EPS) return [];
-  const dx = (b.x - a.x) / span, dz = (b.z - a.z) / span, half = wall.thickness / 2;
-  function corner(key: string, p: PlanPoint, side: number) {
-    const base = { x: p.x - dz * half * side, z: p.z + dx * half * side };
-    const neighbors = doc.walls.filter(other => other.id !== wall.id && other.levelId === wall.levelId && other.elevation === wall.elevation && (other.start === key || other.end === key));
-    if (neighbors.length !== 1) return base;
-    const other = neighbors[0], q = nodes.get(other.start === key ? other.end : other.start)!;
-    const len = distance(p, q); if (len < EPS) return base;
-    const ux = (q.x - p.x) / len, uz = (q.z - p.z) / len;
-    // Reverse the neighbor side at the wall's end to meet the same physical boundary.
-    const sign = key === wall.start ? -side : side;
-    const offset = { x: p.x - uz * other.thickness / 2 * sign, z: p.z + ux * other.thickness / 2 * sign };
-    const determinant = dx * uz - dz * ux;
-    if (Math.abs(determinant) < 1e-4) return base;
-    const t = ((offset.x - base.x) * uz - (offset.z - base.z) * ux) / determinant;
-    const limit = Math.min(span / 2, 4 * Math.max(half, other.thickness / 2));
-    if (Math.abs(t) > limit) return base; // bounded butt/overlap fallback, never a long spike
-    return { x: base.x + dx * t, z: base.z + dz * t };
-  }
-  return [corner(wall.start, a, 1), corner(wall.end, b, 1), corner(wall.end, b, -1), corner(wall.start, a, -1)];
+  return wallPlanGeometry(doc, wall).footprint;
 }
 export function extrudePlan(points: PlanPoint[], height: number, bottom: number) {
   if (polygonIssue(points)) return null;
@@ -36,6 +15,7 @@ export function extrudePlan(points: PlanPoint[], height: number, bottom: number)
 
 /** Extrude a closed stepped profile, starting at the lower landing in either direction. */
 function stairsGeometry(stairs: DesignStairs, anchor: PlanPoint, levelElevation: number) {
+  if (stairs.outline) return outlinedStairsGeometry(stairs, anchor, levelElevation);
   const { count, rise, run } = stairLayout(stairs);
   const profile = new Shape();
   profile.moveTo(0, 0);
@@ -62,6 +42,62 @@ function stairsGeometry(stairs: DesignStairs, anchor: PlanPoint, levelElevation:
   solid.computeBoundingBox();
   return solid;
 }
+
+/** Slice the outline at every tread and vertex. Emit only the exposed boundary of the stepped solid. */
+function outlinedStairsGeometry(stairs: DesignStairs, anchor: PlanPoint, levelElevation: number) {
+  const { count, rise } = stairLayout(stairs);
+  const breaks = Array.from({ length: count - 1 }, (_, index) => (index + 1) * stairs.stepLength);
+  const strips = perimeterCutFaces([stairLocalOutline(stairs)], breaks);
+  const positions: number[] = [];
+  const vertex = (point: PlanPoint, y: number) => [point.x, y, point.z];
+  const triangle = (a: number[], b: number[], c: number[]) => {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) > 1e-12) positions.push(...a, ...b, ...c);
+  };
+  const wall = (a: PlanPoint, b: PlanPoint, bottom: number, top: number) => {
+    triangle(vertex(a, bottom), vertex(a, top), vertex(b, bottom));
+    triangle(vertex(b, bottom), vertex(a, top), vertex(b, top));
+  };
+  type Span = { low: number; high: number; height: number };
+  const cuts = new Map<number, { left: Span[]; right: Span[] }>();
+  function addSpan(x: number, side: 'left' | 'right', low: number, high: number, height: number) {
+    const cut = cuts.get(x) ?? { left: [], right: [] };
+    cut[side].push({ low, high, height });
+    cuts.set(x, cut);
+  }
+  for (const [a, b, c, d] of strips) {
+    const step = Math.min(count - 1, Math.floor((a.x + b.x) / (2 * stairs.stepLength)));
+    const height = Math.abs(rise) * (rise > 0 ? step + 1 : count - step);
+    triangle(vertex(a, 0), vertex(b, 0), vertex(c, 0));
+    triangle(vertex(a, 0), vertex(c, 0), vertex(d, 0));
+    triangle(vertex(a, height), vertex(c, height), vertex(b, height));
+    triangle(vertex(a, height), vertex(d, height), vertex(c, height));
+    wall(a, b, 0, height);
+    wall(c, d, 0, height);
+    addSpan(a.x, 'right', a.z, d.z, height);
+    addSpan(b.x, 'left', b.z, c.z, height);
+  }
+  // A concave outline can have several occupied intervals at the same tread.
+  for (const [x, { left, right }] of cuts) {
+    const stops = [...new Set([...left, ...right].flatMap(span => [span.low, span.high]))].sort((a, b) => a - b);
+    for (let j = 1; j < stops.length; j++) {
+      const a = { x, z: stops[j - 1] }, b = { x, z: stops[j] }, middle = (a.z + b.z) / 2;
+      const contains = (span: Span) => middle > span.low && middle < span.high;
+      const leftHeight = left.find(contains)?.height ?? 0;
+      const rightHeight = right.find(contains)?.height ?? 0;
+      if (leftHeight > rightHeight) wall(a, b, rightHeight, leftHeight);
+      if (rightHeight > leftHeight) wall(b, a, leftHeight, rightHeight);
+    }
+  }
+  const solid = new BufferGeometry();
+  solid.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  solid.rotateY(-stairs.direction * Math.PI / 180);
+  solid.translate(anchor.x, levelElevation + Math.min(stairs.startY, stairs.endY), anchor.z);
+  solid.computeVertexNormals();
+  solid.computeBoundingBox();
+  return solid;
+}
 /** Clip the shared miter footprint along the host axis, retaining its actual corner ends. */
 function clipFootprint(points: PlanPoint[], project: (point: PlanPoint) => number, boundary: number, above: boolean) {
   const result: PlanPoint[] = [];
@@ -80,8 +116,8 @@ export function roofGeometry(doc: DesignDocument, roof: DesignRoof): BufferGeome
   return roofSolid(points, holes, roofProfile(points, roof), roof.kind === 'gable', entityElevation(doc, roof), roof.thickness);
 }
 /** Even-odd strips also cover cutouts that divide a roof into disconnected pieces. */
-function perimeterCutFaces(rings: PlanPoint[][]) {
-  const xs = [...new Set(rings.flat().map(p => p.x))].sort((a,b) => a-b);
+function perimeterCutFaces(rings: PlanPoint[][], breaks: number[] = []) {
+  const xs = [...new Set([...rings.flat().map(p => p.x), ...breaks])].sort((a,b) => a-b);
   const edges = rings.flatMap(ring => ring.map((a,i) => ({a,b:ring[(i+1)%ring.length]})));
   const faces: PlanPoint[][] = [];
   for (let i=1;i<xs.length;i++) {
@@ -302,12 +338,13 @@ function openingGroup(doc: DesignDocument, opening: DesignOpening) {
       box(trim / 2, height, wall.thickness / 6, x + (index ? -1 : 1) * (width / 2 - trim / 4), height / 2).position.z = z;
     }
   } else {
-    const leaf = box(opening.width - 2 * trim, opening.height - trim, .035, trim, (opening.height - trim) / 2);
-    if (doorIsOpen(opening)) {
-      leaf.rotation.y = Math.PI / 2;
-      leaf.position.z = (opening.operation === 'outward' ? 1 : -1) * (opening.width - 2 * trim) / 2;
-    } else {
-      leaf.position.x = opening.width / 2;
+    const open = doorIsOpen(opening);
+    const { hingeX, latchX, openZ } = hingedDoorSwing(opening, trim);
+    const leaf = box(opening.width - 2 * trim, opening.height - trim, .035,
+      open ? hingeX : (hingeX + latchX) / 2, (opening.height - trim) / 2);
+    if (open) {
+      leaf.rotation.y = -Math.sign((latchX - hingeX) * openZ) * Math.PI / 2;
+      leaf.position.z = openZ / 2;
     }
   }
   return group;
@@ -366,7 +403,7 @@ export class DesignGeometryCache {
     for (const stairs of doc.stairs ?? []) {
       const anchor = nodes.get(stairs.anchor)!;
       const level = doc.levels.find(item => item.id === stairs.levelId)!;
-      const signature = JSON.stringify([anchor, level.elevation, stairs.direction, stairs.startY, stairs.endY, stairs.width, stairs.stepLength, stairs.stepHeight]);
+      const signature = JSON.stringify([anchor, level.elevation, stairs.direction, stairs.startY, stairs.endY, stairs.width, stairs.stepLength, stairs.stepHeight, stairs.outline]);
       updateSolid(stairs.id, signature, planObjectColor({ ...stairs, appearance: undefined }), () => stairsGeometry(stairs, anchor, level.elevation));
     }
     for (const [id, entry] of this.entries) if (!desired.has(id)) { this.group.remove(entry.mesh); entry.mesh.geometry.dispose(); entry.mesh.material.dispose(); this.entries.delete(id); }

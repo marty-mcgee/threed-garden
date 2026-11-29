@@ -34,6 +34,8 @@ export interface DesignStairs {
   stepLength: number;
   width: number;
   stepHeight: number;
+  /** Normalized points in the flight's run and width rectangle. */
+  outline?: PlanPoint[];
   name?: string;
   appearance?: DesignAppearance;
 }
@@ -46,9 +48,24 @@ export const doorOperations = {
   garage: "Garage Door",
 } as const;
 export type DoorOperation = keyof typeof doorOperations;
-export interface DesignOpening { isOpen?: boolean; operation?: DoorOperation; id: string; appearance?: DesignAppearance; name?: string; wallId: string; kind: 'door' | 'window' | 'wall-cutout'; outline?: PlanPoint[]; offset: number; width: number; height: number; sill: number }
+export type DoorHingeSide = 'start' | 'end';
+export interface DesignOpening { isOpen?: boolean; operation?: DoorOperation; hingeSide?: DoorHingeSide; id: string; appearance?: DesignAppearance; name?: string; wallId: string; kind: 'door' | 'window' | 'wall-cutout'; outline?: PlanPoint[]; offset: number; width: number; height: number; sill: number }
+export function doorIsHinged(opening: Pick<DesignOpening, 'kind' | 'operation'>): boolean {
+  return opening.kind === 'door' && (opening.operation === undefined || opening.operation === 'inward' || opening.operation === 'outward');
+}
 export function doorIsOpen(opening: DesignOpening): boolean {
-  return opening.isOpen ?? (opening.operation === undefined || opening.operation === 'inward' || opening.operation === 'outward');
+  return opening.isOpen ?? doorIsHinged(opening);
+}
+/** Wall-local coordinates measured from the opening's start edge. */
+export function hingedDoorSwing(opening: DesignOpening, trim = 0) {
+  const hingeAtEnd = opening.hingeSide === 'end';
+  const length = opening.width - 2 * trim;
+  const direction = opening.operation === 'outward' ? 1 : -1;
+  return {
+    hingeX: hingeAtEnd ? opening.width - trim : trim,
+    latchX: hingeAtEnd ? trim : opening.width - trim,
+    openZ: direction * length,
+  };
 }
 /** Rectangles in the host roof's direction/perpendicular frame, from its first corner. */
 export interface DesignRoofOpening { id: string; appearance?: DesignAppearance; name?: string; roofId: string; outline?: PlanPoint[]; kind: 'cutout' | 'skylight'; along: number; across: number; width: number; length: number }
@@ -75,7 +92,7 @@ export function planObjectColor(entity: PlanObject): string {
 }
 
 export interface DesignDocument {
-  format: 'threed-home-design'; version: 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13; units: 'metres'; name: string;
+  format: 'threed-home-design'; version: 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15; units: 'metres'; name: string;
   stairs?: DesignStairs[];
   levels: DesignLevel[]; nodes: DesignNode[]; walls: DesignWall[]; floors: DesignFloor[]; roofs: DesignRoof[]; openings: DesignOpening[]; roofOpenings: DesignRoofOpening[];
   defaults: { wallHeight: number; wallThickness: number; floorThickness: number; doorHeight: number; doorWidth: number; windowHeight: number; windowWidth: number; windowSill: number };
@@ -97,7 +114,7 @@ export function stairLayout(stair: Pick<DesignStairs, 'startY' | 'endY' | 'stepH
   };
 }
 /** Start-left, start-right, end-right and end-left corners in the flight's local frame. */
-export function stairFootprint(doc: Pick<DesignDocument, 'nodes'>, stair: DesignStairs): PlanPoint[] {
+export function stairEnvelope(doc: Pick<DesignDocument, 'nodes'>, stair: DesignStairs): PlanPoint[] {
   const anchor = doc.nodes.find(node => node.id === stair.anchor) ?? fail('Stairs reference a missing anchor.');
   const angle = stair.direction * Math.PI / 180;
   const dx = Math.cos(angle), dz = Math.sin(angle);
@@ -111,6 +128,27 @@ export function stairFootprint(doc: Pick<DesignDocument, 'nodes'>, stair: Design
     { x: right.x + dx * run, z: right.z + dz * run },
     { x: left.x + dx * run, z: left.z + dz * run },
   ];
+}
+export function stairNormalizedOutline(stair: Pick<DesignStairs, 'outline'>): PlanPoint[] {
+  return stair.outline ?? [
+    { x: 0, z: 0 },
+    { x: 0, z: 1 },
+    { x: 1, z: 1 },
+    { x: 1, z: 0 },
+  ];
+}
+export function stairLocalOutline(stair: DesignStairs): PlanPoint[] {
+  const { run } = stairLayout(stair);
+  return stairNormalizedOutline(stair).map(point => ({ x: point.x * run, z: (point.z - 0.5) * stair.width }));
+}
+export function stairFootprint(doc: Pick<DesignDocument, 'nodes'>, stair: DesignStairs): PlanPoint[] {
+  if (!stair.outline) return stairEnvelope(doc, stair);
+  const anchor = doc.nodes.find(node => node.id === stair.anchor) ?? fail('Stairs reference a missing anchor.');
+  const angle = stair.direction * Math.PI / 180, dx = Math.cos(angle), dz = Math.sin(angle);
+  return stairLocalOutline(stair).map(point => ({
+    x: anchor.x + dx * point.x - dz * point.z,
+    z: anchor.z + dz * point.x + dx * point.z,
+  }));
 }
 export const distance = (a: PlanPoint, b: PlanPoint) => Math.hypot(a.x - b.x, a.z - b.z);
 export const newDesign = (): DesignDocument => ({ format: 'threed-home-design', version: 5, units: 'metres', name: 'Untitled ThreeD Design',
@@ -149,11 +187,11 @@ function list(value: unknown, max: number): unknown[] { if (!Array.isArray(value
 export function validateDesign(value: unknown): DesignDocument {
   const legacy = !!value && typeof value === 'object' && (value as Record<string, unknown>).version === 1;
   const version = value && typeof value === 'object' ? (value as Record<string, unknown>).version : undefined;
-  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > 13)
-    return fail('Import a ThreeD Design version 1-13 JSON document (metres). Legacy .threed files require a separate converter.');
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > 15)
+    return fail('Import a ThreeD Design version 1-15 JSON document (metres). Legacy .threed files require a separate converter.');
   const leveled = version >= 3, roofed = version >= 4, roofOpened = version >= 5;
   const doc = object(value, ['format', 'version', 'units', 'name', 'nodes', 'walls', 'floors', 'defaults', ...(legacy ? [] : ['openings']), ...(leveled ? ['levels'] : []), ...(roofed ? ['roofs'] : []), ...(roofOpened ? ['roofOpenings'] : []), ...(version >= 13 ? ['stairs'] : [])]);
-  if (doc.format !== 'threed-home-design' || doc.units !== 'metres') fail('Import a ThreeD Design version 1-13 JSON document (metres). Legacy .threed files require a separate converter.');
+  if (doc.format !== 'threed-home-design' || doc.units !== 'metres') fail('Import a ThreeD Design version 1-15 JSON document (metres). Legacy .threed files require a separate converter.');
   if (typeof doc.name !== 'string' || !doc.name.trim() || doc.name.length > 120) fail('Design name must contain 1–120 characters.');
   // Pick a migration ID outside the old global ID namespace, including orphan nodes.
   const oldIds = new Set(['nodes', 'walls', 'floors', 'openings'].flatMap(key => Array.isArray(doc[key]) ? (doc[key] as { id?: unknown }[]).map(entity => entity?.id) : []));
@@ -220,10 +258,11 @@ export function validateDesign(value: unknown): DesignDocument {
     return floor;
   });
   const stairs: DesignStairs[] = (version >= 13 ? list(doc.stairs, 100) : []).map(value => {
-    const s = entityRecord(value, ['id', 'levelId', 'anchor', 'direction', 'startY', 'endY', 'stepHeight', 'stepLength', 'width']);
+    const custom = version >= 15 && value && typeof value === 'object' && 'outline' in value;
+    const s = entityRecord(value, ['id', 'levelId', 'anchor', 'direction', 'startY', 'endY', 'stepHeight', 'stepLength', 'width', ...(custom ? ['outline'] : [])]);
     if (typeof s.direction !== 'number' || !Number.isFinite(s.direction) || s.direction < 0 || s.direction >= 360)
       return fail('Stairs direction must be at least 0 and less than 360 degrees.');
-    const flight = {
+    const flight: DesignStairs = {
       ...entityPresentation(s),
       id: id(s.id),
       levelId: id(s.levelId),
@@ -237,6 +276,15 @@ export function validateDesign(value: unknown): DesignDocument {
     };
     if (flight.startY === flight.endY) return fail('Stairs need different start and end elevations.');
     if (stairLayout(flight).count > 256) return fail('Use at most 256 steps per flight.');
+    if (custom) {
+      const outline = list(s.outline, 64).map(value => {
+        const point = object(value, ['x', 'z']);
+        return { x: finite(point.x, 0, 1, 'Stair outline position'), z: finite(point.z, 0, 1, 'Stair outline width') };
+      });
+      const issue = polygonIssue(outline);
+      if (issue) return fail(issue.replace(/floor/gi, 'Stair outline'));
+      flight.outline = outline;
+    }
     return flight;
   });
   const roofs: DesignRoof[] = (roofed ? list(doc.roofs, 100) : []).map(value => {
@@ -251,7 +299,8 @@ export function validateDesign(value: unknown): DesignDocument {
     const door = version >= 10 && value !== null && typeof value === 'object' && 'kind' in value && value.kind === 'door';
     const configured = door && 'operation' in value;
     const hasState = door && 'isOpen' in value;
-    const o = entityRecord(value, [...(hasState ? ['isOpen'] : []), ...(configured ? ['operation'] : []), 'id', 'wallId', 'kind', 'offset', 'width', 'height', 'sill', ...(custom ? ['outline'] : [])]);
+    const hasHingeSide = version >= 14 && door && 'hingeSide' in value;
+    const o = entityRecord(value, [...(hasState ? ['isOpen'] : []), ...(configured ? ['operation'] : []), ...(hasHingeSide ? ['hingeSide'] : []), 'id', 'wallId', 'kind', 'offset', 'width', 'height', 'sill', ...(custom ? ['outline'] : [])]);
     const outline = custom ? list(o.outline, 64).map(vertex => {
       const p = object(vertex, ['x','z']);
       return { x: finite(p.x,0,1,'Wall cutout corner'), z: finite(p.z,0,1,'Wall cutout corner') };
@@ -259,7 +308,21 @@ export function validateDesign(value: unknown): DesignDocument {
     if (!custom && o.kind !== 'door' && o.kind !== 'window') fail('Choose a Door or Window opening.');
     if (configured && (typeof o.operation !== 'string' || !Object.hasOwn(doorOperations, o.operation))) fail('Choose a supported Door operation.');
     if (hasState && typeof o.isOpen !== 'boolean') fail('Door Open must be a boolean.');
-    return { ...(hasState ? { isOpen: o.isOpen as boolean } : {}), ...(configured ? { operation: o.operation as DoorOperation } : {}), ...(outline ? {outline} : {}), ...entityPresentation(o), id: id(o.id), wallId: id(o.wallId), kind: o.kind as DesignOpening['kind'], offset: finite(o.offset, 0, 3000, 'Opening offset'), width: finite(o.width, INCH, 30, 'Opening width'), height: finite(o.height, INCH, 30, 'Opening height'), sill: finite(o.sill, 0, 30, 'Sill height') };
+    if (hasHingeSide && o.hingeSide !== 'start' && o.hingeSide !== 'end') fail('Choose the start or end jamb for the Door hinge.');
+    return {
+      ...(hasState ? { isOpen: o.isOpen as boolean } : {}),
+      ...(configured ? { operation: o.operation as DoorOperation } : {}),
+      ...(hasHingeSide ? { hingeSide: o.hingeSide as DoorHingeSide } : {}),
+      ...(outline ? { outline } : {}),
+      ...entityPresentation(o),
+      id: id(o.id),
+      wallId: id(o.wallId),
+      kind: o.kind as DesignOpening['kind'],
+      offset: finite(o.offset, 0, 3000, 'Opening offset'),
+      width: finite(o.width, INCH, 30, 'Opening width'),
+      height: finite(o.height, INCH, 30, 'Opening height'),
+      sill: finite(o.sill, 0, 30, 'Sill height'),
+    };
   });
   const roofOpenings: DesignRoofOpening[] = (roofOpened ? list(doc.roofOpenings, 200) : []).map(value => {
     const polygonal = version >= 7 && value && typeof value === 'object' && 'outline' in value;
@@ -285,7 +348,7 @@ export function validateDesign(value: unknown): DesignDocument {
     }
   }
   for (const flight of stairs) {
-    if (stairFootprint({ nodes }, flight).some(p => Math.abs(p.x) > 1000 + EPS || Math.abs(p.z) > 1000 + EPS))
+    if (stairEnvelope({ nodes }, flight).some(p => Math.abs(p.x) > 1000 + EPS || Math.abs(p.z) > 1000 + EPS))
       fail('Keep Stairs within the plan limits of ±1000 metres.');
   }
   for (const wall of walls) {
@@ -302,6 +365,7 @@ export function validateDesign(value: unknown): DesignDocument {
     if (points.some((point, i) => distance(point, points[(i + 1) % points.length]) < INCH - EPS)) fail('Roof edges must be at least one inch long.');
     if (roofProfile(points, roof).rise > 30 + EPS) fail('Roof rise must not exceed 30 metres. Reduce its pitch or footprint.');
   }
+  const openingClearances = new Map<DesignWall, ReturnType<typeof wallPlanGeometry>>();
   for (const opening of openings) {
     const wall = walls.find(w => w.id === opening.wallId) ?? fail('An opening references a missing host wall.');
     const length = distance(byId.get(wall.start)!, byId.get(wall.end)!);
@@ -311,8 +375,13 @@ export function validateDesign(value: unknown): DesignDocument {
       const issue = polygonIssue(ring);
       if (issue) fail(issue.replace(/floor/gi, 'Wall Cutout'));
       if (ring.some(p => p.x < -EPS || p.x > length + .00005 || p.z < -EPS || p.z > wallHeightAt(wall,p.x,length) + .00005)) fail('Keep the cutout within the wall face.');
-    } else if (opening.offset < openingMargin(wall) - EPS || opening.offset + opening.width > length - openingMargin(wall) + EPS)
-      fail(`${label} does not fit its host wall. Keep ${formatLength(openingMargin(wall))} clear at both ends; move/resize the opening before shortening the wall.`);
+    } else {
+      const limits = openingClearances.get(wall) ?? wallPlanGeometry({ nodes, walls }, wall);
+      openingClearances.set(wall, limits);
+      if (opening.offset < limits.startClearance - EPS || opening.offset + opening.width > length - limits.endClearance + EPS) {
+        fail(`${label} does not fit its host wall. Leave ${formatLength(limits.startClearance)} at the start and ${formatLength(limits.endClearance)} at the end.`);
+      }
+    }
     const clearance = Math.min(wallHeightAt(wall, opening.offset, length), wallHeightAt(wall, opening.offset + opening.width, length));
     if (opening.kind !== 'wall-cutout' && opening.sill + opening.height > clearance - INCH + EPS) fail(`${label} is taller than its host wall allows. Keep at least one inch of wall above both opening edges.`);
     if (opening.kind === 'door' && opening.sill !== 0) fail('Door sill must be zero relative to its host wall base.');
@@ -472,13 +541,55 @@ export function removeLevel(doc: DesignDocument, levelId: string): DesignDocumen
     ...(doc.stairs && { stairs: doc.stairs.filter(stair => stair.levelId !== levelId) }),
     floors: doc.floors.filter(floor => floor.levelId !== levelId), roofs, roofOpenings: doc.roofOpenings.filter(opening => roofIds.has(opening.roofId)), openings: doc.openings.filter(opening => hosts.has(opening.wallId)) });
 }
-/** Keep rectangular apertures outside the bounded miter corner region. */
-export const openingMargin = (wall: DesignWall) => 2 * wall.thickness;
-export function wallFrame(doc: DesignDocument, wall: DesignWall) {
+export function wallFrame(doc: Pick<DesignDocument, 'nodes'>, wall: DesignWall) {
   const start = doc.nodes.find(n => n.id === wall.start)!, end = doc.nodes.find(n => n.id === wall.end)!;
   const length = distance(start, end), dx = (end.x - start.x) / length, dz = (end.z - start.z) / length;
   return { start, end, length, dx, dz, project: (p: PlanPoint) => (p.x - start.x) * dx + (p.z - start.z) * dz,
     point: (offset: number): PlanPoint => ({ x: start.x + dx * offset, z: start.z + dz * offset }) };
+}
+/** Compute the miter footprint and rectangular opening setbacks in the same wall frame. */
+export function wallPlanGeometry(doc: Pick<DesignDocument, 'nodes' | 'walls'>, wall: DesignWall) {
+  const { start, end, length, dx, dz } = wallFrame(doc, wall);
+  const previousClearance = 2 * wall.thickness;
+  if (length < EPS) return { footprint: [], startClearance: previousClearance, endClearance: previousClearance };
+  const half = wall.thickness / 2;
+  function corner(key: string, point: PlanPoint, atStart: boolean) {
+    const edge = (side: number, along: number) => ({
+      x: point.x + (dx * along - dz * half) * side,
+      z: point.z + (dz * along + dx * half) * side,
+    });
+    const flat = { positive: edge(1, 0), negative: edge(-1, 0), clearance: previousClearance };
+    const adjacent = doc.walls.filter(other => other.id !== wall.id && other.levelId === wall.levelId && other.elevation === wall.elevation && (other.start === key || other.end === key));
+    if (!adjacent.length) return { ...flat, clearance: INCH };
+    if (adjacent.length !== 1) return flat;
+    const [other] = adjacent;
+    const neighbor = doc.nodes.find(node => node.id === (other.start === key ? other.end : other.start))!;
+    const span = distance(point, neighbor);
+    if (span < EPS) return flat;
+    const ux = (neighbor.x - point.x) / span, uz = (neighbor.z - point.z) / span;
+    const determinant = dx * uz - dz * ux;
+    if (Math.abs(determinant) < 1e-4) {
+      const extendsAway = (dx * ux + dz * uz) * (atStart ? -1 : 1) > 0;
+      return extendsAway ? { ...flat, clearance: INCH } : flat;
+    }
+    const neighborHalf = other.thickness / 2 * (atStart ? -1 : 1);
+    const offsetX = point.x - uz * neighborHalf - flat.positive.x;
+    const offsetZ = point.z + ux * neighborHalf - flat.positive.z;
+    const miter = (offsetX * uz - offsetZ * ux) / determinant;
+    if (Math.abs(miter) > Math.min(length / 2, 4 * Math.max(half, other.thickness / 2))) return flat;
+    return {
+      positive: edge(1, miter),
+      negative: edge(-1, miter),
+      // Preserve eligibility for saved openings, even beside an unusually deep miter.
+      clearance: Math.min(previousClearance, Math.abs(miter) + INCH),
+    };
+  }
+  const a = corner(wall.start, start, true), b = corner(wall.end, end, false);
+  return {
+    footprint: [a.positive, b.positive, b.negative, a.negative],
+    startClearance: a.clearance,
+    endClearance: b.clearance,
+  };
 }
 /** x is distance along the host; z represents height above its base in this face view. */
 export function wallOpeningFace(o: DesignOpening): PlanPoint[] {

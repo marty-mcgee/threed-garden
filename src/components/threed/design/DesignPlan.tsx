@@ -9,10 +9,10 @@ import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, C
 import { WallCutoutEditor } from './WallCutoutEditor';
 import { DesignAction } from './DesignAction';
 import { Button } from '@/components/ui/button';
-import { doorIsOpen, nearestRoofEdge, withinRoof, cutoutBounds, distance, insidePolygon, roofFrame, roofOpeningFootprint, INCH, levelDocument, visibleLevelsDocument, mergeNodes, moveNodes, openingFootprint, openingMargin, roundMetres, screenToPlan, snapPoint, validateDesign, signedArea, wallFrame, wallHeightAt,
-  stairFootprint, stairLayout, planObjectColor, floorSurfaceLabel, type DesignStairs, type FloorSurface, type PlanObject, type DesignDocument, type PlanPoint, type PlanView } from '@/libraries/services/threed/design/document';
+import { doorIsHinged, doorIsOpen, hingedDoorSwing, nearestRoofEdge, withinRoof, cutoutBounds, distance, insidePolygon, roofFrame, roofOpeningFootprint, INCH, levelDocument, visibleLevelsDocument, mergeNodes, moveNodes, openingFootprint, roundMetres, screenToPlan, snapPoint, validateDesign, signedArea, wallFrame, wallHeightAt, wallPlanGeometry,
+  stairEnvelope, stairFootprint, stairLayout, stairLocalOutline, stairNormalizedOutline, planObjectColor, floorSurfaceLabel, type DesignStairs, type DesignWall, type FloorSurface, type PlanObject, type DesignDocument, type PlanPoint, type PlanView } from '@/libraries/services/threed/design/document';
 import { formatPlanLength, framePlan, gridFeet as planGridFeet, rulerTicks, RULER_SIZE, zoomPlan } from '@/libraries/services/threed/design/plan-navigation';
-import { duplicateDesignSelection, entityPoints, setStairFootprint } from '@/libraries/services/threed/design/object-properties';
+import { duplicateDesignSelection, entityPoints, setStairFootprint, setStairOutline } from '@/libraries/services/threed/design/object-properties';
 import type { ModelPlanImage } from '@/libraries/services/threed/models/model-plan-image';
 import { terrainHeightAt, terrainPlanCells, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 import { wallFootprint } from '@/libraries/services/threed/design/geometry';
@@ -38,15 +38,14 @@ interface Props {
   onSelect: (id: string | null) => void; onCommit: (doc: DesignDocument) => void;
   onPreview: (doc: DesignDocument | null) => void; onMessage: (text: string) => void;
   onDrawComplete: (id: string) => void; cancelToken: number }
-const stairCorners = ['startLeft', 'startRight', 'endRight', 'endLeft'] as const;
-const stairHandleNames = ['end', 'width', ...stairCorners] as const;
-type StairHandle = typeof stairHandleNames[number];
-function isStairHandle(value: unknown): value is StairHandle {
-  return stairHandleNames.some(name => name === value);
-}
-interface Gesture { stairEdit?: { stair: DesignStairs; handle: StairHandle | 'move'; origin: PlanPoint; detachedAnchorId: string }; pointerId: number; base: DesignDocument; point: PlanPoint; screenStart?: { x: number; y: number }; view: PlanView; nodes: string[]; pan: boolean; boxStart?: PlanPoint; pickedEntity?: string; pickedModel?: string; movableBase?: DesignDocument; wallPress?: { started: boolean; shiftKey: boolean }; pendingClick?: { shiftKey: boolean }; node?: string; opening?: string; roofOpening?: string; cutoutVertex?: number; merge?: string; latest: DesignDocument }
+interface Gesture { stairMove?: { stair: DesignStairs; origin: PlanPoint; detachedAnchorId: string }; stairOutlineEdit?: { stair: DesignStairs; points: PlanPoint[]; index: number; origin: PlanPoint; detachedAnchorId: string }; pointerId: number; base: DesignDocument; point: PlanPoint; screenStart?: { x: number; y: number }; view: PlanView; nodes: string[]; pan: boolean; boxStart?: PlanPoint; pickedEntity?: string; pickedModel?: string; movableBase?: DesignDocument; wallPress?: { started: boolean; shiftKey: boolean }; pendingClick?: { shiftKey: boolean }; node?: string; opening?: string; roofOpening?: string; cutoutVertex?: number; merge?: string; latest: DesignDocument }
 const PAN_DRAG_THRESHOLD = 4; // CSS pixels: allow ordinary click jitter without drawing during a pan.
 const makeId = () => crypto.randomUUID();
+
+function clampOpeningOffset(doc: DesignDocument, wall: DesignWall, length: number, width: number, offset: number) {
+  const { startClearance, endClearance } = wallPlanGeometry(doc, wall);
+  return roundMetres(Math.max(startClearance, Math.min(length - endClearance - width, offset)));
+}
 
 function addShape(doc: DesignDocument, points: DrawPoint[], tool: 'wall' | 'stairs' | FloorTool | 'roof', levelId: string, draft = false, oneSidedRoof = false, shareNodes = true, surface?: FloorSurface): DesignDocument {
   const nodes = [...doc.nodes];
@@ -70,7 +69,7 @@ function addShape(doc: DesignDocument, points: DrawPoint[], tool: 'wall' | 'stai
     const count = Math.max(1, Math.round(length / stepLength));
     return {
       ...doc,
-      version: 13,
+      version: doc.version >= 13 ? doc.version : 13,
       nodes,
       stairs: [...(doc.stairs ?? []), {
         id,
@@ -104,17 +103,21 @@ function addShape(doc: DesignDocument, points: DrawPoint[], tool: 'wall' | 'stai
     roofs: tool === 'roof' ? [...doc.roofs, { id, levelId, vertices: ids, kind: oneSidedRoof ? 'shed' : 'gable', pitch: 6, direction: 0, thickness: 6 * INCH, elevation: doc.defaults.wallHeight }] : doc.roofs };
 }
 
-function stairHandlePoints(doc: DesignDocument, stair: DesignStairs) {
-  const [startLeft, startRight, endRight, endLeft] = stairFootprint(doc, stair);
-  const midpoint = (a: PlanPoint, b: PlanPoint) => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
-  return {
-    startLeft,
-    startRight,
-    endRight,
-    endLeft,
-    end: midpoint(endRight, endLeft),
-    width: midpoint(startRight, endRight),
-  };
+function editStairOutlineFromDrag(drag: Gesture, point: PlanPoint, gridSnap: boolean) {
+  const { stair, points, index, origin, detachedAnchorId } = drag.stairOutlineEdit!;
+  if (distance(point, drag.point) * drag.view.scale < PAN_DRAG_THRESHOLD)
+    return setStairOutline(drag.base, stair, points, detachedAnchorId);
+  let dx = point.x - drag.point.x, dz = point.z - drag.point.z;
+  if (gridSnap) {
+    const { point: target } = snapPoint({ x: origin.x + dx, z: origin.z + dz }, [], drag.view.scale, true);
+    dx = target.x - origin.x;
+    dz = target.z - origin.z;
+  }
+  const { run } = stairLayout(stair);
+  const angle = stair.direction * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
+  const along = points[index].x + (dx * cos + dz * sin) / run;
+  const across = points[index].z + (-dx * sin + dz * cos) / stair.width;
+  return setStairOutline(drag.base, stair, points.map((vertex, i) => i === index ? { x: along, z: across } : vertex), detachedAnchorId);
 }
 
 function planDimensionChains(points: PlanPoint[], scale: number, units: 'imperial' | 'metric') {
@@ -252,10 +255,7 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
   const editableCutout = enabled && !disabled && !editingHidden && tool === 'select' ? active.roofOpenings.find(o => o.id === selected && o.kind === 'cutout') : undefined;
   const selectedWallCutout = active.openings.find(o => o.id === selected && o.kind === 'wall-cutout');
   const cutoutWall = tool === 'wall-cutout' && enabled && !disabled && !editingHidden ? active.walls.find(w => w.id === (selectedWallCutout?.wallId ?? selected)) : undefined;
-  const editableStair = enabled && !disabled && !editingHidden && tool === 'select'
-    ? visible.stairs?.find(stair => stair.id === selected && stair.levelId === activeLevelId)
-    : undefined;
-  const stairHandles = editableStair && stairHandlePoints(displayDocument, editableStair);
+  const outlineStair = enabled && !disabled && !editingHidden && tool === 'select' ? active.stairs?.find(stair => stair.id === selected) : undefined;
   const editableWall = enabled && !disabled && !editingHidden && tool === 'select' ? active.walls.find(w => w.id === selected) : undefined;
   const wallMidpoint = editableWall ? wallFrame(doc, editableWall).point(wallFrame(doc, editableWall).length / 2) : null;
   const editableFloor = enabled && !disabled && !editingHidden && tool === 'select' ? active.floors.find(f => f.id === selected) : undefined;
@@ -343,9 +343,9 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
     }).filter(hit => hit.distance <= Math.max(hit.wall.thickness / 2, 12 / view.scale)).sort((a, b) => a.distance - b.distance);
     if (!hosts.length) return null;
     const { wall, frame, offset } = hosts[0], width = tool === 'door' ? doc.defaults.doorWidth : doc.defaults.windowWidth;
-    const margin = openingMargin(wall), raw = offset - width / 2, snapped = gridSnap ? Math.round(raw / (6 * INCH)) * 6 * INCH : raw;
+    const raw = offset - width / 2, snapped = gridSnap ? Math.round(raw / (6 * INCH)) * 6 * INCH : raw;
     const opening = { id: draft && ![...doc.levels, ...doc.nodes, ...doc.walls, ...doc.floors, ...doc.roofs, ...doc.roofOpenings, ...doc.openings, ...(doc.stairs ?? [])].some(entity => entity.id === draftOpeningId) ? draftOpeningId : makeId(), kind: tool, wallId: wall.id,
-      offset: roundMetres(Math.max(margin, Math.min(frame.length - margin - width, snapped))), width,
+      offset: clampOpeningOffset(doc, wall, frame.length, width, snapped), width,
       height: tool === 'door' ? doc.defaults.doorHeight : doc.defaults.windowHeight, sill: tool === 'door' ? 0 : doc.defaults.windowSill };
     return { next: validateDesign({ ...doc, openings: [...doc.openings, opening] }), id: opening.id };
   }
@@ -419,6 +419,7 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
     ]))));
   }
   const [activePoint, setActivePoint] = useState<string | null>(null);
+  useEffect(() => setActivePoint(null), [selected, activeLevelId, tool]);
   const [menuPoint, setMenuPoint] = useState<string | null>(null);
   const [menuTarget, setMenuTarget] = useState<PlanMenuTarget | null>(null);
   useEffect(() => { setActivePoint(null); setMenuPoint(null); setSplitStart(null); }, [selected, activeLevelId, tool, cancelToken]);
@@ -428,6 +429,9 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
     const handle = target.closest('[data-cutout-vertex]');
     const vertex = handle?.getAttribute('data-cutout-vertex');
     if (vertex != null && !handle?.hasAttribute?.('data-insert')) return 'cutout:' + vertex;
+    const stairHandle = target.closest('[data-stair-outline-point]');
+    const stairVertex = stairHandle?.getAttribute('data-stair-outline-point');
+    if (stairVertex != null && !stairHandle?.hasAttribute?.('data-insert')) return 'stair-outline:' + stairVertex;
     const node = target.getAttribute('data-node');
     return node ? 'node:' + node : null;
   }
@@ -452,6 +456,12 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
       if (!ring[Number(index)]) return null;
       count = ring.length;
       update = () => reshapeCutout(doc, editableCutout.id, ring.filter((_, i) => i !== Number(index)));
+    } else if (outlineStair && key.startsWith('stair-outline:')) {
+      const index = Number(key.slice('stair-outline:'.length));
+      const ring = stairNormalizedOutline(outlineStair);
+      if (!ring[index]) return null;
+      count = ring.length;
+      update = () => setStairOutline(doc, outlineStair, ring.filter((_, i) => i !== index));
     } else if (shape && nodeId && shape.vertices.includes(nodeId)) {
       count = shape.vertices.length;
       update = () => {
@@ -511,27 +521,6 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
       return;
     }
     const explicitPan = editingHidden || tool === 'pan' || event.button === 1 || event.altKey;
-    const stairHandle = (event.target as Element).closest('[data-stair-handle]')?.getAttribute('data-stair-handle');
-    if (!explicitPan && editableStair && stairHandles && entityId === editableStair.id && isStairHandle(stairHandle)) {
-      setActivePoint('stair:' + stairHandle);
-      gesture.current = {
-        pointerId: event.pointerId,
-        base: doc,
-        latest: doc,
-        point,
-        view,
-        nodes: [],
-        pan: false,
-        stairEdit: {
-          detachedAnchorId: makeId(),
-          stair: editableStair,
-          handle: stairHandle,
-          origin: stairHandles[stairHandle],
-        },
-      };
-      svg.current!.setPointerCapture(event.pointerId);
-      return;
-    }
     if (!explicitPan && editableFloor && splitStart && nodeId && editableFloor.vertices.includes(nodeId)) {
       const vertices = editableFloor.vertices;
       const [a, b] = [vertices.indexOf(splitStart), vertices.indexOf(nodeId)].sort((x,y) => x-y);
@@ -564,6 +553,40 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
         action.run();
         return;
       }
+    }
+    const outlineHandle = (event.target as Element).closest('[data-stair-outline-point]');
+    if (!explicitPan && outlineStair && outlineHandle) {
+      const index = Number(outlineHandle.getAttribute('data-stair-outline-point'));
+      const ring = stairNormalizedOutline(outlineStair);
+      const a = ring[index], b = ring[(index + 1) % ring.length];
+      if (!a || !b) return;
+      const insert = outlineHandle.hasAttribute('data-insert');
+      if (insert && ring.length >= 64) { onMessage('Use at most 64 stair outline points.'); return; }
+      const vertex = insert ? index + 1 : index;
+      const outline = insert ? [...ring.slice(0, vertex), { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, ...ring.slice(vertex)] : ring;
+      const detachedAnchorId = makeId();
+      try {
+        if (insert) onPreview(setStairOutline(doc, outlineStair, outline, detachedAnchorId));
+        setActivePoint('stair-outline:' + vertex);
+        gesture.current = {
+          pointerId: event.pointerId,
+          base: doc,
+          latest: doc,
+          point,
+          view,
+          nodes: [],
+          pan: false,
+          stairOutlineEdit: {
+            stair: outlineStair,
+            points: outline,
+            index: vertex,
+            origin: stairFootprint(doc, { ...outlineStair, outline })[vertex],
+            detachedAnchorId,
+          },
+        };
+        svg.current!.setPointerCapture(event.pointerId);
+      } catch (error) { onMessage((error as Error).message); }
+      return;
     }
     if (!explicitPan && !disabled && tool === 'wall') {
       const started = points.length === 0;
@@ -671,9 +694,8 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
       const stair = active.stairs?.find(item => item.id === entityId);
       const keys = nodeId ? [nodeId] : entity ? 'vertices' in entity ? entity.vertices : [entity.start, entity.end] : [];
       gesture.current = { pointerId: event.pointerId, base: doc, latest: doc, point, view, nodes: keys, pan: false,
-        ...(stair && !nodeId && { stairEdit: {
+        ...(stair && !nodeId && { stairMove: {
           stair,
-          handle: 'move',
           origin: nodes.get(stair.anchor)!,
           detachedAnchorId: makeId(),
         } as const }),
@@ -755,60 +777,15 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
     }
     setView({ ...active.view, x: active.view.x + dx, y: active.view.y + dy });
   }
-  function editStairFromDrag(drag: Gesture, point: PlanPoint): DesignDocument {
-    const edit = drag.stairEdit!;
+  function moveStairFromDrag(drag: Gesture, point: PlanPoint): DesignDocument {
+    const { stair, origin, detachedAnchorId } = drag.stairMove!;
     if (distance(point, drag.point) * drag.view.scale < PAN_DRAG_THRESHOLD) return drag.base;
-    const { stair, origin, handle, detachedAnchorId } = edit;
-    if (handle === 'move') {
-      const delta = (v: number) => gridSnap ? Math.round(v / (6 * INCH)) * 6 * INCH : v;
-      const start = {
-        x: origin.x + delta(point.x - drag.point.x),
-        z: origin.z + delta(point.z - drag.point.z),
-      };
-      return setStairFootprint(drag.base, stair.id, start, stair, detachedAnchorId);
-    }
-    const target = {
-      x: origin.x + point.x - drag.point.x,
-      z: origin.z + point.z - drag.point.z,
+    const delta = (v: number) => gridSnap ? Math.round(v / (6 * INCH)) * 6 * INCH : v;
+    const start = {
+      x: origin.x + delta(point.x - drag.point.x),
+      z: origin.z + delta(point.z - drag.point.z),
     };
-    const { point: hit } = snapPoint(target, active.nodes, drag.view.scale, gridSnap, [stair.anchor]);
-    const anchor = drag.base.nodes.find(node => node.id === stair.anchor)!;
-    const dx = hit.x - anchor.x, dz = hit.z - anchor.z;
-    const angle = stair.direction * Math.PI / 180;
-    const cos = Math.cos(angle), sin = Math.sin(angle);
-    const { count } = stairLayout(stair);
-    let start: PlanPoint = anchor;
-    let resized: DesignStairs;
-    if (handle === 'end') {
-      const run = Math.hypot(dx, dz);
-      if (run < .000001) return drag.base;
-      resized = {
-        ...stair,
-        direction: (Math.atan2(dz, dx) * 180 / Math.PI + 360) % 360,
-        stepLength: Math.max(INCH, run / count),
-      };
-    } else if (handle === 'width') {
-      const halfWidth = -sin * dx + cos * dz;
-      resized = { ...stair, width: Math.max(INCH, 2 * halfWidth) };
-    } else {
-      const index = stairCorners.indexOf(handle);
-      const fixed = stairFootprint(drag.base, stair)[(index + 2) % 4];
-      const fromFixedX = hit.x - fixed.x, fromFixedZ = hit.z - fixed.z;
-      const atStart = index < 2;
-      const rightSide = handle === 'startRight' || handle === 'endRight' ? 1 : -1;
-      const along = (cos * fromFixedX + sin * fromFixedZ) * (atStart ? -1 : 1);
-      const across = (-sin * fromFixedX + cos * fromFixedZ) * rightSide;
-      const width = roundMetres(Math.max(INCH, across));
-      const stepLength = roundMetres(Math.max(INCH, along / count));
-      const startOffset = atStart ? -count * stepLength : 0;
-      const sideOffset = rightSide * width / 2;
-      start = {
-        x: fixed.x + cos * startOffset - sin * sideOffset,
-        z: fixed.z + sin * startOffset + cos * sideOffset,
-      };
-      resized = { ...stair, width, stepLength };
-    }
-    return setStairFootprint(drag.base, stair.id, start, resized, detachedAnchorId);
+    return setStairFootprint(drag.base, stair.id, start, stair, detachedAnchorId);
   }
 
   function move(event: PointerEvent<SVGSVGElement>) {
@@ -841,10 +818,17 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
       return;
     }
     if (event.pointerId !== active.pointerId) return;
-    if (active.stairEdit) {
-      if (doc !== active.base || selected !== active.stairEdit.stair.id) { onPreview(null); return; }
+    if (active.stairOutlineEdit) {
+      if (doc !== active.base || outlineStair?.id !== active.stairOutlineEdit.stair.id) { onPreview(null); return; }
       try {
-        onPreview(editStairFromDrag(active, screenToPlan(local(event), active.view)));
+        onPreview(editStairOutlineFromDrag(active, screenToPlan(local(event), active.view), gridSnap));
+      } catch (error) { onPreview(null); onMessage((error as Error).message); }
+      return;
+    }
+    if (active.stairMove) {
+      if (doc !== active.base || selected !== active.stairMove.stair.id) { onPreview(null); return; }
+      try {
+        onPreview(moveStairFromDrag(active, screenToPlan(local(event), active.view)));
       } catch (error) { onPreview(null); onMessage((error as Error).message); }
       return;
     }
@@ -886,7 +870,9 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
     }
     if (active.opening) {
       const opening = active.base.openings.find(o => o.id === active.opening)!, wall = active.base.walls.find(w => w.id === opening.wallId)!, frame = wallFrame(active.base, wall);
-      const raw = opening.offset + frame.project(p) - frame.project(active.point), offset = roundMetres(gridSnap ? Math.round(raw / (6 * INCH)) * 6 * INCH : raw);
+      const raw = opening.offset + frame.project(p) - frame.project(active.point);
+      const snapped = gridSnap ? Math.round(raw / (6 * INCH)) * 6 * INCH : raw;
+      const offset = opening.kind === 'wall-cutout' ? roundMetres(snapped) : clampOpeningOffset(active.base, wall, frame.length, opening.width, snapped);
       try { active.latest = validateDesign({ ...active.base, openings: active.base.openings.map(o => o.id === opening.id ? { ...o, offset } : o) }); onPreview(active.latest); onMessage('Moving opening along its host wall. Release to commit; Escape cancels.'); }
       catch (error) { onMessage((error as Error).message); }
       return;
@@ -927,9 +913,14 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
     if (active.pan) panGesture(active, local(event));
     gesture.current = null;
     try {
-      if (active.stairEdit) {
-        if (doc === active.base && selected === active.stairEdit.stair.id && enabled && !disabled && !editingHidden) {
-          const next = editStairFromDrag(active, screenToPlan(local(event), active.view));
+      if (active.stairOutlineEdit) {
+        if (doc === active.base && outlineStair?.id === active.stairOutlineEdit.stair.id) {
+          const next = editStairOutlineFromDrag(active, screenToPlan(local(event), active.view), gridSnap);
+          if (next !== doc) onCommit(next);
+        }
+      } else if (active.stairMove) {
+        if (doc === active.base && selected === active.stairMove.stair.id && enabled && !disabled && !editingHidden) {
+          const next = moveStairFromDrag(active, screenToPlan(local(event), active.view));
           if (next !== active.base) onCommit(next);
         }
       } else if (active.boxStart) {
@@ -1261,9 +1252,14 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
           const from = rise > 0 ? run * .15 : run * .85;
           const to = run - from;
           const head = Math.min(run * .16, half * .42) * Math.sign(rise);
+          const clipId = patternId + '-stairs-' + stair.id;
+          const outline = stair.outline && polygon(stairLocalOutline(stair));
           return <g key={stair.id} transform={`translate(${anchor.x} ${anchor.z}) rotate(${stair.direction})`} data-entity={stair.id} data-stairs={stair.id}>
-            <rect width={run} y={-half} height={stair.width} fill={paint(stair)} stroke={ink} strokeWidth={1.5 / view.scale} />
-            <g stroke={ink} strokeWidth={1 / view.scale} pointerEvents="none">
+            {outline ? <>
+              <clipPath id={clipId}><polygon points={outline} /></clipPath>
+              <polygon points={outline} fill={paint(stair)} stroke={ink} strokeWidth={1.5 / view.scale} />
+            </> : <rect width={run} y={-half} height={stair.width} fill={paint(stair)} stroke={ink} strokeWidth={1.5 / view.scale} />}
+            <g stroke={ink} strokeWidth={1 / view.scale} pointerEvents="none" clipPath={outline ? `url(#${clipId})` : undefined}>
               {Array.from({ length: count - 1 }, (_, index) => {
                 const x = (index + 1) * stair.stepLength;
                 return <line key={index} x1={x} x2={x} y1={-half} y2={half} />;
@@ -1283,15 +1279,17 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
           const footprint = openingFootprint(displayDocument, opening), host = displayDocument.walls.find(w => w.id === opening.wallId)!, frame = wallFrame(displayDocument, host);
           const a = frame.point(opening.offset), b = frame.point(opening.offset + opening.width), color = planObjectColor(opening);
           const width = opening.width;
-          const sign = opening.operation === 'outward' ? 1 : -1;
-          const hinged = opening.operation !== 'slidingGlass' && opening.operation !== 'slidingWood';
+          const hinged = doorIsHinged(opening);
+          const swing = hinged ? hingedDoorSwing(opening) : null;
+          const doorSelected = selected === opening.id;
           const open = doorIsOpen(opening);
-          return <g key={opening.id} data-entity={opening.id} data-opening={opening.kind}><polygon points={polygon(footprint)} fill={paint(opening)} stroke={groupSelected(opening.id) || selected === opening.id ? '#facc15' : color} strokeWidth={1.5 / view.scale} /><line x1={a.x} y1={a.z} x2={b.x} y2={b.z} stroke={color} strokeWidth={3 / view.scale} strokeDasharray={opening.kind === 'door' && !opening.operation ? `${5 / view.scale} ${3 / view.scale}` : undefined} /><line x1={a.x} y1={a.z} x2={b.x} y2={b.z} stroke="transparent" strokeWidth={Math.max(host.thickness, 12 / view.scale)} />{opening.kind === 'door' && (opening.operation || opening.isOpen !== undefined) && <g data-door-operation={opening.operation ?? 'inward'} transform={'translate(' + a.x + ' ' + a.z + ') rotate(' + Math.atan2(frame.dz,frame.dx)*180/Math.PI + ')'} fill="none" stroke={color} strokeWidth={1.5/view.scale}>
+          return <g key={opening.id} data-entity={opening.id} data-opening={opening.kind}><polygon points={polygon(footprint)} fill={paint(opening)} stroke={groupSelected(opening.id) || doorSelected ? '#facc15' : color} strokeWidth={1.5 / view.scale} /><line x1={a.x} y1={a.z} x2={b.x} y2={b.z} stroke={color} strokeWidth={3 / view.scale} strokeDasharray={opening.kind === 'door' && !opening.operation ? `${5 / view.scale} ${3 / view.scale}` : undefined} /><line x1={a.x} y1={a.z} x2={b.x} y2={b.z} stroke="transparent" strokeWidth={Math.max(host.thickness, 12 / view.scale)} />{opening.kind === 'door' && (opening.operation || opening.isOpen !== undefined || opening.hingeSide || doorSelected) && <g data-door-operation={opening.operation ?? 'inward'} transform={'translate(' + a.x + ' ' + a.z + ') rotate(' + Math.atan2(frame.dz,frame.dx)*180/Math.PI + ')'} fill="none" stroke={color} strokeWidth={1.5/view.scale}>
             {opening.operation === 'garage' ? <rect x={0} y={open ? -opening.height : -host.thickness/4}
               width={width} height={open ? opening.height : host.thickness/2}
-              strokeDasharray={open ? 4/view.scale : undefined} /> : hinged ? <>
-              <line x1={0} y1={0} x2={open ? 0 : width} y2={open ? sign * width : 0} />
-              {open && <path d={['M',width,0,'A',width,width,0,0,sign > 0 ? 1 : 0,0,sign*width].join(' ')} strokeDasharray={3/view.scale} />}
+              strokeDasharray={open ? 4/view.scale : undefined} /> : swing ? <>
+              <line x1={swing.hingeX} y1={0} x2={open ? swing.hingeX : swing.latchX} y2={open ? swing.openZ : 0} />
+              {(open || doorSelected) && <path d={['M', swing.latchX, 0, 'A', width, width, 0, 0, (swing.latchX - swing.hingeX) * swing.openZ > 0 ? 1 : 0, swing.hingeX, swing.openZ].join(' ')} strokeDasharray={3 / view.scale} />}
+              {doorSelected && <circle cx={swing.hingeX} cy={0} r={3 / view.scale} fill="#facc15" stroke="none" />}
             </> : <g stroke={color} strokeWidth={3/view.scale}>
               <line x1={0} x2={width/2} y1={-host.thickness/4} y2={-host.thickness/4} />
               <line x1={open ? 0 : width/2} x2={open ? width/2 : width} y1={host.thickness/4} y2={host.thickness/4} />
@@ -1312,30 +1310,24 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
             return <text key={entity.id} data-measurement={entity.id} x={(minX + maxX) / 2} y={maxZ + .3}>{formatPlanLength(maxX-minX, measurementUnits)} × {formatPlanLength(maxZ-minZ, measurementUnits)}</text>;
           })}
           {(visible.stairs ?? []).map(stair => {
-            const points = stairFootprint(displayDocument, stair);
+            const points = stairEnvelope(displayDocument, stair);
             return <text key={stair.id} data-measurement={stair.id} x={(points[0].x + points[2].x) / 2} y={Math.max(...points.map(p => p.z)) + .3}>{formatPlanLength(stairLayout(stair).run, measurementUnits)} × {formatPlanLength(stair.width, measurementUnits)}</text>;
           })}
           {visible.openings.map(opening => { const points = openingFootprint(displayDocument, opening); return <text key={opening.id} data-measurement={opening.id} x={points.reduce((sum,p)=>sum+p.x/points.length,0)} y={Math.max(...points.map(p=>p.z))+.65}>{formatPlanLength(opening.width, measurementUnits)} × {formatPlanLength(opening.height, measurementUnits)}</text>; })}
           {visible.roofOpenings.map(opening => { const points = roofOpeningFootprint(displayDocument, opening); return <text key={opening.id} data-measurement={opening.id} x={points.reduce((sum,p)=>sum+p.x/points.length,0)} y={Math.max(...points.map(p=>p.z))+.3}>{formatPlanLength(opening.width, measurementUnits)} × {formatPlanLength(opening.length, measurementUnits)}</text>; })}
           {modelImages.map(image => { const [a,b,c] = image.corners; return <text key={image.id} data-measurement={image.id} x={(b.x+c.x)/2*metersPerSceneUnit} y={Math.max(a.z,b.z,c.z,b.z+c.z-a.z)*metersPerSceneUnit+.3}>{formatPlanLength(distance(a,b)*metersPerSceneUnit,measurementUnits)} × {formatPlanLength(distance(a,c)*metersPerSceneUnit,measurementUnits)}</text>; })}
         </g>}
-        {editableCutout && roofOpeningFootprint(displayDocument, displayDocument.roofOpenings.find(o => o.id === editableCutout.id) ?? editableCutout).map((a, index, ring) => {
+        {(outlineStair ? stairFootprint(displayDocument, displayDocument.stairs?.find(stair => stair.id === outlineStair.id) ?? outlineStair)
+          : editableCutout ? roofOpeningFootprint(displayDocument, displayDocument.roofOpenings.find(o => o.id === editableCutout.id) ?? editableCutout) : []).map((a, index, ring) => {
           const b = ring[(index + 1) % ring.length];
+          const pointAttribute = outlineStair ? { 'data-stair-outline-point': index } : { 'data-cutout-vertex': index };
+          const activeKey = (outlineStair ? 'stair-outline:' : 'cutout:') + index;
           return <g key={index}>
-            <g data-cutout-vertex={index} data-insert="" transform={`translate(${(a.x + b.x)/2} ${(a.z + b.z)/2}) scale(${1/view.scale})`} style={{cursor:'crosshair'}}>
-              <title>Add cutout corner</title><circle r={7} fill="#172033" stroke="#67e8f9" /><path d="M-4 0h8 M0 -4v8" stroke="#67e8f9" />
+            <g {...pointAttribute} data-insert="" transform={`translate(${(a.x + b.x)/2} ${(a.z + b.z)/2}) scale(${1/view.scale})`} style={{cursor:'crosshair'}}>
+              <title>{outlineStair ? 'Add stair outline point' : 'Add cutout corner'}</title><circle r={7} fill="#172033" stroke="#67e8f9" /><path d="M-4 0h8 M0 -4v8" stroke="#67e8f9" />
             </g>
-            <circle data-cutout-vertex={index} cx={a.x} cy={a.z} r={5/view.scale} fill={activePoint === 'cutout:' + index ? '#f472b6' : '#facc15'} style={{cursor:'move'}}><title>Drag to move. Shift-click to remove this corner.</title></circle>
+            <circle {...pointAttribute} cx={a.x} cy={a.z} r={5/view.scale} fill={activePoint === activeKey ? '#f472b6' : '#facc15'} style={{cursor:'move'}}><title>Drag to move. Shift-click to remove this corner.</title></circle>
           </g>;
-        })}
-        {editableStair && stairHandles && stairHandleNames.map(handle => {
-          const point = stairHandles[handle];
-          const label = handle === 'end' ? 'Drag to change Stairs direction and run'
-            : handle === 'width' ? 'Drag to change Stairs width'
-            : 'Drag this corner to resize the Stairs around the opposite corner';
-          return <circle key={handle} data-stair-handle={handle} data-entity={editableStair.id} aria-label={label}
-            cx={point.x} cy={point.z} r={6 / view.scale} stroke="#101827" strokeWidth={1 / view.scale}
-            fill={activePoint === 'stair:' + handle ? '#f472b6' : handle === 'end' ? '#67e8f9' : '#facc15'} style={{ cursor: 'grab' }}><title>{label}</title></circle>;
         })}
         {editableWall && wallMidpoint && <g data-wall-split={editableWall.id} transform={'translate(' + wallMidpoint.x + ' ' + wallMidpoint.z + ') scale(' + 1 / view.scale + ')'} style={{cursor:'crosshair'}}>
           <title>Add a point to split this Wall. Click or drag the shared point.</title>
@@ -1415,8 +1407,8 @@ export function DesignPlan({ groups = [], placedModelIds, onGroupChange, onMixed
       })}
     </nav>}
     </div>
-    {editableStair && <p className="shrink-0 border-t px-3 py-2 text-xs">
-      Drag a corner to resize the Stairs, the cyan end handle to turn them, or the body to move them.
+    {outlineStair && <p className="shrink-0 border-t px-3 py-2 text-xs">
+      Drag an outline point to reshape the Stairs. Use + to add a point, right-click to remove one, or drag the body to move the flight.
     </p>}
     {tool === 'stairs' && !editingHidden && <p className="shrink-0 border-t px-3 py-2 text-xs">
       {points.length ? 'Click the end to set the direction and length. Escape cancels.' : 'Click the starting point of the Stairs.'}

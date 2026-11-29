@@ -117,8 +117,21 @@ function fixture(overrides = {}) {
     }
   }
   function pointer(name, x = 350, y = 210, options = {}) {
-    const { entity = null, model = null, node = null, wallSplit = null, floorEdge = null, roofEdge = null, stairHandle = null, cutoutCorner = null, insert = false, moveHandle = false, ...values } = options;
-    const target = { closest: selector => selector === '[data-stair-handle]' ? (stairHandle ? { getAttribute: () => stairHandle } : null) : selector === '[data-floor-edge]' ? (floorEdge === null ? null : {getAttribute:()=>String(floorEdge)}) : selector === '[data-wall-split]' ? (wallSplit ? { getAttribute: () => wallSplit } : null) : cutoutCorner !== null && selector === '[data-cutout-vertex]' ? { getAttribute: () => String(cutoutCorner), hasAttribute: () => insert } : roofEdge !== null && selector === '[data-roof-edge]' ? { getAttribute: () => String(roofEdge) } : moveHandle && selector === '[data-selection-handle]' ? { getAttribute: () => 'move' } : selector === '[data-entity]' && entity ? { getAttribute: () => entity } : selector === '[data-plan-model]' && model ? { getAttribute: () => model } : null, getAttribute: name => name === 'data-node' ? node : null };
+    const { entity = null, model = null, node = null, wallSplit = null, floorEdge = null, roofEdge = null, stairPoint = null, cutoutCorner = null, insert = false, moveHandle = false, ...values } = options;
+    const target = {
+      closest(selector) {
+        if (selector === '[data-stair-outline-point]' && stairPoint !== null) return { getAttribute: () => String(stairPoint), hasAttribute: () => insert };
+        if (selector === '[data-cutout-vertex]' && cutoutCorner !== null) return { getAttribute: () => String(cutoutCorner), hasAttribute: () => insert };
+        if (selector === '[data-floor-edge]' && floorEdge !== null) return { getAttribute: () => String(floorEdge) };
+        if (selector === '[data-roof-edge]' && roofEdge !== null) return { getAttribute: () => String(roofEdge) };
+        if (selector === '[data-wall-split]' && wallSplit) return { getAttribute: () => wallSplit };
+        if (selector === '[data-selection-handle]' && moveHandle) return { getAttribute: () => 'move' };
+        if (selector === '[data-entity]' && entity) return { getAttribute: () => entity };
+        if (selector === '[data-plan-model]' && model) return { getAttribute: () => model };
+        return null;
+      },
+      getAttribute: name => name === 'data-node' ? node : null,
+    };
     const event = { clientX: x + 100, clientY: y + 50, pointerId: 7, button: 0, altKey: false, shiftKey: false, preventDefault() {}, target, currentTarget: element, ...values };
     svgElement.props[name](event); flush();
   }
@@ -128,6 +141,38 @@ function fixture(overrides = {}) {
     world(x, z) { return { x: props.planView.x + x * props.planView.scale, y: props.planView.y + z * props.planView.scale }; },
   };
   flush(); return api;
+}
+
+{
+  const width = 0.9;
+  const door = { id: 'hinged-door', wallId: 'w0', kind: 'door', offset: 0.5, width, height: 2, sill: 0 };
+  for (const operation of ['inward', 'outward']) {
+    for (const hingeSide of ['start', 'end']) {
+      const draft = { ...room, version: 14, stairs: [], openings: [{ ...door, hingeSide, operation, isOpen: false }] };
+      const plan = fixture({ document: document.validateDesign(draft), selected: door.id });
+      const symbol = () => flatten(plan.tree).find(node => node.props['data-door-operation'] === operation);
+      const hinge = hingeSide === 'end' ? width : 0;
+      const latch = width - hinge;
+      const swingZ = operation === 'outward' ? width : -width;
+      const sweep = (latch - hinge) * swingZ > 0 ? 1 : 0;
+      assert.equal(flatten(symbol()).find(node => node.type === 'circle').props.cx, hinge);
+      assert.equal(flatten(symbol()).find(node => node.type === 'path').props.d, `M ${latch} 0 A ${width} ${width} 0 0 ${sweep} ${hinge} ${swingZ}`);
+      assert.equal(flatten(symbol()).find(node => node.type === 'line').props.x2, latch, 'Closed leaves stay in the opening.');
+      plan.update({ document: document.validateDesign({ ...draft, openings: [{ ...draft.openings[0], isOpen: true }] }) });
+      const leaf = flatten(symbol()).find(node => node.type === 'line');
+      assert.equal(leaf.props.x1, hinge);
+      assert.equal(leaf.props.x2, hinge);
+      assert.equal(leaf.props.y2, swingZ);
+    }
+  }
+  const withHinge = document.validateDesign({ ...room, version: 14, stairs: [], openings: [{ ...door, hingeSide: 'end' }] });
+  const plan = fixture({ document: withHinge, selected: null, tool: 'stairs' });
+  plan.click(300, 80);
+  plan.click(300, 194);
+  assert.equal(plan.props.document.version, 14);
+  assert.equal(plan.props.document.stairs.length, 1);
+  assert.equal(plan.props.document.openings[0].hingeSide, 'end');
+  console.log('PASS: 2D Door hinge marker, selected closed swing preview and open leaf follow independent hinge and swing choices.');
 }
 
 {
@@ -289,40 +334,19 @@ function fixture(overrides = {}) {
   assert.equal(flight.width, .9144);
   assert.equal(document.stairLayout(flight).count, 10);
   assert(flatten(f.tree).some(node => node.props['data-stairs'] === flight.id));
-  const handle = kind => flatten(f.tree).find(node => node.props['data-stair-handle'] === kind);
-  const handlePoint = kind => f.world(handle(kind).props.cx, handle(kind).props.cy);
-  const beginResize = kind => {
-    const { x, y } = handlePoint(kind);
-    f.pointer('onPointerDown', x, y, { entity: flight.id, stairHandle: kind });
-  };
+  const handles = () => flatten(f.tree).filter(node => node.type === 'circle' && node.props['data-stair-outline-point'] !== undefined);
+  assert.equal(handles().length, 4, 'Selecting a new flight immediately exposes its outline.');
+  const point = f.world(handles()[0].props.cx, handles()[0].props.cy);
   const undoCount = f.calls.commit.length;
-  beginResize('end');
-  f.pointer('onPointerMove', 170, 80);
-  assert.equal(f.preview.stairs[0].direction, 0);
-  assert.equal(f.preview.stairs[0].stepLength, .2);
+  f.pointer('onPointerDown', point.x, point.y, { stairPoint: 0 });
+  f.pointer('onPointerMove', point.x + 20, point.y - 15);
+  assert(f.preview.stairs[0].width > flight.width);
   assert.equal(f.calls.commit.length, undoCount);
-  f.pointer('onPointerUp', 215, 80);
-  let resized = f.props.document.stairs[0];
-  assert.equal(resized.stepLength, .3, 'The final pointer position sets the full run.');
-  assert.equal(resized.endY, flight.endY);
-  assert.equal(resized.direction, 0);
-  assert.equal(document.stairLayout(resized).count, 10);
-  assert.equal(f.calls.commit.length, undoCount + 1);
-  beginResize('width');
-  f.pointer('onPointerMove', 148, 125);
-  assert.equal(f.preview.stairs[0].width, 2);
-  f.pointer('onPointerCancel', 148, 125);
+  f.pointer('onPointerCancel', point.x + 20, point.y - 15);
   assert.equal(f.props.document.stairs[0].width, flight.width);
-  assert.equal(f.calls.commit.length, undoCount + 1);
-  beginResize('width');
-  f.pointer('onPointerUp', 148, 116);
-  resized = f.props.document.stairs[0];
-  assert.equal(resized.width, 1.6);
-  assert.equal(resized.stepLength, .3);
-  assert.equal(resized.anchor, flight.anchor);
-  assert.equal(f.calls.commit.length, undoCount + 2);
+  assert.equal(f.calls.commit.length, undoCount);
   f.update({ disabled: true });
-  assert(!handle('end') && !handle('width'), 'Read-only Stairs do not expose resize handles.');
+  assert.equal(handles().length, 0, 'Read-only Stairs do not expose outline handles.');
   f.update({ disabled: false });
   f.update({ tool: 'objects' });
   f.pointer('onPointerDown', 45, 35);
@@ -344,27 +368,29 @@ function fixture(overrides = {}) {
   assert.equal(f.props.document.floors[0].surface, 'deck');
   assert.equal(f.props.document.stairs[0].id, flight.id);
 }
-// A corner changes local run and width, preserving the opposite corner even on a rotated descending flight.
+// Every corner can move beyond the old width and run without dragging the other vertices.
 {
   const stair = {
     id: 'stairs', levelId: 'ground', anchor: 'a', direction: 30, width: 1,
     startY: 2, endY: 0, stepLength: .25, stepHeight: .2,
   };
   const design = document.validateDesign({ ...room, version: 13, stairs: [stair] });
-  const cornerNames = ['startLeft', 'startRight', 'endRight', 'endLeft'];
-  for (const [index, name] of cornerNames.entries()) {
+  for (const index of [0, 1, 2, 3]) {
     const f = fixture({ document: design, selected: stair.id, planView: { x: 200, y: 180, scale: 60 } });
     const corners = document.stairFootprint(design, stair);
-    const circle = () => flatten(f.tree).find(node => node.props['data-stair-handle'] === name);
+    const circle = () => flatten(f.tree).find(node => node.type === 'circle' && node.props['data-stair-outline-point'] === index);
     const p = corners[index];
     const start = f.world(p.x, p.z);
-    f.pointer('onPointerDown', start.x, start.y, { entity: stair.id, stairHandle: name });
+    f.pointer('onPointerDown', start.x, start.y, { stairPoint: index });
     assert.equal(circle().props.fill, '#f472b6');
     const along = index < 2 ? -.6 : .6;
     const across = index === 1 || index === 2 ? .4 : -.4;
     const angle = Math.PI / 6;
-    const target = f.world(p.x + along * Math.cos(angle) - across * Math.sin(angle),
-      p.z + along * Math.sin(angle) + across * Math.cos(angle));
+    const updated = {
+      x: p.x + along * Math.cos(angle) - across * Math.sin(angle),
+      z: p.z + along * Math.sin(angle) + across * Math.cos(angle),
+    };
+    const target = f.world(updated.x, updated.z);
     f.pointer('onPointerMove', target.x, target.y);
     assert.equal(f.calls.commit.length, 0);
     const detached = f.preview.stairs[0].anchor;
@@ -372,6 +398,7 @@ function fixture(overrides = {}) {
     f.pointer('onPointerUp', target.x, target.y);
     assert.equal(f.calls.commit.length, 1);
     const result = f.props.document, resized = result.stairs[0];
+    assert.equal(result.version, 15);
     assert.equal(resized.anchor, detached, 'The detached anchor ID survives preview and release.');
     assert.equal(resized.id, stair.id);
     assert.equal(resized.width, 1.4);
@@ -380,11 +407,24 @@ function fixture(overrides = {}) {
     assert.equal(resized.startY, stair.startY);
     assert.equal(resized.endY, stair.endY);
     assert.equal(document.stairLayout(resized).count, 10);
-    const fixed = (index + 2) % 4;
-    assert(document.distance(document.stairFootprint(result, resized)[fixed], corners[fixed]) < .000002);
+    document.stairFootprint(result, resized).forEach((point, i) => {
+      assert(document.distance(point, i === index ? updated : corners[i]) < .000003);
+    });
     assert.deepEqual(plain(result.nodes.slice(0, room.nodes.length)), plain(room.nodes));
     assert.deepEqual(plain(result.walls), plain(room.walls));
     assert.deepEqual(plain(result.floors), plain(room.floors));
+    f.click(target.x, target.y, { stairPoint: index, shiftKey: true });
+    assert.equal(f.calls.commit.length, 2, 'Any corner can be removed when the remaining outline is valid.');
+    const trimmed = f.props.document;
+    const remaining = corners.filter((_, i) => i !== index);
+    assert.equal(trimmed.stairs[0].outline.length, 3);
+    document.stairFootprint(trimmed, trimmed.stairs[0]).forEach((point, i) => {
+      assert(document.distance(point, remaining[i]) < .000004);
+    });
+    const first = f.world(remaining[0].x, remaining[0].z);
+    f.click(first.x, first.y, { stairPoint: 0, shiftKey: true });
+    assert.equal(f.calls.commit.length, 2, 'An outline must retain at least three points.');
+    assert.equal(f.calls.message.at(-1), 'Keep at least three corners.');
   }
   const f = fixture({ document: design, selected: stair.id });
   f.pointer('onPointerDown', 100, 100, { entity: stair.id });
@@ -393,6 +433,33 @@ function fixture(overrides = {}) {
   assert.notEqual(moved.anchor, stair.anchor);
   assert.deepEqual(plain(f.props.document.nodes.find(n => n.id === moved.anchor)), { id: moved.anchor, x: 1, z: 1 });
   assert.deepEqual(plain(f.props.document.nodes.find(n => n.id === 'a')), { id: 'a', x: 0, z: 0 });
+}
+{
+  const stair = {
+    id: 'stairs', levelId: 'ground', anchor: 'a', direction: 30, width: 1,
+    startY: 2, endY: 0, stepLength: .25, stepHeight: .2,
+  };
+  const design = document.validateDesign({ ...room, version: 13, stairs: [stair] });
+  const f = fixture({ document: design, selected: stair.id, gridSnap: true, planView: { x: 200, y: 180, scale: 60 } });
+  const corners = document.stairFootprint(design, stair);
+  const grabOffset = .035;
+  const grab = f.world(corners[0].x + grabOffset, corners[0].z + grabOffset);
+  f.click(grab.x, grab.y, { stairPoint: 0 });
+  assert.equal(f.calls.commit.length, 0, 'Clicking an off-grid point leaves it in place.');
+  f.pointer('onPointerDown', grab.x, grab.y, { stairPoint: 0 });
+  const preview = f.world(.059 + grabOffset, -.654 + grabOffset);
+  f.pointer('onPointerMove', preview.x, preview.y);
+  const step = 6 * document.INCH;
+  assert(document.distance(document.stairFootprint(f.preview, f.preview.stairs[0])[0], { x: 0, z: -4 * step }) < .000005);
+  assert.equal(f.calls.commit.length, 0);
+  const release = f.world(-.198 + grabOffset, -.819 + grabOffset);
+  f.pointer('onPointerUp', release.x, release.y);
+  assert.equal(f.calls.commit.length, 1);
+  const edited = f.props.document;
+  const footprint = document.stairFootprint(edited, edited.stairs[0]);
+  assert(document.distance(footprint[0], { x: -step, z: -5 * step }) < .000005, 'Release snaps the corner in Project coordinates.');
+  footprint.slice(1).forEach((point, i) => assert(document.distance(point, corners[i + 1]) < .000005));
+  assert.deepEqual(plain(edited.nodes.slice(0, room.nodes.length)), plain(room.nodes), 'Snapping preserves the other shapes.');
 }
 for (const surface of ['deck', 'patio', 'driveway']) {
   const f = fixture({
@@ -750,6 +817,28 @@ for (const oneSided of [false, true]) {
   assert.equal(f.props.document.openings.length, 1); assert.equal(f.props.document.openings[0].wallId, 'w0');
   assert.equal(f.props.tool, 'select'); assert.equal(f.calls.complete.length, 1); assert.deepEqual(plain(f.props.planView), initialView);
 }
+// Placement and drag use the same clearances at a free end and a joined corner.
+for (const tool of ['door', 'window']) {
+  const host = room.walls[0];
+  const design = document.validateDesign({ ...room, walls: [host, room.walls[1]], floors: [] });
+  const f = fixture({ document: design, tool, selected: null, gridSnap: true });
+  const start = f.world(0.1, 0);
+  f.pointer('onPointerMove', start.x, start.y, { entity: host.id });
+  assert.equal(f.preview.openings[0].offset, document.INCH, 'Preview reaches the new free-end clearance with snapping enabled.');
+  f.click(start.x, start.y, { entity: host.id });
+  const opening = f.props.document.openings[0];
+  assert.equal(opening.offset, document.INCH);
+  const center = f.world(opening.offset + opening.width / 2, 0);
+  const end = f.world(3, 0);
+  f.pointer('onPointerDown', center.x, center.y, { entity: opening.id });
+  f.pointer('onPointerMove', end.x, end.y, { entity: opening.id });
+  const endOffset = document.roundMetres(3.048 - opening.width - 4 * document.INCH);
+  assert.equal(f.preview.openings[0].offset, endOffset, 'Dragging clamps to the miter plus one inch.');
+  f.pointer('onPointerUp', end.x, end.y, { entity: opening.id });
+  assert.equal(f.props.document.openings[0].offset, endOffset);
+  assert.equal(f.calls.commit.length, 2, 'Placement and drag each commit once.');
+}
+
 // A primary wall drag on empty space or a preview draws one segment without moving the plan.
 {
   const f = fixture({ tool: 'wall', document: document.newDesign(), selected: null });

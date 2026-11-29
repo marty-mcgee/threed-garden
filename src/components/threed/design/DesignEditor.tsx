@@ -21,8 +21,8 @@ import { DesignDetailsCard } from './DesignDetailsCard';
 import { DesignPlan, type DesignTool } from './DesignPlan';
 import { commitDesign, redoDesign, undoDesign, type DesignHistory } from '@/libraries/services/threed/design/history';
 import { architectureIsDirty, importProjectArchitecture, projectArchitectureDraft, reconcileArchitectureSelection, type ProjectArchitectureDraft } from '@/libraries/services/threed/design/project-architecture';
-import { editObject, objectProperties, setStairPosition, type ObjectEdit } from '@/libraries/services/threed/design/object-properties';
-import { stairLayout, floorSurfaceLabel, planObjectColor, doorIsOpen, doorOperations, type DoorOperation, distance, entityLevelId, formatLength, INCH, moveNodes, parseDesign, removeEntity, removeLevel, signedArea, validateDesign, type DesignAppearance, type DesignDocument, type DesignRoof, type DesignRoofOpening, type DesignOpening } from '@/libraries/services/threed/design/document';
+import { editObject, objectProperties, setStairOutline, setStairPosition, type ObjectEdit } from '@/libraries/services/threed/design/object-properties';
+import { stairLayout, floorSurfaceLabel, planObjectColor, doorIsHinged, doorIsOpen, doorOperations, type DoorHingeSide, type DoorOperation, distance, entityLevelId, formatLength, INCH, moveNodes, parseDesign, removeEntity, removeLevel, signedArea, validateDesign, type DesignAppearance, type DesignDocument, type DesignRoof, type DesignRoofOpening, type DesignOpening } from '@/libraries/services/threed/design/document';
 const Preview = dynamic(() => import('./DesignPreview').then(module => module.DesignPreview), { ssr: false, loading: () => <div className="h-full min-h-0 rounded border p-4 text-xs">Loading Live 3D…</div> });
 
 function Dimension({ units, label, value, onChange, positive = true }: { units: 'imperial' | 'metric'; label: string; value: number; onChange: (value: number) => void; positive?: boolean }) {
@@ -330,6 +330,15 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
       return operation ? { ...door, operation } : door;
     }) });
   }
+  function setDoorHingeSide(hingeSide: DoorHingeSide) {
+    if (!opening || !doorIsHinged(opening) || !canSave || importing || (opening.hingeSide ?? 'start') === hingeSide) return;
+    commit({
+      ...doc,
+      version: doc.version >= 14 ? doc.version : 14,
+      stairs: doc.stairs ?? [],
+      openings: doc.openings.map(item => item.id === opening.id ? { ...item, hingeSide } : item),
+    });
+  }
   const updateOpening = (field: 'offset' | 'width' | 'height' | 'sill', value: number) => commit({ ...doc, openings: doc.openings.map(entity => entity.id === selected ? { ...entity, [field]: value } : entity) });
   const properties = objectProperties(displayed, selected);
   function changeObject(edit: ObjectEdit) {
@@ -477,6 +486,10 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
           </fieldset>}
           {stair && stairStart && flight && <fieldset disabled={!canSave || importing} className="space-y-2 text-xs">
             <legend className="font-semibold">Stair dimensions</legend>
+            {stair.outline && <Button size="sm" variant="outline" onClick={() => {
+              const saved = doc.stairs?.find(item => item.id === stair.id);
+              if (saved) commit(setStairOutline(doc, saved));
+            }}>Reset rectangle</Button>}
             <p>Start and end Y are measured from the flight’s Level.</p>
             <div className="grid grid-cols-2 gap-2">
               <Dimension units={units} label="Start Y" positive={false} value={stair.startY} onChange={value => updateStair('startY', value)} />
@@ -523,7 +536,16 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
                 {Object.entries(doorOperations).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
-            {(opening.operation === 'inward' || opening.operation === 'outward') && <Button size="sm" variant="outline" disabled={!canSave || importing} onClick={() => setDoorOperation(opening.operation === 'inward' ? 'outward' : 'inward')}>Flip side</Button>}
+            {doorIsHinged(opening) && <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+              <label className="block text-xs">Hinge side
+                <DesignFieldHelp label="Hinge side">The start jamb is closest to the Wall’s first point. The end jamb is closest to its last point. The dashed arc in the 2D Canvas shows the selected Door’s swing.</DesignFieldHelp>
+                <select className="block h-8 w-full rounded border bg-background px-2" value={opening.hingeSide ?? 'start'} disabled={!canSave || importing} onChange={event => setDoorHingeSide(event.target.value === 'end' ? 'end' : 'start')}>
+                  <option value="start">Start jamb</option>
+                  <option value="end">End jamb</option>
+                </select>
+              </label>
+              <Button size="sm" variant="outline" className="h-8" aria-label="Flip hinge side" disabled={!canSave || importing} onClick={() => setDoorHingeSide(opening.hingeSide === 'end' ? 'start' : 'end')}>Flip Side</Button>
+            </div>}
           </div>}
           {opening && <>{opening.kind === 'wall-cutout' && <Button size="sm" disabled={!canSave || importing} onClick={() => {
             cancel();

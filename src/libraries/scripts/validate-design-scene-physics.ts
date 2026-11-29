@@ -65,5 +65,51 @@ async function main() {
    } finally { test.free(); }
  }
  console.log('PASS: Rapier raycasts hit all three stair treads at metre and foot Scene scales.');
+ const outlined = validateDesign({
+   ...stairsDoc,
+   version: 15,
+   stairs: [{
+     ...stairsDoc.stairs![0],
+     outline: [{ x: 0, z: 0 }, { x: 0, z: 1 }, { x: 1, z: .65 }, { x: 1, z: .35 }],
+   }],
+ });
+ const test = new RAPIER.World({ x: 0, y: 0, z: 0 });
+ try {
+   const fixed = test.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+   for (const mesh of buildDesignColliders(outlined, 1)) test.createCollider(RAPIER.ColliderDesc.trimesh(mesh.vertices, mesh.indices), fixed);
+   test.step();
+   const at = (x: number, z: number) => test.castRay(new RAPIER.Ray({ x, y: 2, z }, { x: 0, y: -1, z: 0 }), 3, true);
+   assert(at(2, 1.75), 'The top tread remains under the flight center.');
+   assert.equal(at(2.4, 1.75), null, 'The tapered end has no collider outside the outline.');
+ } finally { test.free(); }
+ console.log('PASS: Rapier collider follows the custom outline of a rotated stair flight.');
+ const concave = validateDesign({
+   ...outlined,
+   stairs: [{
+     ...outlined.stairs![0],
+     outline: [
+       { x: 0, z: 0 },
+       { x: 1, z: 0 },
+       { x: 1, z: .35 },
+       { x: .4, z: .35 },
+       { x: .4, z: .65 },
+       { x: 1, z: .65 },
+       { x: 1, z: 1 },
+       { x: 0, z: 1 },
+     ],
+   }],
+ });
+ const fork = new RAPIER.World({ x: 0, y: 0, z: 0 });
+ try {
+   const [mesh] = buildDesignColliders(concave, 1);
+   fork.createCollider(RAPIER.ColliderDesc.trimesh(mesh.vertices, mesh.indices));
+   fork.step();
+   for (const x of [1.65, 2.35]) {
+     const hit = fork.castRay(new RAPIER.Ray({ x, y: 2, z: 1.75 }, { x: 0, y: -1, z: 0 }), 3, true);
+     assert(hit && Math.abs(hit.toi - 1.4) < 1e-5, 'Both tread spans retain the top tread height.');
+   }
+   assert.equal(fork.castRay(new RAPIER.Ray({ x: 2, y: 2, z: 1.75 }, { x: 0, y: -1, z: 0 }), 3, true), null);
+ } finally { fork.free(); }
+ console.log('PASS: Rapier hits both spans of concave stair treads and leaves the gap open.');
 }
 void main();

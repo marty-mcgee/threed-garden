@@ -63,6 +63,53 @@ const near = (a, b) => assert(Math.abs(a - b) < 1e-5, `${a} differs from ${b}`);
 const room = D.validateDesign({ ...D.newDesign(), nodes: [{ id:'a',x:0,z:0 },{ id:'b',x:120*D.INCH,z:0 },{ id:'c',x:120*D.INCH,z:120*D.INCH },{ id:'d',x:0,z:120*D.INCH }],
   walls: ['ab','bc','cd','da'].map((id,i) => ({ id,levelId:'ground',start:'abcd'[i],end:'abcd'[(i+1)%4],height:96*D.INCH,thickness:6*D.INCH,elevation:0 })),
   floors: [{id:'floor',levelId:'ground',vertices:['a','b','c','d'],thickness:6*D.INCH,elevation:0}] });
+{
+  const stair = {
+    id: 'notched-flight', levelId: 'ground', anchor: 'a', direction: 0,
+    startY: 0, endY: 1, stepHeight: .25, stepLength: 1, width: 2,
+    outline: [
+      { x: 0, z: 0 },
+      { x: 0, z: 1 },
+      { x: .5, z: 1 },
+      { x: .5, z: .6 },
+      { x: 1, z: .65 },
+      { x: 1, z: 0 },
+    ],
+  };
+  const design = D.validateDesign({ ...room, version: 15, stairs: [stair] });
+  assert.deepEqual(D.parseDesign(JSON.stringify(design)), design);
+  assert.throws(() => D.validateDesign({ ...design, version: 14 }), /Unsupported/);
+  const concave = D.validateDesign({ ...design, stairs: [{ ...stair, outline: [
+    { x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: .35 }, { x: .25, z: .35 },
+    { x: .25, z: .65 }, { x: 1, z: .65 }, { x: 1, z: 1 }, { x: 0, z: 1 },
+  ] }] });
+  assert.throws(() => D.validateDesign({ ...design, stairs: [{ ...stair, outline: [
+    { x: 0, z: 0 }, { x: 1, z: 1 }, { x: 1, z: 0 }, { x: 0, z: 1 },
+  ] }] }), /must not cross/);
+  const cache = new G.DesignGeometryCache();
+  const ray = (mesh, x, z) => new THREE.Raycaster(new THREE.Vector3(x, 2, z), new THREE.Vector3(0, -1, 0)).intersectObject(mesh);
+  for (const descending of [false, true]) {
+    const flight = descending ? { ...stair, startY: 1, endY: 0 } : stair;
+    cache.update({ ...design, stairs: [flight] }, null);
+    cache.group.updateMatrixWorld(true);
+    const mesh = cache.group.getObjectByName(stair.id);
+    for (const index of [0, 1, 2, 3]) near(ray(mesh, index + .5, 0)[0].point.y, (descending ? 4 - index : index + 1) * .25);
+    assert.equal(ray(mesh, 2.5, .75).length, 0, 'The upper half of the polygon has a notch.');
+    assert(ray(mesh, 1.5, .75).length > 0, 'The wider lower half still has full treads.');
+  }
+  cache.update(concave, null);
+  cache.group.updateMatrixWorld(true);
+  const mesh = cache.group.getObjectByName(stair.id);
+  near(ray(mesh, 2.5, -.7)[0].point.y, .75);
+  near(ray(mesh, 2.5, .7)[0].point.y, .75);
+  near(ray(mesh, .5, 0)[0].point.y, .25);
+  assert.equal(ray(mesh, 2.5, 0).length, 0, 'The stepped mesh leaves the notch between both tread spans open.');
+  const side = new THREE.Raycaster(new THREE.Vector3(5, .3, .7), new THREE.Vector3(-1, 0, 0)).intersectObject(mesh);
+  near(side[0].point.x, 4);
+  assert.equal(new THREE.Raycaster(new THREE.Vector3(5, .3, 0), new THREE.Vector3(-1, 0, 0)).intersectObject(mesh).length, 0, 'Risers do not span the gap.');
+  cache.dispose();
+  console.log('Passed: Design v15 tapered and concave flights, split treads and risers, outline validation and JSON reload.');
+}
 assert.deepEqual(D.parseDesign(JSON.stringify(room)),room);
 assert.equal(room.defaults.doorHeight,80*D.INCH); assert.equal(room.defaults.doorWidth,36*D.INCH);
 near(D.legacyCentimetresToMetres(265),2.65);
@@ -165,6 +212,32 @@ for (const operation of ['inward','outward','slidingGlass','slidingWood','garage
   assert.throws(()=>D.validateDesign({...configured,openings:[{...door,isOpen:'false'}]}));
   cache.dispose();
 }
+{
+  const cache = new G.DesignGeometryCache();
+  for (const operation of ['inward', 'outward']) {
+    for (const hingeSide of ['start', 'end']) {
+      const openedDoor = { ...door, operation, hingeSide, isOpen: true };
+      const design = D.validateDesign({ ...room, version: 14, stairs: [], openings: [openedDoor] });
+      assert.deepEqual({ ...D.parseDesign(JSON.stringify(design)).openings[0] }, openedDoor);
+      cache.update(design, null);
+      const leaf = cache.group.getObjectByName(door.id).children.at(-1);
+      const trim = 2 * D.INCH;
+      near(leaf.position.x, hingeSide === 'start' ? trim : door.width - trim);
+      near(leaf.position.z, (operation === 'inward' ? -1 : 1) * (door.width - 2 * trim) / 2);
+      const closed = D.validateDesign({ ...design, openings: [{ ...openedDoor, isOpen: false }] });
+      cache.update(closed, null);
+      const closedLeaf = cache.group.getObjectByName(door.id).children.at(-1);
+      near(closedLeaf.position.x, door.width / 2);
+      near(closedLeaf.position.z, 0);
+      near(closedLeaf.rotation.y, 0);
+    }
+  }
+  cache.dispose();
+  assert.throws(() => D.validateDesign({ ...room, version: 13, stairs: [], openings: [{ ...door, hingeSide: 'end' }] }), /Unsupported/);
+  assert.throws(() => D.validateDesign({ ...room, version: 14, stairs: [], openings: [{ ...windowOpening, hingeSide: 'end' }] }), /Unsupported/);
+  assert.throws(() => D.validateDesign({ ...room, version: 14, stairs: [], openings: [{ ...door, hingeSide: 'middle' }] }), /jamb/);
+  console.log('Passed: Design v14 Door hinge jamb, distinct inward/outward leaf placement, closed fit, JSON roundtrip and versioned validation.');
+}
 const opened=D.validateDesign({...room,openings:[door,windowOpening]});
 assert.deepEqual(D.parseDesign(JSON.stringify(opened)),opened);
 for(const bad of [{...door,wallId:'missing'},{...door,kind:'roof'},{...door,sill:D.INCH},{...door,offset:0}, {...door,offset:110*D.INCH}, {...door,height:96*D.INCH}, {...windowOpening,sill:0}])assert.throws(()=>D.validateDesign({...room,openings:[bad]}));
@@ -181,6 +254,32 @@ const cutOwner=new G.DesignGeometryCache();cutOwner.update(opened,null);
 const cutWall=cutOwner.group.children.find(o=>o.name==='ab'), keptFloor=cutOwner.group.children.find(o=>o.name==='floor');
 cutWall.updateMatrixWorld(true);
 const through=(mesh,x,y)=>new THREE.Raycaster(new THREE.Vector3(x*D.INCH,y*D.INCH,-2),new THREE.Vector3(0,0,1)).intersectObject(mesh).length;
+{
+  const host = room.walls[0];
+  const detached = { ...room, walls: [host], floors: [] };
+  const joined = { ...room, walls: [host, { ...room.walls[1], thickness: 8 * D.INCH }], floors: [] };
+  near(D.wallPlanGeometry(detached, host).startClearance, D.INCH);
+  near(D.wallPlanGeometry(joined, host).startClearance, D.INCH);
+  near(D.wallPlanGeometry(joined, host).endClearance, 5 * D.INCH);
+  const miteredWall = D.validateDesign({
+    ...joined,
+    openings: [
+      { ...door, offset: D.INCH },
+      { ...windowOpening, offset: 79 * D.INCH },
+    ],
+  });
+  assert.deepEqual(D.parseDesign(JSON.stringify(miteredWall)), miteredWall);
+  assert.throws(() => D.validateDesign({ ...miteredWall, openings: [{ ...windowOpening, offset: 80 * D.INCH }] }), /does not fit/);
+  const narrowed = new G.DesignGeometryCache();
+  narrowed.update(miteredWall, null);
+  narrowed.group.updateMatrixWorld(true);
+  const mesh = narrowed.group.getObjectByName(host.id);
+  assert.equal(through(mesh, 2, 40), 0, 'The Door cuts through near a free wall endpoint.');
+  assert.equal(through(mesh, 114, 60), 0, 'The Window cuts through beside the thicker Wall miter.');
+  assert(through(mesh, 115.5, 60) > 0, 'A pier remains before the inside miter edge.');
+  narrowed.dispose();
+  console.log('Passed: near-end rectangular openings, asymmetric miter clearances, real aperture geometry and JSON reload.');
+}
 const polygonOpening = {
   id: 'edge-cutout',
   wallId: 'ab',

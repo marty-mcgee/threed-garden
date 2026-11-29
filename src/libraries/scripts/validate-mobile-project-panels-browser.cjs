@@ -23,7 +23,8 @@ import{bindSceneContextPointer,pickSceneContextTarget,SceneContextMenu}from'./sr
 import{BoxGeometry,Group,Mesh,MeshBasicMaterial,PerspectiveCamera,Raycaster,Scene as ThreeScene,Vector2}from'three';
 import{OrbitControls}from'three-stdlib';
 import{projectArchitectureDraft,reconcileArchitectureSelection}from'./src/libraries/services/threed/design/project-architecture';import{validateDesign,newDesign}from'./src/libraries/services/threed/design/document';
-const doc=validateDesign({...newDesign(),nodes:[{id:'a',x:1,z:1},{id:'b',x:5,z:1}],walls:[{id:'wall',levelId:'ground',start:'a',end:'b',height:2.4,thickness:.15,elevation:0}]});
+const doc=validateDesign({...newDesign(),version:10,nodes:[{id:'a',x:1,z:1},{id:'b',x:5,z:1}],walls:[{id:'wall',levelId:'ground',start:'a',end:'b',height:2.4,thickness:.15,elevation:0}],
+ openings:[{id:'door',wallId:'wall',kind:'door',offset:.5,width:.9,height:2,sill:0,operation:'inward',isOpen:false}]});
 window.__mounts=0;function Scene(){const[token]=React.useState(()=>++window.__mounts);return <div data-testid="scene">Scene {token}</div>}
 function ProjectChooserFixture(){
  const [open,setOpen]=React.useState(false);
@@ -46,6 +47,11 @@ function Fixture(){const[draft,setDraft]=React.useState(()=>projectArchitectureD
 const [detailsHost,setDetailsHost]=React.useState(null),[detailsId,setDetailsId]=React.useState(null);
 const openDetails=id=>{setDraft(current=>({...current,selected:id}));setDetailsId(id)};
 window.__openDesignDetails=openDetails;
+window.__loadStairFixture=()=>setDraft(current=>{
+ const document=current.history.present;
+ const stairs={id:'stairs',anchor:'stair-start',levelId:'ground',direction:0,startY:0,endY:.75,stepLength:.28,stepHeight:.2,width:1.2};
+ return projectArchitectureDraft({version:1,document:validateDesign({...document,nodes:[...document.nodes,{id:stairs.anchor,x:2,z:2}],stairs:[stairs]})});
+});
 window.__designActive=setDesignActive;window.__draft=draft;window.__readOnly=setReadOnly;window.__containerWidth=setContainerWidth;window.__selectWall=()=>setDraft(d=>({...d,selected:'wall'}));
 const change=React.useCallback(update=>setDraft(d=>reconcileArchitectureSelection(update(d))),[]),visibility=React.useCallback(()=>{},[]),preview=React.useCallback(()=>{},[]);
 return <main data-testid="project-scene-workspace" style={containerWidth?{width:containerWidth}:undefined} className="relative h-dvh overflow-hidden"><div className="threed-project-toolbar flex max-w-full flex-wrap items-center gap-1"><ProjectHeaderMenu selectedProjectId="15" projectName="A Project with a very long descriptive name that must never force the viewport wider" isOpen={headerOpen} onTrigger={()=>setHeaderOpen(v=>!v)} onDismiss={()=>setHeaderOpen(false)} environments={[]}/><button className="min-h-11 px-3" id="assets-toggle" onClick={()=>setAssets(v=>!v)}>Assets</button><ProjectSceneToolbar selectedProjectId="15" canEditProject={true} viewMode="design" presentationComplete={true} hasThreeDModule={true} projectAssetCount={1} sceneAddMenuOpen={addOpen} onToggleSceneAddMenu={()=>setAddOpen(v=>!v)} setupMenuOpen={toolsOpen} onSetupMenuOpenChange={setToolsOpen} onViewModeChange={()=>{}} onToggleWeather={()=>{}} onToggleMultimedia={()=>{}}/></div>
@@ -243,6 +249,73 @@ root.render(<ProjectChooserFixture/>);`;
     for (let i = 0; i < 20 && await evaluate(`!!${designMenu}`); i++) await delay(40);
     assert(!await evaluate(`!!${designMenu}`), 'Escape closes the 2D context menu.');
     console.log('PASS 2D native right-click targets an unselected Wall, shows view commands on blank space, and dismisses with Escape.');
+    const doorCard = 'document.querySelector(\'[aria-label="Door DetailsCard"]\')';
+    await evaluate('window.__openDesignDetails("door")');
+    for (let i = 0; i < 20 && !await evaluate(`!!${doorCard}`); i++) await delay(40);
+    const flipHinge = `${doorCard}.querySelector('[aria-label="Flip hinge side"]')`;
+    await evaluate(`${flipHinge}.click()`);
+    await delay(80);
+    const doorState = () => evaluate('(()=>{const d=window.__draft.history.present;const o=d.openings[0];return [d.version,o.operation,o.hingeSide,o.isOpen]})()');
+    assert.deepEqual(await doorState(), [14, 'inward', 'end', false]);
+    await evaluate(`(()=>{const operation=${doorCard}.querySelector('select:has(option[value="outward"])');operation.value='outward';operation.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await delay(80);
+    assert.deepEqual(await doorState(), [14, 'outward', 'end', false]);
+    await evaluate(`${flipHinge}.click()`);
+    await delay(80);
+    assert.deepEqual(await doorState(), [14, 'outward', 'start', false]);
+    await evaluate(`${doorCard}.querySelector('[aria-label="Close DetailsCard"]').click();window.__selectWall()`);
+    console.log('PASS Door DetailsCard: Flip Side changes only the hinge, and Inwards/Outwards changes only the swing.');
+    await evaluate('window.__loadStairFixture()');
+    await delay(80);
+    const stairBody = await evaluate(`(()=>{
+      const bounds=window.__plan.querySelector('[data-stairs="stairs"] rect').getBoundingClientRect();
+      return {x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2};
+    })()`);
+    assert(await evaluate('!window.__plan.querySelector(\'[data-stair-outline-point]\')'));
+    await call('Input.dispatchMouseEvent', { type: 'mousePressed', ...stairBody, button: 'left', clickCount: 1 });
+    await call('Input.dispatchMouseEvent', { type: 'mouseReleased', ...stairBody, button: 'left', clickCount: 1 });
+    await delay(80);
+    assert(await evaluate('window.__draft.selected==="stairs" && window.__plan.querySelectorAll(\'circle[data-stair-outline-point]\').length===4'));
+    const add = await evaluate(`(()=>{
+      const bounds=window.__plan.querySelector('[data-insert][data-stair-outline-point="1"]').getBoundingClientRect();
+      return {x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2};
+    })()`);
+    await call('Input.dispatchMouseEvent', { type: 'mousePressed', ...add, button: 'left', clickCount: 1 });
+    await delay(80);
+    const target = await evaluate(`(()=>{
+      const point=window.__plan.querySelector('circle[data-stair-outline-point="2"]');
+      const destination=new DOMPoint(Number(point.getAttribute('cx'))+.1,Number(point.getAttribute('cy'))+.36).matrixTransform(point.getScreenCTM());
+      return {x:destination.x,y:destination.y};
+    })()`);
+    await call('Input.dispatchMouseEvent', { type: 'mouseMoved', ...target, button: 'left', buttons: 1 });
+    await delay(80);
+    await call('Input.dispatchMouseEvent', { type: 'mouseReleased', ...target, button: 'left', clickCount: 1 });
+    await delay(80);
+    const stairEdit = await evaluate('window.__draft.history.present');
+    assert.equal(stairEdit.version, 15);
+    assert.equal(stairEdit.stairs[0].outline.length, 5);
+    assert(stairEdit.stairs[0].width > 1.2, JSON.stringify(stairEdit.stairs[0]));
+    const snappedPoint = await evaluate(`(()=>{
+      const point=window.__plan.querySelector('circle[data-stair-outline-point="2"]');
+      return [Number(point.getAttribute('cx')),Number(point.getAttribute('cy'))];
+    })()`);
+    const gridStep = .1524;
+    assert(snappedPoint.every(coordinate => Math.abs(coordinate - Math.round(coordinate / gridStep) * gridStep) < .000005), JSON.stringify(snappedPoint));
+    assert(await evaluate('window.__draft.history.past.length===1 && !!window.__plan.querySelector(\'[data-stairs="stairs"] clipPath\')'));
+    const originalCorner = await evaluate(`(()=>{
+      const point=window.__plan.querySelector('circle[data-stair-outline-point="0"]');
+      const center=new DOMPoint(Number(point.getAttribute('cx')),Number(point.getAttribute('cy'))).matrixTransform(point.getScreenCTM());
+      return {x:center.x,y:center.y};
+    })()`);
+    await rightClick(originalCorner);
+    for (let i = 0; i < 20 && !await evaluate(`[...${designMenu}?.querySelectorAll('[role=menuitem]')??[]].some(item=>item.textContent.trim()==='Remove Point')`); i++) await delay(40);
+    await evaluate(`[...${designMenu}.querySelectorAll('[role=menuitem]')].find(item=>item.textContent.trim()==='Remove Point').click()`);
+    await delay(80);
+    assert(await evaluate('window.__draft.history.past.length===2 && window.__draft.history.present.stairs[0].outline.length===4'));
+    await evaluate('window.__selectWall()');
+    await delay(80);
+    assert(await evaluate('!window.__plan.querySelector(\'[data-stair-outline-point]\')'));
+    console.log('PASS Stair outline: click the flight to expose points, snap a dragged point to the grid beyond the old footprint, and remove an original corner by context menu.');
     for (const width of [280, 300, 320, 360, 375, 390, 430, 480, 540, 600, 667, 700, 701, 740, 768, 820, 844, 895, 896, 897, 960, 1024, 1100, 1200, 1280, 1440, 1600, 1920]) {
       await call('Emulation.setDeviceMetricsOverride', { width, height: [667, 844, 1024].includes(width) ? 320 : 844, deviceScaleFactor: 1, mobile: false }); await delay(100);
       const state = await evaluate(`(()=>{const plan=document.querySelector('[data-testid="home-plan"]'),scene=document.querySelector('[data-testid="design-scene-column"]'),props=document.querySelector('[data-testid="design-properties-panel"]');return {planWidth:plan.getBoundingClientRect().width,sceneWidth:scene.getBoundingClientRect().width,display:getComputedStyle(props).display,stable:window.__plan===plan&&window.__scene===document.querySelector('[data-testid="scene"]'),mounts:window.__mounts,overflow:document.documentElement.scrollWidth>innerWidth}})()`);

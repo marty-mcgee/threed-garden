@@ -1,4 +1,4 @@
-import { stairFootprint, stairLayout, cutoutBounds, moveNodes, openingFootprint, roofFrame, roofOpeningFootprint, roundMetres, validateDesign, type DesignDocument, type DesignStairs, type PlanPoint } from './document';
+import { INCH, stairEnvelope, stairFootprint, stairLayout, stairNormalizedOutline, cutoutBounds, moveNodes, openingFootprint, roofFrame, roofOpeningFootprint, roundMetres, validateDesign, type DesignDocument, type DesignStairs, type PlanPoint } from './document';
 
 export function entityPoints(doc: DesignDocument, id: string | null): PlanPoint[] {
   const wall = doc.walls.find(e => e.id === id), polygon = doc.floors.find(e => e.id === id) ?? doc.roofs.find(e => e.id === id);
@@ -12,7 +12,7 @@ export function entityPoints(doc: DesignDocument, id: string | null): PlanPoint[
 export function objectProperties(doc: DesignDocument, id: string | null) {
   const stair = doc.stairs?.find(item => item.id === id);
   if (stair) {
-    const [startLeft, , endRight] = stairFootprint(doc, stair);
+    const [startLeft, , endRight] = stairEnvelope(doc, stair);
     return {
       x: (startLeft.x + endRight.x) / 2,
       z: (startLeft.z + endRight.z) / 2,
@@ -26,7 +26,7 @@ export function objectProperties(doc: DesignDocument, id: string | null) {
   const a = points[0], b = points[1];
   return { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, width: maxX - minX, depth: maxZ - minZ, rotation: (Math.atan2(b.z - a.z, b.x - a.x) * 180 / Math.PI + 360) % 360 };
 }
-type StairFootprintSettings = Pick<DesignStairs, 'direction' | 'stepLength' | 'width'>;
+type StairFootprintSettings = Pick<DesignStairs, 'direction' | 'stepLength' | 'width' | 'outline'>;
 
 /** Apply the new anchor and dimensions together, including any necessary detachment. */
 export function setStairFootprint(doc: DesignDocument, id: string, start: PlanPoint, footprint: StairFootprintSettings, freshAnchorId?: string): DesignDocument {
@@ -35,7 +35,8 @@ export function setStairFootprint(doc: DesignDocument, id: string, start: PlanPo
   if (!stair || !anchor) throw new Error('Select a flight of Stairs to transform it.');
   const movesAnchor = roundMetres(start.x) !== anchor.x || roundMetres(start.z) !== anchor.z;
   const { direction, stepLength, width } = footprint;
-  if (!movesAnchor && direction === stair.direction && stepLength === stair.stepLength && width === stair.width) return doc;
+  const outline = footprint.outline ?? stair.outline;
+  if (!movesAnchor && direction === stair.direction && stepLength === stair.stepLength && width === stair.width && outline === stair.outline) return doc;
   const shared = movesAnchor && (doc.walls.some(wall => wall.start === anchor.id || wall.end === anchor.id)
     || doc.floors.some(floor => floor.vertices.includes(anchor.id))
     || doc.roofs.some(roof => roof.vertices.includes(anchor.id))
@@ -49,6 +50,7 @@ export function setStairFootprint(doc: DesignDocument, id: string, start: PlanPo
   if (movesAnchor) nodes = shared ? [...nodes, updatedAnchor] : nodes.map(node => node.id === anchor.id ? updatedAnchor : node);
   return validateDesign({
     ...doc,
+    version: outline && doc.version < 15 ? 15 : doc.version,
     nodes,
     stairs: doc.stairs?.map(item => item.id === id ? {
       ...item,
@@ -56,6 +58,7 @@ export function setStairFootprint(doc: DesignDocument, id: string, start: PlanPo
       direction,
       stepLength,
       width,
+      ...(outline && { outline }),
     } : item),
   });
 }
@@ -66,6 +69,43 @@ export function setStairPosition(doc: DesignDocument, id: string, axis: 'x' | 'z
   const anchor = doc.nodes.find(node => node.id === stair?.anchor);
   if (!stair || !anchor) throw new Error('Select a flight of Stairs to position it.');
   return setStairFootprint(doc, id, { ...anchor, [axis]: value }, stair);
+}
+
+/** Refit the saved frame around points expressed in the original flight's coordinates. */
+export function setStairOutline(doc: DesignDocument, stair: DesignStairs, points?: PlanPoint[], freshAnchorId?: string): DesignDocument {
+  if (!points) {
+    if (!stair.outline) return doc;
+    const { outline, ...flight } = stair;
+    return validateDesign({ ...doc, stairs: doc.stairs?.map(item => item.id === stair.id ? flight : item) });
+  }
+  if (JSON.stringify(points) === JSON.stringify(stairNormalizedOutline(stair))) return doc;
+  const anchor = doc.nodes.find(node => node.id === stair.anchor)!;
+  const { count, run } = stairLayout(stair);
+  const xs = points.map(point => point.x);
+  const zs = points.map(point => point.z);
+  const minX = Math.min(...xs);
+  const minZ = Math.min(...zs);
+  const maxZ = Math.max(...zs);
+  const stepLength = Math.max(INCH, (Math.max(...xs) - minX) * stair.stepLength);
+  const width = Math.max(INCH, (maxZ - minZ) * stair.width);
+  const centerZ = (minZ + maxZ) / 2;
+  const along = minX * run;
+  const across = (centerZ - .5) * stair.width;
+  const angle = stair.direction * Math.PI / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  return setStairFootprint(doc, stair.id, {
+    x: anchor.x + cos * along - sin * across,
+    z: anchor.z + sin * along + cos * across,
+  }, {
+    direction: stair.direction,
+    stepLength,
+    width,
+    outline: points.map(point => ({
+      x: roundMetres((point.x - minX) * run / (stepLength * count)),
+      z: roundMetres(.5 + (point.z - centerZ) * stair.width / width),
+    })),
+  }, freshAnchorId);
 }
 
 export type ObjectEdit = { field: 'x' | 'z' | 'width' | 'depth' | 'rotation' | 'length'; value: number } | { field: 'flipX' | 'flipZ' };
@@ -97,7 +137,12 @@ export function editObject(doc: DesignDocument, id: string, edit: ObjectEdit): D
     return setStairFootprint(doc, id, {
       x: center.x - Math.cos(angle) * halfRun,
       z: center.z - Math.sin(angle) * halfRun,
-    }, footprint);
+    }, {
+      ...footprint,
+      outline: edit.field === 'flipX' || edit.field === 'flipZ'
+        ? stair.outline?.map(point => ({ ...point, z: roundMetres(1 - point.z) }))
+        : stair.outline,
+    });
   }
   if (!props || (!wall && !polygon)) throw new Error('Use the hosted opening offsets to move this object.');
   const keys = wall ? [wall.start, wall.end] : polygon!.vertices;

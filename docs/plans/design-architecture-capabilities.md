@@ -126,7 +126,7 @@ Inspected legacy/import sources:
 - `reference/home-design/scripts/threed.js`: `updateWallHeight0`/`updateWallHeight1` edit distinct endpoint heights; `relinkRoofReferences`/`reDrawRoofCorners` handle old roof joins; `applyMasksToWall`, `applyMasksToRoof` and `redrawFloor` subtract catalog mask geometry. Use these as behavioral evidence, not an implementation to copy with global state or obsolete Three.js/ThreeBSP APIs.
 - `src/libraries/services/threed/design/design-import.ts`: currently omits unequal wall heights, joined legacy roofs, catalog objects/masks and annotations. Native parsing remains strict.
 - `src/libraries/services/threed/design/legacy-recovery-geometry.ts`: prepares catalog variants/poses and optionally reconstructs only exact upright, aligned, unique wall-host openings. It conservatively rejects overlapping floor/roof bounds, tilted/ambiguous hosts and invalid native fits.
-- `reference/legacy-recovery/demo-1-native/review.txt`: only two exact window conversions were possible; the other 21 mask placements require review. Several near-corner doors fail the current `openingMargin` of twice the wall thickness. Those guards must not simply be weakened to force a conversion.
+- `reference/legacy-recovery/demo-1-native/review.txt`: only two exact window conversions were possible. The other 21 mask placements required review. Automatic legacy mask conversion retains its setback of twice the Wall thickness. Native Door and Window placement uses the Wall joint geometry to allow a smaller setback.
 
 ## Stage 2: sloped-top walls
 

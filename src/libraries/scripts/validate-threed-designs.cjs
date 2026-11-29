@@ -541,6 +541,55 @@ async function run(){
    assert.deepEqual(Array.from(document.stairFootprint(imported, flight)), Array.from(document.stairFootprint(stairDesign, stair)));
  }
  console.log('PASS: Design v13 Stairs validation, equal risers, Level visibility, node cleanup, fresh import IDs and Project Save/reopen (mock persistence).');
+ const hingedDesign = document.validateDesign({
+   ...stairDesign,
+   version: 14,
+   openings: stairDesign.openings.map(opening => opening.kind === 'door'
+     ? { ...opening, operation: 'inward', hingeSide: 'end', isOpen: false }
+     : opening),
+ });
+ const hingeInput = { ...input, architecture: { version: 1, document: hingedDesign } };
+ const projectBeforeHingeSave = structuredClone(stored);
+ const saveProjection = scope.saveProjectDesignProjection;
+ scope.saveProjectDesignProjection = async () => { throw new Error('v14 constraint unavailable'); };
+ const rejectedHinge = await save(request(hingeInput));
+ scope.saveProjectDesignProjection = saveProjection;
+ assert.equal(rejectedHinge.status, 503);
+ assert.match(rejectedHinge.body.error, /version-14 database constraint update/);
+ assert.deepEqual(stored, projectBeforeHingeSave);
+ assert.equal((await save(request(hingeInput))).status, 200);
+ const hingedResponse = await get({ url: 'http://local/api/map/threed?projectId=15' });
+ const hingedSession = session.buildThreeDProjectSession(hingedResponse.body, '15');
+ assert(hingedSession.success);
+ assert.equal(JSON.stringify(hingedSession.session.architecture.document), JSON.stringify(hingedDesign));
+ for (const mode of ['replace', 'merge']) {
+   let suffix = 0;
+   const imported = architecture.importProjectArchitecture(outdoorDesign, hingedDesign, mode, () => 'door-import-' + ++suffix);
+   const door = imported.openings.find(opening => opening.id.startsWith('door-import-') && opening.kind === 'door');
+   assert.equal(door.hingeSide, 'end');
+   assert.equal(door.operation, 'inward');
+   assert.equal(door.isOpen, false);
+ }
+ console.log('PASS: Design v14 keeps Door hinge side, swing, and open state through Project Save/reopen and merge/replace imports (mock persistence).');
+ const stairOutline = [
+   { x: 0, z: 0 },
+   { x: 0, z: 1 },
+   { x: 1, z: .75 },
+   { x: 1, z: .25 },
+ ];
+ const outlinedDesign = document.validateDesign({ ...hingedDesign, version: 15, stairs: [{ ...stair, outline: stairOutline }] });
+ assert.equal((await save(request({ ...input, architecture: { version: 1, document: outlinedDesign } }))).status, 200);
+ const outlinedResponse = await get({ url: 'http://local/api/map/threed?projectId=15' });
+ const outlinedSession = session.buildThreeDProjectSession(outlinedResponse.body, '15');
+ assert(outlinedSession.success);
+ assert.equal(JSON.stringify(outlinedSession.session.architecture.document), JSON.stringify(outlinedDesign));
+ const flipped = properties.editObject(outlinedDesign, stair.id, { field: 'flipX' });
+ assert.equal(JSON.stringify(flipped.stairs[0].outline), JSON.stringify(stairOutline.map(point => ({ ...point, z: 1 - point.z }))));
+ let outlineImportId = 0;
+ const importedOutline = architecture.importProjectArchitecture(source, outlinedDesign, 'merge', () => 'stair-outline-import-' + ++outlineImportId);
+ assert.equal(JSON.stringify(importedOutline.stairs[0].outline), JSON.stringify(stairOutline));
+ assert.notEqual(importedOutline.stairs[0].anchor, stair.anchor);
+ console.log('PASS: Design v15 keeps stair outlines through Project Save/reopen, mirroring, and JSON merge (mock persistence).');
  const originalAnchor = stairDesign.nodes.find(node => node.id === stair.anchor);
  const movedX = properties.setStairPosition(stairDesign, stair.id, 'x', -12 * document.INCH);
  const movedXZ = properties.setStairPosition(movedX, stair.id, 'z', 0.45);
