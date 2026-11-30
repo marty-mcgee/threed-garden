@@ -6,7 +6,9 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 ## Release records
 
-- [v0.38.14 - ThreeD Design: Door and Window Outlines, Roofs and Color Picker (release candidate)](v0.38.14.md)
+- [v0.38.15 - ThreeD Design: Level Duplication, Level Locks and Surface Finishes (release candidate)](v0.38.15.md)
+
+- [v0.38.14 - ThreeD Design: Door and Window Outlines, Roofs and Color Picker (Developer-confirmed production)](v0.38.14.md#production-status)
 
 - [v0.38.13 - ThreeD Design: Level Movement, Toolbar and Project Save (release candidate)](v0.38.13.md)
 

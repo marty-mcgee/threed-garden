@@ -13,6 +13,7 @@ export interface ProjectDesignWorkspaceState {
   selectedEntityId: string | null;
   showAllLevels: boolean;
   visibleLevelIds?: string[];
+  lockedLevelIds?: string[];
   showRoofs: boolean;
   showObjectLabels?: boolean;
   showMeasurements?: boolean;
@@ -30,13 +31,16 @@ export const defaultDesignWorkspace = (): ProjectDesignWorkspaceState => ({
 export function reconcileDesignLevels(workspace: ProjectDesignWorkspaceState, levels: readonly DesignLevel[]): ProjectDesignWorkspaceState {
   const exists = (id: string) => levels.some(level => level.id === id);
   let levelId = exists(workspace.levelId) ? workspace.levelId : levels[0].id;
+  if (workspace.lockedLevelIds?.some(id => !exists(id))) {
+    workspace = { ...workspace, lockedLevelIds: workspace.lockedLevelIds.filter(exists) };
+  }
   const saved = workspace.visibleLevelIds;
   if (saved === undefined) return levelId === workspace.levelId ? workspace : { ...workspace, levelId };
 
   const visible = saved.every(exists) ? saved : saved.filter(exists);
-  if (visible.length && !visible.includes(workspace.levelId)) {
+  if (visible.length && (!visible.includes(workspace.levelId) || workspace.lockedLevelIds?.includes(workspace.levelId))) {
     const byElevation = [...levels].sort((a, b) => a.elevation - b.elevation);
-    levelId = byElevation.find(level => visible.includes(level.id))!.id;
+    levelId = byElevation.find(level => visible.includes(level.id) && !workspace.lockedLevelIds?.includes(level.id))?.id ?? levelId;
   }
   if (levelId === workspace.levelId && visible === saved) return workspace;
   return {
@@ -44,6 +48,11 @@ export function reconcileDesignLevels(workspace: ProjectDesignWorkspaceState, le
     levelId,
     visibleLevelIds: visible,
   };
+}
+
+function levelIds(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > 20) throw new DesignWorkspaceError();
+  return [...new Set(value.map(id => boundedText(id, 200)))];
 }
 
 export function parseDesignWorkspace(value: unknown): ProjectDesignWorkspaceState {
@@ -60,6 +69,9 @@ export function parseDesignWorkspace(value: unknown): ProjectDesignWorkspaceStat
     showObjectLabels: item.showObjectLabels === undefined ? true : boolean(item.showObjectLabels),
     showMeasurements: item.showMeasurements === undefined ? false : boolean(item.showMeasurements),
     showAllLevels: boolean(item.showAllLevels), showRoofs: boolean(item.showRoofs), gridSnap: boolean(item.gridSnap),
-    split: finite(item.split, 10, 90), sections: result, ...(item.visibleLevelIds === undefined ? {} : { visibleLevelIds: (() => { if (!Array.isArray(item.visibleLevelIds) || item.visibleLevelIds.length > 20) throw new DesignWorkspaceError(); return [...new Set(item.visibleLevelIds.map(id => boundedText(id, 200)))]; })() }) };
+    split: finite(item.split, 10, 90), sections: result,
+    ...(item.visibleLevelIds === undefined ? {} : { visibleLevelIds: levelIds(item.visibleLevelIds) }),
+    ...(item.lockedLevelIds === undefined ? {} : { lockedLevelIds: levelIds(item.lockedLevelIds) }),
+  };
 }
 

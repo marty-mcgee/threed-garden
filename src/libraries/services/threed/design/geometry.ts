@@ -1,6 +1,7 @@
 import { TextureLoader, RepeatWrapping, SRGBColorSpace, type Texture, BoxGeometry, BufferGeometry, Float32BufferAttribute, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Shape, ShapeUtils, Vector2 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { doorIsOpen, hingedDoorSwing, wallOpeningFace, nearestRoofEdge, distance, entityElevation, entityLevelId, EPS, INCH, planObjectColor, polygonIssue, roofOpeningFootprint, roofProfile, signedArea, stairLayout, stairLocalOutline, wallFrame, wallHeightAt, wallPlanGeometry, type DesignDocument, type DesignOpening, type DesignRoof, type DesignRoofOpening, type DesignStairs, type DesignWall, type PlanPoint } from './document';
+import { createDesignSurfaceTexture } from './surface-texture';
+import { defaultSurfaceFinish, doorIsOpen, hingedDoorSwing, wallOpeningFace, nearestRoofEdge, distance, entityElevation, entityLevelId, EPS, INCH, planObjectColor, polygonIssue, roofOpeningFootprint, roofProfile, signedArea, stairLayout, stairLocalOutline, wallFrame, wallHeightAt, wallPlanGeometry, type DesignDocument, type DesignFloor, type DesignOpening, type DesignRoof, type DesignRoofOpening, type DesignStairs, type DesignWall, type PlanPoint } from './document';
 /** Same footprint drives SVG and 3D. Two-way corners miter; acute joins cap at 4 half-widths. */
 export function wallFootprint(doc: DesignDocument, wall: DesignWall): PlanPoint[] {
   return wallPlanGeometry(doc, wall).footprint;
@@ -292,6 +293,64 @@ function slopedWallGeometry(doc: DesignDocument, wall: DesignWall): BufferGeomet
   const geometry = new BufferGeometry(); geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.computeVertexNormals(); geometry.computeBoundingBox(); return geometry;
 }
+function surfaceFrame(doc: DesignDocument, surface: DesignWall | DesignRoof | DesignFloor) {
+  if ('start' in surface) return wallFrame(doc, surface);
+  const points = surface.vertices.map(id => doc.nodes.find(node => node.id === id)!);
+  const start = points[0];
+  if (!('pitch' in surface)) {
+    // The first edge also defines rotation in the Deck and Patio properties.
+    const next = points[1];
+    const length = distance(start, next);
+    return {
+      start,
+      dx: (next.x - start.x) / length,
+      dz: (next.z - start.z) / length,
+    };
+  }
+  const angle = surface.direction * Math.PI / 180;
+  const dx = Math.cos(angle), dz = Math.sin(angle);
+  if (surface.kind !== 'gable') return {
+    start,
+    dx,
+    dz,
+  };
+  // Both faces of a gable share an origin on the ridge.
+  const profile = roofProfile(points, surface);
+  const across = profile.ridge - profile.project(start);
+  return {
+    start: {
+      x: start.x - dz * across,
+      z: start.z + dx * across,
+    },
+    dx,
+    dz,
+  };
+}
+
+/** One UV unit is one metre on the face. Built-in maps use channel 1; uploaded maps own channel 0. */
+function ensureDesignSurfaceUvs(geometry: BufferGeometry, doc: DesignDocument, surface: DesignWall | DesignRoof | DesignFloor) {
+  if (geometry.hasAttribute('uv1')) return;
+  const { start, dx, dz } = surfaceFrame(doc, surface);
+  const base = entityElevation(doc, surface);
+  const position = geometry.getAttribute('position'), normal = geometry.getAttribute('normal');
+  const uvs = new Float32BufferAttribute(position.count * 2, 2);
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i) - start.x, y = position.getY(i) - base, z = position.getZ(i) - start.z;
+    const nx = normal.getX(i), ny = normal.getY(i), nz = normal.getZ(i);
+    const horizontal = Math.hypot(nx, nz);
+    if (horizontal < EPS) {
+      // A horizontal face has no uphill direction. Follow the object's plan axes.
+      uvs.setXY(i, x * dx + z * dz, z * dx - x * dz);
+    } else {
+      // U follows a level contour; V follows the steepest ascent within the face.
+      // Keep U aligned with the Wall or ridge on either side of the object.
+      const sign = nz * dx - nx * dz < 0 ? -1 : 1;
+      uvs.setXY(i, sign * (x * nz - z * nx) / horizontal, y * horizontal - ny * (x * nx + z * nz) / horizontal);
+    }
+  }
+  geometry.setAttribute('uv1', uvs);
+}
+
 /** Inset in metres so jambs keep a uniform thickness even on a steep or diagonal edge.
  * Reduce the trim when a narrow feature would collapse. Doors keep a flush threshold. */
 function openingFrameInset(outer: PlanPoint[], trim: number, hasThreshold: boolean) {
@@ -520,6 +579,8 @@ export class DesignGeometryCache {
   private entries = new Map<string, { signature: string; mesh: Mesh<BufferGeometry, MeshStandardMaterial> }>();
   private openings = new Map<string, { signature: string; group: Group }>();
   private skylights = new Map<string, { signature: string; group: Group }>();
+  constructor(private readonly purpose: 'render' | 'collision' = 'render') {}
+
   update(doc: DesignDocument, selected: string | null, visibleLevelId?: string | string[], showRoofs = true, transparent = false, transparencyValue = 50) {
     const desired = new Set<string>(), nodes = new Map(doc.nodes.map(node => [node.id, node]));
     const updateSolid = (id: string, signature: string, color: string, build: () => BufferGeometry) => {
@@ -539,7 +600,14 @@ export class DesignGeometryCache {
     };
     const update = (id: string, points: PlanPoint[], height: number, bottom: number, floor: boolean, wall?: DesignWall, roof?: DesignRoof) => {
       if (polygonIssue(points)) return;
-      const signature = JSON.stringify([points, height, bottom, wall ? [wall.endHeight, wall.start, wall.end, doc.openings.filter(o => o.wallId === id)] : [], roof, roof ? doc.roofOpenings.filter(o => o.roofId === id) : []]);
+      const signature = JSON.stringify([
+        points,
+        height,
+        bottom,
+        wall ? [wall.endHeight, wall.start, wall.end, doc.openings.filter(o => o.wallId === id)] : [],
+        roof ? [roof.kind, roof.pitch, roof.direction] : [],
+        roof ? doc.roofOpenings.filter(o => o.roofId === id) : [],
+      ]);
       updateSolid(id, signature, roof ? '#927b9f' : floor ? '#536b83' : '#ccd4dd',
         () => roof ? roofGeometry(doc, roof) : wall ? wallGeometry(doc, wall) : extrudePlan(points, height, bottom)!);
     };
@@ -557,7 +625,13 @@ export class DesignGeometryCache {
     const openingIds = new Set(framedOpenings.map(o => o.id));
     for (const opening of framedOpenings) {
       const wall = doc.walls.find(w => w.id === opening.wallId)!;
-      const signature = JSON.stringify([opening, wall, entityElevation(doc, wall), nodes.get(wall.start), nodes.get(wall.end)]);
+      const signature = JSON.stringify([
+        opening,
+        wall.thickness,
+        entityElevation(doc, wall),
+        nodes.get(wall.start),
+        nodes.get(wall.end),
+      ]);
       let entry = this.openings.get(opening.id);
       if (entry?.signature !== signature) {
         if (entry) { this.group.remove(entry.group); disposeOpening(entry.group); }
@@ -569,7 +643,15 @@ export class DesignGeometryCache {
     for (const opening of doc.roofOpenings.filter(opening => opening.kind === 'skylight')) {
       skylightIds.add(opening.id);
       const roof = doc.roofs.find(roof => roof.id === opening.roofId)!;
-      const signature = JSON.stringify([opening, roof, entityElevation(doc, roof), roof.vertices.map(id => nodes.get(id))]);
+      const signature = JSON.stringify([
+        opening,
+        roof.kind,
+        roof.pitch,
+        roof.direction,
+        roof.thickness,
+        entityElevation(doc, roof),
+        roof.vertices.map(id => nodes.get(id)),
+      ]);
       let entry = this.skylights.get(opening.id);
       if (entry?.signature !== signature) {
         if (entry) { this.group.remove(entry.group); disposeOpening(entry.group); }
@@ -577,12 +659,15 @@ export class DesignGeometryCache {
       }
     }
     for (const [id, entry] of this.skylights) if (!skylightIds.has(id)) { this.group.remove(entry.group); disposeOpening(entry.group); this.skylights.delete(id); }
+    if (this.purpose === 'collision') return;
     const entities = new Map([...doc.walls, ...doc.floors, ...doc.roofs, ...doc.openings, ...doc.roofOpenings, ...(doc.stairs ?? [])].map(entity => [entity.id, entity]));
     const usedTextures = new Set<string>();
     this.group.traverse(object => {
       if (!(object instanceof Mesh)) return;
       const entity = entities.get(object.userData.designEntityId);
       const appearance = entity?.appearance;
+      const solid = entity && ('start' in entity || 'vertices' in entity) ? entity : undefined;
+      const finish = solid && defaultSurfaceFinish(solid);
       let map: Texture | null = null;
       if (appearance?.texture) {
         const url = appearance.texture;
@@ -604,14 +689,22 @@ export class DesignGeometryCache {
           }
           geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
         }
+      } else if (solid && finish) {
+        usedTextures.add(finish);
+        map = this.textures.get(finish) ?? null;
+        if (!map) {
+          map = createDesignSurfaceTexture(finish);
+          this.textures.set(finish, map);
+        }
+        ensureDesignSurfaceUvs(object.geometry, doc, solid);
       }
       const surfaceColor = entity && 'surface' in entity && entity.surface ? planObjectColor(entity) : undefined;
       const highlighted = entity?.id === selected;
       for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
         material.userData.designAppearance ??= { color: material.color.getHex(), opacity: material.opacity, transparent: material.transparent, depthWrite: material.depthWrite };
         const original = material.userData.designAppearance;
-        material.color.set(appearance?.color ?? (map ? '#ffffff' : surfaceColor ?? original.color));
-        if (highlighted && surfaceColor && !map) {
+        material.color.set(appearance?.color ?? (appearance?.texture ? '#ffffff' : surfaceColor ?? original.color));
+        if (highlighted && surfaceColor && !appearance?.texture) {
           material.emissive.copy(material.color).multiplyScalar(.35);
         } else {
           material.emissive.set(highlighted ? '#125e69' : '#000000');

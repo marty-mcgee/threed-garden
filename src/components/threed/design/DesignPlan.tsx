@@ -5,7 +5,7 @@ import type { DesignModelSelection, SaveDesignModel } from './DesignModelPropert
 
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode, type SetStateAction, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Copy, Group, Ungroup, Scissors, Link2, Unlink2, CircleMinus, Check, Eye, EyeOff, Focus, Maximize, RotateCcw, Tags, Ruler, MousePointer2, Info, Layers, type LucideIcon } from 'lucide-react';
+import { Copy, Group, Ungroup, Scissors, Link2, Unlink2, CircleMinus, Check, Lock, Unlock, Eye, EyeOff, Focus, Maximize, RotateCcw, Tags, Ruler, MousePointer2, Info, Layers, type LucideIcon } from 'lucide-react';
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu';
 import { WallCutoutEditor } from './WallCutoutEditor';
 import { DesignAction } from './DesignAction';
@@ -41,7 +41,7 @@ interface Props {
   onGroupChange?: (groups: ThreeDGroup[]) => void;
   onMixedMove?: (doc: DesignDocument, ids: string[], dx: number, dz: number) => void;
   selectAllRequest?: number;
-  placedModelIds?: string[]; selectedModel?: DesignModelSelection | null; onSaveModel?: SaveDesignModel; modelBusy?: boolean; visibleLevelIds?: string[]; onToggleLevel?: (id: string) => void; contextActions?: DesignContextGroup[]; showObjectLabels?: boolean; onShowObjectLabelsChange?: (show: boolean) => void; showMeasurements?: boolean; onShowMeasurementsChange?: (show: boolean) => void; selectedModelId?: string | null; modelImages?: ModelPlanImage[]; terrain?: ProjectTerrainSurface | null; metersPerSceneUnit?: number; onModelSelect?: (id: string) => void; measurementUnits?: 'imperial' | 'metric'; frameRequest?: { id: string; sequence: number } | null; drawingActions?: (groupControls: ReactNode) => ReactNode; planView?: PlanView; onViewChange?: (view: PlanView) => void; toolbarHost?: HTMLDivElement | null; embedded?: boolean; active?: boolean; disabled?: boolean; document: DesignDocument; displayDocument?: DesignDocument; activeLevelId: string; selected: string | null; tool: DesignTool; gridSnap: boolean;
+  placedModelIds?: string[]; selectedModel?: DesignModelSelection | null; onSaveModel?: SaveDesignModel; modelBusy?: boolean; lockedLevelIds?: string[]; onToggleLock?: (id: string) => void; visibleLevelIds?: string[]; onToggleLevel?: (id: string) => void; contextActions?: DesignContextGroup[]; showObjectLabels?: boolean; onShowObjectLabelsChange?: (show: boolean) => void; showMeasurements?: boolean; onShowMeasurementsChange?: (show: boolean) => void; selectedModelId?: string | null; modelImages?: ModelPlanImage[]; terrain?: ProjectTerrainSurface | null; metersPerSceneUnit?: number; onModelSelect?: (id: string) => void; measurementUnits?: 'imperial' | 'metric'; frameRequest?: { id: string; sequence: number } | null; drawingActions?: (groupControls: ReactNode) => ReactNode; planView?: PlanView; onViewChange?: (view: PlanView) => void; toolbarHost?: HTMLDivElement | null; embedded?: boolean; active?: boolean; disabled?: boolean; document: DesignDocument; displayDocument?: DesignDocument; activeLevelId: string; selected: string | null; tool: DesignTool; gridSnap: boolean;
   onSelect: (id: string | null) => void; onCommit: (doc: DesignDocument) => void;
   onPreview: (doc: DesignDocument | null) => void; onMessage: (text: string) => void;
   onDrawComplete: (id: string) => void; cancelToken: number }
@@ -190,7 +190,7 @@ function planDimensionChains(points: PlanPoint[], scale: number, units: 'imperia
   });
 }
 
-export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds, onGroupChange, onMixedMove, selectAllRequest = 0, selectedModel, onSaveModel, modelBusy = false, visibleLevelIds, onChooseLevel, onMoveToLevel, movedLevelSelection, onToggleLevel, onOpenDetailsCard, contextActions = [], showObjectLabels, onShowObjectLabelsChange, showMeasurements, onShowMeasurementsChange, selectedModelId, modelImages = [], terrain, getElevationCamera, metersPerSceneUnit = 1, onModelSelect, measurementUnits = 'imperial', frameRequest, drawingActions, planView, onViewChange, toolbarHost, embedded = false, active: enabled = true, disabled = false, document: doc, displayDocument = doc, activeLevelId, selected, tool, gridSnap, onSelect, onCommit, onPreview, onMessage, onDrawComplete, cancelToken }: Props) {
+export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds, onGroupChange, onMixedMove, selectAllRequest = 0, selectedModel, onSaveModel, modelBusy = false, lockedLevelIds = [], onToggleLock, visibleLevelIds, onChooseLevel, onMoveToLevel, movedLevelSelection, onToggleLevel, onOpenDetailsCard, contextActions = [], showObjectLabels, onShowObjectLabelsChange, showMeasurements, onShowMeasurementsChange, selectedModelId, modelImages = [], terrain, getElevationCamera, metersPerSceneUnit = 1, onModelSelect, measurementUnits = 'imperial', frameRequest, drawingActions, planView, onViewChange, toolbarHost, embedded = false, active: enabled = true, disabled = false, document: doc, displayDocument = doc, activeLevelId, selected, tool, gridSnap, onSelect, onCommit, onPreview, onMessage, onDrawComplete, cancelToken }: Props) {
   const [connectFloors, setConnectFloors] = useState(true);
   const [splitStart, setSplitStart] = useState<string | null>(null);
   const [connectWalls, setConnectWalls] = useState(true);
@@ -205,6 +205,8 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
   const measurementsVisible = showMeasurements ?? localMeasurements;
   const toggleMeasurements = () => { const next = !measurementsVisible; if (onShowMeasurementsChange) onShowMeasurementsChange(next); else setLocalMeasurements(next); };
   const visible = visibleLevelsDocument(displayDocument, shownLevels), active = levelDocument(doc, activeLevelId);
+  const editable = lockedLevelIds.length ? visibleLevelsDocument(doc, doc.levels.filter(level => !lockedLevelIds.includes(level.id)).map(level => level.id)) : doc;
+  const editableIds = new Set([...editable.walls, ...editable.floors, ...editable.roofs, ...editable.openings, ...editable.roofOpenings, ...(editable.stairs ?? [])].map(item => item.id));
   const svg = useRef<SVGSVGElement>(null), patternId = useId();
   const [localView, setLocalView] = useState<PlanView>({ x: 80, y: 80, scale: 45 });
   const view = planView ?? localView;
@@ -238,13 +240,13 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
   }, [movedLevelSelection]);
   useEffect(() => {
     if (!groupSelectionRequest) return;
-    setBoxed(new Set(groupSelectionRequest.entityIds));
+    setBoxed(new Set(groupSelectionRequest.entityIds.filter(id => editableIds.has(id))));
     setModelIds(groupSelectionRequest.markerIds);
   }, [groupSelectionRequest]);
   useEffect(() => {
     if (selectAllRequest === lastSelectAll.current) return;
     lastSelectAll.current = selectAllRequest;
-    setBoxed(new Set([...doc.walls, ...doc.floors, ...doc.roofs, ...doc.openings, ...doc.roofOpenings, ...(doc.stairs ?? [])].map(item => item.id)));
+    setBoxed(new Set(editableIds));
     setModelIds(placedModelIds ?? modelImages.map(image => image.id));
   }, [selectAllRequest]);
   const groupSelected = (id: string) => tool === 'objects' && boxed.has(id);
@@ -438,7 +440,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
     }
     for (const opening of visible.openings) if (ids.has(opening.wallId)) ids.add(opening.id);
     for (const opening of visible.roofOpenings) if (ids.has(opening.roofId)) ids.add(opening.id);
-    setBoxed(ids);
+    setBoxed(new Set([...ids].filter(id => editableIds.has(id))));
     const models = modelImages.filter(image => modelPoints([image]).every(contained));
     setModelIds(models.map(image => image.id));
     onMessage(ids.size || models.length ? 'Drag a highlighted object to move the selection.' : 'No Design objects enclosed.');
@@ -533,6 +535,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
     if (!enabled || gesture.current || (event.button !== 0 && event.button !== 1) || local(event).x < RULER_SIZE || local(event).y < RULER_SIZE) return;
     event.preventDefault(); svg.current?.focus();
     const point = pointer(event), target = (event.target as Element).closest('[data-entity]'), targetId = target?.getAttribute('data-entity') ?? null;
+    if (targetId && lockedLevelIds.length && !editableIds.has(targetId) && event.button === 0 && !event.altKey && tool !== 'pan') return;
     // A transient drawing/placement preview is still blank canvas, not a saved object.
     const entityId = targetId && [...active.walls, ...active.floors, ...active.roofs, ...active.openings, ...active.roofOpenings, ...(active.stairs ?? [])].some(entity => entity.id === targetId) ? targetId : null;
     // Rendered levels can differ from the drawing level. Activate a visible saved
@@ -1040,7 +1043,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
             ids.add(host);
             for (const opening of visible.openings) if (opening.wallId === host) ids.add(opening.id);
             for (const opening of visible.roofOpenings) if (opening.roofId === host) ids.add(opening.id);
-            setBoxed(ids);
+            setBoxed(new Set([...ids].filter(id => editableIds.has(id))));
           } else if (click && active.pickedModel) {
             setModelIds([...new Set([...modelIds, active.pickedModel])]);
           } else finishBox(active.boxStart, screenToPlan(release, active.view));
@@ -1221,7 +1224,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
     const entityId = target.closest('[data-entity]')?.getAttribute('data-entity') ?? null;
     const modelId = target.closest('[data-plan-model]')?.getAttribute('data-plan-model')
       ?? target.getAttribute('data-model-resize');
-    const designHit = entityId && entityPoints(doc, entityId).length && entityPoints(visible, entityId).length ? entityId : null;
+    const designHit = entityId && editableIds.has(entityId) && entityPoints(doc, entityId).length && entityPoints(visible, entityId).length ? entityId : null;
     const modelHit = modelId && displayedImages.some(image => image.id === modelId) ? modelId : null;
     if (selectionCount > 0 && (
       (designHit && boxed.has(designHit)) || (modelHit && modelIds.includes(modelHit)) || target.closest('[data-selection-handle]')
@@ -1572,7 +1575,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
         const VisibilityIcon = isVisible ? Eye : EyeOff;
         return <div key={level.id} role="group" aria-label={level.name}
           className={`flex shrink-0 items-center rounded-md border ${isActive ? 'border-cyan-600 bg-cyan-100 text-cyan-900 dark:border-cyan-400 dark:bg-cyan-400/20 dark:text-cyan-100' : 'border-border'}`}>
-          <Button type="button" size="sm" variant="ghost" disabled={disabled || !onChooseLevel}
+          <Button type="button" size="sm" variant="ghost" disabled={disabled || !onChooseLevel || lockedLevelIds.includes(level.id)}
             className={`h-7 gap-1.5 rounded-r-none px-2 text-xs ${isVisible ? '' : 'text-muted-foreground hover:text-muted-foreground disabled:opacity-100'}`}
             aria-current={isActive ? 'true' : undefined} aria-label={`Set ${level.name} as active Level`}
             title={`Edit ${level.name}`} onClick={() => onChooseLevel?.(level.id)}>
@@ -1585,6 +1588,11 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
             onClick={() => onToggleLevel(level.id)}>
             <VisibilityIcon aria-hidden="true" className={isVisible ? 'size-3.5' : 'size-3.5 text-muted-foreground'} />
           </Button>
+          {onToggleLock && <Button type="button" size="icon" variant="ghost" className="size-7 border-l border-current/20" disabled={disabled}
+            aria-label={`Lock ${level.name}`} aria-pressed={lockedLevelIds.includes(level.id)}
+            title={`${lockedLevelIds.includes(level.id) ? 'Unlock' : 'Lock'} ${level.name}`} onClick={() => onToggleLock(level.id)}>
+            {lockedLevelIds.includes(level.id) ? <Lock className="size-3.5" /> : <Unlock className="size-3.5 text-muted-foreground" />}
+          </Button>}
         </div>;
       })}
     </nav>}

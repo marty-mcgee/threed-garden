@@ -85,6 +85,19 @@ const planColors = {
 } as const;
 
 export type PlanObject = DesignWall | DesignFloor | DesignRoof | DesignOpening | DesignRoofOpening | DesignStairs;
+export const designSurfaceFinishes = {
+  wall: 'Horizontal siding',
+  roof: 'Staggered shingles',
+  deck: 'Wood planks',
+  patio: 'Paving stones',
+} as const;
+
+export function defaultSurfaceFinish(entity: PlanObject): keyof typeof designSurfaceFinishes | undefined {
+  if ('start' in entity) return 'wall';
+  if ('pitch' in entity) return 'roof';
+  if ('surface' in entity && (entity.surface === 'deck' || entity.surface === 'patio')) return entity.surface;
+}
+
 export function planObjectColor(entity: PlanObject): string {
   const kind = 'wallId' in entity || 'roofId' in entity ? entity.kind
     : 'start' in entity ? 'wall' : 'pitch' in entity ? 'roof' : 'anchor' in entity ? 'stairs' : entity.surface ?? 'floor';
@@ -554,6 +567,15 @@ export function levelDocument(doc: DesignDocument, levelId: string): DesignDocum
     ...(doc.stairs && { stairs: doc.stairs.filter(stair => stair.levelId === levelId) }),
     roofOpenings: doc.roofOpenings.filter(opening => roofIds.has(opening.roofId)), openings: doc.openings.filter(opening => hosts.has(opening.wallId)) });
 }
+/** Compare Level-owned geometry, including shared nodes and hosted openings. */
+export function changesLockedLevels(before: DesignDocument, after: DesignDocument, locked: readonly string[]): boolean {
+  function contents(doc: DesignDocument, id: string) {
+    const { nodes, walls, floors, roofs, openings, roofOpenings, stairs } = levelDocument(doc, id);
+    return JSON.stringify([doc.levels.find(level => level.id === id), nodes, walls, floors, roofs, openings, roofOpenings, stairs ?? []]);
+  }
+  return before !== after && locked.some(id => contents(before, id) !== contents(after, id));
+}
+
 /** Move the Level's shared plan nodes and its elevation as a single Design edit. */
 export function moveLevel(doc: DesignDocument, levelId: string, offset: PlanPoint & { y: number }): DesignDocument {
   const level = doc.levels.find(item => item.id === levelId);

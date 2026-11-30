@@ -1184,7 +1184,7 @@ console.log('PASS: Design context menu named/icon actions, active/disabled state
   });
   const editor = ts.createSourceFile('DesignEditor.tsx', fs.readFileSync('src/components/threed/design/DesignEditor.tsx', 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const declarations = editor.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'DesignEditor').body.statements;
-  const levelHandlers = declarations.filter(node => ts.isFunctionDeclaration(node) && node.name?.text === 'chooseLevel'
+  const levelHandlers = declarations.filter(node => ts.isFunctionDeclaration(node) && ['chooseLevel', 'toggleLock'].includes(node.name?.text)
     || ts.isVariableStatement(node) && node.declarationList.declarations.some(decl => decl.name.getText(editor) === 'toggleLevel'));
   const activeExpression = declarations.filter(ts.isVariableStatement).flatMap(node => Array.from(node.declarationList.declarations))
     .find(decl => decl.name.getText(editor) === 'activeLevelId').initializer.getText(editor);
@@ -1203,17 +1203,21 @@ console.log('PASS: Design context menu named/icon actions, active/disabled state
   assert.deepEqual(plain(normalize({ visibleLevelIds: [] }).visibleLevelIds), [], 'An explicitly empty view remains empty');
   const owner = {
     doc,
+    get lockedLevelIds() { return workspace.lockedLevelIds ?? []; },
+    canSave: true, importing: false, saving: false, setLevelMoveRequest() {},
     get activeLevelId() { return f.props.activeLevelId; },
     get visibleLevelIds() { return f.props.visibleLevelIds; },
     changeWorkspace(patch) {
       workspace = normalize(patch);
       const view = {
+        lockedLevelIds: workspace.lockedLevelIds ?? [],
         levelChoice: workspace.levelId,
         visibleLevelIds: workspace.visibleLevelIds,
         doc,
       };
       f.update({
         activeLevelId: vm.runInNewContext(activeExpression, view),
+        lockedLevelIds: view.lockedLevelIds,
         visibleLevelIds: workspace.visibleLevelIds,
       });
     },
@@ -1222,12 +1226,13 @@ console.log('PASS: Design context menu named/icon actions, active/disabled state
     setTool: tool => f.update({ tool }),
     setMessage() {},
   };
-  const handlers = vm.runInNewContext(compile(levelHandlers.map(node => node.getText(editor)).join('\n') + '\n;({ chooseLevel, toggleLevel })'), owner);
+  const handlers = vm.runInNewContext(compile(levelHandlers.map(node => node.getText(editor)).join('\n') + '\n;({ chooseLevel, toggleLevel, toggleLock })'), owner);
   const f = fixture({
     document: doc,
     visibleLevelIds: ['ground'],
     onChooseLevel: handlers.chooseLevel,
     onToggleLevel: handlers.toggleLevel,
+    onToggleLock: handlers.toggleLock,
   });
   const nav = () => flatten(f.tree).find(node => node.props?.['aria-label'] === 'Design levels');
   const button = label => {
@@ -1239,6 +1244,22 @@ console.log('PASS: Design context menu named/icon actions, active/disabled state
   const eye = level => button(`Show ${level} in 2D and 3D`);
   const ground = doc.levels[0].name;
   const wallShown = () => flatten(f.tree).some(node => node.props?.['data-entity'] === 'w0');
+  button('Lock ' + ground).onClick();
+  assert(name(ground).disabled && wallShown());
+  assert.equal(f.props.activeLevelId, '');
+  assert.deepEqual(plain(load(service + 'workspace-state.ts').parseDesignWorkspace(workspace).lockedLevelIds), ['ground']);
+  assert(document.changesLockedLevels(doc, { ...doc, walls: [] }, ['ground']));
+  const shifted = { ...doc, nodes: doc.nodes.map(node => ({ ...node, x: node.x + 1 })) };
+  assert(document.changesLockedLevels(doc, shifted, ['ground']), 'Moving even one shared locked corner is an edit.');
+  assert(!document.changesLockedLevels(doc, { ...doc, levels: doc.levels.map(level => level.id === 'upper' ? { ...level, elevation: 8 } : level) }, ['ground']));
+  name(ground).onClick();
+  assert.equal(f.props.activeLevelId, '', 'A locked Level cannot be activated.');
+  f.update({ tool: 'wall' });
+  const beforeLockedDraw = f.calls.commit.length;
+  f.click(290, 160);
+  f.click(335, 160);
+  assert.equal(f.calls.commit.length, beforeLockedDraw, 'A visible locked Level cannot receive new Walls.');
+  button('Lock ' + ground).onClick();
   assert.equal(name(ground)['aria-current'], 'true');
   assert.equal(eye(ground)['aria-pressed'], true);
   assert.equal(eye('Upper')['aria-pressed'], false);

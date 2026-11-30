@@ -10,7 +10,7 @@ import { sceneUnitsPerMetre } from '@/libraries/services/threed/scene-units';
 /** Fixed surfaces use the same triangulated solids as the renderer, including apertures. */
 export function buildDesignColliders(document: DesignDocument, metersPerSceneUnit: number) {
   const scale = sceneUnitsPerMetre(metersPerSceneUnit);
-  const owner = new DesignGeometryCache();
+  const owner = new DesignGeometryCache('collision');
   const result: { id: string; vertices: Float32Array; indices: Uint32Array }[] = [];
   try {
     owner.update(document, null);

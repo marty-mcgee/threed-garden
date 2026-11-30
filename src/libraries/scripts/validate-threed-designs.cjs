@@ -369,7 +369,7 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  assert.match(feedback,/did not confirm/);assert(architecture.architectureIsDirty(drafts.current.get('15')));
  // Latest editor state -> actual client Save -> PUT transaction -> GET -> session -> actual Dashboard hydration.
  const multimediaSection = 'threed:details:v1:assets:15:multimedia';
- drafts.current.set('15',{...draft,workspace:{...workspace.defaultDesignWorkspace(),plan:{x:-321,y:224,scale:73},showMeasurements:true,visibleLevelIds:[],selectedEntityId:'door',split:62,sections:{'design:properties':false,[multimediaSection]:false}}});
+ drafts.current.set('15',{...draft,workspace:{...workspace.defaultDesignWorkspace(),plan:{x:-321,y:224,scale:73},showMeasurements:true,visibleLevelIds:[],lockedLevelIds:['ground'],selectedEntityId:'door',split:62,sections:{'design:properties':false,[multimediaSection]:false}}});
  context.overlayPositions={details:{x:0.7,y:0.2}};
  context.projectConfigurationRef.current={projectId:'15',stamp:configuration.projectConfigurationStamp(stored.config)};
  context.fetch=async(url,options)=>{body=JSON.parse(options.body);const result=await save(request(body));return {ok:result.status===200,status:result.status,json:async()=>result.body};};
@@ -382,6 +382,7 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  const hydration={};const restored=await hydrateDashboard(loaded.session,fresh,'15',hydration);
  assert.deepEqual(JSON.parse(JSON.stringify(loaded.session.savedViewState.multimedia)),{open:true,albumId:28,trackId:71,reference:savedFileOverlay},'Multimedia state survives the actual mocked PUT/GET/session roundtrip');
  assert.equal(hydration.setMultimediaProjectId,'15','Dashboard restores the saved open Multimedia overlay');
+ assert.deepEqual(Array.from(restored.workspace.lockedLevelIds), ['ground'], 'Level locks survive Project Save and reopen.');
  assert.equal(restored.workspace.sections[multimediaSection],false,'The Project Assets Multimedia section restores closed independently of the overlay.');
  assert.equal(JSON.stringify(inventory.architectureAssets(restored.history.present)),JSON.stringify(inventory.architectureAssets(source)),'Assets reconstruct from the actual mocked Project Save/GET/hydration roundtrip.');
  assert.equal(JSON.stringify(restored.history.present),JSON.stringify(source));assert(!architecture.architectureIsDirty(restored));
@@ -418,6 +419,63 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  fresh.current.set('16',architecture.projectArchitectureDraft());await hydrateDashboard({...loaded.session,architecture:undefined},fresh,'16');
  assert.equal(inventory.architectureAssets(fresh.current.get('16').history.present).length,0,'Project switch must not leak inventory.');
  assert.equal(fresh.current.get('15'),newer);assert.equal(fresh.current.get('16').history.present.walls.length,0);assert(!architecture.architectureIsDirty(fresh.current.get('16')));
+
+ // Execute the editor action on a hidden, locked source, then save and reopen the active copy.
+ let current = restored;
+ const editorPath = 'src/components/threed/design/DesignEditor.tsx';
+ const editor = {
+   ...history,
+   ...workspace,
+   duplicateDesignLevel: architecture.duplicateDesignLevel,
+   changesLockedLevels: document.changesLockedLevels,
+   get doc() { return current.history.present; },
+   get history() { return current.history; },
+   get levelChoice() { return current.workspace.levelId; },
+   get lockedLevelIds() { return current.workspace.lockedLevelIds; },
+   get visibleLevelIds() { return current.workspace.visibleLevelIds; },
+   active: true,
+   canSave: true,
+   saving: false,
+   importing: false,
+   levelCopyByHistoryStep: new WeakMap(),
+   moveByHistoryStep: new WeakMap(),
+   groupsByHistoryStep: new WeakMap(),
+   crypto: require('node:crypto').webcrypto,
+   cancel() {},
+   setSelected() {},
+   setTool() {},
+   setError() {},
+   setMessage() {},
+   updateDraft(update) { current = architecture.reconcileArchitectureSelection(update(current)); },
+ };
+ const actions = vm.runInNewContext(compile([functionSource(editorPath, 'copyLevel'), functionSource(editorPath, 'stepHistory'), '({copyLevel, stepHistory})'].join('\n')), editor);
+ actions.copyLevel('ground', 'Second Floor', 3);
+ const copiedDocument = current.history.present;
+ const copyId = copiedDocument.levels.at(-1).id;
+ assert(architecture.architectureIsDirty(current));
+ assert.equal(current.workspace.levelId, copyId);
+ assert.deepEqual(Array.from(current.workspace.visibleLevelIds), [copyId]);
+ assert.deepEqual(Array.from(current.workspace.lockedLevelIds), ['ground']);
+ actions.stepHistory(false);
+ assert.equal(JSON.stringify(current.history.present), JSON.stringify(restored.history.present));
+ assert.deepEqual(Array.from(current.workspace.visibleLevelIds), []);
+ actions.stepHistory(true);
+ assert.equal(current.workspace.levelId, copyId);
+ assert.deepEqual(Array.from(current.workspace.visibleLevelIds), [copyId]);
+ drafts.current.set('15', current);
+ context.projectConfigurationRef.current = { projectId: '15', stamp: configuration.projectConfigurationStamp(stored.config) };
+ await callback();
+ assert.equal(feedback, '');
+ const copyResponse = await get({ url: 'http://local/api/map/threed?projectId=15' });
+ const copySession = session.buildThreeDProjectSession(copyResponse.body, '15');
+ assert(copySession.success);
+ const copyDraft = await hydrateDashboard(copySession.session, { current: new Map() }, '15');
+ assert.equal(JSON.stringify(copyDraft.history.present), JSON.stringify(copiedDocument));
+ assert.equal(copyDraft.workspace.levelId, copyId);
+ assert.deepEqual(Array.from(copyDraft.workspace.visibleLevelIds), [copyId]);
+ assert.deepEqual(Array.from(copyDraft.workspace.lockedLevelIds), ['ground']);
+ assert(!architecture.architectureIsDirty(copyDraft));
+ console.log('PASS: Duplicate Level from a locked, hidden source, activation, Undo/Redo and Project Save/reopen. Mocked persistence.');
 }
 const model={markerId:'model-20',moduleType:'models',assetId:20,name:'Existing Model',position:{x:10,y:0,z:5},positionSource:'project',isVisible:true,isActive:true,data:{rotationY:25,scale:2,filePath:'saved.glb',materials:{map:'saved.png'}},metadata:{keep:'settings'}};
 const savedViewPreset={id:'room-view',name:'Room view',position:{x:10,y:8,z:12},target:{x:4,y:0,z:4},layers:['models','designs'],createdAt:'2026-10-09T00:00:00.000Z'};
@@ -845,7 +903,15 @@ async function run(){
      return texture;
    }
  }
- const geometry=load(root+'geometry.ts',{'three':{...THREE, TextureLoader:FixtureTextureLoader},'three/examples/jsm/utils/BufferGeometryUtils.js':merge,'./document':document});
+ const geometry=load(root+'geometry.ts',{
+   three: { ...THREE, TextureLoader: FixtureTextureLoader },
+   'three/examples/jsm/utils/BufferGeometryUtils.js': merge,
+   './document': document,
+   './surface-texture': load(root+'surface-texture.ts', {
+     three: THREE,
+     './document': document,
+   }),
+ });
  const cache=new geometry.DesignGeometryCache();cache.update(reopened.session.architecture.document,'door');
  const world=new THREE.Scene(),existing=new THREE.Mesh(new THREE.BoxGeometry(1,1,1));existing.position.set(10,0,5);world.add(existing);cache.group.scale.setScalar(1/reopened.session.metersPerSceneUnit);world.add(cache.group);world.updateMatrixWorld(true);
  const wall=cache.group.getObjectByName('w1');assert(wall);const bounds=new THREE.Box3().setFromObject(wall);assert(Math.abs(bounds.max.x-10.25)<.01,'A 10 ft room must occupy 10 Scene units plus half-wall thickness.');
@@ -890,6 +956,16 @@ async function run(){
    assert.ok(Math.abs(surfaceMesh.geometry.boundingBox.max.y - (3 + elevation)) < 1e-5);
    assert.ok(Math.abs(surfaceMesh.geometry.boundingBox.min.y - (3 + elevation - floor.thickness)) < 1e-5);
    const solid = surfaceMesh.geometry;
+   if (surface === 'driveway') {
+     assert.equal(surfaceMesh.material.map, null);
+   } else {
+     assert(surfaceMesh.material.map?.isDataTexture, surface + ' should use its built-in finish.');
+     cache.update({ ...outdoor, floors: [floor] }, 'floor');
+     const { color: base, emissive: glow } = surfaceMesh.material;
+     assert(glow.r > 0);
+     assert(Math.abs(glow.g / glow.r - base.g / base.r) < 1e-5, 'Selection preserves the finish tint.');
+     assert(Math.abs(glow.b / glow.r - base.b / base.r) < 1e-5, 'Selection preserves the finish tint.');
+   }
    const appearance = { color: '#223344', texture: textureUrl, transparency: 40 };
    cache.update({ ...outdoor, floors: [{ ...floor, appearance }] }, null, undefined, true, true, 75);
    assert.equal(surfaceMesh.material.color.getHexString(), '223344');

@@ -10,7 +10,7 @@ import { DesignColorPicker } from './DesignColorPicker';
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
-import { Activity, Eye, Settings2, SlidersHorizontal, Building2, Scissors, SquareDashed, BoxSelect, House, DoorOpen, Download, Group, Layers, LockKeyhole, MousePointer2, Move, PanelsTopLeft, Pentagon, PencilRuler, Plus, Redo2, Trash2, Undo2, Upload, Loader2, Fence, BrickWall, Footprints } from 'lucide-react';
+import { Activity, Copy, Eye, Settings2, SlidersHorizontal, Building2, Scissors, SquareDashed, BoxSelect, House, DoorOpen, Download, Group, Layers, LockKeyhole, MousePointer2, Move, PanelsTopLeft, Pentagon, PencilRuler, Plus, Redo2, Trash2, Undo2, Upload, Loader2, Fence, BrickWall, Footprints } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -18,6 +18,7 @@ import { DetailsSectionScope, PersistentDetails } from '@/components/map/details
 import { defaultDesignWorkspace, reconcileDesignLevels, type ProjectDesignWorkspaceState } from '@/libraries/services/threed/design/workspace-state';
 import { DesignImportDialog } from './DesignImportDialog';
 import { DesignMoveToLevelDialog, type DesignHostedOpeningMove } from './DesignMoveToLevelDialog';
+import { DesignDuplicateLevelDialog } from './DesignDuplicateLevelDialog';
 import { DesignAction } from './DesignAction';
 import { DesignFieldHelp } from './DesignFieldHelp';
 import { DesignDetailsCard } from './DesignDetailsCard';
@@ -27,9 +28,9 @@ import { defaultOpeningSnapMetres } from '@/libraries/services/threed/design/ope
 import type { MeasurementUnits } from '@/libraries/services/project/measurement-units';
 import { DesignPlan, type DesignTool } from './DesignPlan';
 import { commitDesign, redoDesign, undoDesign, type DesignHistory } from '@/libraries/services/threed/design/history';
-import { architectureIsDirty, importProjectArchitecture, projectArchitectureDraft, reconcileArchitectureSelection, type ProjectArchitectureDraft } from '@/libraries/services/threed/design/project-architecture';
+import { architectureIsDirty, duplicateDesignLevel, importProjectArchitecture, projectArchitectureDraft, reconcileArchitectureSelection, type ProjectArchitectureDraft } from '@/libraries/services/threed/design/project-architecture';
 import { designOpeningMoveOptions, editObject, moveDesignOpeningToLevel, moveDesignSelectionToLevel, objectProperties, setStairOutline, setStairPosition, type DesignOpeningPlacement, type ObjectEdit } from '@/libraries/services/threed/design/object-properties';
-import { stairLayout, floorSurfaceLabel, planObjectColor, doorIsHinged, doorIsOpen, doorOperations, type DoorHingeSide, type DoorOperation, distance, entityLevelId, formatLength, INCH, moveLevel, moveNodes, parseDesign, removeEntity, removeLevel, signedArea, validateDesign, type DesignAppearance, type DesignDocument, type DesignLevel, type DesignRoof, type DesignRoofOpening } from '@/libraries/services/threed/design/document';
+import { changesLockedLevels, stairLayout, defaultSurfaceFinish, designSurfaceFinishes, floorSurfaceLabel, planObjectColor, doorIsHinged, doorIsOpen, doorOperations, type DoorHingeSide, type DoorOperation, distance, entityLevelId, formatLength, INCH, moveLevel, moveNodes, parseDesign, removeEntity, removeLevel, signedArea, validateDesign, type DesignAppearance, type DesignDocument, type DesignLevel, type DesignRoof, type DesignRoofOpening } from '@/libraries/services/threed/design/document';
 const Preview = dynamic(() => import('./DesignPreview').then(module => module.DesignPreview), { ssr: false, loading: () => <div className="h-full min-h-0 rounded border p-4 text-xs">Loading Live 3D…</div> });
 
 function Dimension({ units, label, value, onChange, positive = true }: { units: 'imperial' | 'metric'; label: string; value: number; onChange: (value: number) => void; positive?: boolean }) {
@@ -134,6 +135,7 @@ interface LevelMoveRequest {
 }
 const groupsByHistoryStep = new WeakMap<DesignDocument, { before: ThreeDGroup[]; after: ThreeDGroup[] }>();
 const moveByHistoryStep = new WeakMap<DesignDocument, ModelMove>();
+const levelCopyByHistoryStep = new WeakMap<DesignDocument, { previousId: string; copyId: string }>();
 
 export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelBusy = false, selectedModelId, modelImages, terrain, metersPerSceneUnit, onModelSelect, frameRequest, active = true, canSave = true, detailsCard, scene, onActionsBusyChange }: DesignEditorProps = {}) {
   const controlsHost = useRef<HTMLDivElement>(null);
@@ -176,6 +178,7 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
       return { ...current, workspace: { ...state, sections: { ...state.sections, [`threed:details:v1:design:${scene.projectId}:selected-properties`]: true } } };
     });
   }, [selectedModel?.id, scene?.projectId, updateDraft]);
+  const lockedLevelIds = workspace.lockedLevelIds ?? [];
   const units = workspace.measurementUnits ?? 'imperial';
   const displayLength = (value: number) => units === 'metric' ? `${Number(value.toFixed(4))} m` : formatLength(value);
   const gridSnap = workspace.gridSnap, showRoofs = workspace.showRoofs, levelChoice = workspace.levelId, showAllLevels = workspace.showAllLevels;
@@ -204,9 +207,11 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   const [message, setMessage] = useState('Ready to draw.'), [error, setError] = useState('');
   const [importing, setImporting] = useState(false);
   const [levelMoveRequest, setLevelMoveRequest] = useState<LevelMoveRequest | null>(null);
+  const [copyingLevel, setCopyingLevel] = useState(false);
   const [movedLevelSelection, setMovedLevelSelection] = useState<ReadonlySet<string>>();
   const [groupSelectionRequest, setGroupSelectionRequest] = useState<ThreeDGroup>();
   useEffect(() => {
+    setCopyingLevel(false);
     setLevelMoveRequest(null);
     setMovedLevelSelection(undefined);
     setGroupSelectionRequest(undefined);
@@ -221,7 +226,18 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   }, []);
   const doc = history.present, displayed = preview ?? doc, dirty = architectureIsDirty(draft);
   const visibleLevelIds = workspace.visibleLevelIds ?? (showAllLevels ? doc.levels.map(level => level.id) : [levelChoice]);
-  const activeLevelId = visibleLevelIds.length ? levelChoice : '';
+  const activeLevelId = visibleLevelIds.includes(levelChoice) && !lockedLevelIds.includes(levelChoice) ? levelChoice : visibleLevelIds.find(id => !lockedLevelIds.includes(id)) ?? '';
+  function toggleLock(id: string) {
+    if (!canSave || importing || saving) return;
+    cancel();
+    setSelected(null);
+    setLevelMoveRequest(null);
+    setTool('select');
+    changeWorkspace({
+      visibleLevelIds,
+      lockedLevelIds: lockedLevelIds.includes(id) ? lockedLevelIds.filter(item => item !== id) : [...lockedLevelIds, id],
+    });
+  }
   const toggleLevel = (id: string) => {
     cancel();
     const hiding = visibleLevelIds.includes(id);
@@ -231,10 +247,11 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   const level = doc.levels.find(level => level.id === activeLevelId);
   useEffect(() => {
     const selectedLevel = selected ? entityLevelId(doc, selected) : undefined;
+    if (selectedLevel && lockedLevelIds.includes(selectedLevel)) { setSelected(null); return; }
     if (active && selectedLevel && selectedLevel !== activeLevelId) {
       setLevelChoice(selectedLevel); setCancelToken(value => value + 1); setPreview(null); setTool('select');
     }
-  }, [active, selected, doc, activeLevelId, setLevelChoice]);
+  }, [active, selected, doc, activeLevelId, setLevelChoice, lockedLevelIds, setSelected]);
   useEffect(() => {
     if (active && selected) controlsHost.current?.scrollTo({ left: 0, top: 0 });
   }, [active, selected]);
@@ -246,13 +263,15 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
     const unload = (event: BeforeUnloadEvent) => { if (dirtyRef.current || owner.current?.saving) { event.preventDefault(); event.returnValue = ''; } };
     window.addEventListener('beforeunload', unload); return () => window.removeEventListener('beforeunload', unload);
   }, []);
-  const previewUpdate = useCallback((value: DesignDocument | null) => setPreview(value), []);
+  const previewUpdate = useCallback((value: DesignDocument | null) => setPreview(value && changesLockedLevels(doc, value, lockedLevelIds) ? null : value), [doc, lockedLevelIds]);
   const commit = useCallback((value: DesignDocument) => {
+    if (changesLockedLevels(doc, value, lockedLevelIds)) { setPreview(null); setError("Unlock the Level before editing its objects."); return false; }
     try { const valid = validateDesign(value); setHistory(state => commitDesign(state, valid)); setPreview(null); setError(''); }
-    catch (error) { setError((error as Error).message); }
-  }, [setHistory]);
+    catch (error) { setError((error as Error).message); return false; }
+  }, [setHistory, doc, lockedLevelIds]);
   const select = useCallback((id: string | null) => {
     const nextLevel = id ? entityLevelId(doc, id) : undefined;
+    if (nextLevel && lockedLevelIds.includes(nextLevel)) return;
     if (nextLevel && nextLevel !== activeLevelId) {
       setLevelChoice(nextLevel);
       setCancelToken(value => value + 1);
@@ -260,9 +279,10 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
       setTool('select');
     }
     setSelected(nextLevel ? id : null);
-  }, [doc, activeLevelId, setSelected, setLevelChoice]);
+  }, [doc, activeLevelId, setSelected, setLevelChoice, lockedLevelIds]);
   const cancel = useCallback(() => { setCancelToken(value => value + 1); setPreview(null); setMessage('Draft cancelled. Completed design geometry is retained.'); }, []);
   function chooseLevel(id: string) {
+    if (lockedLevelIds.includes(id)) return;
     const visible = visibleLevelIds.includes(id);
     if (id === activeLevelId && visible) return;
     cancel();
@@ -281,6 +301,31 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   function addLevel() {
     const next = nextLevel();
     cancel(); commit({ ...doc, levels: [...doc.levels, next] }); changeWorkspace({ levelId: next.id, visibleLevelIds: [...visibleLevelIds, next.id] }); setSelected(null); setTool('select'); setMessage('Empty level added. Set its elevation, then draw walls and floors. Other levels are retained.');
+  }
+  function copyLevel(sourceId: string, name: string, elevation: number) {
+    if (!active || !canSave || saving || importing) throw new Error('Level duplication is unavailable.');
+    const next = duplicateDesignLevel(doc, sourceId, { name, elevation }, () => crypto.randomUUID());
+    const copy = next.levels[next.levels.length - 1];
+    const nextHistory = commitDesign(history, next);
+    levelCopyByHistoryStep.set(nextHistory.present, { previousId: levelChoice, copyId: copy.id });
+    updateDraft(current => {
+      const state = current.workspace ?? defaultDesignWorkspace();
+      return {
+        ...current,
+        history: nextHistory,
+        selected: null,
+        workspace: {
+          ...state,
+          levelId: copy.id,
+          selectedEntityId: null,
+          ...(state.visibleLevelIds || !state.showAllLevels ? { visibleLevelIds: [...visibleLevelIds, copy.id] } : {}),
+        },
+      };
+    });
+    cancel();
+    setTool('select');
+    setError('');
+    setMessage(`Created ${copy.name}. Save Project to keep the new Level.`);
   }
   function deleteLevel() {
     if (!level) return;
@@ -341,6 +386,7 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
     const next = request.openingMove && target
       ? moveDesignOpeningToLevel(doc, request.openingMove.id, levelId, target)
       : moveDesignSelectionToLevel(doc, request.ids, destination, () => crypto.randomUUID());
+    if (changesLockedLevels(doc, next, lockedLevelIds)) throw new Error("Unlock the Level before moving its objects.");
     if (next === doc) return;
     const primary = request.keepBox ? null : request.openingMove?.id ?? (selected && request.ids.has(selected) ? selected : null);
     cancel();
@@ -382,6 +428,7 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   }
   function commitMixedMove(document: DesignDocument, ids: string[], dx: number, dz: number) {
     if (!scene?.onMoveModels) throw new Error('Model movement is unavailable.');
+    if (changesLockedLevels(doc, document, lockedLevelIds)) throw new Error("Unlock the Level before moving its objects.");
     const present = validateDesign(document);
     scene.onMoveModels(ids, dx, dz);
     moveByHistoryStep.set(present, { ids, dx, dz });
@@ -401,13 +448,20 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   function stepHistory(redo: boolean, keepSelection = false) {
     const step = redo ? history.future[0] : history.present;
     if (!(redo ? history.future.length : history.past.length)) return;
+    if (changesLockedLevels(doc, redo ? history.future[0] : history.past[history.past.length - 1], lockedLevelIds)) { setMessage("Unlock the Level before changing its history."); return; }
     const movement = moveByHistoryStep.get(step);
     try {
       if (movement) scene?.onMoveModels?.(movement.ids, redo ? movement.dx : -movement.dx, redo ? movement.dz : -movement.dz);
       const groups = groupsByHistoryStep.get(step);
+      const copy = levelCopyByHistoryStep.get(step);
       updateDraft(current => ({
         ...current,
         ...(groups ? { groups: redo ? groups.after : groups.before } : {}),
+        ...(copy && current.workspace ? { workspace: {
+          ...current.workspace,
+          levelId: redo ? copy.copyId : copy.previousId,
+          ...(redo && current.workspace.visibleLevelIds ? { visibleLevelIds: [...new Set([...current.workspace.visibleLevelIds, copy.copyId])] } : {}),
+        } } : {}),
         history: redo ? redoDesign(current.history) : undoDesign(current.history),
       }));
       if (!keepSelection) setSelected(null);
@@ -419,7 +473,7 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   }
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
-      if (!active || !canSave || importing || loading || levelMoveRequest) return;
+      if (!active || !canSave || importing || loading || levelMoveRequest || copyingLevel) return;
       if ((event.target as Element)?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' && (event.target as Element)?.closest?.('[aria-label="Design plan canvas"]')) {
         event.preventDefault();
@@ -462,6 +516,7 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
     }) });
   }
   const namedObject = wall ?? floor ?? roof ?? opening ?? roofOpening ?? stair;
+  const finish = namedObject && defaultSurfaceFinish(namedObject);
   const objectType = stair ? 'Stairs' : wall ? 'Wall' : floor ? floorSurfaceLabel(floor) : roof ? 'Roof'
     : roofOpening ? (roofOpening.kind === 'skylight' ? 'Skylight' : 'Roof Cutout')
     : opening ? (opening.kind === 'wall-cutout' ? 'Wall Cutout' : opening.kind === 'door' ? 'Door' : 'Window') : undefined;
@@ -504,7 +559,7 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   }
   function importFile(incoming: DesignDocument, mode: 'merge' | 'replace') {
     const next = importProjectArchitecture(doc, incoming, mode, () => crypto.randomUUID());
-    cancel(); commit(next); setLevelChoice(next.levels[mode === 'merge' ? doc.levels.length : 0].id); setSelected(null); setTool('select'); setError('');
+    cancel(); if (commit(next) === false) return; setLevelChoice(next.levels[mode === 'merge' ? doc.levels.length : 0].id); setSelected(null); setTool('select'); setError('');
     setMessage('Architecture imported. Save Project to retain these changes.');
   }
   function exportFile() {
@@ -553,8 +608,10 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   const header =     <header className="flex shrink-0 flex-wrap items-center gap-2 border-b pb-2"><div className="flex min-w-0 flex-wrap items-center gap-2"><Building2 className="h-5 w-5 text-cyan-400" /><h1 className="text-base font-semibold">ThreeD Design</h1><DesignFieldHelp label="ThreeD Design">Draw architectural content in the active Project Scene. Save Project stores editable parameters and existing Scene objects together. Export JSON makes a portable architectural backup. Wall centers and floor corners share node IDs.</DesignFieldHelp><span className="text-xs text-muted-foreground">{scene?.projectName ?? 'Local tools preview'}</span></div>
 {drawingActions()}</header>;
   const importDialog = <DesignImportDialog open={importing} onOpenChange={setImporting} onImport={importFile} />;
+  const copyLevelDialog = copyingLevel && canMoveToLevel && <DesignDuplicateLevelDialog levels={doc.levels}
+    initialSourceId={activeLevelId || levelChoice} units={units} onCopy={copyLevel} onClose={() => setCopyingLevel(false)} />;
   const levelMoveDialog = canMoveToLevel && levelMoveRequest && <DesignMoveToLevelDialog
-    levels={doc.levels} sourceLevelIds={levelMoveRequest.sourceLevelIds} selectionCount={levelMoveRequest.count}
+    levels={doc.levels.filter(item => !lockedLevelIds.includes(item.id))} sourceLevelIds={levelMoveRequest.sourceLevelIds} selectionCount={levelMoveRequest.count}
     units={units} newLevel={levelMoveRequest.newLevel} openingMove={levelMoveRequest.openingMove}
     onMove={applyLevelMove} onClose={() => setLevelMoveRequest(null)} />;
   const importStatus = <div data-testid="design-save-status" aria-live="polite" className="text-xs text-muted-foreground">{saving ? 'Saving Project...' : scene?.error ? 'Project save failed - edits retained' : dirty ? 'Unsaved Project changes' : 'No unsaved architecture changes'}{!canSave && ' / Sign in as the Project owner to edit.'}</div>;
@@ -562,7 +619,7 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
         <PersistentDetails storageId="design-name" open className="rounded-lg border border-border bg-card p-2 space-y-2" aria-label="Design and navigation"><summary className="cursor-pointer rounded px-1 py-1 hover:bg-muted focus-visible:outline-ring text-xs font-semibold"><Settings2 aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 align-middle text-sky-500 dark:text-sky-400" />Design settings</summary><ProjectMeasurementUnits value={units} onChange={measurementUnits => changeWorkspace({ measurementUnits })} /><label className="block space-y-1 text-xs">Design name<DesignNameInput name={doc.name} onCommit={name => commit({ ...doc, name })} /></label>
         </PersistentDetails><PersistentDetails storageId="levels" open className="rounded-lg border border-border bg-card p-2 space-y-2" aria-label="Levels">
           <summary className="cursor-pointer rounded px-1 py-1 hover:bg-muted focus-visible:outline-ring text-xs font-semibold"><Layers aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 align-middle text-cyan-600 dark:text-cyan-400" />Levels<DesignFieldHelp label="Levels">Choose the Level to edit. Move Level applies X, Y, and Z offsets to its Design objects together. X and Z move across the plan. Y changes the Level elevation.</DesignFieldHelp></summary>
-          <label className="block space-y-1 text-xs">Active level<select aria-label="Active level" className="h-8 w-full rounded border border-input bg-background text-foreground px-2" value={activeLevelId} disabled={importing} onChange={event => chooseLevel(event.target.value)}>{!level && <option value="" disabled>No visible Level</option>}{[...doc.levels].sort((a, b) => a.elevation - b.elevation).map(level => <option key={level.id} value={level.id}>{level.name} · {displayLength(level.elevation)}</option>)}</select></label>
+          <label className="block space-y-1 text-xs">Active level<select aria-label="Active level" className="h-8 w-full rounded border border-input bg-background text-foreground px-2" value={activeLevelId} disabled={importing} onChange={event => chooseLevel(event.target.value)}>{!level && <option value="" disabled>No editable Level</option>}{[...doc.levels].sort((a, b) => a.elevation - b.elevation).map(level => <option key={level.id} disabled={lockedLevelIds.includes(level.id)} value={level.id}>{level.name} · {displayLength(level.elevation)}</option>)}</select></label>
           {level && <>
           <label className="block space-y-1 text-xs">Level name<Input aria-label="Level name" maxLength={60} value={level.name} disabled={importing} onChange={event => commit({ ...doc, levels: doc.levels.map(item => item.id === activeLevelId ? { ...item, name: event.target.value } : item) })} /></label>
           <Dimension units={units} label="Level elevation" positive={false} value={level.elevation} onChange={value => commit({ ...doc, levels: doc.levels.map(item => item.id === activeLevelId ? { ...item, elevation: value } : item) })} />
@@ -576,7 +633,11 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
               setMessage(`Moved ${level.name}.`);
             }} />
           </>}
-          <div className="flex gap-1"><Button size="sm" variant="outline" disabled={importing || doc.levels.length >= 20} onClick={addLevel}><Plus className="mr-1 h-3 w-3" />Add Level</Button><Button size="sm" variant="outline" disabled={importing || !level || doc.levels.length === 1} onClick={deleteLevel}><Trash2 className="mr-1 h-3 w-3" />Delete Level</Button></div>
+          <div className="flex flex-wrap gap-1">
+            <Button size="sm" variant="outline" disabled={importing || doc.levels.length >= 20} onClick={addLevel}><Plus className="mr-1 h-3 w-3" />Add Level</Button>
+            <Button size="sm" variant="outline" disabled={!canMoveToLevel || doc.levels.length >= 20} onClick={() => setCopyingLevel(true)}><Copy aria-hidden="true" className="size-3.5" />Duplicate Level</Button>
+            <Button size="sm" variant="outline" disabled={importing || !level || doc.levels.length === 1} onClick={deleteLevel}><Trash2 className="mr-1 h-3 w-3" />Delete Level</Button>
+          </div>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" aria-label="Show active level in 2D and 3D" disabled={!level} checked={Boolean(level)} onChange={() => toggleLevel(activeLevelId)} />Show active level in 2D and 3D</label>
         </PersistentDetails>
         {scene && <PersistentDetails storageId="three-d-groups" className="space-y-2 rounded-lg border border-border bg-card p-2" aria-label="ThreeD Groups">
@@ -648,9 +709,10 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
             </fieldset>
             <label className="block">Texture<select className="block h-8 w-full rounded-md border border-input bg-background px-2" value={namedObject.appearance?.texture ?? ''} onFocus={loadTextures} onChange={e => {
               const { texture, ...other } = namedObject.appearance ?? {};
-              changeAppearance(e.target.value ? { ...other, texture: e.target.value } : other);
+              if (e.target.value) changeAppearance({ ...other, texture: e.target.value });
+              else changeAppearance(Object.keys(other).length ? other : undefined);
             }}>
-              <option value="">None</option>
+              <option value="">{finish ? `Default · ${designSurfaceFinishes[finish]}` : 'None'}</option>
               {namedObject.appearance?.texture && !textures.some(t => t.filePath === namedObject.appearance?.texture) && <option value={namedObject.appearance.texture}>Applied Texture</option>}
               {textures.map(t => <option key={t.filePath} value={t.filePath}>{t.textureName}</option>)}
             </select></label>
@@ -810,11 +872,12 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   </div></PersistentDetails>;
   const controls = <div ref={controlsHost} className="flex min-h-0 min-w-0 flex-col gap-2 overflow-auto overscroll-contain text-foreground [&_input]:min-w-0 [&_label]:min-w-0 [&_select]:max-w-full" data-testid="design-controls">{propertiesPanel}{statusPanel}</div>;
   const plan = <DesignPlan getElevationCamera={scene?.getElevationCamera} placedModelIds={scene?.placedModelIds} selectAllRequest={selectAllRequest} groups={draft.groups} groupSelectionRequest={groupSelectionRequest} onGroupChange={scene && canSave ? changeGroups : undefined} onMixedMove={commitMixedMove} selectedModel={selectedModel} onSaveModel={onSaveModel} modelBusy={modelBusy}
-    visibleLevelIds={visibleLevelIds} onChooseLevel={chooseLevel} onToggleLevel={toggleLevel} onOpenDetailsCard={scene?.onOpenDetailsCard}
+    lockedLevelIds={lockedLevelIds} onToggleLock={toggleLock} visibleLevelIds={visibleLevelIds} onChooseLevel={chooseLevel} onToggleLevel={toggleLevel} onOpenDetailsCard={scene?.onOpenDetailsCard}
     onMoveToLevel={canMoveToLevel ? requestLevelMove : undefined} movedLevelSelection={movedLevelSelection}
     contextActions={actionGroups} showObjectLabels={canSave ? workspace.showObjectLabels ?? true : readOnlyLabels} onShowObjectLabelsChange={showObjectLabels => { if (canSave) changeWorkspace({ showObjectLabels }); else setReadOnlyLabels(showObjectLabels); }} showMeasurements={canSave ? workspace.showMeasurements ?? false : readOnlyMeasurements} onShowMeasurementsChange={showMeasurements => { if (canSave) changeWorkspace({ showMeasurements }); else setReadOnlyMeasurements(showMeasurements); }} selectedModelId={selectedModelId} modelImages={modelImages} terrain={terrain} metersPerSceneUnit={metersPerSceneUnit} onModelSelect={onModelSelect} measurementUnits={units} frameRequest={frameRequest} embedded={Boolean(scene)} drawingActions={scene ? drawingActions : undefined} planView={workspace.plan} onViewChange={plan => changeWorkspace({ plan })} active={active} disabled={!canSave || importing} document={doc} displayDocument={displayed} activeLevelId={activeLevelId} selected={selected} tool={tool} gridSnap={gridSnap} onSelect={select} onCommit={commit} onPreview={previewUpdate} onMessage={setMessage} onDrawComplete={id => { setSelected(id); setTool('select'); }} cancelToken={cancelToken} />;
   if (scene) return <div className="threed-design-editor relative flex h-full min-h-0 min-w-0 overflow-hidden" data-testid="home-editor">
     {importDialog}
+    {copyLevelDialog}
     {levelMoveDialog}
     {showDetailsCard && createPortal(
       <DesignDetailsCard key={namedObject.id} name={namedObject.name} objectType={objectType} leftOffsetRem={detailsCard.leftOffsetRem}
@@ -840,7 +903,7 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
       {plan}
     </div>
   </div>;
-  return <div className="flex h-full min-h-0 flex-col gap-2 text-foreground" data-testid="home-editor">{header}{importDialog}{levelMoveDialog}
+  return <div className="flex h-full min-h-0 flex-col gap-2 text-foreground" data-testid="home-editor">{header}{importDialog}{levelMoveDialog}{copyLevelDialog}
     <div className="min-h-0 flex-1 overflow-y-auto"><div data-testid="home-workspace" className="grid min-h-full min-w-0 gap-3 lg:h-full lg:min-h-[560px] lg:grid-cols-[minmax(10rem,15rem)_minmax(0,1fr)]"><div className="min-h-0 min-w-0 overflow-y-auto">{propertiesPanel}</div><div data-testid="home-viewports" className="grid min-h-[560px] min-w-0 grid-rows-2 gap-3">{plan}<Preview document={displayed} selected={selected} onSelect={select} visibleLevelId={visibleLevelIds} showRoofs={showRoofs} /></div></div></div>{statusPanel}
   </div>;
 }

@@ -2,7 +2,15 @@
 
 ## Current checkpoint
 
-[v0.38.14 - ThreeD Design: Door and Window Outlines, Roofs and Color Picker](docs/releases/v0.38.14.md) is ready for manual commit and deployment from `main` at `72848b6b`. Marty confirmed production application of Design v16. All 115 CI tasks, the guarded 176-page build, file parity and the final isolated clean install passed.
+Preparing [v0.38.15 - ThreeD Design: Level Duplication, Level Locks and Surface Finishes](docs/releases/v0.38.15.md) for manual release.
+
+Design Properties → Levels → Duplicate Level copies native Design objects, shared points and hosted openings to an independently editable Level at the chosen elevation. Hidden and locked Levels are valid sources. A file-only Edge check copied a locked Level at 96 inches and verified duplicate-name handling and Cancel. Local checks also covered Undo/Redo and a mocked Project Save/reopen.
+
+The Design Canvas Level strip now has a padlock beside each visibility control. Save Project stores Level locks with the workspace. A locked Level can stay visible, while activation and geometry edits require an unlocked Level. Local checks cover locking, activation, drawing, and a mocked Project Save/reopen.
+
+The 3D Scene now gives Walls horizontal siding, Roofs staggered shingles, Decks wood planks and Patios paving stones. Existing Designs inherit the finishes on open. Each finish uses the object's color and transparency, and saved Textures take precedence. Local Three.js checks cover rotation, Texture overrides and reset. File-only Edge WebGL renders confirmed visible patterns on colored surfaces. These are working-tree changes after v0.38.14.
+
+Marty confirmed [v0.38.14 - ThreeD Design: Door and Window Outlines, Roofs and Color Picker](docs/releases/v0.38.14.md#production-status) reached production. Local `main` was at `5f82e730` when recorded. Marty also confirmed production application of Design v16. All 115 candidate CI tasks, the guarded 176-page build, file parity and the final isolated clean install passed.
 
 Design Properties and architectural DetailsCards now share an App color picker. It lists colors used by objects in the current Design and keeps saved swatches per signed-in account in this browser. Applying a color uses the existing Design Undo and Project Save flow. A file-only Edge fixture verified matching a Wall to a Roof, preserving its other appearance settings, cancelling, undoing, and reusing a saved swatch after reload at phone width.
 

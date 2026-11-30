@@ -13,6 +13,7 @@ const D = require('../services/threed/design/document.ts');
 const H = require('../services/threed/design/history.ts');
 const G = require('../services/threed/design/geometry.ts');
 const P = require('../services/threed/design/object-properties.ts');
+const { duplicateDesignLevel } = require('../services/threed/design/project-architecture.ts');
 if (previous) require.extensions['.ts'] = previous; else delete require.extensions['.ts'];
 const near = (a, b) => assert(Math.abs(a - b) < 1e-5, `${a} differs from ${b}`);
 {
@@ -495,6 +496,66 @@ assert.deepEqual(H.undoDesign(H.commitDesign(H.designHistory(apertured),D.remove
     }],
   });
   const offset = { x: 10, y: -.5, z: 5 };
+  {
+    const design = D.validateDesign({
+      ...original,
+      version: 16,
+      floors: original.floors.map(floor => floor.levelId === 'upper' ? {
+        ...floor,
+        surface: 'deck',
+        name: 'Observation Deck',
+        appearance: { color: '#694932', transparency: 20 },
+      } : floor),
+      roofOpenings: [polygon, skylight],
+    });
+    const makeId = require('node:crypto').randomUUID;
+    const destination = { name: 'Upper Copy', elevation: 7 };
+    const copy = duplicateDesignLevel(design, 'upper', destination, makeId);
+    const level = copy.levels.at(-1);
+    assert.equal(level.name, destination.name);
+    assert.equal(level.elevation, destination.elevation);
+    assert.equal(copy.version, design.version);
+    assert(!D.changesLockedLevels(design, copy, ['upper', 'ground']), 'Duplicating a locked source does not edit it or its neighbors.');
+    const src = D.levelDocument(design, 'upper'), dst = D.levelDocument(copy, level.id);
+    const collections = ['nodes', 'walls', 'floors', 'roofs', 'stairs', 'openings', 'roofOpenings'];
+    const originals = new Set(collections.flatMap(key => design[key].map(item => item.id)));
+    for (const key of collections) {
+      assert.equal(dst[key].length, src[key].length, key);
+      assert.equal(copy[key].length, design[key].length + src[key].length, key);
+      assert(dst[key].every(item => !originals.has(item.id)), key + ' copies require independent IDs');
+    }
+    assert.deepEqual(dst.nodes.map(({ x, z }) => [x, z]), src.nodes.map(({ x, z }) => [x, z]));
+    assert.deepEqual(dst.floors[0].vertices.slice(0, 2), [dst.walls[0].start, dst.walls[0].end]);
+    assert.deepEqual(dst.floors[0].vertices, dst.roofs[0].vertices);
+    assert.equal(dst.floors[0].surface, 'deck');
+    assert.equal(dst.floors[0].name, 'Observation Deck');
+    assert.deepEqual(dst.floors[0].appearance, src.floors[0].appearance);
+    assert.deepEqual(dst.stairs[0].outline, src.stairs[0].outline);
+    assert.deepEqual(D.stairFootprint(copy, dst.stairs[0]), D.stairFootprint(design, src.stairs[0]));
+    for (const [i, opening] of src.openings.entries()) {
+      const copiedHost = dst.walls[src.walls.findIndex(wall => wall.id === opening.wallId)];
+      assert.deepEqual(dst.openings[i], { ...opening, id: dst.openings[i].id, wallId: copiedHost.id });
+    }
+    for (const [i, opening] of src.roofOpenings.entries()) {
+      assert.deepEqual(dst.roofOpenings[i], { ...opening, id: dst.roofOpenings[i].id, roofId: dst.roofs[0].id });
+    }
+    assert.deepEqual(dst.stairs[0], { ...src.stairs[0], id: dst.stairs[0].id, levelId: level.id, anchor: dst.stairs[0].anchor });
+    const moved = D.moveLevel(copy, level.id, offset);
+    assert(!D.changesLockedLevels(design, moved, ['upper', 'ground']));
+    assert(D.changesLockedLevels(copy, moved, [level.id]));
+    const undo = H.undoDesign(H.commitDesign(H.designHistory(design), copy));
+    assert.deepEqual(undo.present, design);
+    assert.deepEqual(H.redoDesign(undo).present, copy);
+    const blank = D.newDesign();
+    const emptyCopy = duplicateDesignLevel(blank, blank.levels[0].id, destination, makeId);
+    assert.equal(emptyCopy.levels.length, 2);
+    assert.equal(emptyCopy.nodes.length, 0);
+    assert.equal(emptyCopy.version, blank.version);
+    assert.throws(() => duplicateDesignLevel(blank, 'missing', destination, makeId));
+    assert.throws(() => duplicateDesignLevel(blank, blank.levels[0].id, { ...destination, name: blank.levels[0].name.toUpperCase() }, makeId));
+    assert.throws(() => duplicateDesignLevel(design, 'upper', destination, () => 'upper'));
+    console.log('Passed: independent whole-Level duplication, locked source isolation, shared points, hosted openings, custom Stairs, empty Levels and Undo/Redo.');
+  }
   const translated = D.moveLevel(original, 'upper', offset);
   assert.equal(translated.version, original.version);
   assert.deepEqual(translated.levels, [original.levels[0], { ...original.levels[1], elevation: 108 * D.INCH + offset.y }]);

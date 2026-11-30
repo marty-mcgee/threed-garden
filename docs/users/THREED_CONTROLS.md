@@ -8,6 +8,8 @@ To match one Design object's finish to another, select the object and click the 
 
 **Save color** adds a favorite for your account across Projects in this browser. Choose a saved swatch to reuse it, or select it and click **Remove saved color** to remove it from the palette. You can save a swatch and then **Cancel** to keep the object's original color. Appearance also offers saved Textures, 3D Scene transparency, and **Reset appearance** to restore the native material. Cutouts have a 2D appearance and remain holes in 3D.
 
+In the 3D Scene, Walls start with horizontal siding, Roofs with staggered shingles, Decks with wood planks, and Patios with paving stones. The planks and rows of stones run parallel to the first edge you draw. **Color** tints the finish. To use another finish, select it under **Appearance → Texture**. Select **Default** there to restore the built-in pattern and keep the object's chosen color and transparency.
+
 In the Scene menu, **Show Design Transparency** enables the transparency slider for the 3D Scene. **Save Project** keeps both the switch and the percentage. Clear **Scene Default** in Appearance to enter an object transparency from 0 to 100. Check it again to inherit the Scene setting. An explicit object transparency takes precedence over the Scene percentage, including 0% (opaque). An explicit object color takes precedence over its type color. Reset appearance restores the defaults.
 
 ## Dashboard workspace header
@@ -55,7 +57,9 @@ Select one or more Design objects, then right-click a selected object or empty p
 
 In Design mode, the drawing toolbar is inside the upper-right of the 2D Canvas, clear of the X/Z rulers. The buttons stay in the same order as you draw or select. Unavailable actions are disabled. Hover or focus a button for its tooltip. Scroll the toolbar horizontally on narrower canvases to reach the remaining controls.
 
-At the bottom-left of the 2D Canvas, click a **Level name** to show it and make it active for drawing. The **Active** label and the **Active level** dropdown in Design Properties mark the same Level. Use the **eye button** to show or hide a Level in both 2D and 3D. Hidden Level names appear gray to match the crossed-out eye. Hiding the active Level switches drawing to the first visible Level in the strip. If you hide every Level, drawing pauses until you show one.
+At the bottom-left of the 2D Canvas, click a **Level name** to show it and make it active for drawing. The **Active** label and the **Active level** dropdown in Design Properties mark the same Level. Use the **eye button** to show or hide a Level in both 2D and 3D. Hidden Level names appear gray to match the crossed-out eye. Use the **padlock** beside the eye to lock or unlock a Level. Locking keeps its current visibility and protects its objects from edits. Hiding or locking the active Level switches drawing to another visible, unlocked Level. When none is available, drawing pauses. **Save Project** retains the Level locks.
+
+To copy a storey, open **Design Properties → Levels → Duplicate Level**. Choose the source Level, enter a name and elevation, then select **Duplicate Level**. The suggested elevation is 9 ft above the source, up to the maximum Level elevation. The copy keeps the original X/Z layout, object appearance, and openings in their Walls and Roofs. You can copy a hidden or locked Level. The new Level opens visible, unlocked, and active. **Undo** removes the copy in one step. Use **Save Project** to keep it.
 
 To reposition a Level, choose it in the Canvas strip or under **Design Properties → Levels**. Enter signed offsets in **Move Level** and choose **Apply Move**. X and Z move its Walls, Floors, Roofs, outdoor surfaces, and Stairs across the plan. Y raises or lowers the Level, and hosted openings follow their Walls or Roofs. Undo reverses the whole move. Use **Save Project** to keep it.
 

@@ -1,8 +1,8 @@
 {
   "generatedAt": "2026-11-30",
   "branch": "main",
-  "head": "72848b6b220abbb10d22940eefa425bf9df1e00d",
-  "version": "0.38.14",
+  "head": "5f82e730e9ccd6856fa6d94dca80f7b79f1bae6b",
+  "version": "0.38.15",
   "summary": {
     "tables": 96,
     "columns": 1308,

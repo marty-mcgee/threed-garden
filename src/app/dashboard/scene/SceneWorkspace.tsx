@@ -628,7 +628,10 @@ function UnifiedMapPageInner() {
     if (typeof window !== 'undefined' && !window.dispatchEvent(new Event('threed:design:model-selection', { cancelable: true }))) return false;
     if (!selectedProjectId) return;
     const current = architectureDrafts.current.get(selectedProjectId)!;
-    if (selected && !entityLevelId(current.history.present, selected)) return;
+    if (selected) {
+      const levelId = entityLevelId(current.history.present, selected);
+      if (!levelId || current.workspace?.lockedLevelIds?.includes(levelId)) return false;
+    }
     setSelectedMarker(null);
     if (selected) setIsTerrainDetailsOpen(false);
     setSelectedIncident(null);

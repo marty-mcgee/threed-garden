@@ -1,18 +1,21 @@
 import type { ThreeDGroup } from './groups';
-import { entityLevelId, newDesign, validateDesign, type DesignDocument } from './document';
+import { entityLevelId, levelDocument, newDesign, validateDesign, type DesignDocument, type DesignLevel } from './document';
 import { designHistory, type DesignHistory } from './history';
 import { defaultDesignWorkspace, parseDesignWorkspace, reconcileDesignLevels, type ProjectDesignWorkspaceState } from './workspace-state';
 
 /** Editable architectural content in project.config; not a separate record or Scene. */
 export interface ProjectArchitecture { version: 1; document: DesignDocument }
 export class ProjectArchitectureError extends Error {}
+function checkArchitectureSize(document: DesignDocument) {
+  if (new TextEncoder().encode(JSON.stringify(document)).length > 1_048_576) throw new Error('Architectural content exceeds 1 MiB.');
+}
 export function parseProjectArchitecture(value: unknown): ProjectArchitecture {
   try {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected architectural content.');
     const item = value as Record<string, unknown>;
     if (item.version !== 1 || Object.keys(item).some(key => !['version', 'document'].includes(key))) throw new Error('Unsupported architecture fields.');
     const document = validateDesign(item.document);
-    if (new TextEncoder().encode(JSON.stringify(document)).length > 1_048_576) throw new Error('Architectural content exceeds 1 MiB.');
+    checkArchitectureSize(document);
     return { version: 1, document };
   } catch (error) { throw new ProjectArchitectureError(error instanceof Error ? error.message : 'Invalid architectural content.'); }
 }
@@ -90,6 +93,30 @@ export function importProjectArchitecture(current: DesignDocument, input: unknow
     levels: [...current.levels, ...imported.levels], nodes: [...current.nodes, ...imported.nodes], walls: [...current.walls, ...imported.walls], floors: [...current.floors, ...imported.floors], roofs: [...current.roofs, ...imported.roofs], openings: [...current.openings, ...imported.openings], roofOpenings: [...current.roofOpenings, ...imported.roofOpenings] });
 }
 
+/** Copy a Level in place in plan. The destination elevation moves the whole copy in 3D. */
+export function duplicateDesignLevel(
+  doc: DesignDocument,
+  sourceLevelId: string,
+  destination: Pick<DesignLevel, 'name' | 'elevation'>,
+  makeId: () => string,
+): DesignDocument {
+  if (!doc.levels.some(level => level.id === sourceLevelId)) throw new Error('Choose an existing Level to duplicate.');
+  if (doc.levels.length >= 20) throw new Error('A Design can contain at most 20 Levels.');
+  const name = destination.name.trim();
+  if (doc.levels.some(level => level.name.toLowerCase() === name.toLowerCase())) throw new Error('A Level with that name already exists.');
+  const source = {
+    ...levelDocument(doc, sourceLevelId),
+    levels: [{
+      id: sourceLevelId,
+      name,
+      elevation: destination.elevation,
+    }],
+  };
+  const merged = importProjectArchitecture(doc, source, 'merge', makeId);
+  checkArchitectureSize(merged);
+  return merged;
+}
+
 /** Keep the current Level and object selection consistent with the visible Design geometry. */
 export function reconcileArchitectureSelection(draft: ProjectArchitectureDraft): ProjectArchitectureDraft {
   const doc = draft.history.present;
@@ -97,7 +124,7 @@ export function reconcileArchitectureSelection(draft: ProjectArchitectureDraft):
   if (draft.selected) {
     const levelId = entityLevelId(doc, draft.selected);
     const shown = workspace?.visibleLevelIds ?? (workspace?.showAllLevels === false ? [workspace.levelId] : undefined);
-    if (!levelId || (shown && !shown.includes(levelId))) return {
+    if (!levelId || workspace?.lockedLevelIds?.includes(levelId) || (shown && !shown.includes(levelId))) return {
       ...draft,
       selected: null,
       workspace: {
