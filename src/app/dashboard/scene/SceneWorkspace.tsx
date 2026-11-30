@@ -13,6 +13,7 @@ import { SensorGroupInspector } from '@/components/map/details/SensorGroupInspec
 
 import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import type { ModelPlanImage } from '@/libraries/services/threed/models/model-plan-image';
 import { DesignWorkspace } from '@/components/threed/design/DesignWorkspace';
 import { ScenePanelDivider } from '@/components/map/panels/ScenePanelDivider';
@@ -232,6 +233,7 @@ export default function UnifiedMapPage() {
 }
 
 function UnifiedMapPageInner() {
+  const { data: session } = useSession();
   const [projectAccess, setProjectAccess] = useState<{ projectId: string; canEdit: boolean } | null>(null);
   const { showToast, ToastComponent } = useToast();
   const transform = useSceneTransform();
@@ -3732,6 +3734,7 @@ function UnifiedMapPageInner() {
       />
       {/* ✅ Map Container */}
       <DesignWorkspace reserveToolbar={viewMode === '2d'} split={designWorkspace.split} onSplitChange={split => changeArchitecture(draft => ({ ...draft, workspace: { ...(draft.workspace ?? defaultDesignWorkspace()), split } }))} assetsHostRef={setDesignAssetsHost} active={viewMode === 'design'} editor={designVisited && selectedProjectId ? <DesignEditor selectedModel={designModel} onSaveModel={saveDesignModel} modelBusy={updatingModelInstanceId != null || deletingModelInstanceId != null} selectedModelId={!architectureDraft.selected && selectedMarker?.type === 'models' ? String(selectedMarker.id) : null} modelImages={planModelImages.projectId === Number(selectedProjectId) ? Object.values(planModelImages.images) : []} terrain={projectTerrain} metersPerSceneUnit={metersPerSceneUnit} onModelSelect={id => { const marker = projectRuntimeMarkers.find(marker => String(marker.id) === id); if (marker) selectProjectAsset(marker); }} key={selectedProjectId} frameRequest={architectureFrame?.projectId === selectedProjectId ? architectureFrame : null} active={viewMode === 'design'} historyHost={designHistoryHost} onActionsBusyChange={setDesignActionsBusy} canSave={canEditProject && !loading}
+        paletteUserId={session?.user?.id}
         detailsCard={designDetailsHost && designDetailsSelection?.projectId === selectedProjectId && designDetailsSelection.id === architectureDraft.selected
           && !selectedMarker && !selectedIncident && !isTerrainDetailsOpen && groupInspector === null && !groundMapInspector?.open ? {
             host: designDetailsHost,
@@ -3747,6 +3750,7 @@ function UnifiedMapPageInner() {
           onMoveModels: moveDesignModels,
           onSelect: selectArchitecture,
           onOpenDetailsCard: openDesignDetailsCard,
+          getElevationCamera: sceneViewMode === '2d' ? undefined : () => projectThreeDViewStateProviderRef.current?.(),
           onEditInPlan: () => setViewMode('design'),
           onSave: handleSaveThreeDProject,
           saving: savingProjectMarkers,

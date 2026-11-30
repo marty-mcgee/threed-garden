@@ -6,17 +6,21 @@ import { CircleMinus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cutoutBounds, distance, nearestRoofEdge, validateDesign, wallHeightAt, wallOpeningFace, type DesignDocument, type DesignOpening, type DesignWall, type PlanPoint } from '@/libraries/services/threed/design/document';
 import { formatPlanLength } from '@/libraries/services/threed/design/plan-navigation';
+import { wallElevationDirection, type WallElevationCamera } from '@/libraries/services/threed/design/wall-elevation-direction';
 
 interface Props {
   doc: DesignDocument;
   wall: DesignWall;
   opening?: DesignOpening;
   units: 'imperial' | 'metric';
+  getElevationCamera?: () => WallElevationCamera | undefined;
+  metersPerSceneUnit: number;
   onFinish: (doc: DesignDocument, id: string) => void;
   onCancel: () => void;
 }
 
-export function WallCutoutEditor({ doc, wall, opening, units, onFinish, onCancel }: Props) {
+export function WallCutoutEditor({ doc, wall, opening, units, getElevationCamera, metersPerSceneUnit, onFinish, onCancel }: Props) {
+  const [direction] = useState(() => wallElevationDirection(doc, wall, getElevationCamera?.(), metersPerSceneUnit));
   const [corners, setCorners] = useState<PlanPoint[]>(() => opening ? wallOpeningFace(opening) : []);
   const [activePoint, setActivePoint] = useState<number | null>(null);
   const [error, setError] = useState('');
@@ -26,13 +30,14 @@ export function WallCutoutEditor({ doc, wall, opening, units, onFinish, onCancel
   const height = Math.max(wall.height, endHeight);
   const scale = Math.min(560 / length, 210 / height);
   const outline = [{x:0,z:0},{x:length,z:0},{x:length,z:endHeight},{x:0,z:wall.height}];
-  const screenX = (x: number) => 20 + x * scale;
+  const startX = direction === 1 ? 20 : 20 + length * scale;
+  const screenX = (x: number) => startX + direction * x * scale;
   const screenY = (z: number) => 230 - z * scale;
   const polygon = (ring: PlanPoint[]) => ring.map(p => screenX(p.x) + ',' + screenY(p.z)).join(' ');
   function point(event: PointerEvent<SVGSVGElement>) {
     const matrix = event.currentTarget.getScreenCTM()!;
     const p = new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
-    const x = Math.max(0,Math.min(length,(p.x-20)/scale));
+    const x = Math.max(0, Math.min(length, direction * (p.x - startX) / scale));
     const candidate = { x, z:Math.max(0,Math.min(wallHeightAt(wall,x,length),(230-p.y)/scale)) };
     const edge = nearestRoofEdge(candidate,outline);
     return edge.gap * scale < 5 ? edge.point : candidate;
@@ -67,7 +72,7 @@ export function WallCutoutEditor({ doc, wall, opening, units, onFinish, onCancel
     if(event.key==='Enter' && event.target===event.currentTarget.querySelector('svg') && corners.length>=3) finish();
   }}>
     <strong>Wall Cutout</strong>
-    <p className="text-xs">Face view from wall start to end. Click corners, drag a point to reshape, use + to add a point, or right-click a corner and choose Remove Point.</p>
+    <p className="text-xs">Wall start is on the {direction === 1 ? 'left' : 'right'}. Click corners, drag a point to reshape, use + to add a point, or right-click a corner and choose Remove Point.</p>
     <svg aria-label="Draw on wall face" tabIndex={0} viewBox="0 0 600 250" className="w-full touch-none rounded bg-slate-950" onPointerDown={event=>{
       if(event.button!==0 || drag.current || !event.currentTarget.contains(event.target as Node)) return;
       event.currentTarget.focus();

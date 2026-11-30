@@ -92,7 +92,7 @@ export function planObjectColor(entity: PlanObject): string {
 }
 
 export interface DesignDocument {
-  format: 'threed-home-design'; version: 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15; units: 'metres'; name: string;
+  format: 'threed-home-design'; version: 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16; units: 'metres'; name: string;
   stairs?: DesignStairs[];
   levels: DesignLevel[]; nodes: DesignNode[]; walls: DesignWall[]; floors: DesignFloor[]; roofs: DesignRoof[]; openings: DesignOpening[]; roofOpenings: DesignRoofOpening[];
   defaults: { wallHeight: number; wallThickness: number; floorThickness: number; doorHeight: number; doorWidth: number; windowHeight: number; windowWidth: number; windowSill: number };
@@ -187,11 +187,11 @@ function list(value: unknown, max: number): unknown[] { if (!Array.isArray(value
 export function validateDesign(value: unknown): DesignDocument {
   const legacy = !!value && typeof value === 'object' && (value as Record<string, unknown>).version === 1;
   const version = value && typeof value === 'object' ? (value as Record<string, unknown>).version : undefined;
-  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > 15)
-    return fail('Import a ThreeD Design version 1-15 JSON document (metres). Legacy .threed files require a separate converter.');
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > 16)
+    return fail('Import a ThreeD Design version 1-16 JSON document (metres). Legacy .threed files require a separate converter.');
   const leveled = version >= 3, roofed = version >= 4, roofOpened = version >= 5;
   const doc = object(value, ['format', 'version', 'units', 'name', 'nodes', 'walls', 'floors', 'defaults', ...(legacy ? [] : ['openings']), ...(leveled ? ['levels'] : []), ...(roofed ? ['roofs'] : []), ...(roofOpened ? ['roofOpenings'] : []), ...(version >= 13 ? ['stairs'] : [])]);
-  if (doc.format !== 'threed-home-design' || doc.units !== 'metres') fail('Import a ThreeD Design version 1-15 JSON document (metres). Legacy .threed files require a separate converter.');
+  if (doc.format !== 'threed-home-design' || doc.units !== 'metres') fail('Import a ThreeD Design version 1-16 JSON document (metres). Legacy .threed files require a separate converter.');
   if (typeof doc.name !== 'string' || !doc.name.trim() || doc.name.length > 120) fail('Design name must contain 1–120 characters.');
   // Pick a migration ID outside the old global ID namespace, including orphan nodes.
   const oldIds = new Set(['nodes', 'walls', 'floors', 'openings'].flatMap(key => Array.isArray(doc[key]) ? (doc[key] as { id?: unknown }[]).map(entity => entity?.id) : []));
@@ -296,17 +296,28 @@ export function validateDesign(value: unknown): DesignDocument {
     return { ...entityPresentation(r), id: id(r.id), levelId: id(r.levelId), vertices: list(r.vertices, 100).map(id), kind: r.kind as DesignRoof['kind'], pitch: roundMetres(r.pitch as number), direction: Math.min(359.999999, roundMetres(r.direction as number)), thickness: finite(r.thickness, INCH, 3, 'Roof thickness'), elevation: finite(r.elevation, -100, 100, 'Roof eave offset') };
   });
   const openings: DesignOpening[] = (legacy ? [] : list(doc.openings, 200)).map(value => {
-    const custom = version >= 8 && value !== null && typeof value === 'object' && 'kind' in value && value.kind === 'wall-cutout';
+    const cutout = version >= 8 && value !== null && typeof value === 'object' && 'kind' in value && value.kind === 'wall-cutout';
+    const framedOutline = version >= 16 && value !== null && typeof value === 'object' && 'kind' in value
+      && (value.kind === 'door' || value.kind === 'window') && 'outline' in value;
     const door = version >= 10 && value !== null && typeof value === 'object' && 'kind' in value && value.kind === 'door';
     const configured = door && 'operation' in value;
     const hasState = door && 'isOpen' in value;
     const hasHingeSide = version >= 14 && door && 'hingeSide' in value;
-    const o = entityRecord(value, [...(hasState ? ['isOpen'] : []), ...(configured ? ['operation'] : []), ...(hasHingeSide ? ['hingeSide'] : []), 'id', 'wallId', 'kind', 'offset', 'width', 'height', 'sill', ...(custom ? ['outline'] : [])]);
-    const outline = custom ? list(o.outline, 64).map(vertex => {
-      const p = object(vertex, ['x','z']);
-      return { x: finite(p.x,0,1,'Wall cutout corner'), z: finite(p.z,0,1,'Wall cutout corner') };
+    const o = entityRecord(value, [...(hasState ? ['isOpen'] : []), ...(configured ? ['operation'] : []), ...(hasHingeSide ? ['hingeSide'] : []), 'id', 'wallId', 'kind', 'offset', 'width', 'height', 'sill', ...(cutout || framedOutline ? ['outline'] : [])]);
+    const outline = cutout || framedOutline ? list(o.outline, 64).map(vertex => {
+      const p = object(vertex, ['x', 'z']);
+      return {
+        x: finite(p.x, 0, 1, 'Opening outline corner'),
+        z: finite(p.z, 0, 1, 'Opening outline corner'),
+      };
     }) : undefined;
-    if (!custom && o.kind !== 'door' && o.kind !== 'window') fail('Choose a Door or Window opening.');
+    if (!cutout && o.kind !== 'door' && o.kind !== 'window') fail('Choose a Door or Window opening.');
+    if (outline && outline.length < 3) fail('An opening outline needs at least three vertices.');
+    if (framedOutline && outline) {
+      const xs = outline.map(p => p.x), zs = outline.map(p => p.z);
+      if (Math.min(...xs) !== 0 || Math.min(...zs) !== 0 || Math.max(...xs) !== 1 || Math.max(...zs) !== 1)
+        fail('The opening outline must span its saved width and height.');
+    }
     if (configured && (typeof o.operation !== 'string' || !Object.hasOwn(doorOperations, o.operation))) fail('Choose a supported Door operation.');
     if (hasState && typeof o.isOpen !== 'boolean') fail('Door Open must be a boolean.');
     if (hasHingeSide && o.hingeSide !== 'start' && o.hingeSide !== 'end') fail('Choose the start or end jamb for the Door hinge.');
@@ -370,11 +381,13 @@ export function validateDesign(value: unknown): DesignDocument {
   for (const opening of openings) {
     const wall = walls.find(w => w.id === opening.wallId) ?? fail('An opening references a missing host wall.');
     const length = distance(byId.get(wall.start)!, byId.get(wall.end)!);
-    const label = opening.kind === 'door' ? 'Door' : 'Window';
-    if (opening.kind === 'wall-cutout') {
-      const ring = wallOpeningFace(opening);
+    const label = opening.kind === 'wall-cutout' ? 'Wall Cutout' : opening.kind === 'door' ? 'Door' : 'Window';
+    const ring = wallOpeningFace(opening);
+    if (opening.outline) {
       const issue = polygonIssue(ring);
-      if (issue) fail(issue.replace(/floor/gi, 'Wall Cutout'));
+      if (issue) fail(issue.replace(/floor/gi, label));
+    }
+    if (opening.kind === 'wall-cutout') {
       if (ring.some(p => p.x < -EPS || p.x > length + .00005 || p.z < -EPS || p.z > wallHeightAt(wall,p.x,length) + .00005)) fail('Keep the cutout within the wall face.');
     } else {
       const limits = openingClearances.get(wall) ?? wallPlanGeometry({ nodes, walls }, wall);
@@ -382,20 +395,28 @@ export function validateDesign(value: unknown): DesignDocument {
       if (opening.offset < limits.startClearance - EPS || opening.offset + opening.width > length - limits.endClearance + EPS) {
         fail(`${label} does not fit its host wall. Leave ${formatLength(limits.startClearance)} at the start and ${formatLength(limits.endClearance)} at the end.`);
       }
+      // Both the outline edges and the Wall top are linear between corners.
+      if (ring.some(p => p.z > wallHeightAt(wall, p.x, length) - INCH + EPS))
+        fail(`${label} is taller than its host wall allows. Keep at least one inch of wall above the opening.`);
     }
-    const clearance = Math.min(wallHeightAt(wall, opening.offset, length), wallHeightAt(wall, opening.offset + opening.width, length));
-    if (opening.kind !== 'wall-cutout' && opening.sill + opening.height > clearance - INCH + EPS) fail(`${label} is taller than its host wall allows. Keep at least one inch of wall above both opening edges.`);
     if (opening.kind === 'door' && opening.sill !== 0) fail('Door sill must be zero relative to its host wall base.');
     if (opening.kind === 'window' && opening.sill < INCH) fail('Window sill must be at least one inch above its host wall base.');
     const hosted = openings.filter(other => other.wallId === opening.wallId);
     if (hosted.length > 20) fail('A wall supports at most 20 openings.');
     if (hosted.some(other => {
       if (other.id === opening.id) return false;
+      const boundsMeet = opening.offset < other.offset + other.width + INCH - EPS
+        && opening.offset + opening.width + INCH > other.offset + EPS
+        && opening.sill < other.sill + other.height + INCH - EPS
+        && opening.sill + opening.height + INCH > other.sill + EPS;
+      if (!boundsMeet) return false;
       if (opening.outline || other.outline) {
-        const a = wallOpeningFace(opening), b = wallOpeningFace(other);
-        return insidePolygon(a[0], b) || insidePolygon(b[0], a) || a.some((p,i) => b.some((q,j) => segmentDistance(p,a[(i+1)%a.length],q,b[(j+1)%b.length]) < INCH-EPS));
+        const otherRing = wallOpeningFace(other);
+        return insidePolygon(ring[0], otherRing) || insidePolygon(otherRing[0], ring)
+          || ring.some((point, i) => otherRing.some((otherPoint, j) =>
+            segmentDistance(point, ring[(i + 1) % ring.length], otherPoint, otherRing[(j + 1) % otherRing.length]) < INCH - EPS));
       }
-      return opening.offset < other.offset + other.width + INCH - EPS && opening.offset + opening.width + INCH > other.offset + EPS && opening.sill < other.sill + other.height + INCH - EPS && opening.sill + opening.height + INCH > other.sill + EPS;
+      return true;
     })) fail('Openings must not overlap. Keep at least one inch between their edges.');
   }
   for (const opening of roofOpenings) { const issue = roofOpeningIssue({ nodes, roofs, roofOpenings }, opening); if (issue) fail(issue); }
@@ -643,12 +664,18 @@ export function mergeNodes(doc: DesignDocument, source: string, target: string):
 export interface PlanView { x: number; y: number; scale: number }
 export const screenToPlan = (point: { x: number; y: number }, view: PlanView): PlanPoint => ({ x: (point.x - view.x) / view.scale, z: (point.y - view.y) / view.scale });
 export const planToScreen = (point: PlanPoint, view: PlanView) => ({ x: point.x * view.scale + view.x, y: point.z * view.scale + view.y });
+export function snapPointToGrid(point: PlanPoint, stepMetres: number): PlanPoint {
+  const snap = (value: number) => roundMetres(stepMetres > 0 ? Math.round(value / stepMetres) * stepMetres : value);
+  return {
+    x: snap(point.x),
+    z: snap(point.z),
+  };
+}
 export function snapPoint(point: PlanPoint, nodes: DesignNode[], pixelsPerMetre: number, grid: boolean, exclude: string[] = []) {
   let nearest: DesignNode | undefined; let best = 10 / pixelsPerMetre;
   for (const node of nodes) if (!exclude.includes(node.id)) { const span = distance(point, node); if (span < best) { nearest = node; best = span; } }
   if (nearest) return { point: { x: nearest.x, z: nearest.z }, nodeId: nearest.id };
-  const step = 6 * INCH;
-  return { point: { x: roundMetres(grid ? Math.round(point.x / step) * step : point.x), z: roundMetres(grid ? Math.round(point.z / step) * step : point.z) }, nodeId: undefined };
+  return { point: snapPointToGrid(point, grid ? 6 * INCH : 0), nodeId: undefined };
 }
 
 /** Visibility projection only; the editable document remains unchanged. */

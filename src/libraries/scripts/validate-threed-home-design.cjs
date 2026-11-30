@@ -588,6 +588,132 @@ assert.deepEqual(H.undoDesign(H.commitDesign(H.designHistory(apertured),D.remove
   assert.equal(JSON.stringify(original), originalText);
   console.log('Passed: selected objects move to existing and new Levels with shared points, relative elevations, stable IDs, hosted openings and atomic Undo.');
 }
+{
+  const ground = { id: 'ground', name: 'Ground', elevation: 0 };
+  const upper = { id: 'upper', name: 'Upper', elevation: 3 };
+  const wall = { id: 'wall', levelId: ground.id, start: 'a', end: 'b', height: 2.4, thickness: .15, elevation: 0 };
+  const opening = { id: 'window', kind: 'window', wallId: wall.id, offset: .6, width: .6, height: .8, sill: 1, appearance: { color: '#abcdef' } };
+  const doc = D.validateDesign({
+    ...D.newDesign(),
+    version: 11,
+    levels: [ground, upper],
+    nodes: [
+      { id: 'a', x: 0, z: 0 },
+      { id: 'b', x: 4, z: 0 },
+      { id: 'c', x: 4, z: 0 },
+      { id: 'd', x: 0, z: 0 },
+    ],
+    walls: [wall, { ...wall, id: 'upper-wall', levelId: upper.id, start: 'c', end: 'd' }],
+    openings: [opening],
+  });
+  const { document: duplicated } = P.duplicateDesignSelection(doc, new Set([opening.id]), () => 'copied-window');
+  const copy = duplicated.openings.at(-1);
+  const before = JSON.stringify(duplicated);
+  const moved = P.moveDesignOpeningToLevel(duplicated, copy.id, upper.id, { wallId: 'upper-wall', offset: 1.6 });
+  assert.deepEqual(moved.walls, duplicated.walls);
+  assert.deepEqual(moved.nodes, duplicated.nodes);
+  assert.deepEqual(moved.openings, [duplicated.openings[0], { ...copy, wallId: 'upper-wall', offset: 1.6 }]);
+  assert.equal(D.entityLevelId(moved, copy.id), upper.id);
+  assert.deepEqual(H.undoDesign(H.commitDesign(H.designHistory(duplicated), moved)).present, duplicated);
+  assert.throws(() => P.moveDesignOpeningToLevel(duplicated, copy.id, upper.id, { wallId: 'wall', offset: 1.6 }), /different Level/);
+  assert.throws(() => P.moveDesignOpeningToLevel(duplicated, copy.id, upper.id, { wallId: 'upper-wall', offset: 4 }), /does not fit/);
+  const occupied = D.validateDesign({ ...duplicated, openings: [...duplicated.openings, { ...copy, id: 'obstruction', wallId: 'upper-wall', offset: 1.6 }] });
+  assert.throws(() => P.moveDesignOpeningToLevel(occupied, copy.id, upper.id, { wallId: 'upper-wall', offset: 1.6 }), /overlap/i);
+  assert.equal(JSON.stringify(duplicated), before, 'The input Design is retained through successful and rejected transfers.');
+  console.log('Passed: duplicate Window transfers to a different Level via its chosen Wall, retains identity and appearance, and undoes independently.');
+}
+{
+  const wall = { id: 'ground-wall', levelId: 'ground', start: 'wall-start', end: 'wall-end', height: 2.4, thickness: .15, elevation: 0 };
+  const roof = { id: 'ground-roof', levelId: 'ground', vertices: ['roof-a', 'roof-b', 'roof-c', 'roof-d'], kind: 'gable', pitch: 6, direction: 0, thickness: .15, elevation: 2.4 };
+  const outline = [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: .4, z: 1 }];
+  const appearance = { color: '#654321', transparency: 25 };
+  const doc = D.validateDesign({
+    ...D.newDesign(),
+    version: 14,
+    stairs: [],
+    levels: [
+      { id: 'ground', name: 'Ground', elevation: 0 },
+      { id: 'upper', name: 'Upper', elevation: 3 },
+    ],
+    nodes: [
+      { id: 'wall-start', x: 0, z: 0 },
+      { id: 'wall-end', x: 6, z: 0 },
+      { id: 'upper-wall-start', x: 6, z: 0 },
+      { id: 'upper-wall-end', x: 0, z: 0 },
+      { id: 'roof-a', x: 0, z: 2 },
+      { id: 'roof-b', x: 6, z: 2 },
+      { id: 'roof-c', x: 6, z: 8 },
+      { id: 'roof-d', x: 0, z: 8 },
+      { id: 'upper-roof-a', x: 6, z: 2 },
+      { id: 'upper-roof-b', x: 6, z: 8 },
+      { id: 'upper-roof-c', x: 0, z: 8 },
+      { id: 'upper-roof-d', x: 0, z: 2 },
+    ],
+    walls: [
+      wall,
+      { ...wall, id: 'upper-wall', levelId: 'upper', start: 'upper-wall-start', end: 'upper-wall-end' },
+    ],
+    roofs: [
+      roof,
+      { ...roof, id: 'upper-roof', levelId: 'upper', direction: 90, vertices: ['upper-roof-a', 'upper-roof-b', 'upper-roof-c', 'upper-roof-d'] },
+    ],
+    openings: [
+      { id: 'door', kind: 'door', wallId: wall.id, offset: 1, width: 1, height: 2, sill: 0, operation: 'outward', hingeSide: 'end', isOpen: true, name: 'Entry Door', appearance },
+      { id: 'wall-cutout', kind: 'wall-cutout', wallId: wall.id, offset: 4.5, width: 1, height: 1, sill: 0, outline, appearance },
+    ],
+    roofOpenings: [
+      { id: 'roof-cutout', kind: 'cutout', roofId: roof.id, along: 3, across: 0, width: 1, length: 1, outline, appearance },
+      { id: 'skylight', kind: 'skylight', roofId: roof.id, along: 1, across: 1, width: 1, length: 1, appearance },
+    ],
+  });
+  for (const [id, collection, placement] of [
+    ['door', 'openings', { wallId: 'upper-wall', offset: 2 }],
+    ['wall-cutout', 'openings', { wallId: 'upper-wall', offset: 0 }],
+    ['roof-cutout', 'roofOpenings', { roofId: 'upper-roof', along: 4, across: 0 }],
+    ['skylight', 'roofOpenings', { roofId: 'upper-roof', along: 1, across: 1 }],
+  ]) {
+    const copyId = 'copy-' + id;
+    const { document: duplicated } = P.duplicateDesignSelection(doc, new Set([id]), () => copyId);
+    const copy = duplicated[collection].find(item => item.id === copyId);
+    const moved = P.moveDesignOpeningToLevel(duplicated, copyId, 'upper', placement);
+    assert.deepEqual(moved, {
+      ...duplicated,
+      [collection]: [...duplicated[collection].slice(0, -1), { ...copy, ...placement }],
+    }, `Only the copied ${id} changes its host and local offsets.`);
+    assert.equal(D.entityLevelId(moved, copyId), 'upper');
+    assert.deepEqual(D.parseDesign(JSON.stringify(moved)), moved);
+    const history = H.commitDesign(H.designHistory(duplicated), moved);
+    assert.equal(history.past.length, 1);
+    const undone = H.undoDesign(history);
+    assert.deepEqual(undone.present, duplicated);
+    assert.deepEqual(H.redoDesign(undone).present, moved);
+  }
+  assert.throws(() => P.moveDesignOpeningToLevel(doc, 'wall-cutout', 'upper', { wallId: 'upper-wall', offset: 5.5 }), /within the wall face/i);
+  assert.throws(() => P.moveDesignOpeningToLevel(doc, 'roof-cutout', 'upper', { roofId: 'upper-roof', along: -.5, across: 0 }), /does not fit/i);
+  assert.throws(() => P.moveDesignOpeningToLevel(doc, 'skylight', 'upper', { roofId: 'upper-roof', along: 1, across: 2.6 }), /ridge/i);
+  assert.throws(() => P.moveDesignOpeningToLevel(doc, 'door', 'upper', { roofId: 'upper-roof', along: 1, across: 1 }));
+  assert.throws(() => P.moveDesignOpeningToLevel(doc, 'skylight', 'upper', { wallId: 'upper-wall', offset: 1 }));
+  assert.throws(() => P.moveDesignOpeningToLevel(doc, 'skylight', 'ground', { roofId: 'ground-roof', along: 2, across: 1 }));
+  const occupied = P.moveDesignOpeningToLevel(doc, 'skylight', 'upper', { roofId: 'upper-roof', along: 1, across: 1 });
+  assert.throws(() => P.moveDesignOpeningToLevel(occupied, 'roof-cutout', 'upper', { roofId: 'upper-roof', along: 1, across: 1 }), /overlap/i);
+  console.log('Passed: Door, Wall Cutout, Roof Cutout and Skylight copies move to matching hosts on another Level with existing fit rules and one Undo.');
+  for (const kind of ['door', 'window']) {
+    const { operation, hingeSide, isOpen, ...common } = doc.openings[0];
+    const source = {
+      ...common,
+      ...(kind === 'door' ? { operation, hingeSide, isOpen } : { sill: .15 }),
+      kind,
+      outline,
+    };
+    const shaped = D.validateDesign({ ...doc, version: 16, openings: [source] });
+    const { document: copied } = P.duplicateDesignSelection(shaped, new Set([source.id]), () => 'shaped-copy');
+    const moved = P.moveDesignOpeningToLevel(copied, 'shaped-copy', 'upper', { wallId: 'upper-wall', offset: 2 });
+    const [original, transferred] = D.parseDesign(JSON.stringify(moved)).openings;
+    assert.deepEqual(original, shaped.openings[0]);
+    assert.deepEqual(transferred, { ...original, id: 'shaped-copy', wallId: 'upper-wall', offset: 2 });
+  }
+  console.log('Passed: custom Door and Window profiles survive duplication, transfer to a reversed Wall, and JSON reload.');
+}
 for(const direction of [0,37,90])for(const kind of ['flat','shed','gable'])for(const reverse of [false,true]){
  const angle=direction*Math.PI/180;
  const variant=D.validateDesign({...apertured,nodes:apertured.nodes.map(n=>({...n,x:10+n.x*Math.cos(angle)-n.z*Math.sin(angle),z:5+n.x*Math.sin(angle)+n.z*Math.cos(angle)})),roofs:[{...roof,kind,direction,vertices:reverse?[roof.vertices[0],...roof.vertices.slice(1).reverse()]:roof.vertices}]});

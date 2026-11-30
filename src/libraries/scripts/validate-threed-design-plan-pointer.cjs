@@ -117,7 +117,7 @@ function fixture(overrides = {}) {
     }
   }
   function pointer(name, x = 350, y = 210, options = {}) {
-    const { entity = null, model = null, node = null, wallSplit = null, floorEdge = null, roofEdge = null, stairPoint = null, cutoutCorner = null, insert = false, moveHandle = false, ...values } = options;
+    const { entity = null, model = null, node = null, wallSplit = null, floorEdge = null, roofEdge = null, stairPoint = null, cutoutCorner = null, openingJamb = null, insert = false, moveHandle = false, ...values } = options;
     const target = {
       closest(selector) {
         if (selector === '[data-stair-outline-point]' && stairPoint !== null) return { getAttribute: () => String(stairPoint), hasAttribute: () => insert };
@@ -130,7 +130,7 @@ function fixture(overrides = {}) {
         if (selector === '[data-plan-model]' && model) return { getAttribute: () => model };
         return null;
       },
-      getAttribute: name => name === 'data-node' ? node : null,
+      getAttribute: name => name === 'data-node' ? node : name === 'data-opening-jamb' ? openingJamb : null,
     };
     const event = { clientX: x + 100, clientY: y + 50, pointerId: 7, button: 0, altKey: false, shiftKey: false, preventDefault() {}, target, currentTarget: element, ...values };
     svgElement.props[name](event); flush();
@@ -192,16 +192,20 @@ function fixture(overrides = {}) {
   f.flush();
   assert.equal(f.props.document.walls.at(-1).name, 'Wall 2', 'Right-click duplicates the clicked wall, even with a different wall selected.');
   open({});
-  assert.equal(menu('Duplicate Wall'), undefined, 'Blank canvas cannot duplicate a previously selected wall.');
+  assert.equal(menu('Duplicate Wall'), undefined, 'Blank canvas has no clicked Wall.');
+  assert.ok(menu('Duplicate Selection'), 'Blank canvas offers an explicit action for the current selection.');
   assert.equal(menu('Open DetailsCard'), undefined, 'Blank canvas cannot open a Model DetailsCard.');
   assert.equal(menu('Zoom to Selection'), undefined, 'Blank canvas commands must not target a previous selection.');
   assert.ok(menu('Show Dimensions'));
   open({ model: 'tree' });
   assert.equal(menu('Duplicate Wall'), undefined, 'A Model footprint cannot inherit wall actions.');
+  assert.equal(menu('Duplicate Selection'), undefined);
   assert.deepEqual(picks, [], 'Opening the context menu leaves the current selection in place.');
   menu('Open DetailsCard').props.onSelect();
   assert.deepEqual(picks, ['tree'], 'Open DetailsCard selects the clicked Project Model.');
   f.update({ disabled: true });
+  open({});
+  assert.equal(menu('Duplicate Selection'), undefined, 'Read-only Projects cannot duplicate the selection.');
   open({ entity: 'w1' });
   assert.equal(menu('Duplicate Wall'), undefined, 'Read-only Projects cannot duplicate on right-click.');
   assert.ok(menu('Select Object'));
@@ -533,7 +537,7 @@ for (const menu of [false, true]) {
   });
   const f = fixture({ document: source, selected: 'w0' });
   const elements = flatten(f.tree);
-  if (menu) elements.find(n => n.type === 'ContextMenuItem' && n.props.children.includes('Duplicate Wall')).props.onSelect();
+  if (menu) elements.find(n => n.type === 'ContextMenuItem' && n.props.children.includes('Duplicate Selection')).props.onSelect();
   else elements.find(n => n.props?.label === 'Duplicate Wall').props.onClick();
   assert.equal(f.calls.commit.length, 1);
   const copy = f.props.document.walls.at(-1);
@@ -562,12 +566,12 @@ for (const menu of [false, true]) {
     f.pointer('onPointerMove', right, bottom);
     f.pointer('onPointerUp', right, bottom);
   };
-  const duplicateControls = () => {
+  const duplicateControls = menuLabel => {
     const nodes = flatten(f.tree);
     const button = nodes.find(n => n.type === 'action' && n.props.label.startsWith('Duplicate'));
     assert.ok(button, 'The toolbar exposes the Duplicate command for this selection');
-    const item = nodes.find(n => n.type === 'ContextMenuItem' && n.props.children.includes(button.props.label));
-    assert.ok(item, 'The context menu has the same Duplicate label as the toolbar');
+    const item = nodes.find(n => n.type === 'ContextMenuItem' && n.props.children.includes(menuLabel ?? button.props.label));
+    assert.ok(item, 'The context menu exposes duplication for this selection');
     return [button, item];
   };
   for (const bounds of [[121, 82, 139, 93], [60, 60, 230, 95]]) {
@@ -591,13 +595,28 @@ for (const menu of [false, true]) {
 
   box(60, 60, 230, 84);
   f.pointer('onContextMenuCapture', 130, 80, { button: 2, entity: 'w0' });
-  const [button, item] = duplicateControls();
+  const [button, item] = duplicateControls('Duplicate Selection');
   assert.equal(button.props.label, 'Duplicate Wall');
   assert.ok(!button.props.disabled && !item.props.disabled);
   item.props.onSelect();
   assert.equal(f.calls.commit.length, 1);
   assert.equal(f.calls.select.at(-1), null, 'The copied box remains a selection and does not activate an individual object.');
   console.log('PASS: toolbar and context menu follow Design duplication eligibility. Mixed Wall and Model selections move together.');
+}
+{
+  const f = fixture({ tool: 'objects', selected: null });
+  f.pointer('onPointerDown', 60, 60);
+  f.pointer('onPointerMove', 235, 235);
+  f.pointer('onPointerUp', 235, 235);
+  f.pointer('onContextMenuCapture', 350, 210, { button: 2 });
+  const item = flatten(f.tree).find(node => node.type === 'ContextMenuItem' && node.props.children.includes('Duplicate Selection'));
+  assert.ok(item && !item.props.disabled, 'Right-clicking empty plan space offers Duplicate Selection after a box selection.');
+  item.props.onSelect();
+  f.flush();
+  assert.equal(f.calls.commit.length, 1, 'The full selection is copied in one edit.');
+  assert.equal(f.props.document.walls.length, room.walls.length * 2);
+  assert.equal(f.props.document.floors.length, room.floors.length * 2);
+  assert.equal(f.calls.select.at(-1), null, 'The copies stay in Select Objects.');
 }
 // Detach preserves the neighbouring objects; a separate split allocates independent points.
 {
@@ -675,9 +694,13 @@ for (const menu of [false, true]) {
 {
   const roof = { id:'roof', levelId:'ground', vertices:['a','b','c','d'], kind:'flat', pitch:0, direction:0, thickness:.15, elevation:3 };
   const f = fixture({document: document.validateDesign({...room, roofs:[roof]}), selected:'roof', tool:'cutout'});
-  for (const [x,z] of [[.5,.5],[2,.5],[2,1],[1,1],[1,2],[.5,2],[.5,.5]]) {
+  for (const [x,z] of [[.5,.5],[2,.5],[2,1],[1,1],[1,2],[.5,2]]) {
     const p=f.world(x,z); f.click(p.x,p.y);
   }
+  const draft = flatten(f.tree).find(node => node.type === 'polyline');
+  assert.equal(draft.props.fill, 'none', 'Drawing a Roof Cutout leaves the underlying plan visible.');
+  const first = f.world(.5, .5);
+  f.click(first.x, first.y);
   const cutout=f.props.document.roofOpenings[0];
   assert.equal(f.props.document.version,7);
   assert.equal(cutout.outline.length,6);
@@ -691,6 +714,59 @@ for (const menu of [false, true]) {
   assert.equal(edited.outline.length,7);
   assert.equal(f.calls.commit.length,2);
   assert(Math.abs(document.roofOpeningFootprint(f.props.document,edited)[6].x)<.00001);
+
+  const cutoutStyle = {
+    color: '#c0c0c0',
+    texture: 'https://fixture.public.blob.vercel-storage.com/wood.png',
+  };
+  const rectangle = {
+    id: 'rectangular-cutout',
+    roofId: roof.id,
+    kind: 'cutout',
+    along: 2.2,
+    across: 0.4,
+    width: 0.5,
+    length: 0.5,
+  };
+  const skylight = {
+    ...rectangle,
+    id: 'skylight',
+    kind: 'skylight',
+    across: 1.6,
+    appearance: { color: '#67e8f9' },
+  };
+  f.update({
+    selected: null,
+    document: document.validateDesign({
+      ...f.props.document,
+      version: 11,
+      roofOpenings: [{ ...edited, appearance: cutoutStyle }, rectangle, skylight],
+    }),
+  });
+  function openingPolygon(id) {
+    const openingGroup = flatten(f.tree).find(node => node.props['data-entity'] === id);
+    return flatten(openingGroup).find(node => node.type === 'polygon').props;
+  }
+  assert.equal(openingPolygon(edited.id).fill, 'none', 'A saved Texture must not fill a Roof Cutout.');
+  assert.equal(openingPolygon(edited.id).stroke, cutoutStyle.color);
+  assert.ok(['visible', 'all'].includes(openingPolygon(edited.id).pointerEvents), 'The unpainted interior still accepts selection.');
+  assert.equal(openingPolygon(rectangle.id).fill, 'none', 'Rectangle and custom outlines use the same presentation.');
+  assert.equal(openingPolygon(skylight.id).fill, skylight.appearance.color);
+  f.update({ selected: edited.id });
+  assert.equal(openingPolygon(edited.id).fill, 'none');
+  assert.equal(openingPolygon(edited.id).stroke, '#facc15');
+  f.update({
+    selected: null,
+    tool: 'objects',
+    selectAllRequest: 1,
+  });
+  const selection = flatten(f.tree).filter(node => node.props['data-selection-outline'] === '');
+  for (const id of [edited.id, rectangle.id]) {
+    const highlight = selection.find(node => node.props.points === openingPolygon(id).points);
+    assert.equal(highlight.props.fill, 'none', 'Multi-selection highlights only the Roof Cutout perimeter.');
+    assert.ok(highlight.props.stroke);
+  }
+  console.log('PASS: rectangular and custom Roof Cutouts stay outline-only during drawing and selection, while Skylights retain their fill.');
 }
 // Both selection gestures feed Group, and a mixed drag is one transaction.
 {
@@ -838,6 +914,117 @@ for (const tool of ['door', 'window']) {
   assert.equal(f.props.document.openings[0].offset, endOffset);
   assert.equal(f.calls.commit.length, 2, 'Placement and drag each commit once.');
 }
+
+// A fitted Window uses the shorter jamb on ascending and descending Wall tops.
+for (const descending of [false, true]) {
+  const inch = document.INCH;
+  const design = document.validateDesign({
+    ...document.newDesign(),
+    version: 6,
+    nodes: [{ id: 'a', x: 0, z: 0 }, { id: 'b', x: 168 * inch, z: 0 }],
+    walls: [{ ...room.walls[0], height: descending ? 84 * inch : 0, endHeight: descending ? 0 : 84 * inch }],
+  });
+  const f = fixture({ document: design, tool: 'window', selected: null });
+  const low = f.world(descending ? 168 * inch : 0, 0);
+  f.pointer('onPointerMove', low.x, low.y, { entity: 'w0' });
+  assert.equal(f.preview, null);
+  assert.match(f.calls.message.at(-1), /Move toward the taller end/);
+  f.click(low.x, low.y, { entity: 'w0' });
+  assert.equal(f.calls.commit.length, 0);
+  const center = f.world(84 * inch, 0);
+  f.pointer('onPointerMove', center.x, center.y, { entity: 'w0' });
+  const preview = f.preview.openings[0];
+  assert.equal(preview.width, design.defaults.windowWidth);
+  assert(Math.abs(preview.height + preview.sill - 32 * inch) <= document.EPS);
+  assert(preview.height < design.defaults.windowHeight && preview.sill < design.defaults.windowSill);
+  assert.equal(f.props.document.openings.length, 0);
+  f.click(center.x, center.y, { entity: 'w0' });
+  const placed = f.props.document.openings[0];
+  assert.deepEqual(plain(placed), plain({ ...preview, id: placed.id }));
+  assert.deepEqual(plain(f.props.document.defaults), plain(design.defaults));
+  f.update({ tool: 'window' });
+  f.click(center.x, center.y, { entity: 'w0' });
+  assert.equal(f.calls.commit.length, 1, 'The fitted Window still rejects overlap.');
+  assert.match(f.calls.message.at(-1), /overlap/);
+}
+console.log('PASS: Window placement fits both slope directions, preserves defaults and rejects too-low or occupied positions.');
+
+// The origin follows the selected opening's host endpoint even when it is on the right.
+{
+  const opening = { id: 'origin-window', wallId: 'w0', kind: 'window', offset: 1, width: .5, height: .6, sill: .1 };
+  const design = document.validateDesign({ ...room, openings: [opening] });
+  const f = fixture({ document: design, selected: opening.id, showObjectLabels: false, showMeasurements: false });
+  const marker = () => flatten(f.tree).find(node => node.props?.['data-wall-opening-origin'] === '');
+  assert.equal(marker().props.transform, `translate(0 0) scale(${1 / initialView.scale})`);
+  const reversed = { ...design, walls: design.walls.map(wall => wall.id === opening.wallId ? { ...wall, start: wall.end, end: wall.start } : wall) };
+  f.update({ document: document.validateDesign(reversed) });
+  assert.equal(marker().props.transform, `translate(3.048 0) scale(${1 / initialView.scale})`);
+  assert.equal(marker().props.pointerEvents, 'none');
+  f.update({ visibleLevelIds: [] });
+  assert.equal(marker(), undefined);
+  f.update({ visibleLevelIds: ['ground'], selected: null });
+  assert.equal(marker(), undefined);
+}
+
+// Jamb drag samples the Wall-local axis and keeps the opposite jamb fixed.
+for (const reversed of [false, true]) {
+  const inch = document.INCH;
+  const metres = inches => document.roundMetres(inches * inch);
+  const opening = { id: 'entry', kind: 'door', wallId: 'w0', offset: metres(30), width: metres(36), height: metres(80), sill: 0, operation: 'outward', hingeSide: 'end', isOpen: true };
+  const blocking = { id: 'nearby', kind: 'window', wallId: 'w0', offset: 96 * inch, width: 18 * inch, height: 36 * inch, sill: 30 * inch };
+  const start = { id: 'a', x: 1, z: 2 };
+  const end = { id: 'b', x: 5, z: 5 };
+  const wall = { ...room.walls[0], start: reversed ? end.id : start.id, end: reversed ? start.id : end.id };
+  const design = document.validateDesign({ ...document.newDesign(), version: 14, stairs: [], nodes: [start, end], walls: [wall], openings: [opening, blocking] });
+  const f = fixture({ document: design, selected: opening.id, gridSnap: true });
+  const frame = document.wallFrame(design, wall);
+  const at = (along, across = 0) => {
+    const point = frame.point(along * inch);
+    return f.world(point.x - frame.dz * across, point.z + frame.dx * across);
+  };
+  const handle = jamb => flatten(f.tree).find(node => node.props?.['data-opening-jamb'] === jamb);
+  assert.equal(handle('end').props.fill, '#facc15');
+  const right = at(66);
+  f.click(right.x, right.y, { openingJamb: 'end' });
+  assert.equal(handle('end').props.fill, '#f472b6');
+  assert.equal(f.calls.commit.length, 0);
+
+  f.pointer('onPointerDown', right.x, right.y, { openingJamb: 'end' });
+  const outward = at(80, .3);
+  f.pointer('onPointerMove', outward.x, outward.y);
+  assert.equal(f.preview.openings[0].width, metres(48));
+  assert.equal(f.calls.commit.length, 0);
+  const blocked = at(110);
+  f.pointer('onPointerUp', blocked.x, blocked.y);
+  assert.deepEqual(plain(f.props.document.openings[0]), { ...opening, width: metres(48) });
+  assert.match(f.calls.message.at(-1), /Openings must not overlap/);
+  assert.equal(f.calls.commit.length, 1);
+
+  const left = at(30);
+  f.pointer('onPointerDown', left.x, left.y, { openingJamb: 'start' });
+  // Compute the release even when there was no intervening pointermove.
+  const inward = at(43);
+  f.pointer('onPointerUp', inward.x, inward.y);
+  assert.deepEqual(plain(f.props.document.openings[0]), { ...opening, offset: metres(42) });
+  assert.equal(f.calls.commit.length, 2);
+
+  f.pointer('onPointerDown', inward.x, inward.y, { openingJamb: 'start' });
+  f.pointer('onPointerMove', left.x, left.y);
+  f.pointer('onPointerCancel', left.x, left.y);
+  assert.equal(f.preview, null);
+  assert.equal(f.calls.commit.length, 2);
+
+  const endJamb = at(78);
+  f.pointer('onPointerDown', endJamb.x, endJamb.y, { openingJamb: 'end' });
+  const tooNarrow = at(38);
+  f.pointer('onPointerUp', tooNarrow.x, tooNarrow.y);
+  assert.equal(f.props.document.openings[0].width, inch);
+  const a = handle('start').props, b = handle('end').props;
+  assert(Math.hypot(a.cx - b.cx, a.cy - b.cy) * initialView.scale > 2 * a.r * initialView.scale, 'Both jamb handles stay reachable at minimum width.');
+  f.update({ disabled: true });
+  assert.equal(handle('start'), undefined);
+}
+console.log('PASS: Door and Window jamb handles use Wall-local snapping, preserve the opposite jamb, and support invalid-fit and cancelled-gesture handling.');
 
 // A primary wall drag on empty space or a preview draws one segment without moving the plan.
 {
@@ -1134,13 +1321,24 @@ console.log('PASS: canvas Level activation, wall drawing destination, visible fa
     '@/components/ui/context-menu': {},
     '@/libraries/services/threed/design/document': document,
     '@/libraries/services/threed/design/plan-navigation': navigation,
+    '@/libraries/services/threed/design/wall-elevation-direction': load(service + 'wall-elevation-direction.ts', {
+      three: require('three/src/math/Vector3.js'),
+      '../scene-units': sceneUnits,
+      './document': document,
+    }),
+  }, {
+    DOMPoint: class {
+      constructor(x, y) { this.x = x; this.y = y; }
+      matrixTransform() { return this; } // Fixture client coordinates equal SVG coordinates.
+    },
   });
   const opening = { id: 'cut', kind: 'wall-cutout', wallId: 'w0', offset: 0, sill: 0, width: 1, height: 1,
     outline: [{x:0,z:0},{x:1,z:0},{x:1,z:1},{x:0,z:1}] };
   const doc = document.validateDesign({...room, version:8, openings:[opening]});
+  let editorProps = { doc, wall: room.walls[0], opening, units: 'metric', metersPerSceneUnit: 1 };
   function render() {
     cursor = 0;
-    tree = WallCutoutEditor({ doc, wall:room.walls[0], opening, units:'metric', onFinish: next => { saved = next; } });
+    tree = WallCutoutEditor({ ...editorProps, onFinish: next => { saved = next; } });
   }
   const svg = () => flatten(tree).find(n => n.type === 'svg');
   const displayed = () => flatten(tree).find(n => n.type === 'polygon' && n.props.fill === '#155e75').props.points.split(' ');
@@ -1165,4 +1363,75 @@ console.log('PASS: canvas Level activation, wall drawing destination, visible fa
   assert.equal(saved.openings.length,1);
   assert.equal(saved.openings[0].id,opening.id);
   assert.equal(saved.openings[0].outline.length,3);
+
+  // Draw from the opposite face of a sloped Wall, where Start is on the right.
+  const sloped = document.validateDesign({
+    ...doc,
+    walls: doc.walls.map(wall => wall.id === 'w0' ? { ...wall, height: 3, endHeight: 1 } : wall),
+  });
+  let cameraZ = -8;
+  const getElevationCamera = () => ({
+    cameraPosition: { x: 1, y: 1, z: cameraZ },
+    cameraTarget: { x: 1, y: 1, z: 0 },
+  });
+  const plan = fixture({ tool: 'wall-cutout', document: sloped, getElevationCamera, metersPerSceneUnit: 0.3048 });
+  function openFace() {
+    editorProps = flatten(plan.tree).find(node => node.type === 'wall-cutout-editor').props;
+    assert.equal(editorProps.getElevationCamera, getElevationCamera);
+    assert.equal(editorProps.metersPerSceneUnit, 0.3048);
+    slots.length = 0;
+    saved = undefined;
+    render();
+  }
+  const points = fill => flatten(tree).find(n => n.type === 'polygon' && n.props.fill === fill)
+    .props.points.split(' ').map(pair => pair.split(',').map(Number));
+  function facePointer(handler, x, y, handleIndex) {
+    const handle = handleIndex === undefined ? null : { getAttribute: () => String(handleIndex), hasAttribute: () => false };
+    svg().props[handler]({
+      button: 0, pointerId: 2, clientX: x, clientY: y,
+      target: { closest: () => handle },
+      currentTarget: { contains: () => true, focus() {}, setPointerCapture() {}, getScreenCTM: () => ({ inverse() {} }) },
+    });
+    render();
+  }
+  openFace();
+  const [startBase, endBase, endTop, startTop] = points('#475569');
+  assert(startBase[0] > endBase[0] && startTop[1] < endTop[1], 'The taller Start is drawn on the camera-right edge.');
+  const sibling = points('#0f172a');
+  assert(sibling[0][0] === startBase[0] && sibling[1][0] < sibling[0][0], 'Existing cutouts follow the same face orientation.');
+  // Wall height 3 m spans 210 px. Use known screen coordinates independently of the editor transform.
+  const scale = 70;
+  const at = (offset, height) => [startBase[0] - offset * scale, startBase[1] - height * scale];
+  const corners = [[1.1, 0.25], [1.8, 0.25], [1.7, 1.2]];
+  cameraZ = 8;
+  for (const [x, z] of corners) {
+    facePointer('onPointerDown', ...at(x, z));
+    facePointer('onPointerUp', ...at(x, z));
+  }
+  assert.deepEqual(points('#475569')[0], startBase, 'Camera movement keeps the open face steady.');
+  const finish = () => flatten(tree).find(n => n.type === 'button' && n.props.children === 'Finish Cutout').props.onClick();
+  finish();
+  function assertFace(savedOpening, expected) {
+    const face = document.wallOpeningFace(savedOpening);
+    assert.equal(face.length, expected.length);
+    expected.forEach(([x, z], i) => assert(Math.abs(x - face[i].x) < 0.00001 && Math.abs(z - face[i].z) < 0.00001,
+      'The saved point uses the Wall start and base for its coordinates.'));
+  }
+  const newOpening = saved.openings.find(item => item.id !== opening.id);
+  assertFace(newOpening, corners);
+  plan.update({ document: saved, selected: newOpening.id });
+  cameraZ = -8;
+  openFace();
+  facePointer('onPointerDown', ...at(...corners[0]), 0);
+  facePointer('onPointerMove', ...at(1.2, 0.35));
+  facePointer('onPointerUp', ...at(1.2, 0.35));
+  finish();
+  assertFace(saved.openings.find(item => item.id === newOpening.id), [[1.2, 0.35], ...corners.slice(1)]);
+  assert.deepEqual(saved.openings.find(item => item.id === opening.id), sloped.openings[0]);
+  plan.update({ document: saved });
+  cameraZ = 8;
+  openFace();
+  const [reopenedStart, reopenedEnd] = points('#475569');
+  assert(reopenedStart[0] < reopenedEnd[0], 'Reopening from the other side samples the camera again.');
+  console.log('PASS: mirrored Wall Cutout creation, peer alignment, stable editing face and canonical offsets after a point drag.');
 }

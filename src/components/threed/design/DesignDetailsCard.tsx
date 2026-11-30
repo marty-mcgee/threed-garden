@@ -5,11 +5,12 @@ import { Building2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useProjectOverlayPosition } from '@/components/map/panels/ProjectOverlayLayout';
 
-export function DesignDetailsCard({ name, objectType, leftOffsetRem, children, onClose, onSave, saving, disabled, error }: {
+export function DesignDetailsCard({ name, objectType, leftOffsetRem, children, outlineEditor, onClose, onSave, saving, disabled, error }: {
   name?: string;
   objectType: string;
   leftOffsetRem: number;
   children: ReactNode;
+  outlineEditor?: ReactNode;
   onClose: () => void;
   onSave?: () => Promise<void>;
   saving: boolean;
@@ -56,7 +57,8 @@ export function DesignDetailsCard({ name, objectType, leftOffsetRem, children, o
           <X aria-hidden="true" className="size-4" />
         </Button>
       </div>
-      <div className="min-h-0 overflow-y-auto overscroll-contain p-3 [&_input]:min-w-0 [&_label]:min-w-0 [&_select]:max-w-full">
+      <div className="min-h-0 space-y-2 overflow-y-auto overscroll-contain p-3 [&_input]:min-w-0 [&_label]:min-w-0 [&_select]:max-w-full">
+        {outlineEditor}
         <fieldset aria-labelledby={titleId} disabled={disabled} className="min-w-0 space-y-2 border-0 p-0">
           {children}
         </fieldset>

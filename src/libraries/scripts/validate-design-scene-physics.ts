@@ -33,6 +33,37 @@ async function main() {
    }finally{test.free();}
  }
  console.log('PASS: real Rapier sloped solids block below profile and allow door/above-profile passage.');
+ for (const isOpen of [false, true]) {
+   const shapedDoor = validateDesign({
+     ...doc,
+     version: 16,
+     stairs: [],
+     openings: [{
+       id: 'peaked-door',
+       wallId: 'wall',
+       kind: 'door',
+       offset: 1,
+       width: 2,
+       height: 2.4,
+       sill: 0,
+       operation: 'outward',
+       hingeSide: 'start',
+       isOpen,
+       outline: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 0.55 }, { x: 0.5, z: 1 }, { x: 0, z: 0.55 }],
+     }],
+   });
+   const test = new RAPIER.World({ x: 0, y: 0, z: 0 });
+   try {
+     for (const mesh of buildDesignColliders(shapedDoor, 1)) {
+       test.createCollider(RAPIER.ColliderDesc.trimesh(mesh.vertices, mesh.indices));
+     }
+     test.step();
+     const hit = (x: number) => test.castRay(new RAPIER.Ray({ x, y: 2.05, z: -1 }, { x: 0, y: 0, z: 1 }), 2, true);
+     assert.equal(Boolean(hit(2)), !isOpen, 'The peaked doorway becomes passable when opened');
+     assert.ok(hit(1.14), 'Wall beside the peak remains solid above the clipped corner');
+   } finally { test.free(); }
+ }
+ console.log('PASS: Rapier follows the custom Door opening and its open or closed leaf.');
  const stairsDoc = validateDesign({
    ...newDesign(),
    version: 13,

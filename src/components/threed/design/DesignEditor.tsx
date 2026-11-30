@@ -5,25 +5,31 @@ import type { ModelPlanImage } from '@/libraries/services/threed/models/model-pl
 import type { ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 import { ProjectMeasurementUnits } from '@/components/project/ProjectMeasurementUnits';
 import { DesignNameInput } from './DesignNameInput';
+import { DesignColorPicker } from './DesignColorPicker';
 
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import { Activity, Eye, Settings2, SlidersHorizontal, Building2, Scissors, SquareDashed, BoxSelect, House, DoorOpen, Download, Group, Layers, LockKeyhole, MousePointer2, Move, PanelsTopLeft, Pentagon, PencilRuler, Plus, Redo2, Trash2, Undo2, Upload, Loader2, Fence, BrickWall, Footprints } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { DetailsSectionScope, PersistentDetails } from '@/components/map/details/PersistentDetails';
 import { defaultDesignWorkspace, reconcileDesignLevels, type ProjectDesignWorkspaceState } from '@/libraries/services/threed/design/workspace-state';
 import { DesignImportDialog } from './DesignImportDialog';
-import { DesignMoveToLevelDialog } from './DesignMoveToLevelDialog';
+import { DesignMoveToLevelDialog, type DesignHostedOpeningMove } from './DesignMoveToLevelDialog';
 import { DesignAction } from './DesignAction';
 import { DesignFieldHelp } from './DesignFieldHelp';
 import { DesignDetailsCard } from './DesignDetailsCard';
+import { OpeningElevation } from './OpeningElevation';
+import { wallElevationDirection, type WallElevationCamera } from '@/libraries/services/threed/design/wall-elevation-direction';
+import { defaultOpeningSnapMetres } from '@/libraries/services/threed/design/opening-elevation-grid';
+import type { MeasurementUnits } from '@/libraries/services/project/measurement-units';
 import { DesignPlan, type DesignTool } from './DesignPlan';
 import { commitDesign, redoDesign, undoDesign, type DesignHistory } from '@/libraries/services/threed/design/history';
 import { architectureIsDirty, importProjectArchitecture, projectArchitectureDraft, reconcileArchitectureSelection, type ProjectArchitectureDraft } from '@/libraries/services/threed/design/project-architecture';
-import { editObject, moveDesignSelectionToLevel, objectProperties, setStairOutline, setStairPosition, type ObjectEdit } from '@/libraries/services/threed/design/object-properties';
-import { stairLayout, floorSurfaceLabel, planObjectColor, doorIsHinged, doorIsOpen, doorOperations, type DoorHingeSide, type DoorOperation, distance, entityLevelId, formatLength, INCH, moveLevel, moveNodes, parseDesign, removeEntity, removeLevel, signedArea, validateDesign, type DesignAppearance, type DesignDocument, type DesignLevel, type DesignRoof, type DesignRoofOpening, type DesignOpening } from '@/libraries/services/threed/design/document';
+import { designOpeningMoveOptions, editObject, moveDesignOpeningToLevel, moveDesignSelectionToLevel, objectProperties, setStairOutline, setStairPosition, type DesignOpeningPlacement, type ObjectEdit } from '@/libraries/services/threed/design/object-properties';
+import { stairLayout, floorSurfaceLabel, planObjectColor, doorIsHinged, doorIsOpen, doorOperations, type DoorHingeSide, type DoorOperation, distance, entityLevelId, formatLength, INCH, moveLevel, moveNodes, parseDesign, removeEntity, removeLevel, signedArea, validateDesign, type DesignAppearance, type DesignDocument, type DesignLevel, type DesignRoof, type DesignRoofOpening } from '@/libraries/services/threed/design/document';
 const Preview = dynamic(() => import('./DesignPreview').then(module => module.DesignPreview), { ssr: false, loading: () => <div className="h-full min-h-0 rounded border p-4 text-xs">Loading Live 3D…</div> });
 
 function Dimension({ units, label, value, onChange, positive = true }: { units: 'imperial' | 'metric'; label: string; value: number; onChange: (value: number) => void; positive?: boolean }) {
@@ -81,6 +87,7 @@ function Scalar({ label, value, onChange, max }: { label: string; value: number;
 }
 
 export interface DesignEditorProps {
+  paletteUserId?: string;
   selectedModel?: DesignModelSelection | null;
   onSaveModel?: SaveDesignModel;
   modelBusy?: boolean;
@@ -105,6 +112,7 @@ export interface DesignEditorProps {
     onChange: (update: (draft: ProjectArchitectureDraft) => ProjectArchitectureDraft) => void;
     onSelect?: (selected: string | null) => void;
     onOpenDetailsCard?: (id: string) => void;
+    getElevationCamera?: () => WallElevationCamera | undefined;
     onEditInPlan?: () => void;
     placedModelIds?: string[];
     onMoveModels?: (ids: string[], dx: number, dz: number) => void;
@@ -121,12 +129,13 @@ interface LevelMoveRequest {
   sourceLevelIds: ReadonlySet<string>;
   count: number;
   keepBox: boolean;
-  newLevel: DesignLevel;
+  newLevel?: DesignLevel;
+  openingMove?: DesignHostedOpeningMove;
 }
 const groupsByHistoryStep = new WeakMap<DesignDocument, { before: ThreeDGroup[]; after: ThreeDGroup[] }>();
 const moveByHistoryStep = new WeakMap<DesignDocument, ModelMove>();
 
-export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, selectedModelId, modelImages, terrain, metersPerSceneUnit, onModelSelect, frameRequest, active = true, canSave = true, detailsCard, scene, onActionsBusyChange }: DesignEditorProps = {}) {
+export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelBusy = false, selectedModelId, modelImages, terrain, metersPerSceneUnit, onModelSelect, frameRequest, active = true, canSave = true, detailsCard, scene, onActionsBusyChange }: DesignEditorProps = {}) {
   const controlsHost = useRef<HTMLDivElement>(null);
   const [localDraft, setLocalDraft] = useState(() => projectArchitectureDraft());
   const draft = scene?.draft ?? localDraft, history = draft.history;
@@ -170,6 +179,10 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
   const units = workspace.measurementUnits ?? 'imperial';
   const displayLength = (value: number) => units === 'metric' ? `${Number(value.toFixed(4))} m` : formatLength(value);
   const gridSnap = workspace.gridSnap, showRoofs = workspace.showRoofs, levelChoice = workspace.levelId, showAllLevels = workspace.showAllLevels;
+  const [showOpeningGrid, setShowOpeningGrid] = useState(true);
+  const [openingDirection, setOpeningDirection] = useState<1 | -1>(1);
+  const [openingSnaps, setOpeningSnaps] = useState<Partial<Record<MeasurementUnits, number>>>({});
+  const openingSnap = openingSnaps[units] ?? (gridSnap ? defaultOpeningSnapMetres : 0);
   const setGridSnap = (gridSnap: boolean) => changeWorkspace({ gridSnap });
   const setShowRoofs = (showRoofs: boolean) => changeWorkspace({ showRoofs });
   const setLevelChoice = useCallback((levelId: string) => {
@@ -278,6 +291,30 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
   const canMoveToLevel = active && canSave && !importing && !saving;
   function requestLevelMove(ids: ReadonlySet<string>, keepBox: boolean) {
     if (!canMoveToLevel) return;
+    const singleId = ids.size === 1 ? ids.values().next().value : undefined;
+    const hosted = singleId ? designOpeningMoveOptions(doc, singleId) : undefined;
+    if (hosted) {
+      setLevelMoveRequest({
+        document: doc,
+        ids: new Set(ids),
+        sourceLevelIds: new Set([hosted.sourceLevelId]),
+        count: 1,
+        keepBox,
+        openingMove: {
+          id: hosted.id,
+          label: hosted.label,
+          hostType: hosted.hostType,
+          hosts: hosted.hosts.map(host => ({
+            id: host.id,
+            levelId: host.levelId,
+            label: `${host.name} · X ${displayLength(host.origin.x)}, Z ${displayLength(host.origin.z)}`,
+            along: host.along,
+            ...('across' in host ? { across: host.across } : {}),
+          })),
+        },
+      });
+      return;
+    }
     if (doc.openings.some(opening => ids.has(opening.id) && !ids.has(opening.wallId))
       || doc.roofOpenings.some(opening => ids.has(opening.id) && !ids.has(opening.roofId))) {
       setMessage('Select the host Wall or Roof to move its opening to another Level.');
@@ -296,13 +333,16 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
       newLevel: nextLevel(source?.elevation),
     });
   }
-  function applyLevelMove(destination: string | DesignLevel) {
+  function applyLevelMove(destination: string | DesignLevel, target?: DesignOpeningPlacement) {
     const request = levelMoveRequest;
     if (!request || !canMoveToLevel || request.document !== doc) throw new Error('The Design changed. Reopen Move to Level to try again.');
-    const next = moveDesignSelectionToLevel(doc, request.ids, destination, () => crypto.randomUUID());
-    if (next === doc) return;
     const levelId = typeof destination === 'string' ? destination : destination.id;
-    const primary = !request.keepBox && selected && request.ids.has(selected) ? selected : null;
+    if (request.openingMove && (!target || typeof destination !== 'string')) throw new Error(`Choose a destination ${request.openingMove.hostType}.`);
+    const next = request.openingMove && target
+      ? moveDesignOpeningToLevel(doc, request.openingMove.id, levelId, target)
+      : moveDesignSelectionToLevel(doc, request.ids, destination, () => crypto.randomUUID());
+    if (next === doc) return;
+    const primary = request.keepBox ? null : request.openingMove?.id ?? (selected && request.ids.has(selected) ? selected : null);
     cancel();
     updateDraft(current => {
       const state = current.workspace ?? defaultDesignWorkspace();
@@ -358,7 +398,7 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
       };
     });
   }
-  function stepHistory(redo: boolean) {
+  function stepHistory(redo: boolean, keepSelection = false) {
     const step = redo ? history.future[0] : history.present;
     if (!(redo ? history.future.length : history.past.length)) return;
     const movement = moveByHistoryStep.get(step);
@@ -370,7 +410,7 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
         ...(groups ? { groups: redo ? groups.after : groups.before } : {}),
         history: redo ? redoDesign(current.history) : undoDesign(current.history),
       }));
-      setSelected(null);
+      if (!keepSelection) setSelected(null);
     } catch (error) { setMessage((error as Error).message); }
   }
   function remove() {
@@ -393,6 +433,8 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
     window.addEventListener('keydown', keyboard); return () => window.removeEventListener('keydown', keyboard);
   });
   const wall = displayed.walls.find(wall => wall.id === selected), floor = displayed.floors.find(floor => floor.id === selected), opening = displayed.openings.find(o => o.id === selected);
+  const editableOpening = opening && opening.kind !== 'wall-cutout' ? doc.openings.find(item => item.id === opening.id) : undefined;
+  const openingHost = editableOpening && doc.walls.find(item => item.id === editableOpening.wallId);
   const roof = displayed.roofs.find(roof => roof.id === selected);
   const roofOpening = displayed.roofOpenings.find(opening => opening.id === selected);
   const stair = displayed.stairs?.find(item => item.id === selected);
@@ -513,7 +555,8 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
   const importDialog = <DesignImportDialog open={importing} onOpenChange={setImporting} onImport={importFile} />;
   const levelMoveDialog = canMoveToLevel && levelMoveRequest && <DesignMoveToLevelDialog
     levels={doc.levels} sourceLevelIds={levelMoveRequest.sourceLevelIds} selectionCount={levelMoveRequest.count}
-    units={units} newLevel={levelMoveRequest.newLevel} onMove={applyLevelMove} onClose={() => setLevelMoveRequest(null)} />;
+    units={units} newLevel={levelMoveRequest.newLevel} openingMove={levelMoveRequest.openingMove}
+    onMove={applyLevelMove} onClose={() => setLevelMoveRequest(null)} />;
   const importStatus = <div data-testid="design-save-status" aria-live="polite" className="text-xs text-muted-foreground">{saving ? 'Saving Project...' : scene?.error ? 'Project save failed - edits retained' : dirty ? 'Unsaved Project changes' : 'No unsaved architecture changes'}{!canSave && ' / Sign in as the Project owner to edit.'}</div>;
   const workspaceProperties = <>
         <PersistentDetails storageId="design-name" open className="rounded-lg border border-border bg-card p-2 space-y-2" aria-label="Design and navigation"><summary className="cursor-pointer rounded px-1 py-1 hover:bg-muted focus-visible:outline-ring text-xs font-semibold"><Settings2 aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 align-middle text-sky-500 dark:text-sky-400" />Design settings</summary><ProjectMeasurementUnits value={units} onChange={measurementUnits => changeWorkspace({ measurementUnits })} /><label className="block space-y-1 text-xs">Design name<DesignNameInput name={doc.name} onCommit={name => commit({ ...doc, name })} /></label>
@@ -560,7 +603,10 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
           }} /></label>}
           {namedObject && !selectedModel && <fieldset disabled={!canSave || importing} className="min-w-0 space-y-2 rounded-md border border-border bg-muted/30 px-2 pb-2 text-xs">
             <legend className="px-1 font-semibold">Appearance</legend>
-            <label className="flex items-center justify-between">Color<input type="color" value={planObjectColor(namedObject)} onChange={e => changeAppearance({ ...namedObject.appearance, color: e.target.value })} /></label>
+            <div className="flex items-center justify-between"><span>Color</span>
+              <DesignColorPicker key={namedObject.id} color={planObjectColor(namedObject)} document={doc} userId={paletteUserId}
+                disabled={!canSave || importing || saving} onApply={color => changeAppearance({ ...namedObject.appearance, color })} />
+            </div>
             <label className="flex items-center justify-between">Hex color
               <input key={namedObject.id + planObjectColor(namedObject)} defaultValue={planObjectColor(namedObject)} maxLength={7}
                 className="h-8 w-24 rounded-md border border-input bg-background px-2" pattern="#[0-9a-fA-F]{6}"
@@ -688,15 +734,71 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
             setTool('wall-cutout');
             if (!active) scene?.onEditInPlan?.();
             detailsCard?.onClose();
-          }}>Edit cutout outline</Button>}<DesignFieldHelp label="Opening properties">Position follows the host wall; elevation follows its level and base. Offset is from the first corner. Deleting the host removes its openings.</DesignFieldHelp><div className="grid grid-cols-2 gap-2">{(['offset', 'width', 'height', ...(opening.kind !== 'door' ? ['sill'] : [])] as (keyof Pick<DesignOpening, 'offset' | 'width' | 'height' | 'sill'>)[]).map(field => <Dimension units={units} key={field} label={field === 'sill' ? 'Sill height' : field[0].toUpperCase() + field.slice(1)} positive={field !== 'offset' && field !== 'sill'} value={opening[field]} onChange={value => updateOpening(field, value)} />)}</div></>}
+          }}>Edit cutout outline</Button>}
+            <div className="flex items-start gap-1">
+              <p className="text-xs text-muted-foreground">
+                Offset runs along the Wall from the start marked in the 2D Canvas.
+                {opening.kind !== 'door' && ' Sill height is measured up from the Wall base.'}
+              </p>
+              <DesignFieldHelp label="Opening properties">Width follows the Wall. Height is the full opening height. Deleting the Wall removes its openings.</DesignFieldHelp>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Dimension units={units} label="Offset" positive={false} value={opening.offset} onChange={value => updateOpening('offset', value)} />
+              <Dimension units={units} label="Width" value={opening.width} onChange={value => updateOpening('width', value)} />
+              <Dimension units={units} label="Height" value={opening.height} onChange={value => updateOpening('height', value)} />
+              {opening.kind !== 'door' && <Dimension units={units} label="Sill height" positive={false} value={opening.sill} onChange={value => updateOpening('sill', value)} />}
+            </div>
+          </>}
           {keys.map((key, index) => { const node = displayed.nodes.find(node => node.id === key)!; return <div key={key} className="mt-2 grid grid-cols-2 gap-2"><Dimension units={units} label={`Corner ${index + 1} X`} positive={false} value={node.x} onChange={value => commit(moveNodes(doc, new Map([[key, { x: value, z: node.z }]])))} /><Dimension units={units} label={`Corner ${index + 1} Z`} positive={false} value={node.z} onChange={value => commit(moveNodes(doc, new Map([[key, { x: node.x, z: value }]])))} /></div>; })}
           {(!!keys.length || !!opening || !!roofOpening) && <Button className="mt-3" size="sm" variant="destructive" onClick={remove}><Trash2 className="mr-1 h-4 w-4" />Delete Selected</Button>}
       </>;
+  const outlineReadOnly = !canSave || importing || saving;
+  const outlineEditor = editableOpening && opening && openingHost && (
+    <Dialog key={`${scene?.projectId ?? 'local'}:${opening.id}:${cancelToken}`}
+      onOpenChange={open => {
+        if (open) setOpeningDirection(wallElevationDirection(doc, openingHost, scene?.getElevationCamera?.(), metersPerSceneUnit));
+      }}>
+      <DialogTrigger asChild>
+        <Button type="button" size="sm" variant="outline" data-testid="open-opening-elevation">
+          <PencilRuler aria-hidden="true" />{canSave ? 'Edit' : 'View'} {objectType} outline
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        data-testid="opening-elevation-dialog"
+        layerClassName="z-[4800]"
+        className="flex max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-5xl flex-col gap-3 overflow-y-auto overscroll-contain p-3 sm:max-w-5xl sm:p-5"
+        aria-describedby={undefined}
+        onEscapeKeyDown={event => {
+          if ((event.target as Element)?.closest('svg[data-dragging="true"]')) event.preventDefault();
+        }}
+        onKeyDown={event => {
+          event.stopPropagation();
+          const key = event.key.toLowerCase();
+          if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
+            event.preventDefault();
+            if (!outlineReadOnly && !(event.target as Element).closest('svg[data-dragging="true"]')) {
+              stepHistory(key === 'y' || event.shiftKey, true);
+            }
+          }
+        }}
+      >
+        <DialogHeader className="pr-7 text-left">
+          <DialogTitle>{objectType} outline</DialogTitle>
+        </DialogHeader>
+        <OpeningElevation doc={doc} opening={editableOpening} displayed={opening} wall={openingHost} units={units} direction={openingDirection}
+          showGrid={showOpeningGrid} onShowGridChange={setShowOpeningGrid} snapMetres={openingSnap}
+          onSnapMetresChange={step => setOpeningSnaps(current => ({ ...current, [units]: step }))}
+          disabled={outlineReadOnly} onPreview={previewUpdate} onCommit={commit} />
+      </DialogContent>
+    </Dialog>
+  );
+  const propertiesDisabled = loading || importing || !canSave;
   const propertiesPanel = <aside data-testid="design-properties" className={`threed-design-sections flex min-w-0 flex-col gap-2 [&>section]:min-w-0 ${scene ? '' : 'rounded-lg border border-border bg-background p-3'}`}>
-    {workspaceProperties}
+    <fieldset disabled={propertiesDisabled} className="threed-design-sections flex min-w-0 flex-col gap-2 border-0 p-0">{workspaceProperties}</fieldset>
     {!showDetailsCard && <PersistentDetails storageId="selected-properties" open data-testid="design-selected-properties" className={`${scene ? 'order-first' : ''} space-y-2 rounded-lg border border-border bg-card p-2`}>
       <summary className="cursor-pointer rounded px-1 py-1 hover:bg-muted focus-visible:outline-ring text-xs font-semibold"><SlidersHorizontal aria-hidden="true" className="mr-1 inline-block h-3.5 w-3.5 align-middle text-emerald-600 dark:text-emerald-400" />{selectedModel ? 'Selected Model' : objectType ? `Selected ${objectType}` : 'Properties'}{selectedModel?.locked && <LockKeyhole aria-label="Model placement locked" className="ml-1.5 inline-block h-3.5 w-3.5 align-middle text-red-500" />}<DesignFieldHelp label="Object properties">Select in either view. {selectedModel?.locked ? 'This Model is locked for editing. Use Unlock Model in DetailsCard to change its position or size.' : 'Drag objects or corners to edit geometry. Hosted openings move along their host.'}</DesignFieldHelp></summary>
-      {selectedFields}
+      {outlineEditor}
+      <fieldset disabled={propertiesDisabled} className="min-w-0 space-y-2 border-0 p-0">{selectedFields}</fieldset>
     </PersistentDetails>}
   </aside>;
   const statusPanel = <PersistentDetails storageId="status" open aria-label="Design status" data-testid="design-status-section" className="shrink-0 rounded-lg border border-border bg-card p-2 text-xs">
@@ -706,8 +808,8 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
     <p role="status" aria-live="polite">{message}</p>
     {(error || scene?.error) && <p role="alert" className="text-red-400">{error || scene?.error}</p>}
   </div></PersistentDetails>;
-  const controls = <div ref={controlsHost} className="flex min-h-0 min-w-0 flex-col gap-2 overflow-auto overscroll-contain text-foreground [&_input]:min-w-0 [&_label]:min-w-0 [&_select]:max-w-full" data-testid="design-controls"><fieldset disabled={loading || importing || !canSave} className="min-w-0 border-0 p-0">{propertiesPanel}</fieldset>{statusPanel}</div>;
-  const plan = <DesignPlan placedModelIds={scene?.placedModelIds} selectAllRequest={selectAllRequest} groups={draft.groups} groupSelectionRequest={groupSelectionRequest} onGroupChange={scene && canSave ? changeGroups : undefined} onMixedMove={commitMixedMove} selectedModel={selectedModel} onSaveModel={onSaveModel} modelBusy={modelBusy}
+  const controls = <div ref={controlsHost} className="flex min-h-0 min-w-0 flex-col gap-2 overflow-auto overscroll-contain text-foreground [&_input]:min-w-0 [&_label]:min-w-0 [&_select]:max-w-full" data-testid="design-controls">{propertiesPanel}{statusPanel}</div>;
+  const plan = <DesignPlan getElevationCamera={scene?.getElevationCamera} placedModelIds={scene?.placedModelIds} selectAllRequest={selectAllRequest} groups={draft.groups} groupSelectionRequest={groupSelectionRequest} onGroupChange={scene && canSave ? changeGroups : undefined} onMixedMove={commitMixedMove} selectedModel={selectedModel} onSaveModel={onSaveModel} modelBusy={modelBusy}
     visibleLevelIds={visibleLevelIds} onChooseLevel={chooseLevel} onToggleLevel={toggleLevel} onOpenDetailsCard={scene?.onOpenDetailsCard}
     onMoveToLevel={canMoveToLevel ? requestLevelMove : undefined} movedLevelSelection={movedLevelSelection}
     contextActions={actionGroups} showObjectLabels={canSave ? workspace.showObjectLabels ?? true : readOnlyLabels} onShowObjectLabelsChange={showObjectLabels => { if (canSave) changeWorkspace({ showObjectLabels }); else setReadOnlyLabels(showObjectLabels); }} showMeasurements={canSave ? workspace.showMeasurements ?? false : readOnlyMeasurements} onShowMeasurementsChange={showMeasurements => { if (canSave) changeWorkspace({ showMeasurements }); else setReadOnlyMeasurements(showMeasurements); }} selectedModelId={selectedModelId} modelImages={modelImages} terrain={terrain} metersPerSceneUnit={metersPerSceneUnit} onModelSelect={onModelSelect} measurementUnits={units} frameRequest={frameRequest} embedded={Boolean(scene)} drawingActions={scene ? drawingActions : undefined} planView={workspace.plan} onViewChange={plan => changeWorkspace({ plan })} active={active} disabled={!canSave || importing} document={doc} displayDocument={displayed} activeLevelId={activeLevelId} selected={selected} tool={tool} gridSnap={gridSnap} onSelect={select} onCommit={commit} onPreview={previewUpdate} onMessage={setMessage} onDrawComplete={id => { setSelected(id); setTool('select'); }} cancelToken={cancelToken} />;
@@ -716,7 +818,7 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
     {levelMoveDialog}
     {showDetailsCard && createPortal(
       <DesignDetailsCard key={namedObject.id} name={namedObject.name} objectType={objectType} leftOffsetRem={detailsCard.leftOffsetRem}
-        onClose={detailsCard.onClose} onSave={canSave ? scene.onSave : undefined} saving={saving}
+        outlineEditor={outlineEditor} onClose={detailsCard.onClose} onSave={canSave ? scene.onSave : undefined} saving={saving}
         disabled={!canSave || importing} error={error || scene.error}>
         {selectedFields}
       </DesignDetailsCard>,
@@ -739,6 +841,6 @@ export function DesignEditor({ selectedModel, onSaveModel, modelBusy = false, se
     </div>
   </div>;
   return <div className="flex h-full min-h-0 flex-col gap-2 text-foreground" data-testid="home-editor">{header}{importDialog}{levelMoveDialog}
-    <div className="min-h-0 flex-1 overflow-y-auto"><div data-testid="home-workspace" className="grid min-h-full min-w-0 gap-3 lg:h-full lg:min-h-[560px] lg:grid-cols-[minmax(10rem,15rem)_minmax(0,1fr)]"><fieldset disabled={loading || importing || !canSave} className="min-h-0 min-w-0 overflow-y-auto border-0 p-0">{propertiesPanel}</fieldset><div data-testid="home-viewports" className="grid min-h-[560px] min-w-0 grid-rows-2 gap-3">{plan}<Preview document={displayed} selected={selected} onSelect={select} visibleLevelId={visibleLevelIds} showRoofs={showRoofs} /></div></div></div>{statusPanel}
+    <div className="min-h-0 flex-1 overflow-y-auto"><div data-testid="home-workspace" className="grid min-h-full min-w-0 gap-3 lg:h-full lg:min-h-[560px] lg:grid-cols-[minmax(10rem,15rem)_minmax(0,1fr)]"><div className="min-h-0 min-w-0 overflow-y-auto">{propertiesPanel}</div><div data-testid="home-viewports" className="grid min-h-[560px] min-w-0 grid-rows-2 gap-3">{plan}<Preview document={displayed} selected={selected} onSelect={select} visibleLevelId={visibleLevelIds} showRoofs={showRoofs} /></div></div></div>{statusPanel}
   </div>;
 }

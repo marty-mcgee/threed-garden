@@ -187,9 +187,9 @@ function skylightGroup(doc: DesignDocument, opening: DesignRoofOpening) {
   for (const mesh of [rim, glass]) { mesh.userData.designEntityId = opening.id; group.add(mesh); }
   return group;
 }
-/** Partition wall solids around rectangular apertures. No CSG or hidden covering planes. */
+/** Use the wall-face profile whenever a host has a polygonal aperture. */
 export function wallGeometry(doc: DesignDocument, wall: DesignWall): BufferGeometry {
-  if (doc.openings.some(o => o.wallId === wall.id && o.kind === 'wall-cutout')) return cutWallGeometry(doc, wall);
+  if (doc.openings.some(o => o.wallId === wall.id && (o.kind === 'wall-cutout' || o.outline))) return cutWallGeometry(doc, wall);
   if (wall.endHeight !== undefined && wall.endHeight !== wall.height) return slopedWallGeometry(doc, wall);
   const points = wallFootprint(doc, wall), hosted = doc.openings.filter(o => o.wallId === wall.id);
   const elevation = entityElevation(doc, wall);
@@ -292,12 +292,159 @@ function slopedWallGeometry(doc: DesignDocument, wall: DesignWall): BufferGeomet
   const geometry = new BufferGeometry(); geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.computeVertexNormals(); geometry.computeBoundingBox(); return geometry;
 }
+/** Inset in metres so jambs keep a uniform thickness even on a steep or diagonal edge.
+ * Reduce the trim when a narrow feature would collapse. Doors keep a flush threshold. */
+function openingFrameInset(outer: PlanPoint[], trim: number, hasThreshold: boolean) {
+  const normals = outer.map((a, i) => {
+    const b = outer[(i + 1) % outer.length];
+    const length = distance(a, b);
+    return {
+      x: (a.z - b.z) / length,
+      z: (b.x - a.x) / length,
+      inset: hasThreshold || a.z > EPS || b.z > EPS ? 1 : 0,
+    };
+  });
+  for (let amount = trim; amount >= EPS; amount /= 2) {
+    const inner = outer.map((p, i) => {
+      const a = normals[(i + outer.length - 1) % outer.length], b = normals[i];
+      const determinant = a.x * b.z - a.z * b.x;
+      if (Math.abs(determinant) < 1e-10) return { x: p.x + b.x * b.inset * amount, z: p.z + b.z * b.inset * amount };
+      return {
+        x: p.x + amount * (a.inset * b.z - b.inset * a.z) / determinant,
+        z: p.z + amount * (a.x * b.inset - b.x * a.inset) / determinant,
+      };
+    });
+    // Once an inset crosses a narrow edge its endpoints can run backwards.
+    const edgesAdvance = inner.every((p, i) => {
+      const next = inner[(i + 1) % inner.length];
+      return (next.z - p.z) * -normals[i].x + (next.x - p.x) * normals[i].z > EPS;
+    });
+    if (edgesAdvance && signedArea(inner) > 0 && !polygonIssue(inner)) return inner;
+  }
+  return outer;
+}
+
+function openingFaceSolid(face: PlanPoint[], depth: number) {
+  const shape = new Shape(face.map(p => new Vector2(p.x, p.z)));
+  return new ExtrudeGeometry(shape, { depth, bevelEnabled: false }).translate(0, 0, -depth / 2);
+}
+
+/** Clip each triangle separately: a sliding or garage panel can have disconnected pieces.
+ * Cancel shared triangle edges so clear glass has no interior faces along tessellation seams. */
+function openingPanelSolid(face: PlanPoint[], depth: number, axis: 'x' | 'z', lo: number, hi: number) {
+  const triangles = ShapeUtils.triangulateShape(face.map(p => new Vector2(p.x, p.z)), []);
+  const positions: number[] = [];
+  const edges = new Map<string, [PlanPoint, PlanPoint]>();
+  const key = (p: PlanPoint) => Math.round(p.x * 1e8) + ',' + Math.round(p.z * 1e8);
+  const vertex = (p: PlanPoint, front: boolean) => [p.x, p.z, (front ? .5 : -.5) * depth];
+  for (const triangle of triangles) {
+    const clipped = clipFootprint(triangle.map(i => face[i]), p => p[axis], lo, true);
+    const part = clipFootprint(clipped, p => p[axis], hi, false);
+    if (part.length < 3 || Math.abs(signedArea(part)) <= EPS * EPS) continue;
+    if (signedArea(part) < 0) part.reverse();
+    for (let i = 1; i < part.length - 1; i++) {
+      positions.push(...vertex(part[0], true), ...vertex(part[i], true), ...vertex(part[i + 1], true));
+      positions.push(...vertex(part[0], false), ...vertex(part[i + 1], false), ...vertex(part[i], false));
+    }
+    for (let i = 0; i < part.length; i++) {
+      const a = part[i], b = part[(i + 1) % part.length];
+      if (!edges.delete(key(b) + ':' + key(a))) edges.set(key(a) + ':' + key(b), [a, b]);
+    }
+  }
+  if (!positions.length) return null;
+  for (const [a, b] of edges.values()) {
+    positions.push(...vertex(a, false), ...vertex(b, false), ...vertex(b, true));
+    positions.push(...vertex(a, false), ...vertex(b, true), ...vertex(a, true));
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  return geometry;
+}
+
+function buildOutlinedOpening(group: Group, opening: DesignOpening, outline: PlanPoint[], thickness: number, trim: number, material: MeshStandardMaterial) {
+  const outer = outline.map(p => ({ x: p.x * opening.width, z: p.z * opening.height }));
+  if (signedArea(outer) < 0) outer.reverse();
+  const inner = openingFrameInset(outer, trim, opening.kind === 'window');
+  const add = (name: string, geometry: BufferGeometry, surface: MeshStandardMaterial) => {
+    const mesh = new Mesh(geometry, surface);
+    mesh.name = name;
+    mesh.userData.designEntityId = opening.id;
+    group.add(mesh);
+    return mesh;
+  };
+  const rim: BufferGeometry[] = [];
+  for (let i = 0; i < outer.length; i++) {
+    const next = (i + 1) % outer.length;
+    const face = [outer[i], outer[next], inner[next], inner[i]];
+    if (Math.abs(signedArea(face)) > EPS * EPS) rim.push(openingFaceSolid(face, thickness + INCH));
+  }
+  if (rim.length) {
+    add('frame', mergeGeometries(rim, false)!, material);
+    rim.forEach(geometry => geometry.dispose());
+  }
+  const open = doorIsOpen(opening);
+  if (opening.kind === 'window') {
+    add('glazing', openingFaceSolid(inner, .008), new MeshStandardMaterial({
+      color: '#8ed8f1',
+      transparent: true,
+      opacity: .28,
+      depthWrite: false,
+      roughness: .1,
+    }));
+  } else if (opening.operation === 'garage') {
+    const panelMaterial = new MeshStandardMaterial({ color: '#bfc6cd', roughness: .7 });
+    const height = Math.max(...inner.map(p => p.z));
+    for (let index = 0; index < 4; index++) {
+      const low = (index + .0075) * height / 4, high = (index + .9925) * height / 4;
+      const geometry = openingPanelSolid(inner, Math.min(.04, thickness / 2), 'z', low, high);
+      if (!geometry) continue;
+      const panel = add('panel-' + index, geometry, panelMaterial);
+      if (open) {
+        panel.rotation.x = -Math.PI / 2;
+        panel.position.y = height;
+      }
+    }
+  } else if (opening.operation === 'slidingGlass' || opening.operation === 'slidingWood') {
+    const panelMaterial = new MeshStandardMaterial(opening.operation === 'slidingGlass'
+      ? { color: '#8ed8f1', transparent: true, opacity: .32, depthWrite: false, roughness: .1 }
+      : { color: '#925f3c', roughness: .85 });
+    const left = Math.min(...inner.map(p => p.x)), right = Math.max(...inner.map(p => p.x));
+    const width = (right - left) / 2;
+    for (const index of [0, 1]) {
+      const low = left + index * width, high = low + width;
+      const geometry = openingPanelSolid(inner, thickness / 8, 'x', low, high);
+      if (!geometry) continue;
+      const panel = add('panel-' + index, geometry, panelMaterial);
+      panel.position.set(open && index === 1 ? -width : 0, 0, (index - .5) * thickness / 2);
+      const stile = openingPanelSolid(inner, thickness / 6, 'x', index ? low : high - trim / 2, index ? low + trim / 2 : high);
+      if (stile) add('stile-' + index, stile, material).position.copy(panel.position);
+    }
+  } else {
+    const leaf = add('leaf', openingFaceSolid(inner, .035), material);
+    if (open) {
+      const { openZ } = hingedDoorSwing(opening, trim);
+      const endHinge = opening.hingeSide === 'end';
+      const jambs = inner.map(p => p.x);
+      const hingeX = endHinge ? Math.max(...jambs) : Math.min(...jambs);
+      leaf.geometry.translate(-hingeX, 0, 0);
+      leaf.position.x = hingeX;
+      leaf.rotation.y = (endHinge ? 1 : -1) * Math.sign(openZ) * Math.PI / 2;
+    }
+  }
+}
+
 function openingGroup(doc: DesignDocument, opening: DesignOpening) {
   const wall = doc.walls.find(w => w.id === opening.wallId)!, frame = wallFrame(doc, wall), start = frame.point(opening.offset);
   const group = new Group(); group.name = opening.id; group.userData.designEntityId = opening.id;
   group.position.set(start.x, entityElevation(doc, wall) + opening.sill, start.z); group.rotation.y = -Math.atan2(frame.dz, frame.dx);
   const trim = Math.min(2 * INCH, opening.width / 5, opening.height / 5), depth = wall.thickness + INCH;
   const material = new MeshStandardMaterial({ color: opening.kind === 'door' ? '#9f7045' : '#b5d3e5', roughness: .65 });
+  if (opening.outline) {
+    buildOutlinedOpening(group, opening, opening.outline, wall.thickness, trim, material);
+    return group;
+  }
   const box = (width: number, height: number, thickness: number, x: number, y: number, mat = material) => {
     const mesh = new Mesh(new BoxGeometry(width, height, thickness), mat); mesh.position.set(x, y, 0); mesh.userData.designEntityId = opening.id; group.add(mesh); return mesh;
   };
@@ -389,7 +536,6 @@ export class DesignGeometryCache {
         entry.mesh.geometry = next;
         entry.signature = signature;
       }
-      entry.mesh.material.emissive.set(selected === id ? '#125e69' : '#000000');
     };
     const update = (id: string, points: PlanPoint[], height: number, bottom: number, floor: boolean, wall?: DesignWall, roof?: DesignRoof) => {
       if (polygonIssue(points)) return;
@@ -417,7 +563,6 @@ export class DesignGeometryCache {
         if (entry) { this.group.remove(entry.group); disposeOpening(entry.group); }
         entry = { signature, group: openingGroup(doc, opening) }; respectVisibility(entry.group); this.openings.set(opening.id, entry); this.group.add(entry.group);
       }
-      entry!.group.traverse(object => { if (object instanceof Mesh) (object.material as MeshStandardMaterial).emissive.set(selected === opening.id ? '#125e69' : '#000000'); });
     }
     for (const [id, entry] of this.openings) if (!openingIds.has(id)) { this.group.remove(entry.group); disposeOpening(entry.group); this.openings.delete(id); }
     const skylightIds = new Set<string>();
@@ -430,7 +575,6 @@ export class DesignGeometryCache {
         if (entry) { this.group.remove(entry.group); disposeOpening(entry.group); }
         entry = { signature, group: skylightGroup(doc, opening) }; respectVisibility(entry.group); this.skylights.set(opening.id, entry); this.group.add(entry.group);
       }
-      entry!.group.traverse(object => { if (object instanceof Mesh) (object.material as MeshStandardMaterial).emissive.set(selected === opening.id ? '#125e69' : '#000000'); });
     }
     for (const [id, entry] of this.skylights) if (!skylightIds.has(id)) { this.group.remove(entry.group); disposeOpening(entry.group); this.skylights.delete(id); }
     const entities = new Map([...doc.walls, ...doc.floors, ...doc.roofs, ...doc.openings, ...doc.roofOpenings, ...(doc.stairs ?? [])].map(entity => [entity.id, entity]));
@@ -462,10 +606,16 @@ export class DesignGeometryCache {
         }
       }
       const surfaceColor = entity && 'surface' in entity && entity.surface ? planObjectColor(entity) : undefined;
+      const highlighted = entity?.id === selected;
       for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
         material.userData.designAppearance ??= { color: material.color.getHex(), opacity: material.opacity, transparent: material.transparent, depthWrite: material.depthWrite };
         const original = material.userData.designAppearance;
         material.color.set(appearance?.color ?? (map ? '#ffffff' : surfaceColor ?? original.color));
+        if (highlighted && surfaceColor && !map) {
+          material.emissive.copy(material.color).multiplyScalar(.35);
+        } else {
+          material.emissive.set(highlighted ? '#125e69' : '#000000');
+        }
         if (material.map !== map) { material.map = map; material.needsUpdate = true; }
         const defaultOpacity = transparent ? Math.min(original.opacity, 1 - transparencyValue / 100) : original.opacity;
         material.opacity = appearance?.transparency === undefined ? defaultOpacity : 1 - appearance.transparency / 100;

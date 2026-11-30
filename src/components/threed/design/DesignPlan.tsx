@@ -1,5 +1,6 @@
 'use client';
 import type { ThreeDGroup } from '@/libraries/services/threed/design/groups';
+import type { WallElevationCamera } from '@/libraries/services/threed/design/wall-elevation-direction';
 import type { DesignModelSelection, SaveDesignModel } from './DesignModelProperties';
 
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode, type SetStateAction, useCallback } from 'react';
@@ -9,7 +10,7 @@ import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, C
 import { WallCutoutEditor } from './WallCutoutEditor';
 import { DesignAction } from './DesignAction';
 import { Button } from '@/components/ui/button';
-import { doorIsHinged, doorIsOpen, hingedDoorSwing, nearestRoofEdge, withinRoof, cutoutBounds, distance, insidePolygon, roofFrame, roofOpeningFootprint, INCH, levelDocument, visibleLevelsDocument, mergeNodes, moveNodes, openingFootprint, roundMetres, screenToPlan, snapPoint, validateDesign, signedArea, wallFrame, wallHeightAt, wallPlanGeometry,
+import { doorIsHinged, doorIsOpen, hingedDoorSwing, nearestRoofEdge, withinRoof, cutoutBounds, distance, insidePolygon, roofFrame, roofOpeningFootprint, EPS, INCH, levelDocument, visibleLevelsDocument, mergeNodes, moveNodes, openingFootprint, roundMetres, screenToPlan, snapPoint, validateDesign, signedArea, wallFrame, wallHeightAt, wallPlanGeometry,
   stairEnvelope, stairFootprint, stairLayout, stairLocalOutline, stairNormalizedOutline, planObjectColor, floorSurfaceLabel, type DesignStairs, type DesignWall, type FloorSurface, type PlanObject, type DesignDocument, type PlanPoint, type PlanView } from '@/libraries/services/threed/design/document';
 import { formatPlanLength, framePlan, gridFeet as planGridFeet, rulerTicks, RULER_SIZE, zoomPlan } from '@/libraries/services/threed/design/plan-navigation';
 import { detachDesignSelectionNodes, duplicateDesignSelection, entityPoints, setStairFootprint, setStairOutline } from '@/libraries/services/threed/design/object-properties';
@@ -23,11 +24,14 @@ function isFloorTool(tool: DesignTool): tool is FloorTool {
   return tool === 'floor' || tool === 'deck' || tool === 'patio';
 }
 type DrawPoint = PlanPoint & { nodeId?: string };
+const openingJambs = ['start', 'end'] as const;
+type OpeningJamb = typeof openingJambs[number];
 type PlanMenuTarget =
   | { kind: 'canvas' | 'point' | 'selection' }
   | { kind: 'design' | 'model'; id: string };
 export interface DesignContextGroup { label: string; color: string; actions: { label: string; icon: LucideIcon; disabled?: boolean; active?: boolean; run: () => void }[] }
 interface Props {
+  getElevationCamera?: () => WallElevationCamera | undefined;
   onChooseLevel?: (id: string) => void;
   onMoveToLevel?: (ids: ReadonlySet<string>, keepBox: boolean) => void;
   movedLevelSelection?: ReadonlySet<string>;
@@ -41,13 +45,36 @@ interface Props {
   onSelect: (id: string | null) => void; onCommit: (doc: DesignDocument) => void;
   onPreview: (doc: DesignDocument | null) => void; onMessage: (text: string) => void;
   onDrawComplete: (id: string) => void; cancelToken: number }
-interface Gesture { stairMove?: { stair: DesignStairs; origin: PlanPoint; detachedAnchorId: string }; stairOutlineEdit?: { stair: DesignStairs; points: PlanPoint[]; index: number; origin: PlanPoint; detachedAnchorId: string }; pointerId: number; base: DesignDocument; point: PlanPoint; screenStart?: { x: number; y: number }; view: PlanView; nodes: string[]; pan: boolean; boxStart?: PlanPoint; pickedEntity?: string; pickedModel?: string; movableBase?: DesignDocument; wallPress?: { started: boolean; shiftKey: boolean }; pendingClick?: { shiftKey: boolean }; node?: string; opening?: string; roofOpening?: string; cutoutVertex?: number; merge?: string; latest: DesignDocument }
+interface Gesture { stairMove?: { stair: DesignStairs; origin: PlanPoint; detachedAnchorId: string }; stairOutlineEdit?: { stair: DesignStairs; points: PlanPoint[]; index: number; origin: PlanPoint; detachedAnchorId: string }; pointerId: number; base: DesignDocument; point: PlanPoint; screenStart?: { x: number; y: number }; view: PlanView; nodes: string[]; pan: boolean; boxStart?: PlanPoint; pickedEntity?: string; pickedModel?: string; movableBase?: DesignDocument; wallPress?: { started: boolean; shiftKey: boolean }; pendingClick?: { shiftKey: boolean }; node?: string; opening?: string; openingJamb?: OpeningJamb; roofOpening?: string; cutoutVertex?: number; merge?: string; latest: DesignDocument }
 const PAN_DRAG_THRESHOLD = 4; // CSS pixels: allow ordinary click jitter without drawing during a pan.
 const makeId = () => crypto.randomUUID();
 
-function clampOpeningOffset(doc: DesignDocument, wall: DesignWall, length: number, width: number, offset: number) {
-  const { startClearance, endClearance } = wallPlanGeometry(doc, wall);
+function clampOpeningOffset({ startClearance, endClearance }: ReturnType<typeof wallPlanGeometry>, length: number, width: number, offset: number) {
   return roundMetres(Math.max(startClearance, Math.min(length - endClearance - width, offset)));
+}
+
+function resizeOpeningJamb(drag: Gesture, point: PlanPoint, gridSnap: boolean) {
+  const { base } = drag;
+  const opening = base.openings.find(item => item.id === drag.opening)!;
+  const wall = base.walls.find(item => item.id === opening.wallId)!;
+  const frame = wallFrame(base, wall);
+  const delta = frame.project(point) - frame.project(drag.point);
+  if (Math.abs(delta) * drag.view.scale < PAN_DRAG_THRESHOLD) return base;
+
+  const start = opening.offset;
+  const end = start + opening.width;
+  const moveStart = drag.openingJamb === 'start';
+  const target = (moveStart ? start : end) + delta;
+  const step = 6 * INCH;
+  const snapped = gridSnap ? Math.round(target / step) * step : target;
+  const { startClearance, endClearance } = wallPlanGeometry(base, wall);
+  const lowest = moveStart ? Math.max(startClearance, end - 30) : start + INCH;
+  const highest = moveStart ? end - INCH : Math.min(frame.length - endClearance, start + 30);
+  const edge = Math.max(lowest, Math.min(highest, snapped));
+  const offset = moveStart ? roundMetres(edge) : start;
+  const width = roundMetres(moveStart ? end - offset : edge - start);
+  if (offset === start && width === opening.width) return base;
+  return validateDesign({ ...base, openings: base.openings.map(item => item.id === opening.id ? { ...item, offset, width } : item) });
 }
 
 function addShape(doc: DesignDocument, points: DrawPoint[], tool: 'wall' | 'stairs' | FloorTool | 'roof', levelId: string, draft = false, oneSidedRoof = false, shareNodes = true, surface?: FloorSurface): DesignDocument {
@@ -163,7 +190,7 @@ function planDimensionChains(points: PlanPoint[], scale: number, units: 'imperia
   });
 }
 
-export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds, onGroupChange, onMixedMove, selectAllRequest = 0, selectedModel, onSaveModel, modelBusy = false, visibleLevelIds, onChooseLevel, onMoveToLevel, movedLevelSelection, onToggleLevel, onOpenDetailsCard, contextActions = [], showObjectLabels, onShowObjectLabelsChange, showMeasurements, onShowMeasurementsChange, selectedModelId, modelImages = [], terrain, metersPerSceneUnit = 1, onModelSelect, measurementUnits = 'imperial', frameRequest, drawingActions, planView, onViewChange, toolbarHost, embedded = false, active: enabled = true, disabled = false, document: doc, displayDocument = doc, activeLevelId, selected, tool, gridSnap, onSelect, onCommit, onPreview, onMessage, onDrawComplete, cancelToken }: Props) {
+export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds, onGroupChange, onMixedMove, selectAllRequest = 0, selectedModel, onSaveModel, modelBusy = false, visibleLevelIds, onChooseLevel, onMoveToLevel, movedLevelSelection, onToggleLevel, onOpenDetailsCard, contextActions = [], showObjectLabels, onShowObjectLabelsChange, showMeasurements, onShowMeasurementsChange, selectedModelId, modelImages = [], terrain, getElevationCamera, metersPerSceneUnit = 1, onModelSelect, measurementUnits = 'imperial', frameRequest, drawingActions, planView, onViewChange, toolbarHost, embedded = false, active: enabled = true, disabled = false, document: doc, displayDocument = doc, activeLevelId, selected, tool, gridSnap, onSelect, onCommit, onPreview, onMessage, onDrawComplete, cancelToken }: Props) {
   const [connectFloors, setConnectFloors] = useState(true);
   const [splitStart, setSplitStart] = useState<string | null>(null);
   const [connectWalls, setConnectWalls] = useState(true);
@@ -195,6 +222,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
   const surface = tool === 'deck' ? 'deck' : tool === 'patio' ? paving : undefined;
   const cutoutHost = useRef<string | null>(null);
   const [draftOpeningId] = useState(makeId);
+  const [windowPlacementFeedback, setWindowPlacementFeedback] = useState('');
   const [boxed, setBoxed] = useState<Set<string>>(() => new Set());
   const [modelIds, setModelIds] = useState<string[]>([]);
   const lastSelectAll = useRef(0);
@@ -262,6 +290,11 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
     svg.current?.setPointerCapture(event.pointerId);
   }
   const nodes = new Map(visible.nodes.map(node => [node.id, node]));
+  const selectedWallOpening = tool === 'select' ? visible.openings.find(opening => opening.id === selected) : undefined;
+  const openingWall = selectedWallOpening && visible.walls.find(wall => wall.id === selectedWallOpening.wallId);
+  const openingOrigin = openingWall && nodes.get(openingWall.start);
+  const editableOpening = enabled && !disabled && !editingHidden && tool === 'select'
+    ? active.openings.find(opening => opening.id === selected && opening.kind !== 'wall-cutout') : undefined;
   const wall = doc.walls.find(entity => entity.id === selected), floor = doc.floors.find(entity => entity.id === selected);
   const editableCutout = enabled && !disabled && !editingHidden && tool === 'select' ? active.roofOpenings.find(o => o.id === selected && o.kind === 'cutout') : undefined;
   const selectedWallCutout = active.openings.find(o => o.id === selected && o.kind === 'wall-cutout');
@@ -285,7 +318,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
     element.addEventListener('wheel', wheel, { passive: false }); return () => element.removeEventListener('wheel', wheel);
   }, []);
   useEffect(() => {
-    const active = gesture.current; gesture.current = null; setPoints([]); setHover(null); onPreview(null);
+    const active = gesture.current; gesture.current = null; setPoints([]); setHover(null); setWindowPlacementFeedback(''); onPreview(null);
     const element = svg.current;
     if (active && element?.hasPointerCapture(active.pointerId)) element.releasePointerCapture(active.pointerId);
   }, [cancelToken, tool, activeLevelId, enabled, disabled, onPreview]);
@@ -355,10 +388,32 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
     if (!hosts.length) return null;
     const { wall, frame, offset } = hosts[0], width = tool === 'door' ? doc.defaults.doorWidth : doc.defaults.windowWidth;
     const raw = offset - width / 2, snapped = gridSnap ? Math.round(raw / (6 * INCH)) * 6 * INCH : raw;
-    const opening = { id: draft && ![...doc.levels, ...doc.nodes, ...doc.walls, ...doc.floors, ...doc.roofs, ...doc.roofOpenings, ...doc.openings, ...(doc.stairs ?? [])].some(entity => entity.id === draftOpeningId) ? draftOpeningId : makeId(), kind: tool, wallId: wall.id,
-      offset: clampOpeningOffset(doc, wall, frame.length, width, snapped), width,
-      height: tool === 'door' ? doc.defaults.doorHeight : doc.defaults.windowHeight, sill: tool === 'door' ? 0 : doc.defaults.windowSill };
-    return { next: validateDesign({ ...doc, openings: [...doc.openings, opening] }), id: opening.id };
+    const limits = wallPlanGeometry(doc, wall);
+    const placementOffset = clampOpeningOffset(limits, frame.length, width, snapped);
+    let height = tool === 'door' ? doc.defaults.doorHeight : doc.defaults.windowHeight;
+    let sill = tool === 'door' ? 0 : doc.defaults.windowSill;
+    let fittedSize = '';
+    if (tool === 'window' && wall.endHeight !== undefined && wall.endHeight !== wall.height
+      && width + limits.startClearance + limits.endClearance <= frame.length + EPS) {
+      const top = Math.min(wallHeightAt(wall, placementOffset, frame.length), wallHeightAt(wall, placementOffset + width, frame.length)) - INCH;
+      if (height + sill > top + EPS) {
+        if (top < 2 * INCH) throw new Error('This part of the Wall is too low for a Window. Move toward the taller end.');
+        // Scale the sill and height together, keeping at least one inch for each.
+        sill = roundMetres(Math.max(INCH, Math.min(top - INCH, sill * top / (height + sill))));
+        height = roundMetres(Math.max(INCH, Math.min(height, top - sill)));
+        fittedSize = `${formatPlanLength(height, measurementUnits)} tall with a ${formatPlanLength(sill, measurementUnits)} sill`;
+      }
+    }
+    const opening = {
+      id: draft && ![...doc.levels, ...doc.nodes, ...doc.walls, ...doc.floors, ...doc.roofs, ...doc.roofOpenings, ...doc.openings, ...(doc.stairs ?? [])].some(entity => entity.id === draftOpeningId) ? draftOpeningId : makeId(),
+      kind: tool,
+      wallId: wall.id,
+      offset: placementOffset,
+      width,
+      height,
+      sill,
+    };
+    return { next: validateDesign({ ...doc, openings: [...doc.openings, opening] }), id: opening.id, fittedSize };
   }
   function placeRoofOpening(point: PlanPoint, draft: boolean) {
     if (tool !== 'skylight') return null;
@@ -423,6 +478,8 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
     const stairHandle = target.closest('[data-stair-outline-point]');
     const stairVertex = stairHandle?.getAttribute('data-stair-outline-point');
     if (stairVertex != null && !stairHandle?.hasAttribute?.('data-insert')) return 'stair-outline:' + stairVertex;
+    const jamb = target.getAttribute('data-opening-jamb');
+    if (jamb) return 'opening-jamb:' + jamb;
     const node = target.getAttribute('data-node');
     return node ? 'node:' + node : null;
   }
@@ -544,6 +601,22 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
         action.run();
         return;
       }
+    }
+    const openingJamb = (event.target as Element).getAttribute('data-opening-jamb');
+    if (!explicitPan && editableOpening && (openingJamb === 'start' || openingJamb === 'end')) {
+      gesture.current = {
+        pointerId: event.pointerId,
+        base: doc,
+        latest: doc,
+        point,
+        view,
+        nodes: [],
+        pan: false,
+        opening: editableOpening.id,
+        openingJamb,
+      };
+      svg.current!.setPointerCapture(event.pointerId);
+      return;
     }
     const outlineHandle = (event.target as Element).closest('[data-stair-outline-point]');
     if (!explicitPan && outlineStair && outlineHandle) {
@@ -698,8 +771,20 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
   function activateTool(point: PlanPoint, shiftKey: boolean) {
     if (disabled || tool === 'select') { onSelect(null); return; }
     if (tool === 'door' || tool === 'window') {
-      try { const placed = placeOpening(point, false); if (!placed) { onMessage('Choose a host wall in the plan.'); return; } onCommit(placed.next); onDrawComplete(placed.id); onMessage(`${tool === 'door' ? 'Door' : 'Window'} placed and selected. Drag along its wall or edit its dimensions.`); }
-      catch (error) { onPreview(null); onMessage((error as Error).message); }
+      try {
+        const placed = placeOpening(point, false);
+        if (!placed) { onMessage('Choose a host wall in the plan.'); return; }
+        onCommit(placed.next);
+        onDrawComplete(placed.id);
+        onMessage(placed.fittedSize
+          ? `Window fitted to the slope at ${placed.fittedSize}. Edit its dimensions in Design Properties.`
+          : `${tool === 'door' ? 'Door' : 'Window'} placed and selected. Drag along its wall or edit its dimensions.`);
+      } catch (error) {
+        const message = (error as Error).message;
+        onPreview(null);
+        if (tool === 'window') setWindowPlacementFeedback(message);
+        onMessage(message);
+      }
       return;
     }
     if (tool === 'cutout') {
@@ -779,6 +864,13 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
     return setStairFootprint(drag.base, stair.id, start, stair, detachedAnchorId);
   }
 
+  function sampleOpeningJamb(drag: Gesture, event: PointerEvent<SVGSVGElement>, message: string) {
+    try {
+      drag.latest = resizeOpeningJamb(drag, screenToPlan(local(event), drag.view), gridSnap);
+      onMessage(drag.latest === drag.base ? '' : message);
+    } catch (error) { onMessage((error as Error).message); }
+    return drag.latest;
+  }
   function move(event: PointerEvent<SVGSVGElement>) {
     const modelDrag = modelGesture.current;
     if (modelDrag && modelDrag.pointerId === event.pointerId) {
@@ -805,10 +897,27 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
         setHover(edge && edge.gap <= 6 / view.scale ? edge.point : snapped(p, [], event.shiftKey));
       }
       if (tool === 'skylight') { try { onPreview(placeRoofOpening(pointer(event), true)?.next ?? null); } catch (error) { onPreview(null); onMessage((error as Error).message); } }
-      if (tool === 'door' || tool === 'window') { try { onPreview(placeOpening(pointer(event), true)?.next ?? null); } catch (error) { onPreview(null); onMessage((error as Error).message); } }
+      if (tool === 'door' || tool === 'window') {
+        try {
+          const preview = placeOpening(pointer(event), true);
+          onPreview(preview?.next ?? null);
+          if (tool === 'window') setWindowPlacementFeedback(preview?.fittedSize ? `Fits the slope. ${preview.fittedSize}.` : '');
+        } catch (error) {
+          const message = (error as Error).message;
+          onPreview(null);
+          if (tool === 'window') setWindowPlacementFeedback(message);
+          onMessage(message);
+        }
+      }
       return;
     }
     if (event.pointerId !== active.pointerId) return;
+    if (active.openingJamb) {
+      if (doc !== active.base || editableOpening?.id !== active.opening) { onPreview(null); return; }
+      const next = sampleOpeningJamb(active, event, 'Resizing opening. Release to keep the new width.');
+      onPreview(next === active.base ? null : next);
+      return;
+    }
     if (active.stairOutlineEdit) {
       if (doc !== active.base || outlineStair?.id !== active.stairOutlineEdit.stair.id) { onPreview(null); return; }
       try {
@@ -863,7 +972,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
       const opening = active.base.openings.find(o => o.id === active.opening)!, wall = active.base.walls.find(w => w.id === opening.wallId)!, frame = wallFrame(active.base, wall);
       const raw = opening.offset + frame.project(p) - frame.project(active.point);
       const snapped = gridSnap ? Math.round(raw / (6 * INCH)) * 6 * INCH : raw;
-      const offset = opening.kind === 'wall-cutout' ? roundMetres(snapped) : clampOpeningOffset(active.base, wall, frame.length, opening.width, snapped);
+      const offset = opening.kind === 'wall-cutout' ? roundMetres(snapped) : clampOpeningOffset(wallPlanGeometry(active.base, wall), frame.length, opening.width, snapped);
       try { active.latest = validateDesign({ ...active.base, openings: active.base.openings.map(o => o.id === opening.id ? { ...o, offset } : o) }); onPreview(active.latest); onMessage('Moving opening along its host wall. Release to commit; Escape cancels.'); }
       catch (error) { onMessage((error as Error).message); }
       return;
@@ -904,7 +1013,12 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
     if (active.pan) panGesture(active, local(event));
     gesture.current = null;
     try {
-      if (active.stairOutlineEdit) {
+      if (active.openingJamb) {
+        if (doc === active.base && editableOpening?.id === active.opening) {
+          const next = sampleOpeningJamb(active, event, 'Opening resized.');
+          if (next !== active.base) onCommit(next);
+        }
+      } else if (active.stairOutlineEdit) {
         if (doc === active.base && outlineStair?.id === active.stairOutlineEdit.stair.id) {
           const next = editStairOutlineFromDrag(active, screenToPlan(local(event), active.view), gridSnap);
           if (next !== doc) onCommit(next);
@@ -1011,19 +1125,22 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
   ];
   const menuGroupActions = onGroupChange ? groupActions.slice(0, matchedGroup ? 2 : 1) : [];
   const selectionCount = tool === 'objects' ? boxed.size + modelIds.length : 0;
-  const outlines = selectionCount ? [
-    ...(visible.stairs ?? []).filter(s => boxed.has(s.id)).map(s => stairFootprint(displayDocument, s)),
-    ...visible.walls.filter(w => boxed.has(w.id)).map(w => wallFootprint(displayDocument, w)),
-    ...[...visible.floors, ...visible.roofs].filter(shape => boxed.has(shape.id)).map(shape => shape.vertices.map(id => nodes.get(id)!)),
-    ...visible.openings.filter(o => boxed.has(o.id)).map(o => openingFootprint(displayDocument, o)),
-    ...visible.roofOpenings.filter(o => boxed.has(o.id)).map(o => roofOpeningFootprint(displayDocument, o)),
+  const outlines: { points: PlanPoint[]; outlineOnly?: boolean }[] = selectionCount ? [
+    ...(visible.stairs ?? []).filter(s => boxed.has(s.id)).map(s => ({ points: stairFootprint(displayDocument, s) })),
+    ...visible.walls.filter(w => boxed.has(w.id)).map(w => ({ points: wallFootprint(displayDocument, w) })),
+    ...[...visible.floors, ...visible.roofs].filter(shape => boxed.has(shape.id)).map(shape => ({ points: shape.vertices.map(id => nodes.get(id)!) })),
+    ...visible.openings.filter(o => boxed.has(o.id)).map(o => ({ points: openingFootprint(displayDocument, o) })),
+    ...visible.roofOpenings.filter(o => boxed.has(o.id)).map(o => ({
+      points: roofOpeningFootprint(displayDocument, o),
+      outlineOnly: o.kind === 'cutout',
+    })),
     ...displayedImages.filter(image => modelIds.includes(image.id)).map(image => {
       const [a, b, c, d] = modelPoints([image]);
-      return [a, b, d, c];
+      return { points: [a, b, d, c] };
     }),
   ] : [];
   let minX = Infinity, maxX = -Infinity, minZ = Infinity;
-  for (const outline of outlines) for (const point of outline) {
+  for (const { points } of outlines) for (const point of points) {
     minX = Math.min(minX, point.x);
     maxX = Math.max(maxX, point.x);
     minZ = Math.min(minZ, point.z);
@@ -1125,7 +1242,13 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
   const menuUsesSelection = !menuTarget || menuTarget.kind === 'selection';
   const menuDesignIds = menuDesign ? new Set([menuDesign]) : selectedDesignIds;
   const menuHasModels = menuUsesSelection && includesModels;
-  const showMenuDuplicate = menuUsesSelection ? showDuplicate : enabled && !disabled && Boolean(menuDesign);
+  const duplicateUsesSelection = menuUsesSelection || menuTarget?.kind === 'canvas'
+    || (menuDesign !== null && selectedDesignIds.has(menuDesign));
+  const duplicateIncludesModels = duplicateUsesSelection && includesModels;
+  const showMenuDuplicate = duplicateUsesSelection ? showDuplicate : enabled && !disabled && Boolean(menuDesign);
+  const menuDuplicateIds = duplicateUsesSelection ? selectedDesignIds : menuDesignIds;
+  const menuDuplicateLabel = duplicateUsesSelection && !duplicateIncludesModels
+    ? 'Duplicate Selection' : duplicateLabel(menuDuplicateIds, duplicateIncludesModels);
   const canMoveMenuSelection = menuUsesSelection ? canEditSelection : enabled && !disabled && Boolean(menuDesign);
   const showMenuMoveLevel = canMoveMenuSelection && menuDesignIds.size > 0 && Boolean(onMoveToLevel);
   const hasMenuActions = menuDesign || (menuModel && onModelSelect) || showMenuDuplicate || menuRemoval;
@@ -1153,6 +1276,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
   const viewActions = <div role="group" aria-label={viewGroup.label} className="flex shrink-0 items-center gap-1 rounded-md border border-border bg-muted/40 p-1 [&_svg]:text-cyan-700 dark:[&_svg]:text-cyan-300">{viewGroup.actions.map(action => <DesignAction key={action.label} label={action.label} disabled={action.disabled} aria-pressed={action.active} variant={action.active ? 'secondary' : 'outline'} onClick={action.run}><action.icon className="h-3.5 w-3.5" /></DesignAction>)}</div>;
   return <section aria-label="Design plan canvas" className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#091423] ${embedded ? '' : 'rounded-lg border border-white/10'}`}>
     {cutoutWall && <WallCutoutEditor key={cutoutWall.id + (selectedWallCutout?.id ?? '')} doc={doc} wall={cutoutWall} opening={selectedWallCutout} units={measurementUnits}
+      getElevationCamera={getElevationCamera} metersPerSceneUnit={metersPerSceneUnit}
       onCancel={() => onDrawComplete(selectedWallCutout?.id ?? cutoutWall.id)}
       onFinish={(next,id) => { onCommit(next); onDrawComplete(id); onMessage('Wall Cutout finished. Save Project to keep it.'); }} />}
     {embedded && enabled && <div data-testid="design-canvas-tools" role="toolbar" aria-label="Design drawing and view tools" className="threed-workspace-panel threed-scene-panel-surface absolute z-10 flex max-w-[calc(100%-40px)] flex-nowrap items-center gap-1 overflow-x-auto rounded-md border p-0.5 shadow-md [scrollbar-width:thin] [&>nav]:flex-nowrap [&>nav]:shrink-0 [&_[role=group]]:p-0.5 [&_button]:h-7 [&_button]:w-7" style={{ right: 8, top: RULER_SIZE + 2 }} onPointerDown={event => event.stopPropagation()} onWheel={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>{drawingActions ? drawingActions(groupControls) : groupControls}{duplicateButton}{moveLevelButton}{wallControls}{floorControls}{removeButton}{viewActions}</div>}
@@ -1162,11 +1286,16 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
     </div>}
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
     <ContextMenu onOpenChange={open => { if (!open) { setMenuPoint(null); setMenuTarget(null); } }}><ContextMenuTrigger asChild><svg onContextMenuCapture={captureMenuTarget} ref={svg} data-testid="home-plan" aria-label="ThreeD Design 2D plan" tabIndex={0} width="100%" height="100%" className="block min-h-0 w-full flex-1 touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-cyan-400" style={{ cursor: tool === 'pan' ? 'grab' : tool === 'select' ? 'default' : 'crosshair' }}
-      onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={() => { setMarquee(null); cancelModel(); gesture.current = null; setPoints([]); setHover(null); onPreview(null); onMessage('Gesture cancelled.'); }}
+      onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={() => { setMarquee(null); cancelModel(); gesture.current = null; setPoints([]); setHover(null); setWindowPlacementFeedback(''); onPreview(null); onMessage('Gesture cancelled.'); }}
       onLostPointerCapture={() => { setGroupOffset(null); setMarquee(null); if (gesture.current) { if (gesture.current.wallPress?.started) setPoints([]); gesture.current = null; setHover(null); onPreview(null); } }}
-      onPointerLeave={() => { if (!gesture.current && (tool === 'door' || tool === 'window' || tool === 'cutout' || tool === 'skylight')) onPreview(null); }}
+      onPointerLeave={() => {
+        if (!gesture.current && (tool === 'door' || tool === 'window' || tool === 'cutout' || tool === 'skylight')) {
+          if (tool === 'window') setWindowPlacementFeedback('');
+          onPreview(null);
+        }
+      }}
       >
-      <defs>{[...visible.walls, ...visible.floors, ...visible.roofs, ...visible.openings, ...visible.roofOpenings, ...(visible.stairs ?? [])].filter(entity => entity.appearance?.texture).map(entity =>
+      <defs>{[...visible.walls, ...visible.floors, ...visible.roofs, ...visible.openings, ...visible.roofOpenings.filter(opening => opening.kind === 'skylight'), ...(visible.stairs ?? [])].filter(entity => entity.appearance?.texture).map(entity =>
         <pattern key={entity.id} id={patternId + '-' + entity.id} width={1} height={1} patternUnits="userSpaceOnUse">
           <rect width={1} height={1} fill={entity.appearance?.color ?? '#ffffff'} />
           <image width={1} height={1} href={entity.appearance?.texture} preserveAspectRatio="none" style={{ mixBlendMode: 'multiply' }} />
@@ -1267,7 +1396,16 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
             </g>
           </g>;
         })}
-        {visible.roofs.map(roof => { const points = roof.vertices.map(id => nodes.get(id)!); return <g key={roof.id} data-entity={roof.id} data-roof={roof.kind}><polygon points={polygon(points)} fill={paint(roof)} fillOpacity={roof.appearance?.color || roof.appearance?.texture ? 1 : (groupSelected(roof.id) || selected === roof.id) ? .18 : .06} stroke={groupSelected(roof.id) || selected === roof.id ? '#facc15' : planObjectColor(roof)} strokeWidth={3 / view.scale} pointerEvents="stroke" /></g>; })}
+        {visible.roofs.map(roof => {
+          const points = roof.vertices.map(id => nodes.get(id)!);
+          const filled = Boolean(roof.appearance?.color || roof.appearance?.texture);
+          const highlighted = groupSelected(roof.id) || selected === roof.id;
+          return <g key={roof.id} data-entity={roof.id} data-roof={roof.kind}>
+            <polygon points={polygon(points)} fill={paint(roof)} fillOpacity={filled ? .8 : highlighted ? .18 : .06}
+              stroke={highlighted ? '#facc15' : planObjectColor(roof)} strokeWidth={3 / view.scale}
+              pointerEvents={filled ? 'visiblePainted' : 'stroke'} />
+          </g>;
+        })}
         {visible.walls.map(wall => <g key={wall.id}><polygon data-entity={wall.id} points={polygon(wallFootprint(displayDocument, wall))} fill={paint(wall)} stroke={(groupSelected(wall.id) || selected === wall.id) ? '#36b8c8' : '#5b8baf'} strokeWidth={1 / view.scale} /><line data-entity={wall.id} x1={nodes.get(wall.start)!.x} y1={nodes.get(wall.start)!.z} x2={nodes.get(wall.end)!.x} y2={nodes.get(wall.end)!.z} stroke="transparent" strokeWidth={Math.max(wall.thickness, 10 / view.scale)} />{measurementsVisible && <text data-measurement={wall.id} x={(nodes.get(wall.start)!.x + nodes.get(wall.end)!.x) / 2} y={(nodes.get(wall.start)!.z + nodes.get(wall.end)!.z) / 2 - .2} fill="#dde8f6" fontSize={11 / view.scale} textAnchor="middle" pointerEvents="none">{formatPlanLength(distance(nodes.get(wall.start)!, nodes.get(wall.end)!), measurementUnits)}</text>}</g>)}
         {labelsVisible && [...visible.walls, ...visible.floors, ...visible.roofs, ...(visible.stairs ?? [])].filter(entity => entity.name).map(entity => {
           const ring = 'anchor' in entity ? stairFootprint(displayDocument, entity) : ("vertices" in entity ? entity.vertices : [entity.start, entity.end]).map(id => nodes.get(id)!);
@@ -1295,7 +1433,22 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
             </g>}
           </g>}{labelsVisible && <text x={(a.x + b.x) / 2} y={(a.z + b.z) / 2 + .35} fill={color} fontSize={11 / view.scale} textAnchor="middle" pointerEvents="none">{opening.name ?? (opening.kind === 'wall-cutout' ? 'Wall Cutout' : opening.kind === 'door' ? (opening.operation === 'garage' ? 'Garage Door' : 'Door') : 'Window')}</text>}</g>;
         })}
-        {visible.roofOpenings.map(opening => { const points = roofOpeningFootprint(displayDocument, opening), center = points.reduce((sum, p) => ({ x: sum.x + p.x / points.length, z: sum.z + p.z / points.length }), { x: 0, z: 0 }); const color = (groupSelected(opening.id) || selected === opening.id) ? '#facc15' : planObjectColor(opening); return <g key={opening.id} data-entity={opening.id} data-roof-opening={opening.kind}><polygon points={polygon(points)} fill={paint(opening)} fillOpacity={opening.kind === 'skylight' ? .65 : .9} stroke={color} strokeWidth={2 / view.scale} />{labelsVisible && <text x={center.x} y={center.z} fill={color} fontSize={10 / view.scale} textAnchor="middle" pointerEvents="none">{opening.name ?? (opening.kind === 'skylight' ? 'Skylight' : 'Cutout')}</text>}</g>; })}
+        {visible.roofOpenings.map(opening => {
+          const points = roofOpeningFootprint(displayDocument, opening);
+          const center = points.reduce((sum, p) => ({
+            x: sum.x + p.x / points.length,
+            z: sum.z + p.z / points.length,
+          }), { x: 0, z: 0 });
+          const skylight = opening.kind === 'skylight';
+          const color = groupSelected(opening.id) || selected === opening.id ? '#facc15' : planObjectColor(opening);
+          return <g key={opening.id} data-entity={opening.id} data-roof-opening={opening.kind}>
+            <polygon points={polygon(points)} fill={skylight ? paint(opening) : 'none'} fillOpacity={skylight ? .65 : undefined}
+              stroke={color} strokeWidth={2 / view.scale} pointerEvents="visible" />
+            {labelsVisible && <text x={center.x} y={center.z} fill={color} fontSize={10 / view.scale} textAnchor="middle" pointerEvents="none">
+              {opening.name ?? (skylight ? 'Skylight' : 'Cutout')}
+            </text>}
+          </g>;
+        })}
         {measurementsVisible && <g pointerEvents="none" fill="#dde8f6" fontSize={11 / view.scale} textAnchor="middle">
           {planDimensionChains([
             ...visible.walls.flatMap(wall => [nodes.get(wall.start)!, nodes.get(wall.end)!]),
@@ -1316,6 +1469,26 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
           {visible.roofOpenings.map(opening => { const points = roofOpeningFootprint(displayDocument, opening); return <text key={opening.id} data-measurement={opening.id} x={points.reduce((sum,p)=>sum+p.x/points.length,0)} y={Math.max(...points.map(p=>p.z))+.3}>{formatPlanLength(opening.width, measurementUnits)} × {formatPlanLength(opening.length, measurementUnits)}</text>; })}
           {modelImages.map(image => { const [a,b,c] = image.corners; return <text key={image.id} data-measurement={image.id} x={(b.x+c.x)/2*metersPerSceneUnit} y={Math.max(a.z,b.z,c.z,b.z+c.z-a.z)*metersPerSceneUnit+.3}>{formatPlanLength(distance(a,b)*metersPerSceneUnit,measurementUnits)} × {formatPlanLength(distance(a,c)*metersPerSceneUnit,measurementUnits)}</text>; })}
         </g>}
+        {openingOrigin && <g data-wall-opening-origin="" aria-hidden="true" pointerEvents="none"
+          transform={`translate(${openingOrigin.x} ${openingOrigin.z}) scale(${1 / view.scale})`}>
+          <circle r={4} fill="#facc15" stroke="#101827" strokeWidth={1.5} />
+          <text y={-9} fill="#fde68a" stroke="#101827" strokeWidth={3} paintOrder="stroke" fontSize={11} textAnchor="middle">Wall start (0)</text>
+        </g>}
+        {editableOpening && selectedWallOpening && openingWall && openingJambs.map(jamb => {
+          const frame = wallFrame(displayDocument, openingWall);
+          const offset = selectedWallOpening.offset + (jamb === 'end' ? selectedWallOpening.width : 0);
+          const point = frame.point(offset);
+          // Keep both handles reachable when the opening is narrower than the handle diameter.
+          const separation = selectedWallOpening.width * view.scale < 14 ? (jamb === 'start' ? -12 : 12) / view.scale : 0;
+          const x = point.x - frame.dz * separation, z = point.z + frame.dx * separation;
+          return <g key={jamb}>
+            {separation !== 0 && <line x1={point.x} y1={point.z} x2={x} y2={z} stroke="#facc15" strokeWidth={1 / view.scale} pointerEvents="none" />}
+            <circle data-opening-jamb={jamb} cx={x} cy={z} r={6 / view.scale}
+              fill={activePoint === 'opening-jamb:' + jamb ? '#f472b6' : '#facc15'} stroke="#101827" strokeWidth={1.5 / view.scale} style={{ cursor: 'move' }}>
+              <title>Drag the {jamb} jamb to resize along the Wall.</title>
+            </circle>
+          </g>;
+        })}
         {(outlineStair ? stairFootprint(displayDocument, displayDocument.stairs?.find(stair => stair.id === outlineStair.id) ?? outlineStair)
           : editableCutout ? roofOpeningFootprint(displayDocument, displayDocument.roofOpenings.find(o => o.id === editableCutout.id) ?? editableCutout) : []).map((a, index, ring) => {
           const b = ring[(index + 1) % ring.length];
@@ -1343,9 +1516,16 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
           </g>;
         })}
         {handles.map(key => <circle key={key} data-node={key} cx={nodes.get(key)!.x} cy={nodes.get(key)!.z} r={6 / view.scale} fill={activePoint === 'node:' + key ? '#f472b6' : '#facc15'} stroke="#101827" strokeWidth={1 / view.scale}><title>{wall ? "Drag endpoint" : "Drag to move. Shift-click to remove this corner."}</title></circle>)}
-        {!!points.length && <><polyline points={polygon(hover ? [...points, hover] : points)} fill={tool !== 'wall' ? '#15b8a633' : 'none'} stroke="#2dd4bf" strokeWidth={2 / view.scale} strokeDasharray={`${6 / view.scale} ${4 / view.scale}`} pointerEvents="none" />{points.map((p, index) => <circle key={index} cx={p.x} cy={p.z} r={4 / view.scale} fill={activePoint === 'draft:' + index ? '#f472b6' : '#2dd4bf'} data-draft-corner={index} pointerEvents={tool === "wall" ? "none" : "auto"} />)}{hover && <circle cx={hover.x} cy={hover.z} r={6 / view.scale} fill="none" stroke={hover.nodeId ? '#facc15' : '#2dd4bf'} strokeWidth={2 / view.scale} pointerEvents="none" />}</>}
-        {outlines.map((points, index) => <polygon key={index} data-selection-outline="" points={polygon(points)} pointerEvents="none"
-          fill="#fbbf24" fillOpacity=".24" stroke="#fde047" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeDasharray="7 2" />)}
+        {!!points.length && <>
+          <polyline points={polygon(hover ? [...points, hover] : points)} fill={tool === 'wall' || tool === 'cutout' ? 'none' : '#15b8a633'}
+            stroke="#2dd4bf" strokeWidth={2 / view.scale} strokeDasharray={`${6 / view.scale} ${4 / view.scale}`} pointerEvents="none" />
+          {points.map((p, index) => <circle key={index} cx={p.x} cy={p.z} r={4 / view.scale}
+            fill={activePoint === 'draft:' + index ? '#f472b6' : '#2dd4bf'} data-draft-corner={index} pointerEvents={tool === 'wall' ? 'none' : 'auto'} />)}
+          {hover && <circle cx={hover.x} cy={hover.z} r={6 / view.scale} fill="none" stroke={hover.nodeId ? '#facc15' : '#2dd4bf'}
+            strokeWidth={2 / view.scale} pointerEvents="none" />}
+        </>}
+        {outlines.map(({ points, outlineOnly }, index) => <polygon key={index} data-selection-outline="" points={polygon(points)} pointerEvents="none"
+          fill={outlineOnly ? 'none' : '#fbbf24'} fillOpacity=".24" stroke="#fde047" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeDasharray="7 2" />)}
       </g>
       <g data-testid="design-rulers" pointerEvents="none" fontSize="10" fill="#cbd5e1">
         <title>Project coordinates in {measurementUnits === 'metric' ? 'metres' : 'feet'}. +X points right; +Z points down. Cyan axes mark zero.</title>
@@ -1370,9 +1550,9 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
       {menuDesign && onOpenDetailsCard && <ContextMenuItem disabled={!enabled} onSelect={() => onOpenDetailsCard(menuDesign)}><Info className="size-3.5" aria-hidden="true" />Open DetailsCard</ContextMenuItem>}
       {menuDesign && <ContextMenuItem disabled={!enabled} onSelect={() => onSelect(menuDesign)}><MousePointer2 className="size-3.5" aria-hidden="true" />Select Object</ContextMenuItem>}
       {menuModel && onModelSelect && <ContextMenuItem disabled={!enabled} onSelect={() => onModelSelect(menuModel)}><Info className="size-3.5" aria-hidden="true" />Open DetailsCard</ContextMenuItem>}
-      {showMenuDuplicate && <ContextMenuItem disabled={menuHasModels} onSelect={() => {
-        if (!menuHasModels) duplicateSelection(menuDesignIds, menuUsesSelection && tool === 'objects');
-      }}><Copy className="size-3.5" aria-hidden="true" />{duplicateLabel(menuDesignIds, menuHasModels)}</ContextMenuItem>}
+      {showMenuDuplicate && <ContextMenuItem disabled={duplicateIncludesModels} onSelect={() => {
+        if (!duplicateIncludesModels) duplicateSelection(menuDuplicateIds, duplicateUsesSelection && tool === 'objects');
+      }}><Copy className="size-3.5" aria-hidden="true" />{menuDuplicateLabel}</ContextMenuItem>}
       {showMenuMoveLevel && <ContextMenuItem disabled={menuHasModels} onSelect={() => onMoveToLevel?.(menuDesignIds, menuUsesSelection && tool === 'objects')}>
         <Layers className="size-3.5" aria-hidden="true" />{moveLevelLabel(menuHasModels)}
       </ContextMenuItem>}
@@ -1409,6 +1589,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
       })}
     </nav>}
     </div>
+    {tool === 'window' && enabled && !disabled && !editingHidden && windowPlacementFeedback && <p data-testid="window-placement-feedback" role="status" className="threed-workspace-panel threed-scene-panel-surface pointer-events-none absolute bottom-16 left-9 right-2 z-10 w-fit rounded-md border px-2 py-1 text-xs text-foreground shadow-md">{windowPlacementFeedback}</p>}
     {outlineStair && <p className="shrink-0 border-t px-3 py-2 text-xs">
       Drag an outline point to reshape the Stairs. Use + to add a point, right-click to remove one, or drag the body to move the flight.
     </p>}

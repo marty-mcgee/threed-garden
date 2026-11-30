@@ -481,6 +481,7 @@ async function saveSnapshot(request: NextRequest) {
           13: 'For Stairs, verify that the Designs version-13 database constraint update is installed.',
           14: 'Saved Door hinge settings require the Designs version-14 database constraint update.',
           15: 'Saved stair outlines require the Designs version-15 database constraint update.',
+          16: 'Saved Door and Window outlines require the Designs version-16 database constraint update.',
         };
         const hint = architecture && guidance[architecture.document.version];
         throw new ProjectDesignProjectionError([

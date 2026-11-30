@@ -1,4 +1,4 @@
-import { INCH, stairEnvelope, stairFootprint, stairLayout, stairNormalizedOutline, cutoutBounds, moveNodes, openingFootprint, roofFrame, roofOpeningFootprint, roundMetres, validateDesign, type DesignDocument, type DesignLevel, type DesignStairs, type PlanPoint } from './document';
+import { INCH, stairEnvelope, stairFootprint, stairLayout, stairNormalizedOutline, cutoutBounds, entityLevelId, moveNodes, openingFootprint, roofFrame, roofOpeningFootprint, roundMetres, validateDesign, wallFrame, wallPlanGeometry, type DesignDocument, type DesignLevel, type DesignStairs, type PlanPoint } from './document';
 
 export function entityPoints(doc: DesignDocument, id: string | null): PlanPoint[] {
   const wall = doc.walls.find(e => e.id === id), polygon = doc.floors.find(e => e.id === id) ?? doc.roofs.find(e => e.id === id);
@@ -237,6 +237,78 @@ export function moveDesignSelectionToLevel(doc: DesignDocument, selected: Readon
     roofs: movableBase.roofs.map(assignLevel),
     ...(movableBase.stairs && { stairs: movableBase.stairs.map(assignLevel) }),
   });
+}
+
+export type DesignOpeningPlacement =
+  | { wallId: string; offset: number }
+  | { roofId: string; along: number; across: number };
+
+/** Transfer one opening through its chosen host, then validate the whole Design. */
+export function moveDesignOpeningToLevel(doc: DesignDocument, openingId: string, levelId: string, placement: DesignOpeningPlacement): DesignDocument {
+  const onWall = 'wallId' in placement;
+  const openings = onWall ? doc.openings : doc.roofOpenings;
+  const sourceLevel = entityLevelId(doc, openingId);
+  if (!sourceLevel || !openings.some(item => item.id === openingId)) throw new Error('The selected opening is unavailable for this host type.');
+  const hosts = onWall ? doc.walls : doc.roofs;
+  const hostId = onWall ? placement.wallId : placement.roofId;
+  if (sourceLevel === levelId || !hosts.some(host => host.id === hostId && host.levelId === levelId)) {
+    throw new Error(`Choose a ${onWall ? 'Wall' : 'Roof'} on a different Level.`);
+  }
+  if ('wallId' in placement) {
+    return validateDesign({
+      ...doc,
+      openings: doc.openings.map(item => item.id === openingId
+        ? { ...item, wallId: placement.wallId, offset: placement.offset } : item),
+    });
+  }
+  return validateDesign({
+    ...doc,
+    roofOpenings: doc.roofOpenings.map(item => item.id === openingId
+      ? { ...item, roofId: placement.roofId, along: placement.along, across: placement.across } : item),
+  });
+}
+
+/** Project the opening center into each destination host's frame. The final fit is validated on submit. */
+export function designOpeningMoveOptions(doc: DesignDocument, openingId: string) {
+  const opening = doc.openings.find(item => item.id === openingId) ?? doc.roofOpenings.find(item => item.id === openingId);
+  if (!opening) return;
+  if ('wallId' in opening) {
+    const source = doc.walls.find(wall => wall.id === opening.wallId);
+    if (!source) return;
+    const center = wallFrame(doc, source).point(opening.offset + opening.width / 2);
+    const hosts = doc.walls.flatMap((wall, index) => {
+      if (wall.levelId === source.levelId) return [];
+      const frame = wallFrame(doc, wall);
+      const { startClearance, endClearance } = opening.kind === 'wall-cutout'
+        ? { startClearance: 0, endClearance: 0 } : wallPlanGeometry(doc, wall);
+      return [{
+        id: wall.id,
+        levelId: wall.levelId,
+        name: wall.name ?? `Wall ${index + 1}`,
+        origin: frame.start,
+        along: Math.max(startClearance, Math.min(frame.project(center) - opening.width / 2, frame.length - endClearance - opening.width)),
+      }];
+    });
+    const label = opening.kind === 'door' ? 'Door' : opening.kind === 'window' ? 'Window' : 'Wall Cutout';
+    return { id: openingId, sourceLevelId: source.levelId, hostType: 'Wall' as const, label, hosts };
+  }
+  const source = doc.roofs.find(roof => roof.id === opening.roofId);
+  if (!source) return;
+  const center = roofFrame(doc, source).point(opening.along + opening.width / 2, opening.across + opening.length / 2);
+  const hosts = doc.roofs.flatMap((roof, index) => {
+    if (roof.levelId === source.levelId) return [];
+    const frame = roofFrame(doc, roof);
+    const local = frame.local(center);
+    return [{
+      id: roof.id,
+      levelId: roof.levelId,
+      name: roof.name ?? `Roof ${index + 1}`,
+      origin: frame.point(0, 0),
+      along: local.along - opening.width / 2,
+      across: local.across - opening.length / 2,
+    }];
+  });
+  return { id: openingId, sourceLevelId: source.levelId, hostType: 'Roof' as const, label: opening.kind === 'skylight' ? 'Skylight' : 'Roof Cutout', hosts };
 }
 
 /** Copy each referenced node once, including nodes shared across selected shapes. */

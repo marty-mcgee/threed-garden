@@ -2,6 +2,28 @@
 
 ## Current checkpoint
 
+[v0.38.14 - ThreeD Design: Door and Window Outlines, Roofs and Color Picker](docs/releases/v0.38.14.md) is ready for manual commit and deployment from `main` at `72848b6b`. Marty confirmed production application of Design v16. All 115 CI tasks, the guarded 176-page build, file parity and the final isolated clean install passed.
+
+Design Properties and architectural DetailsCards now share an App color picker. It lists colors used by objects in the current Design and keeps saved swatches per signed-in account in this browser. Applying a color uses the existing Design Undo and Project Save flow. A file-only Edge fixture verified matching a Wall to a Roof, preserving its other appearance settings, cancelling, undoing, and reusing a saved swatch after reload at phone width.
+
+In the 2D Design Canvas, Roofs with an assigned Color or Texture have a 20% transparent fill, an opaque outline, and a selectable face. A file-only Edge test changed a Roof's hex color, verified fill and outline opacity before and after selection, reselected the Roof through an overlapping outline Roof, and selected its hosted Roof Cutout independently. Roof Cutouts appear as selectable outlines during drawing, selection and editing. Marty verified the preceding sloped Wall elevation orientation fix.
+
+Design v16 supports custom Door and Window outlines. Design Properties and DetailsCard open a Wall elevation overlay with **Fit Wall**, **Fit Opening**, **Show grid** and **Snap to**. Door, Window and Wall Cutout elevations use the 3D camera when opened so the slope and openings follow the Scene's left-to-right order. Corner coordinates use the saved Wall start and base. A file-only Edge fixture reproduced the 14-foot Wall and 123.25-inch Window offset, checked both faces, and verified a snapped point drag and Undo. An offline pointer test covered mirrored Wall Cutout creation and editing.
+
+Imperial and Metric snap choices and grid visibility apply across Doors and Windows during the editor session. Local Edge also checked both entry points, grid alignment and read-only phone inspection. Three.js and Rapier checked the resulting geometry and collision. Mocked Project save/reopen and import retained the outline. Marty confirmed the [manual v16 constraint migration](docs/releases/sql/threed-designs-v16.sql) was applied in production. Signed-in save/reopen is separate from the mocked evidence.
+
+Selected Doors and Windows have draggable jamb points in the 2D Canvas. Drag either point to change width while the opposite edge stays fixed. The drag uses 6-inch Wall-local grid snapping when enabled and observes Wall end, slope, and opening clearance. Offline pointer checks covered rotated and reversed Walls. The file-only Edge fixture verified a snapped Window resize and a freehand Door resize, along with one-step Undo.
+
+The **Window** tool fits new openings to sloped Wall tops when the default height and sill exceed the available clearance. The preview shows the adjusted height and sill before placement. It keeps the configured width and validates the opening against the Wall and its other openings. The file-only Edge fixture matched the reported 168-inch Wall with a 0-to-84-inch slope and verified preview, placement, and Undo. Offline checks covered both slope directions.
+
+Selecting a Wall opening in the 2D Canvas marks **Wall start (0)**. Design Properties explains that Offset runs along the Wall from that point and Sill height rises from the Wall base. The file-only Edge fixture verified the marker and the sill explanation after Window placement. Offline geometry verified the reported 134-inch offset, 32-inch width, 39-inch height and 4-inch sill on an elevated Sloped Top Wall as drawn, mirrored and rotated.
+
+**Move to Level** now works on a single Door, Window, Wall Cutout, Roof Cutout, or Skylight, including copies. Choose a Wall or Roof on the destination Level and adjust the suggested position. Existing fit, overlap, and clearance rules validate the move. Offline checks covered all five types, and file-only Edge verified Window, Door, and polygon Roof Cutout transfers and one-step Undo.
+
+The 2D Design right-click menu offers **Duplicate Selection** on a selected object or empty plan space while a selection is active. The copies stay selected. The pointer regression verified box selection duplication, and the file-only Edge fixture verified a Wall and its hosted Door copy together in one Undo step.
+
+In the 3D Scene, selection now brightens the existing material color on untextured Decks, Patios, and Driveways. The former teal glow shifted Project 20's brown Deck toward gray while it was selected. A Three.js fixture verified that selection preserves the `#694932` hue and reuses the Deck geometry.
+
 The [v0.38.13 release candidate](docs/releases/v0.38.13.md) starts from `main` at `31b03b66`. It includes Level movement and transfers, a fixed Design toolbar with the Groups picker in Design Properties, and Project Save fixes for Scene transparency, the Multimedia section, and Design object appearance. Both file-only Edge tests passed after verifying the compact toolbar clears the default Wall position. All 115 CI tasks, the guarded 176-page build, and the final isolated `npm ci` passed. Manual commit and deployment are next.
 
 Project Save now parses Design appearance fields in a consistent order. PostgreSQL JSONB can reorder Color, Texture, and Transparency keys during storage, which previously caused the snapshot write confirmation to reject identical values. The mocked Save/reopen reproduces the original HTTP 500, verifies successful readback after the fix, and still rejects changed values. Signed-in local Save remains unverified.

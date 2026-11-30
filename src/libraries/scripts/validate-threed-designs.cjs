@@ -87,6 +87,26 @@ for(const size of [{width:600,height:400},{width:310,height:200}]) {
  }
 }
 console.log('PASS: immutable selected-object position/size/rotation/flip, stable shared corners/hosted openings, atomic rejection, roof-opening transform frames, pointer-centered zoom, selection framing and world-aligned Imperial ruler/grid ticks at resized bounds.');
+{
+  const grid = load(root + 'opening-elevation-grid.ts', { './document': document });
+  for (const units of ['imperial', 'metric']) {
+    const options = grid.openingSnapOptions(units);
+    assert.equal(options[0].metres, 0);
+    assert(options.some(option => option.metres === grid.defaultOpeningSnapMetres));
+    for (const { metres } of options) {
+      for (const scale of [0.1, 36, 240, 20000]) {
+        const visible = grid.openingGridSpacing(units, metres, scale);
+        assert(visible.metres * scale >= 14 - 1e-8, 'Lines stay legible on long Walls and at close range.');
+        if (metres) {
+          const multiple = visible.metres / metres;
+          assert(Math.abs(multiple - Math.round(multiple)) < 1e-8, 'Every visible line falls on a snap increment.');
+        }
+      }
+    }
+  }
+  assert.equal(grid.formatElevationCoordinate(1.25 * document.INCH, 'imperial'), '1.25 in');
+  assert.equal(grid.formatElevationCoordinate(0.1524, 'metric'), '15.24 cm');
+}
 let draft=architecture.projectArchitectureDraft(); draft={...draft,history:history.commitDesign(draft.history,source),selected:'door'};
 assert(architecture.architectureIsDirty(draft));
 const newer={...draft,history:history.commitDesign(draft.history,{...source,name:'Edited during Save'})};
@@ -623,6 +643,113 @@ async function run(){
  assert.equal(JSON.stringify(importedOutline.stairs[0].outline), JSON.stringify(stairOutline));
  assert.notEqual(importedOutline.stairs[0].anchor, stair.anchor);
  console.log('PASS: Design v15 keeps stair outlines through Project Save/reopen, mirroring, and JSON merge (mock persistence).');
+ const taperedWindow = {
+   id: 'tapered-window',
+   wallId: 'sloped-host',
+   name: 'Gable window',
+   kind: 'window',
+   offset: 0.5,
+   width: 2,
+   sill: 0.2,
+   height: 1.5,
+   outline: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }, { x: 0, z: 0.5 }],
+   appearance,
+ };
+ const peakedDoor = {
+   id: 'peaked-door',
+   wallId: 'sloped-host',
+   name: 'Entry',
+   kind: 'door',
+   offset: 3.4,
+   width: 1,
+   sill: 0,
+   height: 2,
+   operation: 'outward',
+   hingeSide: 'end',
+   isOpen: true,
+   outline: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 0.8 }, { x: 0.5, z: 1 }, { x: 0, z: 0.8 }],
+   appearance,
+ };
+ const slopedHost = {
+   ...document.newDesign(),
+   version: 16,
+   stairs: [],
+   nodes: [{ id: 'start', x: 0, z: 0 }, { id: 'end', x: 6, z: 0 }],
+   walls: [{
+     ...source.walls[0],
+     id: 'sloped-host',
+     start: 'start',
+     end: 'end',
+     height: 1.2,
+     endHeight: 3,
+   }],
+ };
+ const framedDesign = document.validateDesign({ ...slopedHost, openings: [taperedWindow, peakedDoor] });
+ const { outline: windowRing, ...rectangularWindow } = taperedWindow;
+ assert.throws(() => document.validateDesign({ ...slopedHost, openings: [rectangularWindow] }), /taller than/);
+ assert.throws(() => document.validateDesign({ ...framedDesign, version: 15 }), /Unsupported/);
+ for (const change of [
+   { outline: [] }, { outline: [...windowRing, windowRing[0]] }, { outline: Array(65).fill(windowRing[0]) },
+   { outline: [windowRing[0], windowRing[2], windowRing[1], windowRing[3]] },
+   { outline: windowRing.map(p => ({ ...p, x: p.x / 2 })) },
+   { outline: windowRing.map(p => ({ ...p, z: -p.z })) },
+   { outline: windowRing.map(p => ({ ...p, extra: true })) },
+   { offset: 0 }, { sill: 0 }, { height: 1.8 },
+ ]) {
+   assert.throws(() => document.validateDesign({ ...slopedHost, openings: [{ ...taperedWindow, ...change }] }));
+ }
+ assert.throws(() => document.validateDesign({ ...slopedHost, openings: [{ ...peakedDoor, sill: 0.1 }] }), /Door sill/);
+ assert.throws(() => document.validateDesign({ ...slopedHost, openings: [taperedWindow, { ...peakedDoor, offset: 2.51, height: 1.4 }] }), /overlap/);
+ const lowerTriangle = {
+   ...taperedWindow,
+   offset: 3,
+   width: 1,
+   height: 1,
+   outline: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 0, z: 1 }],
+ };
+ const upperTriangle = {
+   ...lowerTriangle,
+   id: 'upper-window',
+   offset: 3.1,
+   sill: lowerTriangle.sill + 0.1,
+   outline: [{ x: 1, z: 1 }, { x: 1, z: 0 }, { x: 0, z: 1 }],
+ };
+ assert.doesNotThrow(() => document.validateDesign({ ...slopedHost, openings: [lowerTriangle, upperTriangle] }),
+   'Two triangular Windows fit when their bounds overlap and their actual edges clear one another.');
+ assert.throws(() => document.validateDesign({
+   ...slopedHost,
+   openings: [lowerTriangle, { ...upperTriangle, offset: 3.005, sill: lowerTriangle.sill + 0.005 }],
+ }), /overlap/);
+ for (const operation of Object.keys(document.doorOperations)) {
+   assert.equal(document.validateDesign({ ...slopedHost, openings: [{ ...peakedDoor, operation }] }).openings[0].operation, operation);
+ }
+ const framedInput = { ...input, architecture: { version: 1, document: framedDesign } };
+ const priorFramedProject = structuredClone(stored);
+ scope.saveProjectDesignProjection = async () => { throw new Error('v16 constraint unavailable'); };
+ try {
+   const rejected = await save(request(framedInput));
+   assert.equal(rejected.status, 503);
+   assert.match(rejected.body.error, /version-16 database constraint update/);
+   assert.deepEqual(stored, priorFramedProject);
+ } finally {
+   scope.saveProjectDesignProjection = saveProjection;
+ }
+ assert.equal((await save(request(framedInput))).status, 200);
+ const framedResponse = await get({ url: 'http://local/api/map/threed?projectId=15' });
+ const framedSession = session.buildThreeDProjectSession(framedResponse.body, '15');
+ assert(framedSession.success);
+ assert.equal(JSON.stringify(framedSession.session.architecture.document), JSON.stringify(framedDesign));
+ for (const mode of ['merge', 'replace']) {
+   let suffix = 0;
+   const imported = architecture.importProjectArchitecture(source, document.parseDesign(JSON.stringify(framedDesign)), mode, () => 'framed-import-' + ++suffix);
+   for (const original of framedDesign.openings) {
+     const copied = imported.openings.find(item => item.name === original.name);
+     assert(copied && copied.id !== original.id && copied.wallId !== original.wallId);
+     assert(imported.walls.some(wall => wall.id === copied.wallId));
+     assert.equal(JSON.stringify({ ...copied, id: original.id, wallId: original.wallId }), JSON.stringify(original));
+   }
+ }
+ console.log('PASS: Design v16 polygonal Windows and Doors validate per-corner Wall clearance, reject invalid rings, retain every Door operation, and round-trip Project Save/reopen and both JSON imports (mock persistence).');
  const originalAnchor = stairDesign.nodes.find(node => node.id === stair.anchor);
  const movedX = properties.setStairPosition(stairDesign, stair.id, 'x', -12 * document.INCH);
  const movedXZ = properties.setStairPosition(movedX, stair.id, 'z', 0.45);
@@ -739,6 +866,22 @@ async function run(){
    ...source,
    levels: [{ ...source.levels[0], elevation: 3 }],
  };
+ const brownDeck = {
+   ...outdoor,
+   floors: [{ ...source.floors[0], surface: 'deck', appearance: { color: '#694932' } }],
+ };
+ cache.update(brownDeck, 'floor');
+ const deckMaterial = surfaceMesh.material;
+ const deckGeometry = surfaceMesh.geometry;
+ assert.equal(deckMaterial.color.getHexString(), '694932');
+ const highlightedDeck = deckMaterial.color.clone().add(deckMaterial.emissive);
+ assert(highlightedDeck.r > deckMaterial.color.r, 'Selection adds a visible highlight.');
+ assert(highlightedDeck.r > highlightedDeck.g && highlightedDeck.g > highlightedDeck.b, 'Selected brown Deck stays warm.');
+ cache.update(brownDeck, null);
+ assert.equal(deckMaterial.emissive.getHex(), 0, 'Deselecting clears the glow.');
+ assert.equal(deckMaterial.color.getHexString(), '694932');
+ assert.equal(surfaceMesh.geometry, deckGeometry, 'Selection reuses the Deck geometry.');
+ console.log('PASS: brown Deck retains its material hue on 3D selection and deselection.');
  for (const [surface, elevation, color] of [['deck', .6, 'ac7852'], ['patio', .05, 'b4a596'], ['driveway', .05, '66717a']]) {
    const floor = { ...source.floors[0], surface, elevation };
    cache.update({ ...outdoor, floors: [floor] }, null);
