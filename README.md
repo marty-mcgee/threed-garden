@@ -12,21 +12,31 @@ Draw walls, floors and roofs on the 2D Design Canvas and see them in the 3D Scen
 
 [Latest features](#latest-features) · [Why build with ThreeD App?](#why-build-with-threed-app) · [Structural basics](#structural-basics) · [Modules](#modules)
 
-![A site plan photo beside the Inglenook home in the 3D Scene, with its floor plan and roof outlines on the 2D Design Canvas below](docs/images/v0.38.1/inglenook-home-design-project-20.webp)
+![Project 20 with its reference plan, 3D house and Railing above the selected Deck on the 2D Design Canvas](public/learn/screenshots/deck-design-workspace.webp)
 
-*Inglenook Home Design v003, Hero Project #20. Captured November 25, 2026.*
+*Inglenook Home Design v003, Hero Project #20. Decking Level selected, November 30, 2026.*
 
 ## Latest features
 
-**v0.38.1 - ThreeD Object Duplication and Admin Projects** is in production. Choose where to make a copy based on what you want it to contain.
+### Design a Deck and Railing
+
+Draw a Deck footprint on an unlocked Level and inspect it in the 3D Scene. **Top elevation above Level** positions the decking. **Post height** measures down from its underside and defaults to 36 inches. A separate **Railing** follows two endpoints and can rise along Stairs. Follow the [illustrated Deck and Railing walkthrough](https://threedgarden.com/learn/first-project#deck-and-railing).
+
+### Choose what to duplicate
+
+Choose where to make a copy based on what you want it to contain.
 
 | Where | Action | What the copy contains |
 | --- | --- | --- |
 | Project Scene | Save As: New Version | The current Project, including your unsaved Scene edits. Use this to try a different layout. |
 | Admin Projects | Duplicate | The last saved Project. Use this to start from an existing design. |
 | Admin Models, Characters or Terrains | Duplicate from the list or editor | An independently editable copy of the saved record. Model copies reuse stored files, Characters keep their Model links, and Terrains start at revision 1. |
+| 2D Design Canvas | Duplicate Selection | Copies selected architecture, including openings hosted by selected Walls or Roofs. |
+| Design Properties → Levels | Duplicate Level | Copies the Level’s objects and hosted openings to a new Level at the elevation you choose. |
 
-See the [release record](docs/releases/v0.38.1.md) for copy behavior and verification.
+![Duplicate Level dialog with fields for the new Level](public/learn/screenshots/duplicate-level-dialog.webp)
+
+See the [release history](docs/releases/README.md) for version-specific changes and verification.
 
 ## Why build with ThreeD App?
 

@@ -13,6 +13,12 @@ const documentationRoot = 'https://github.com/marty-mcgee/threed-garden';
 
 const guideTopics = [
   {
+    href: '/learn/first-project#deck-and-railing',
+    label: 'Draw a Deck and Railing',
+    detail: 'Set the Deck elevation, post length and Railing rise.',
+    Icon: PencilRuler,
+  },
+  {
     href: '#draw-room',
     label: 'Draw a room',
     detail: 'Lay out Walls, Floors, Doors, and Windows in Design.',

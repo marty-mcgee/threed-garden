@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { ArrowUpRight, Expand } from 'lucide-react';
 import { APP_DEMO_HREF } from '@/libraries/config/app-links';
 
-const projectCapture = '/learn/screenshots/inglenook-home-design-project-20.webp';
+const projectCapture = '/learn/screenshots/deck-design-workspace.webp';
 
 export function LearnPreview() {
   return (
@@ -25,16 +25,16 @@ export function LearnPreview() {
       </div>
       <Image
         src={projectCapture}
-        alt="Inglenook Home Design in the ThreeD App, with a house and a site plan photo in the 3D Scene above the 2D floor plan."
-        width={2152}
-        height={1351}
+        alt="Inglenook Home Design in the ThreeD App, with its reference plan and 3D house above the selected Deck in the 2D Design Canvas."
+        width={1500}
+        height={910}
         sizes="(min-width: 1440px) 760px, (min-width: 1024px) 60vw, 100vw"
         preload
         className="block h-auto w-full"
       />
       <figcaption className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-white/10 px-4 py-3 sm:px-5">
         <span className="text-xs leading-relaxed text-emerald-100/75">
-          3D Scene above the 2D plan. App capture from <time dateTime="2026-11-25">Nov 25, 2026</time>.
+          3D Scene above the 2D plan. App capture from <time dateTime="2026-11-30">Nov 30, 2026</time>.
         </span>
         <Link
           href={APP_DEMO_HREF}

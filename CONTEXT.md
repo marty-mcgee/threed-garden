@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Preparing [v0.38.17 - ThreeD Design: Adjustable Deck Support Posts](docs/releases/v0.38.17.md) for manual release. Marty confirmed and verified the Design v18 migration. Each Deck controls its own post height, defaulting to 36 inches. Zero removes the posts.
+Preparing [v0.38.18 - README Updates and ThreeD Learn Documentation](docs/releases/v0.38.18.md), the final planned patch in the v0.38.x series. The README and Learn landing page link to the illustrated Deck and Railing walkthrough. The preceding [v0.38.17 checkpoint](docs/releases/v0.38.17.md) was committed at `1d61a10d`. Marty confirmed the Design v18 migration.
 
 This candidate includes the [v0.38.16 Railing checkpoint](docs/releases/v0.38.16.md). Marty confirmed the Design v17 migration and verified adding, editing and saving Railings.
 

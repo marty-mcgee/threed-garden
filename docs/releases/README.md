@@ -6,7 +6,9 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 ## Release records
 
-- [v0.38.17 - ThreeD Design: Adjustable Deck Support Posts (release candidate)](v0.38.17.md)
+- [v0.38.18 - README Updates and ThreeD Learn Documentation (final v0.38.x release candidate)](v0.38.18.md)
+
+- [v0.38.17 - ThreeD Design: Adjustable Deck Support Posts (production)](v0.38.17.md#production-status)
 
 - [v0.38.16 - ThreeD Design: Deck and Stair Railings (release candidate)](v0.38.16.md)
 
