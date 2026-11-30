@@ -4,7 +4,7 @@ export interface DesignNode extends PlanPoint { id: string }
 export interface DesignLevel { id: string; name: string; elevation: number }
 /** height belongs to start; absent endHeight keeps the constant-height workflow. */
 export interface DesignAppearance { color?: string; transparency?: number; texture?: string }
-export interface DesignWall { id: string; appearance?: DesignAppearance; name?: string; levelId: string; start: string; end: string; height: number; endHeight?: number; thickness: number; elevation: number }
+export interface DesignWall { railing?: { rise: number; postWidth: number; postSpacing: number }; id: string; appearance?: DesignAppearance; name?: string; levelId: string; start: string; end: string; height: number; endHeight?: number; thickness: number; elevation: number }
 const outdoorSurfaceLabels = {
   deck: 'Deck',
   patio: 'Patio',
@@ -20,6 +20,7 @@ export interface DesignFloor {
   thickness: number;
   elevation: number;
   surface?: FloorSurface;
+  postHeight?: number;
 }
 export function floorSurfaceLabel(floor: Pick<DesignFloor, 'surface'>): string {
   return floor.surface ? outdoorSurfaceLabels[floor.surface] : 'Floor';
@@ -105,13 +106,14 @@ export function planObjectColor(entity: PlanObject): string {
 }
 
 export interface DesignDocument {
-  format: 'threed-home-design'; version: 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16; units: 'metres'; name: string;
+  format: 'threed-home-design'; version: 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18; units: 'metres'; name: string;
   stairs?: DesignStairs[];
   levels: DesignLevel[]; nodes: DesignNode[]; walls: DesignWall[]; floors: DesignFloor[]; roofs: DesignRoof[]; openings: DesignOpening[]; roofOpenings: DesignRoofOpening[];
   defaults: { wallHeight: number; wallThickness: number; floorThickness: number; doorHeight: number; doorWidth: number; windowHeight: number; windowWidth: number; windowSill: number };
 }
 import { METRES_PER_INCH } from '../scene-units';
 export const INCH = METRES_PER_INCH;
+export const DEFAULT_DECK_POST_HEIGHT = 36 * INCH;
 export const EPS = 0.000001;
 export const inchesToMetres = (inches: number) => inches * INCH;
 export const legacyCentimetresToMetres = (centimetres: number) => centimetres / 100;
@@ -200,11 +202,11 @@ function list(value: unknown, max: number): unknown[] { if (!Array.isArray(value
 export function validateDesign(value: unknown): DesignDocument {
   const legacy = !!value && typeof value === 'object' && (value as Record<string, unknown>).version === 1;
   const version = value && typeof value === 'object' ? (value as Record<string, unknown>).version : undefined;
-  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > 16)
-    return fail('Import a ThreeD Design version 1-16 JSON document (metres). Legacy .threed files require a separate converter.');
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > 18)
+    return fail('Import a ThreeD Design version 1-18 JSON document (metres). Legacy .threed files require a separate converter.');
   const leveled = version >= 3, roofed = version >= 4, roofOpened = version >= 5;
   const doc = object(value, ['format', 'version', 'units', 'name', 'nodes', 'walls', 'floors', 'defaults', ...(legacy ? [] : ['openings']), ...(leveled ? ['levels'] : []), ...(roofed ? ['roofs'] : []), ...(roofOpened ? ['roofOpenings'] : []), ...(version >= 13 ? ['stairs'] : [])]);
-  if (doc.format !== 'threed-home-design' || doc.units !== 'metres') fail('Import a ThreeD Design version 1-16 JSON document (metres). Legacy .threed files require a separate converter.');
+  if (doc.format !== 'threed-home-design' || doc.units !== 'metres') fail('Import a ThreeD Design version 1-18 JSON document (metres). Legacy .threed files require a separate converter.');
   if (typeof doc.name !== 'string' || !doc.name.trim() || doc.name.length > 120) fail('Design name must contain 1–120 characters.');
   // Pick a migration ID outside the old global ID namespace, including orphan nodes.
   const oldIds = new Set(['nodes', 'walls', 'floors', 'openings'].flatMap(key => Array.isArray(doc[key]) ? (doc[key] as { id?: unknown }[]).map(entity => entity?.id) : []));
@@ -248,15 +250,24 @@ export function validateDesign(value: unknown): DesignDocument {
   }
   const walls = list(doc.walls, 500).map(value => {
     const sloped = version >= 6 && !!value && typeof value === 'object' && 'endHeight' in value;
-    const w = entityRecord(value, ['id', 'start', 'end', 'height', 'thickness', 'elevation', ...(leveled ? ['levelId'] : []), ...(sloped ? ['endHeight'] : [])]);
+    const hasRailing = version >= 17 && !!value && typeof value === 'object' && 'railing' in value;
+    const w = entityRecord(value, ['id', 'start', 'end', 'height', 'thickness', 'elevation', ...(leveled ? ['levelId'] : []), ...(sloped ? ['endHeight'] : []), ...(hasRailing ? ['railing'] : [])]);
+    const rail = hasRailing ? object(w.railing, ['rise', 'postWidth', 'postSpacing']) : undefined;
+    if (rail && sloped) fail('Set the Railing rise to change its slope.');
+    const railing = rail && {
+      rise: finite(rail.rise, -100, 100, 'Railing rise'),
+      postWidth: finite(rail.postWidth, INCH / 2, 1, 'Support width'),
+      postSpacing: finite(rail.postSpacing, INCH, 10, 'Support spacing'),
+    };
     const height = finite(w.height, sloped ? 0 : INCH, 30, 'Wall start height');
     const endHeight = sloped ? finite(w.endHeight, 0, 30, 'Wall end height') : height;
     if (Math.max(height, endHeight) < INCH) fail('At least one wall endpoint must be one inch high.');
-    return { ...entityPresentation(w), id: id(w.id), levelId: leveled ? id(w.levelId) : groundId, start: id(w.start), end: id(w.end), height, ...(sloped ? { endHeight } : {}), thickness: finite(w.thickness, INCH, 3, 'Wall thickness'), elevation: finite(w.elevation, -100, 100, 'Elevation') };
+    return { ...(railing && { railing }), ...entityPresentation(w), id: id(w.id), levelId: leveled ? id(w.levelId) : groundId, start: id(w.start), end: id(w.end), height, ...(sloped ? { endHeight } : {}), thickness: finite(w.thickness, INCH, 3, 'Wall thickness'), elevation: finite(w.elevation, -100, 100, 'Elevation') };
   });
   const floors: DesignFloor[] = list(doc.floors, 100).map(value => {
     const hasSurface = version >= 12 && value !== null && typeof value === 'object' && 'surface' in value;
-    const f = entityRecord(value, ['id', 'vertices', 'thickness', 'elevation', ...(leveled ? ['levelId'] : []), ...(hasSurface ? ['surface'] : [])]);
+    const hasPostHeight = version >= 18 && hasSurface && value.surface === 'deck' && 'postHeight' in value;
+    const f = entityRecord(value, ['id', 'vertices', 'thickness', 'elevation', ...(leveled ? ['levelId'] : []), ...(hasSurface ? ['surface'] : []), ...(hasPostHeight ? ['postHeight'] : [])]);
     const floor: DesignFloor = {
       ...entityPresentation(f),
       id: id(f.id),
@@ -268,6 +279,7 @@ export function validateDesign(value: unknown): DesignDocument {
     if (hasSurface) {
       if (typeof f.surface !== 'string' || !Object.hasOwn(outdoorSurfaceLabels, f.surface)) return fail('Choose Deck, Patio or Driveway.');
       floor.surface = f.surface as FloorSurface;
+      if (hasPostHeight) floor.postHeight = finite(f.postHeight, 0, 100, 'Deck post height');
     }
     return floor;
   });
@@ -380,6 +392,7 @@ export function validateDesign(value: unknown): DesignDocument {
     const a = byId.get(wall.start), b = byId.get(wall.end);
     if (!a || !b) fail('A wall references a missing node.');
     if (distance(a!, b!) < .0254) fail('Walls must be at least one inch long.');
+    if (wall.railing && Math.ceil(distance(a!, b!) / wall.railing.postSpacing) > 256) fail('Increase support spacing to use at most 256 spans per Railing.');
     const pair = [wall.start, wall.end].sort().join(':');
     if (pairs.has(pair)) fail('Duplicate wall segments are not allowed.'); pairs.add(pair);
   }
@@ -393,6 +406,7 @@ export function validateDesign(value: unknown): DesignDocument {
   const openingClearances = new Map<DesignWall, ReturnType<typeof wallPlanGeometry>>();
   for (const opening of openings) {
     const wall = walls.find(w => w.id === opening.wallId) ?? fail('An opening references a missing host wall.');
+    if (wall.railing) fail('Openings require a solid host Wall.');
     const length = distance(byId.get(wall.start)!, byId.get(wall.end)!);
     const label = opening.kind === 'wall-cutout' ? 'Wall Cutout' : opening.kind === 'door' ? 'Door' : 'Window';
     const ring = wallOpeningFace(opening);
@@ -621,7 +635,7 @@ export function wallPlanGeometry(doc: Pick<DesignDocument, 'nodes' | 'walls'>, w
       z: point.z + (dz * along + dx * half) * side,
     });
     const flat = { positive: edge(1, 0), negative: edge(-1, 0), clearance: previousClearance };
-    const adjacent = doc.walls.filter(other => other.id !== wall.id && other.levelId === wall.levelId && other.elevation === wall.elevation && (other.start === key || other.end === key));
+    const adjacent = doc.walls.filter(other => !wall.railing && !other.railing && other.id !== wall.id && other.levelId === wall.levelId && other.elevation === wall.elevation && (other.start === key || other.end === key));
     if (!adjacent.length) return { ...flat, clearance: INCH };
     if (adjacent.length !== 1) return flat;
     const [other] = adjacent;

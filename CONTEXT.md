@@ -2,7 +2,11 @@
 
 ## Current checkpoint
 
-Preparing [v0.38.15 - ThreeD Design: Level Duplication, Level Locks and Surface Finishes](docs/releases/v0.38.15.md) for manual release.
+Preparing [v0.38.17 - ThreeD Design: Adjustable Deck Support Posts](docs/releases/v0.38.17.md) for manual release. Marty confirmed and verified the Design v18 migration. Each Deck controls its own post height, defaulting to 36 inches. Zero removes the posts.
+
+This candidate includes the [v0.38.16 Railing checkpoint](docs/releases/v0.38.16.md). Marty confirmed the Design v17 migration and verified adding, editing and saving Railings.
+
+The preceding [v0.38.15 checkpoint](docs/releases/v0.38.15.md) was committed at `6ab08fa8`.
 
 Design Properties → Levels → Duplicate Level copies native Design objects, shared points and hosted openings to an independently editable Level at the chosen elevation. Hidden and locked Levels are valid sources. A file-only Edge check copied a locked Level at 96 inches and verified duplicate-name handling and Cancel. Local checks also covered Undo/Redo and a mocked Project Save/reopen.
 

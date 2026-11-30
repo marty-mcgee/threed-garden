@@ -1,7 +1,7 @@
-import { TextureLoader, RepeatWrapping, SRGBColorSpace, type Texture, BoxGeometry, BufferGeometry, Float32BufferAttribute, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Shape, ShapeUtils, Vector2 } from 'three';
+import { TextureLoader, RepeatWrapping, SRGBColorSpace, type Texture, BoxGeometry, BufferGeometry, Float32BufferAttribute, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Shape, ShapeUtils, Vector2, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createDesignSurfaceTexture } from './surface-texture';
-import { defaultSurfaceFinish, doorIsOpen, hingedDoorSwing, wallOpeningFace, nearestRoofEdge, distance, entityElevation, entityLevelId, EPS, INCH, planObjectColor, polygonIssue, roofOpeningFootprint, roofProfile, signedArea, stairLayout, stairLocalOutline, wallFrame, wallHeightAt, wallPlanGeometry, type DesignDocument, type DesignFloor, type DesignOpening, type DesignRoof, type DesignRoofOpening, type DesignStairs, type DesignWall, type PlanPoint } from './document';
+import { DEFAULT_DECK_POST_HEIGHT, defaultSurfaceFinish, doorIsOpen, hingedDoorSwing, wallOpeningFace, nearestRoofEdge, distance, entityElevation, entityLevelId, EPS, INCH, planObjectColor, polygonIssue, roofOpeningFootprint, roofProfile, signedArea, stairLayout, stairLocalOutline, wallFrame, wallHeightAt, wallPlanGeometry, type DesignDocument, type DesignFloor, type DesignOpening, type DesignRoof, type DesignRoofOpening, type DesignStairs, type DesignWall, type PlanPoint } from './document';
 /** Same footprint drives SVG and 3D. Two-way corners miter; acute joins cap at 4 half-widths. */
 export function wallFootprint(doc: DesignDocument, wall: DesignWall): PlanPoint[] {
   return wallPlanGeometry(doc, wall).footprint;
@@ -11,6 +11,50 @@ export function extrudePlan(points: PlanPoint[], height: number, bottom: number)
   const shape = new Shape(points.map(point => new Vector2(point.x, -point.z)));
   const geometry = new ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, steps: 1, curveSegments: 1 });
   geometry.rotateX(-Math.PI / 2); geometry.translate(0, bottom, 0); geometry.computeBoundingBox();
+  return geometry;
+}
+
+/** Fit vertical posts under each occupied span, including returns on concave Decks. */
+export function deckGeometry(points: PlanPoint[], thickness: number, bottom: number, postHeight = DEFAULT_DECK_POST_HEIGHT) {
+  const slab = extrudePlan(points, thickness, bottom)!;
+  if (postHeight <= EPS) return slab;
+  const heading = Math.atan2(points[1].z - points[0].z, points[1].x - points[0].x);
+  const cos = Math.cos(heading), sin = Math.sin(heading);
+  const ring = points.map(p => {
+    const x = p.x - points[0].x, z = p.z - points[0].z;
+    return { x: x * cos + z * sin, z: z * cos - x * sin };
+  });
+  const axes = (low: number, high: number) => {
+    const inset = Math.min(6 * INCH, (high - low) / 2);
+    const span = high - low - 2 * inset;
+    const intervals = Math.min(32, Math.ceil(span / (6 * 12 * INCH)));
+    return Array.from({ length: intervals + 1 }, (_, i) => low + inset + i * span / Math.max(1, intervals));
+  };
+  const parts: BufferGeometry[] = [slab];
+  const zs = ring.map(p => p.z);
+  for (const z of axes(Math.min(...zs), Math.max(...zs))) {
+    const crossings: number[] = [];
+    ring.forEach((a, i) => {
+      const b = ring[(i + 1) % ring.length];
+      if ((a.z > z) !== (b.z > z)) crossings.push(a.x + (z - a.z) * (b.x - a.x) / (b.z - a.z));
+    });
+    crossings.sort((a, b) => a - b);
+    for (let i = 1; i < crossings.length; i += 2) {
+      for (const x of axes(crossings[i - 1], crossings[i])) {
+        const width = Math.min(4 * INCH, Math.SQRT2 * nearestRoofEdge({ x, z }, ring).gap);
+        if (width <= EPS) continue;
+        const box = new BoxGeometry(width, postHeight, width);
+        const post = box.toNonIndexed();
+        box.dispose();
+        post.rotateY(-heading);
+        post.translate(points[0].x + x * cos - z * sin, bottom - postHeight / 2, points[0].z + x * sin + z * cos);
+        parts.push(post);
+      }
+    }
+  }
+  const geometry = mergeGeometries(parts)!;
+  geometry.computeBoundingBox();
+  parts.forEach(part => part.dispose());
   return geometry;
 }
 
@@ -189,7 +233,34 @@ function skylightGroup(doc: DesignDocument, opening: DesignRoofOpening) {
   return group;
 }
 /** Use the wall-face profile whenever a host has a polygonal aperture. */
+function railingGeometry(doc: DesignDocument, wall: DesignWall, rail: NonNullable<DesignWall['railing']>) {
+  const frame = wallFrame(doc, wall);
+  const base = entityElevation(doc, wall);
+  const spans = Math.max(1, Math.ceil(frame.length / rail.postSpacing));
+  const parts: BoxGeometry[] = [];
+  const direction = new Vector3(frame.dx * frame.length, rail.rise, frame.dz * frame.length);
+  const cap = new BoxGeometry(direction.length(), wall.thickness, wall.thickness);
+  // Pitch in the rail's vertical plane before rotating into its plan heading.
+  cap.rotateZ(Math.atan2(rail.rise, frame.length));
+  cap.rotateY(-Math.atan2(frame.dz, frame.dx));
+  const middle = frame.point(frame.length / 2);
+  cap.translate(middle.x, base + rail.rise / 2 + wall.height, middle.z);
+  parts.push(cap);
+  for (let i = 0; i <= spans; i++) {
+    const fraction = i / spans;
+    const point = frame.point(frame.length * fraction);
+    const post = new BoxGeometry(rail.postWidth, wall.height, rail.postWidth);
+    post.rotateY(-Math.atan2(frame.dz, frame.dx));
+    post.translate(point.x, base + rail.rise * fraction + wall.height / 2, point.z);
+    parts.push(post);
+  }
+  const geometry = mergeGeometries(parts)!;
+  parts.forEach(part => part.dispose());
+  return geometry;
+}
+
 export function wallGeometry(doc: DesignDocument, wall: DesignWall): BufferGeometry {
+  if (wall.railing) return railingGeometry(doc, wall, wall.railing);
   if (doc.openings.some(o => o.wallId === wall.id && (o.kind === 'wall-cutout' || o.outline))) return cutWallGeometry(doc, wall);
   if (wall.endHeight !== undefined && wall.endHeight !== wall.height) return slopedWallGeometry(doc, wall);
   const points = wallFootprint(doc, wall), hosted = doc.openings.filter(o => o.wallId === wall.id);
@@ -598,21 +669,22 @@ export class DesignGeometryCache {
         entry.signature = signature;
       }
     };
-    const update = (id: string, points: PlanPoint[], height: number, bottom: number, floor: boolean, wall?: DesignWall, roof?: DesignRoof) => {
+    const update = (id: string, points: PlanPoint[], height: number, bottom: number, floor: boolean, wall?: DesignWall, roof?: DesignRoof, postHeight?: number) => {
       if (polygonIssue(points)) return;
       const signature = JSON.stringify([
         points,
         height,
         bottom,
-        wall ? [wall.endHeight, wall.start, wall.end, doc.openings.filter(o => o.wallId === id)] : [],
+        postHeight,
+        wall ? [wall.railing, wall.endHeight, wall.start, wall.end, doc.openings.filter(o => o.wallId === id)] : [],
         roof ? [roof.kind, roof.pitch, roof.direction] : [],
         roof ? doc.roofOpenings.filter(o => o.roofId === id) : [],
       ]);
       updateSolid(id, signature, roof ? '#927b9f' : floor ? '#536b83' : '#ccd4dd',
-        () => roof ? roofGeometry(doc, roof) : wall ? wallGeometry(doc, wall) : extrudePlan(points, height, bottom)!);
+        () => roof ? roofGeometry(doc, roof) : wall ? wallGeometry(doc, wall) : postHeight !== undefined ? deckGeometry(points, height, bottom, postHeight) : extrudePlan(points, height, bottom)!);
     };
     for (const wall of doc.walls) update(wall.id, wallFootprint(doc, wall), wall.height, entityElevation(doc, wall), false, wall);
-    for (const floor of doc.floors) update(floor.id, floor.vertices.map(id => nodes.get(id)!), floor.thickness, entityElevation(doc, floor) - floor.thickness, true);
+    for (const floor of doc.floors) update(floor.id, floor.vertices.map(id => nodes.get(id)!), floor.thickness, entityElevation(doc, floor) - floor.thickness, true, undefined, undefined, floor.surface === 'deck' ? floor.postHeight ?? DEFAULT_DECK_POST_HEIGHT : undefined);
     for (const roof of doc.roofs) update(roof.id, roof.vertices.map(id => nodes.get(id)!), roof.thickness, entityElevation(doc, roof), false, undefined, roof);
     for (const stairs of doc.stairs ?? []) {
       const anchor = nodes.get(stairs.anchor)!;

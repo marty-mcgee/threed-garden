@@ -368,7 +368,8 @@ function fixture(overrides = {}) {
   f.click(340, 90);
   f.click(340, 170);
   f.click(260, 90);
-  assert.equal(f.props.document.version, 13);
+  assert.equal(f.props.document.version, 18);
+  assert.equal(f.props.document.floors[0].postHeight, document.DEFAULT_DECK_POST_HEIGHT);
   assert.equal(f.props.document.floors[0].surface, 'deck');
   assert.equal(f.props.document.stairs[0].id, flight.id);
 }
@@ -488,7 +489,7 @@ for (const surface of ['deck', 'patio', 'driveway']) {
   const shape = f.props.document.floors[0];
   assert.equal(shape.surface, surface);
   assert.equal(shape.vertices.length, 4);
-  assert.equal(shape.elevation, surface === 'deck' ? 0.6096 : 0.0254);
+  assert.equal(shape.elevation, surface === 'deck' ? 1.0668 : 0.0254);
   assert.deepEqual(f.calls.complete, [shape.id]);
   const polygon = flatten(f.tree).find(node => node.props['data-surface'] === surface);
   assert.equal(polygon.props.fill, document.planObjectColor(shape));

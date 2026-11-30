@@ -10,7 +10,7 @@ import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, C
 import { WallCutoutEditor } from './WallCutoutEditor';
 import { DesignAction } from './DesignAction';
 import { Button } from '@/components/ui/button';
-import { doorIsHinged, doorIsOpen, hingedDoorSwing, nearestRoofEdge, withinRoof, cutoutBounds, distance, insidePolygon, roofFrame, roofOpeningFootprint, EPS, INCH, levelDocument, visibleLevelsDocument, mergeNodes, moveNodes, openingFootprint, roundMetres, screenToPlan, snapPoint, validateDesign, signedArea, wallFrame, wallHeightAt, wallPlanGeometry,
+import { DEFAULT_DECK_POST_HEIGHT, doorIsHinged, doorIsOpen, hingedDoorSwing, nearestRoofEdge, withinRoof, cutoutBounds, distance, insidePolygon, roofFrame, roofOpeningFootprint, EPS, INCH, levelDocument, visibleLevelsDocument, mergeNodes, moveNodes, openingFootprint, roundMetres, screenToPlan, snapPoint, validateDesign, signedArea, wallFrame, wallHeightAt, wallPlanGeometry,
   stairEnvelope, stairFootprint, stairLayout, stairLocalOutline, stairNormalizedOutline, planObjectColor, floorSurfaceLabel, type DesignStairs, type DesignWall, type FloorSurface, type PlanObject, type DesignDocument, type PlanPoint, type PlanView } from '@/libraries/services/threed/design/document';
 import { formatPlanLength, framePlan, gridFeet as planGridFeet, rulerTicks, RULER_SIZE, zoomPlan } from '@/libraries/services/threed/design/plan-navigation';
 import { detachDesignSelectionNodes, duplicateDesignSelection, entityPoints, setStairFootprint, setStairOutline } from '@/libraries/services/threed/design/object-properties';
@@ -19,7 +19,7 @@ import { terrainHeightAt, terrainPlanCells, type ProjectTerrainSurface } from '@
 import { wallFootprint } from '@/libraries/services/threed/design/geometry';
 
 type FloorTool = 'floor' | 'deck' | 'patio';
-export type DesignTool = 'objects' | 'stairs' | 'wall-cutout' | 'select' | 'wall' | FloorTool | 'roof' | 'door' | 'window' | 'cutout' | 'skylight' | 'pan';
+export type DesignTool = 'objects' | 'railing' | 'stairs' | 'wall-cutout' | 'select' | 'wall' | FloorTool | 'roof' | 'door' | 'window' | 'cutout' | 'skylight' | 'pan';
 function isFloorTool(tool: DesignTool): tool is FloorTool {
   return tool === 'floor' || tool === 'deck' || tool === 'patio';
 }
@@ -77,7 +77,7 @@ function resizeOpeningJamb(drag: Gesture, point: PlanPoint, gridSnap: boolean) {
   return validateDesign({ ...base, openings: base.openings.map(item => item.id === opening.id ? { ...item, offset, width } : item) });
 }
 
-function addShape(doc: DesignDocument, points: DrawPoint[], tool: 'wall' | 'stairs' | FloorTool | 'roof', levelId: string, draft = false, oneSidedRoof = false, shareNodes = true, surface?: FloorSurface): DesignDocument {
+function addShape(doc: DesignDocument, points: DrawPoint[], tool: 'wall' | 'railing' | 'stairs' | FloorTool | 'roof', levelId: string, draft = false, oneSidedRoof = false, shareNodes = true, surface?: FloorSurface): DesignDocument {
   const nodes = [...doc.nodes];
   const levelNodes = new Set(levelDocument(doc, levelId).nodes.map(node => node.id));
   const used = new Set([...doc.levels, ...doc.nodes, ...doc.walls, ...doc.floors, ...doc.roofs, ...doc.roofOpenings, ...doc.openings, ...(doc.stairs ?? [])].map(entity => entity.id));
@@ -90,6 +90,28 @@ function addShape(doc: DesignDocument, points: DrawPoint[], tool: 'wall' | 'stai
     const id = allocate(`preview-node-${index}`); nodes.push({ id, x: point.x, z: point.z }); return id;
   });
   const id = allocate('preview-entity');
+  if (tool === 'railing') {
+    return {
+      ...doc,
+      version: doc.version >= 17 ? doc.version : 17,
+      stairs: doc.stairs ?? [],
+      nodes,
+      walls: [...doc.walls, {
+        id,
+        levelId,
+        start: ids[0],
+        end: ids[1],
+        height: 36 * INCH,
+        thickness: 2 * INCH,
+        elevation: 0,
+        railing: {
+          rise: 0,
+          postWidth: 2 * INCH,
+          postSpacing: 12 * INCH,
+        },
+      }],
+    };
+  }
   if (tool === 'stairs') {
     const [start, end] = points;
     const length = distance(start, end);
@@ -117,15 +139,17 @@ function addShape(doc: DesignDocument, points: DrawPoint[], tool: 'wall' | 'stai
   if (isFloorTool(tool)) {
     return {
       ...doc,
-      version: surface && doc.version < 12 ? 12 : doc.version,
+      version: surface === 'deck' ? 18 : surface && doc.version < 12 ? 12 : doc.version,
+      ...(surface === 'deck' && { stairs: doc.stairs ?? [] }),
       nodes,
       floors: [...doc.floors, {
         id,
         levelId,
         vertices: ids,
         thickness: doc.defaults.floorThickness,
-        elevation: surface === 'deck' ? 24 * INCH : surface ? INCH : 0,
+        elevation: surface === 'deck' ? 42 * INCH : surface ? INCH : 0,
         ...(surface && { surface }),
+        ...(surface === 'deck' && { postHeight: DEFAULT_DECK_POST_HEIGHT }),
       }],
     };
   }
@@ -300,10 +324,10 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
   const wall = doc.walls.find(entity => entity.id === selected), floor = doc.floors.find(entity => entity.id === selected);
   const editableCutout = enabled && !disabled && !editingHidden && tool === 'select' ? active.roofOpenings.find(o => o.id === selected && o.kind === 'cutout') : undefined;
   const selectedWallCutout = active.openings.find(o => o.id === selected && o.kind === 'wall-cutout');
-  const cutoutWall = tool === 'wall-cutout' && enabled && !disabled && !editingHidden ? active.walls.find(w => w.id === (selectedWallCutout?.wallId ?? selected)) : undefined;
+  const cutoutWall = tool === 'wall-cutout' && enabled && !disabled && !editingHidden ? active.walls.find(w => !w.railing && w.id === (selectedWallCutout?.wallId ?? selected)) : undefined;
   const outlineStair = enabled && !disabled && !editingHidden && tool === 'select' ? active.stairs?.find(stair => stair.id === selected) : undefined;
   const editableWall = enabled && !disabled && !editingHidden && tool === 'select' ? active.walls.find(w => w.id === selected) : undefined;
-  const wallMidpoint = editableWall ? wallFrame(doc, editableWall).point(wallFrame(doc, editableWall).length / 2) : null;
+  const wallMidpoint = editableWall && !editableWall.railing ? wallFrame(doc, editableWall).point(wallFrame(doc, editableWall).length / 2) : null;
   const editableFloor = enabled && !disabled && !editingHidden && tool === 'select' ? active.floors.find(f => f.id === selected) : undefined;
   const floorLabel = floorSurfaceLabel(editableFloor ?? { surface });
   const editableRoof = enabled && !disabled && tool === 'select' ? active.roofs.find(roof => roof.id === selected) : undefined;
@@ -330,7 +354,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
       try { onPreview(draft.length >= 3 ? polygonCutout(draft, draftOpeningId) : null); } catch { onPreview(null); }
       return;
     }
-    if ((tool !== 'wall' && tool !== 'stairs' && !isFloorTool(tool) && tool !== 'roof') || !points.length || !hover) { onPreview(null); return; }
+    if ((tool !== 'wall' && tool !== 'railing' && tool !== 'stairs' && !isFloorTool(tool) && tool !== 'roof') || !points.length || !hover) { onPreview(null); return; }
     const draft = [...points, hover];
     try { onPreview(validateDesign(addShape(doc, draft, tool, activeLevelId, true, oneSidedRoof, isFloorTool(tool) ? connectFloors : tool !== 'wall' || connectWalls, surface))); } catch { onPreview(null); }
   }, [points, hover, tool, doc, activeLevelId, oneSidedRoof, connectWalls, connectFloors, surface, onPreview]);
@@ -383,7 +407,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
   });
   function placeOpening(point: PlanPoint, draft: boolean) {
     if (tool !== 'door' && tool !== 'window') return null;
-    const hosts = active.walls.map(wall => {
+    const hosts = active.walls.filter(w => !w.railing).map(wall => {
       const frame = wallFrame(doc, wall), offset = frame.project(point), closest = frame.point(Math.max(0, Math.min(frame.length, offset)));
       return { wall, frame, offset, distance: distance(point, closest) };
     }).filter(hit => hit.distance <= Math.max(hit.wall.thickness / 2, 12 / view.scale)).sort((a, b) => a.distance - b.distance);
@@ -816,6 +840,25 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
       catch (error) { onPreview(null); onMessage((error as Error).message); }
       return;
     }
+    if (tool === 'railing') {
+      const hit = snapped(point, [], shiftKey);
+      if (!points.length) {
+        setPoints([hit]);
+        setHover(hit);
+        onMessage('Click the end of the Railing.');
+        return;
+      }
+      try {
+        const next = validateDesign(addShape(doc, [points[0], hit], tool, activeLevelId, false, false, false));
+        onCommit(next);
+        setPoints([]);
+        setHover(null);
+        onPreview(null);
+        onDrawComplete(next.walls[next.walls.length - 1].id);
+        onMessage('Railing added. Set the rise for Stairs or leave it level for a Deck.');
+      } catch (error) { onMessage((error as Error).message); }
+      return;
+    }
     if (tool === 'stairs') {
       const hit = snapped(point, [], shiftKey);
       if (!points.length) {
@@ -893,7 +936,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
     if (!enabled || ((disabled || (editingHidden && tool !== 'objects')) && !gesture.current?.pan)) return;
     const active = gesture.current;
     if (!active) {
-      if ((tool === 'wall' || tool === 'stairs' || isFloorTool(tool) || tool === 'roof' || tool === 'cutout') && points.length) {
+      if ((tool === 'wall' || tool === 'railing' || tool === 'stairs' || isFloorTool(tool) || tool === 'roof' || tool === 'cutout') && points.length) {
         const p = pointer(event);
         const roof = tool === 'cutout' && doc.roofs.find(item => item.id === cutoutHost.current);
         const edge = roof && nearestRoofEdge(p, roof.vertices.map(id => nodes.get(id)!));
@@ -1179,6 +1222,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
   const showDuplicate = canEditSelection && (selectedDesignIds.size > 0 || includesModels);
   function duplicateLabel(ids: ReadonlySet<string>, hasModels: boolean) {
     if (hasModels) return 'Duplicate Selection (Design objects only)';
+    if (ids.size === 1 && doc.walls.some(wall => wall.railing && ids.has(wall.id))) return 'Duplicate Railing';
     return ids.size === 1 && doc.walls.some(wall => ids.has(wall.id)) ? 'Duplicate Wall' : 'Duplicate Selection';
   }
   function duplicateSelection(ids: ReadonlySet<string>, keepBox: boolean) {
@@ -1409,7 +1453,15 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
               pointerEvents={filled ? 'visiblePainted' : 'stroke'} />
           </g>;
         })}
-        {visible.walls.map(wall => <g key={wall.id}><polygon data-entity={wall.id} points={polygon(wallFootprint(displayDocument, wall))} fill={paint(wall)} stroke={(groupSelected(wall.id) || selected === wall.id) ? '#36b8c8' : '#5b8baf'} strokeWidth={1 / view.scale} /><line data-entity={wall.id} x1={nodes.get(wall.start)!.x} y1={nodes.get(wall.start)!.z} x2={nodes.get(wall.end)!.x} y2={nodes.get(wall.end)!.z} stroke="transparent" strokeWidth={Math.max(wall.thickness, 10 / view.scale)} />{measurementsVisible && <text data-measurement={wall.id} x={(nodes.get(wall.start)!.x + nodes.get(wall.end)!.x) / 2} y={(nodes.get(wall.start)!.z + nodes.get(wall.end)!.z) / 2 - .2} fill="#dde8f6" fontSize={11 / view.scale} textAnchor="middle" pointerEvents="none">{formatPlanLength(distance(nodes.get(wall.start)!, nodes.get(wall.end)!), measurementUnits)}</text>}</g>)}
+        {visible.walls.map(wall => <g key={wall.id}><polygon data-entity={wall.id} points={polygon(wallFootprint(displayDocument, wall))} fill={paint(wall)} stroke={(groupSelected(wall.id) || selected === wall.id) ? '#36b8c8' : '#5b8baf'} strokeWidth={1 / view.scale} />{wall.railing && (() => {
+          const frame = wallFrame(displayDocument, wall);
+          const spans = Math.max(1, Math.ceil(frame.length / wall.railing.postSpacing));
+          const width = wall.railing.postWidth;
+          return Array.from({ length: spans + 1 }, (_, index) => {
+            const point = frame.point(frame.length * index / spans);
+            return <rect key={index} pointerEvents="none" x={point.x - width / 2} y={point.z - width / 2} width={width} height={width} fill="currentColor" />;
+          });
+        })()}<line data-entity={wall.id} x1={nodes.get(wall.start)!.x} y1={nodes.get(wall.start)!.z} x2={nodes.get(wall.end)!.x} y2={nodes.get(wall.end)!.z} stroke="transparent" strokeWidth={Math.max(wall.thickness, 10 / view.scale)} />{measurementsVisible && <text data-measurement={wall.id} x={(nodes.get(wall.start)!.x + nodes.get(wall.end)!.x) / 2} y={(nodes.get(wall.start)!.z + nodes.get(wall.end)!.z) / 2 - .2} fill="#dde8f6" fontSize={11 / view.scale} textAnchor="middle" pointerEvents="none">{formatPlanLength(distance(nodes.get(wall.start)!, nodes.get(wall.end)!), measurementUnits)}</text>}</g>)}
         {labelsVisible && [...visible.walls, ...visible.floors, ...visible.roofs, ...(visible.stairs ?? [])].filter(entity => entity.name).map(entity => {
           const ring = 'anchor' in entity ? stairFootprint(displayDocument, entity) : ("vertices" in entity ? entity.vertices : [entity.start, entity.end]).map(id => nodes.get(id)!);
           const x = ring.reduce((sum,p) => sum+p.x,0)/ring.length, z = ring.reduce((sum,p) => sum+p.z,0)/ring.length;

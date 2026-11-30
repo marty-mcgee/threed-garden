@@ -954,7 +954,8 @@ async function run(){
    assert.equal(cache.group.getObjectByName('floor'), surfaceMesh);
    assert.equal(surfaceMesh.material.color.getHexString(), color);
    assert.ok(Math.abs(surfaceMesh.geometry.boundingBox.max.y - (3 + elevation)) < 1e-5);
-   assert.ok(Math.abs(surfaceMesh.geometry.boundingBox.min.y - (3 + elevation - floor.thickness)) < 1e-5);
+   const expectedBottom = 3 + elevation - floor.thickness - (surface === 'deck' ? 36 * .0254 : 0);
+   assert.ok(Math.abs(surfaceMesh.geometry.boundingBox.min.y - expectedBottom) < 1e-5);
    const solid = surfaceMesh.geometry;
    if (surface === 'driveway') {
      assert.equal(surfaceMesh.material.map, null);

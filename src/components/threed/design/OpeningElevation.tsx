@@ -107,7 +107,7 @@ export function OpeningElevation({
     const bounds = cutoutBounds(corners.map(p => ({ along: p.x, across: p.z })));
     return validateDesign({
       ...doc,
-      version: 16,
+      version: doc.version >= 16 ? doc.version : 16,
       stairs: doc.stairs ?? [],
       openings: doc.openings.map(item => item.id === opening.id ? {
         ...item,

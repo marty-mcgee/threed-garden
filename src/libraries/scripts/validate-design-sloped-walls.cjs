@@ -39,6 +39,50 @@ for(const [start,end] of [[0,4],[4,0],[2,4],[4,2],[3,3]]) {
   for(const value of geometry.getAttribute('normal').array) assert(Number.isFinite(value));
   geometry.dispose();
 }
+{
+  const outline = [[0, 0], [4, 0], [4, 1], [1, 1], [1, 4], [0, 4]].map(([x, z]) => ({ x, z }));
+  const nodes = outline.map((point, i) => ({ id: 'p' + i, ...point }));
+  const floor = { id: 'deck', levelId: 'ground', vertices: nodes.map(p => p.id), thickness: .1, elevation: 0, surface: 'deck' };
+  for (const postHeight of [0, .6, 1.2]) {
+    const doc = D.validateDesign({ ...base, version: 18, stairs: [], nodes, walls: [], floors: [{ ...floor, postHeight }] });
+    assert.deepEqual(D.validateDesign(JSON.parse(JSON.stringify(doc))), doc);
+    let seq = 0;
+    assert.equal(O.duplicateDesignSelection(doc, new Set(['deck']), () => 'copy' + ++seq).document.floors[1].postHeight, postHeight);
+    assert.throws(() => D.validateDesign({ ...doc, version: 17 }));
+    const geometry = G.deckGeometry(outline, .1, -.1, postHeight);
+    near(geometry.boundingBox.min.y, -.1 - postHeight);
+    geometry.dispose();
+  }
+  for (const bottom of [0, 1.0, 2.4]) {
+    const deck = G.deckGeometry(outline, .1, bottom);
+    deck.computeBoundingBox();
+    near(deck.boundingBox.min.y, bottom - 36 * D.INCH);
+    near(deck.boundingBox.max.y, bottom + .1);
+    if (bottom > 0) {
+      const inset = 6 * D.INCH;
+      assert(hit(deck, inset, bottom - .3, -1, 0, 0, 1).length, 'Support under the return');
+      assert.equal(hit(deck, 2, bottom - .3, 2, 0, 0, 1).length, 0, 'Concave cutaway stays clear');
+      assert.equal(hit(deck, .6, bottom - .3, -1, 0, 0, 1).length, 0, 'Clear space between posts');
+    }
+    deck.dispose();
+  }
+}
+for (const rise of [0, 2, -2]) {
+  const railing = { rise, postWidth: .05, postSpacing: 1 };
+  const document = D.validateDesign({ ...base, version: 17, stairs: [], walls: [{ ...base.walls[0], railing }] });
+  const saved = D.validateDesign(JSON.parse(JSON.stringify(document)));
+  assert.deepEqual(saved.walls[0].railing, railing);
+  let sequence = 0;
+  const copy = O.duplicateDesignSelection(saved, new Set(['wall']), () => 'rail-copy-' + ++sequence);
+  assert.deepEqual(copy.document.walls[1].railing, railing);
+  assert.notEqual(copy.document.walls[1].start, saved.walls[0].start);
+  assert.throws(() => D.validateDesign({ ...saved, version: 16 }));
+  const geometry = G.wallGeometry(saved, saved.walls[0]);
+  assert(hit(geometry, 2, 1.5 + rise / 2, -1, 0, 0, 1).length, 'Vertical support at midspan');
+  assert.equal(hit(geometry, 2.5, 1.5 + rise / 2, -1, 0, 0, 1).length, 0, 'Clear gap between supports');
+  assert(hit(geometry, 2.5, 3 + rise * 2.5 / 4, -1, 0, 0, 1).length, 'Continuous top rail');
+  geometry.dispose();
+}
 const doc=slope(2,4), opened=D.validateDesign({...doc,openings:[{id:'door',wallId:'wall',kind:'door',offset:1,width:1,height:2,sill:0}]});
 const geometry=G.wallGeometry(opened,opened.walls[0]);
 near(volume(geometry),2.4-.4);

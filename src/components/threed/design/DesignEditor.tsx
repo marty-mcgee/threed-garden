@@ -7,6 +7,7 @@ import { ProjectMeasurementUnits } from '@/components/project/ProjectMeasurement
 import { DesignNameInput } from './DesignNameInput';
 import { DesignColorPicker } from './DesignColorPicker';
 
+import { DEFAULT_DECK_POST_HEIGHT } from '@/libraries/services/threed/design/document';
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
@@ -517,7 +518,7 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   }
   const namedObject = wall ?? floor ?? roof ?? opening ?? roofOpening ?? stair;
   const finish = namedObject && defaultSurfaceFinish(namedObject);
-  const objectType = stair ? 'Stairs' : wall ? 'Wall' : floor ? floorSurfaceLabel(floor) : roof ? 'Roof'
+  const objectType = stair ? 'Stairs' : wall ? (wall.railing ? 'Railing' : 'Wall') : floor ? floorSurfaceLabel(floor) : roof ? 'Roof'
     : roofOpening ? (roofOpening.kind === 'skylight' ? 'Skylight' : 'Roof Cutout')
     : opening ? (opening.kind === 'wall-cutout' ? 'Wall Cutout' : opening.kind === 'door' ? 'Door' : 'Window') : undefined;
   const showDetailsCard = detailsCard && namedObject && objectType && !selectedModel;
@@ -569,7 +570,7 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   }
   const toolGroups = [
       { label: 'Selection and pan', color: 'text-cyan-700 dark:text-cyan-300', tools: [{ key: 'select', title: 'Select', icon: MousePointer2 }, { key: 'objects', title: 'Select Objects', icon: BoxSelect }, { key: 'pan', title: 'Pan', icon: Move }] },
-      { label: 'Structures', color: 'text-emerald-700 dark:text-emerald-300', tools: [{ key: 'wall', title: 'Wall', icon: PencilRuler }, { key: 'floor', title: 'Floor', icon: Pentagon }, { key: 'roof', title: 'Roof', icon: House }, { key: 'stairs', title: 'Stairs', icon: Footprints }] },
+      { label: 'Structures', color: 'text-emerald-700 dark:text-emerald-300', tools: [{ key: 'wall', title: 'Wall', icon: PencilRuler }, { key: 'floor', title: 'Floor', icon: Pentagon }, { key: 'roof', title: 'Roof', icon: House }, { key: 'stairs', title: 'Stairs', icon: Footprints }, { key: 'railing', title: 'Railing', icon: Fence }] },
       {
         label: 'Outdoor surfaces',
         color: 'text-lime-700 dark:text-lime-300',
@@ -590,7 +591,7 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
       { label: 'Roof openings', color: 'text-violet-700 dark:text-violet-300', tools: [{ key: 'skylight', title: 'Skylight', icon: SquareDashed }, { key: 'cutout', title: 'Roof Cutout', icon: Scissors }] },
     ] as const;
   const actionGroups = [
-    ...toolGroups.map(group => ({ label: group.label, color: group.color, actions: group.tools.map(item => ({ label: item.title, icon: item.icon, active: tool === item.key, disabled: !canSave || importing || loading, run: () => { cancel(); setTool(item.key); if (item.key === 'objects') { setSelected(null); setMessage('Click objects to add them or drag a selection box. Drag the yellow handle to move them.'); } if (item.key === 'cutout' || item.key === 'skylight') { setShowRoofs(true); setMessage(item.key === 'cutout' ? 'Draw corners inside one roof, then Finish Cutout.' : 'Choose a host roof to place the skylight.'); } if (item.key === 'wall-cutout') setMessage('Click a wall to draw a cutout on its face, or click a Wall Cutout to edit it.'); if (item.key === 'door' || item.key === 'window') setMessage(`Choose a host wall in the plan to place a ${item.title.toLowerCase()}. Hover to preview; Escape cancels.`); } })) })),
+    ...toolGroups.map(group => ({ label: group.label, color: group.color, actions: group.tools.map(item => ({ label: item.title, icon: item.icon, active: tool === item.key, disabled: !canSave || importing || loading, run: () => { cancel(); setTool(item.key); if (item.key === 'railing') setMessage('Click the start and end of the Railing on the active Level.'); if (item.key === 'objects') { setSelected(null); setMessage('Click objects to add them or drag a selection box. Drag the yellow handle to move them.'); } if (item.key === 'cutout' || item.key === 'skylight') { setShowRoofs(true); setMessage(item.key === 'cutout' ? 'Draw corners inside one roof, then Finish Cutout.' : 'Choose a host roof to place the skylight.'); } if (item.key === 'wall-cutout') setMessage('Click a wall to draw a cutout on its face, or click a Wall Cutout to edit it.'); if (item.key === 'door' || item.key === 'window') setMessage(`Choose a host wall in the plan to place a ${item.title.toLowerCase()}. Hover to preview; Escape cancels.`); } })) })),
     { label: 'Design history', color: 'text-sky-700 dark:text-sky-300', actions: [
       { label: 'Undo', icon: Undo2, disabled: !canSave || !history.past.length || importing || loading, run: () => { cancel(); stepHistory(false); } },
       { label: 'Redo', icon: Redo2, disabled: !canSave || !history.future.length || importing || loading, run: () => { cancel(); stepHistory(true); } },
@@ -750,7 +751,17 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
               </div>
             </details>
           </fieldset>}
-          {wall && <><Dimension units={units} label="Length" value={distance(displayed.nodes.find(node => node.id === wall.start)!, displayed.nodes.find(node => node.id === wall.end)!)} onChange={value => changeObject({field: 'length', value})} />
+          {wall?.railing && <fieldset className="grid grid-cols-2 gap-2"><legend>Railing</legend>
+            <Dimension units={units} label="Start base offset" positive={false} value={wall.elevation} onChange={value => updateWall('elevation', value)} />
+            <Dimension units={units} label="Rail height" value={wall.height} onChange={value => updateWall('height', value)} />
+            <Dimension units={units} label="Top rail thickness" value={wall.thickness} onChange={value => updateWall('thickness', value)} />
+            {([['rise', 'End rise from start'], ['postSpacing', 'Maximum support spacing'], ['postWidth', 'Support width']] as const).map(([key, label]) =>
+              <Dimension key={key} units={units} label={label} positive={key !== 'rise'} value={wall.railing![key]} onChange={value => commit({
+                ...doc,
+                walls: doc.walls.map(item => item.id === wall.id && item.railing ? { ...item, railing: { ...item.railing, [key]: value } } : item),
+              })} />)}
+          </fieldset>}
+          {wall && !wall.railing && <><Dimension units={units} label="Length" value={distance(displayed.nodes.find(node => node.id === wall.start)!, displayed.nodes.find(node => node.id === wall.end)!)} onChange={value => changeObject({field: 'length', value})} />
             <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={wall.endHeight !== undefined} onChange={event => commit({ ...doc, version: doc.version === 5 ? 6 : doc.version, walls: doc.walls.map(entity => { if (entity.id !== wall.id) return entity; if (event.target.checked) return { ...entity, endHeight: entity.height }; const { endHeight, ...constant } = entity; return { ...constant, height: Math.max(entity.height, endHeight ?? entity.height) }; }) })} />Sloped top</label>
             <DesignFieldHelp label="Wall endpoint heights">Start and End follow the numbered wall corners below. Heights are relative to the wall base. One endpoint may be zero; the other must be at least one inch. Openings must fit below the slope. Turning Sloped top off keeps the taller height.</DesignFieldHelp>
             <div className="grid grid-cols-2 gap-2"><Dimension units={units} label={wall.endHeight === undefined ? 'Height' : 'Start height'} value={wall.height} positive={wall.endHeight === undefined} onChange={value => updateWall('height', value)} />{wall.endHeight !== undefined && <Dimension units={units} label="End height" value={wall.endHeight} positive={false} onChange={value => updateWall('endHeight', value)} />}<Dimension units={units} label="Thickness" value={wall.thickness} onChange={value => updateWall('thickness', value)} /><Dimension units={units} label="Base offset" value={wall.elevation} positive={false} onChange={value => updateWall('elevation', value)} /></div></>}
@@ -766,6 +777,12 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
               <option value="driveway">Driveway</option>
             </select>
           </label>}
+          {floor?.surface === 'deck' && <Dimension units={units} label="Post height" positive={false} value={floor.postHeight ?? DEFAULT_DECK_POST_HEIGHT} onChange={value => commit({
+            ...doc,
+            version: 18,
+            stairs: doc.stairs ?? [],
+            floors: doc.floors.map(item => item.id === floor.id ? { ...item, postHeight: value } : item),
+          })} />}
           {floor && <><p className="text-xs">Area: {Number((Math.abs(signedArea(keys.map(key => displayed.nodes.find(node => node.id === key)!))) / (units === 'metric' ? 1 : (12 * INCH) ** 2)).toFixed(2))} {units === 'metric' ? 'm²' : 'sq ft'}</p><div className="grid grid-cols-2 gap-2"><Dimension units={units} label="Thickness" value={floor.thickness} onChange={value => updateFloor('thickness', value)} /><Dimension units={units} label={floor.surface ? "Top elevation above Level" : "Top offset"} value={floor.elevation} positive={false} onChange={value => updateFloor('elevation', value)} /></div></>}
           {roof && <div className="space-y-2"><DesignFieldHelp label="Roof properties">Roof elevation is the underside at its lowest eave, relative to the level. Thickness is vertical. Pitch is rise per 12 inches of run. Direction follows the gable ridge or shed contour from +X toward +Z. New roofs default to two-sided Gable. Choose One-sided roof while drawing for a Shed profile. Both start with 6/12 pitch, 0 degrees, 6 inch thickness and the default wall height. Roof Cutout and Skylight tools add hosted openings. Joins between roofs remain a later stage.</DesignFieldHelp><label className="block text-xs">Roof type<select aria-label="Roof type" className="h-8 w-full rounded border border-input bg-background text-foreground px-2" value={roof.kind} onChange={event => updateRoof('kind', event.target.value as DesignRoof['kind'])}><option value="flat">Flat</option><option value="shed">Shed (one-sided)</option><option value="gable">Gable (two-sided)</option></select></label><div className="grid grid-cols-2 gap-2"><Scalar label="Pitch (rise / 12)" value={roof.pitch} max={24} onChange={value => updateRoof('pitch', value)} /><Scalar label="Direction (degrees)" value={roof.direction} max={359.999999} onChange={value => updateRoof('direction', value)} /><Dimension units={units} label="Roof thickness" value={roof.thickness} onChange={value => updateRoof('thickness', value)} /><Dimension units={units} label="Eave offset" positive={false} value={roof.elevation} onChange={value => updateRoof('elevation', value)} /></div></div>}
           {roofOpening && <div className="space-y-2"><DesignFieldHelp label="Roof opening properties">Width and length are measured in plan, not along the slope. Along/across offsets are from the host roof's first corner in its direction/perpendicular axes. Roof Cutouts can meet the roof perimeter. Keep skylights one inch inside the roof and leave one inch between openings. Skylights also stay one inch from a pitched gable ridge. Drag within the host roof; deleting that roof removes its openings in the same Undo step.</DesignFieldHelp><p className="text-xs text-muted-foreground">Host roof: {displayed.roofs.find(roof => roof.id === roofOpening.roofId)?.kind} / {displayed.levels.find(level => level.id === entityLevelId(displayed, roofOpening.id))?.name}</p><label className="block text-xs">Opening type<select aria-label="Roof opening type" className="h-8 w-full rounded border border-input bg-background text-foreground px-2" value={roofOpening.kind} onChange={event => updateRoofOpening('kind', event.target.value as DesignRoofOpening['kind'])}><option value="cutout">Roof Cutout</option><option value="skylight" disabled={Boolean(roofOpening.outline)}>Skylight</option></select></label><div className="grid grid-cols-2 gap-2">{(['width', 'length', 'along', 'across'] as const).map(field => <Dimension units={units} key={field} label={field === 'along' ? 'Along offset' : field === 'across' ? 'Across offset' : field[0].toUpperCase() + field.slice(1)} positive={field === 'width' || field === 'length'} value={roofOpening[field]} onChange={value => updateRoofOpening(field, value)} />)}</div></div>}
