@@ -330,26 +330,7 @@ function CaptureModels() {
       await evaluate("(async()=>{const input=document.querySelector('input[aria-label=\"Import assembly draft\"]'),dt=new DataTransfer();dt.items.add(new File([await window.__downloads.at(-1).text()],'copy.json',{type:'application/json'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()");await waitFor("document.body.innerText.includes('Draft loaded')");await click('Save Changes');await waitFor('!!window.__releaseSave');assert.equal(await evaluate('window.__payload.expectedRevision'),0);const copyId=await evaluate('window.__payload.definition.id');assert.notEqual(copyId,saved.id);await evaluate('window.__releaseSave();window.__releaseSave=null');await waitFor("window.__path.endsWith("+JSON.stringify(copyId)+")&&document.body.innerText.includes('Assembly opened')");
       await waitFor("!!document.querySelector('[aria-label=\"Assembly 3D canvas\"] canvas')&&!document.querySelector('[aria-label=\"Assembly 3D canvas\"]').innerText.includes('Loading')");
       const capture=await call('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'assembly-'+width+'.png'),Buffer.from(capture.data,'base64'));
-      await click('All Assembly Groups');
-      await waitFor('!!document.querySelector(\'input[aria-label="Search Assembly Groups"]\')');
-      await change('input[aria-label="Search Assembly Groups"]', 'Edited ' + width);
-      const actions = JSON.stringify('button[aria-label="More actions for Edited ' + width + '"]');
-      const deletion = JSON.stringify('[role="menuitem"][aria-label="Delete Edited ' + width + '"]');
-      const deleteFromMenu = async () => {
-        await waitFor('!!document.querySelector(' + actions + ')');
-        await evaluate('document.querySelector(' + actions + ').focus()');
-        for (const type of ['keyDown', 'keyUp']) await call('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-        await waitFor('!!document.querySelector(' + deletion + ')');
-        await evaluate('document.querySelector(' + deletion + ').click()');
-      };
-      const before = await evaluate('Object.keys(window.__saved).length');
-      await evaluate('window.__failDelete=true');
-      await deleteFromMenu();
-      await waitFor("document.body.innerText.includes('Delete conflict')");
-      assert.equal(await evaluate('Object.keys(window.__saved).length'), before);
-      await evaluate('window.__failDelete=false');
-      await deleteFromMenu();
-      await waitFor('Object.keys(window.__saved).length===' + String(before - 1));
+      await click('All Assembly Groups');await waitFor("!!document.querySelector('input[aria-label=\"Search Assembly Groups\"]')");await change('input[aria-label="Search Assembly Groups"]','Edited '+width);await waitFor("!!document.querySelector('button[aria-label=\"Delete Edited "+width+"\"]')");const before=await evaluate('Object.keys(window.__saved).length');await evaluate('window.__failDelete=true');await evaluate("document.querySelector('button[aria-label=\"Delete Edited "+width+"\"]').click()");await waitFor("document.body.innerText.includes('Delete conflict')");assert.equal(await evaluate('Object.keys(window.__saved).length'),before);await evaluate('window.__failDelete=false');await evaluate("document.querySelector('button[aria-label=\"Delete Edited "+width+"\"]').click()");await waitFor('Object.keys(window.__saved).length==='+String(before-1));
     }
     assert.deepEqual(await evaluate('window.__errors'),[]);
     console.log('PASS: actual WebGL picking, native Move/Scale handles, field rotation, retained Canvas, failed Model read/retry, visual transform Save, table records beyond 100, search/paging, Add/Edit routes, header creation action, first-left Save Changes, green action bar, Save conflict/duplicate guards, reload/export retention and revision-checked deletion (mock HTTP only). Artifacts: '+temp);

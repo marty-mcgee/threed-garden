@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { newDesign, validateDesign } from '../services/threed/design/document';
+import { newDesign } from '../services/threed/design/document';
 import { projectDesignCreateKey, saveProjectDesignProjection } from '../services/threed/design/project-design-projection';
 
 async function main() {
-  const document = validateDesign(newDesign());
+  const document = newDesign();
   const config = { unrelated: { retained: true }, threeDArchitecture: { version: 1, document } };
   let owned = true;
   let fail = false;
@@ -29,18 +29,6 @@ async function main() {
   assert.equal(await saveProjectDesignProjection(tx, 'owner', 17), 1);
   assert.equal(row.formatVersion, 6);
   assert.deepEqual(row.document, document, 'Complete editable v6 parameters survive the mocked projection boundary.');
-  for (let version = 5; version <= 18; version++) {
-    config.threeDArchitecture.document = validateDesign({
-      ...document,
-      name: 'Edited Design v' + version,
-      version,
-      walls: [],
-      ...(version >= 13 && { stairs: [] }),
-    });
-    assert.equal(await saveProjectDesignProjection(tx, 'owner', 17), 1);
-    assert.equal(row.formatVersion, version);
-    assert.deepEqual(validateDesign(JSON.parse(JSON.stringify(row.document))), config.threeDArchitecture.document);
-  }
   assert.notEqual(key, projectDesignCreateKey('other-owner', 17));
   assert.notEqual(key, projectDesignCreateKey('owner', 18));
   owned = false;

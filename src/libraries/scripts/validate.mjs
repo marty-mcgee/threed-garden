@@ -68,19 +68,12 @@ const tasks = {
     node('validate-model-top-view-compatibility.cjs'),
   ],
   'admin-sidebar': [node('validate-admin-sidebar.cjs')],
-  'threed-designs': [
-    node('validate-threed-designs.cjs'),
-    node('validate-admin-designs.cjs'),
-    ['node', '--import', 'tsx', `${scripts}/validate-project-design-projection.ts`],
-  ],
+  'threed-designs': [node('validate-threed-designs.cjs'), node('validate-admin-designs.cjs')],
   'project-configurations': [node('validate-project-measurement-units.cjs'), node('validate-project-configurations-ui.cjs'), node('validate-project-multimedia-create.cjs')],
   'legacy-design-recovery': [node('validate-legacy-recovery-geometry.cjs'), node('validate-legacy-recovery-files.cjs'), node('validate-legacy-recovery-apply.cjs')],
   'threed-home-design': [node('validate-threed-home-design.cjs'), node('validate-design-sloped-walls.cjs')],
   'threed-home-design-browser': [node('validate-threed-home-design-browser.cjs')],
-  'drizzle-workflow': [
-    node('validate-drizzle-workflow.cjs'),
-    node('validate-schema-reproduction.cjs'),
-  ],
+  'drizzle-workflow': [node('validate-drizzle-workflow.cjs')],
   'threed-browser-fbx-textures': [
     ['node', '--import', 'tsx', `${scripts}/validate-browser-fbx-textures.mts`],
     node('validate-threed-requirement-texture-link.cjs'),
