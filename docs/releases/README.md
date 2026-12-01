@@ -6,7 +6,9 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 ## Release records
 
-- [v0.39.0 - ThreeD Visuals: Wall and Stair Editing (release candidate)](v0.39.0.md)
+- [v0.39.1 - ThreeD Characters: Animation Preview Fixes](v0.39.1.md)
+
+- [v0.39.0 - ThreeD Visuals: Wall and Stair Editing (Developer-confirmed production)](v0.39.0.md#production-status)
 
 - [v0.38.18 - README Updates and ThreeD Learn Documentation (final v0.38.x patch, production confirmed)](v0.38.18.md)
 

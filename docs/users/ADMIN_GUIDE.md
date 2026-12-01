@@ -12,6 +12,8 @@ Use Admin at `/admin` to manage your Projects and reusable content. Existing use
 
 ## Find your workspace
 
+In **Admin → ThreeD → Characters**, choose **Animations & Preview** on a Character’s row. Use **Preview any animation** to try an active clip from your library, or choose **T-Pose** to inspect the Character at rest. Previewing a clip leaves the Character’s saved Action assignments intact.
+
 ![Admin navigation leads to record management and eligible asset assignments for the Project workspace.](../../public/learn/illustrations/admin-navigation.svg)
 
 *Conceptual illustration: Manage records in Admin; place and inspect assigned content in the Project.*

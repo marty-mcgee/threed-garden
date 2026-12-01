@@ -20,7 +20,10 @@ async function sourceClips(source: AssignedAnimationClip) {
   const bytes = await response.arrayBuffer();
   if (bytes.byteLength > 4 * 1024 * 1024) throw new Error('Assigned animation source exceeds 4 MiB');
   const manager = new THREE.LoadingManager();
-  manager.addHandler(/.*/, { load: () => new THREE.Texture() } as unknown as THREE.Loader);
+  // FBXLoader sets the loader path even when only animation tracks are needed.
+  const textures = new THREE.TextureLoader(manager);
+  textures.load = () => new THREE.Texture();
+  manager.addHandler(/.*/, textures);
   let object: THREE.Object3D;
   let clips: THREE.AnimationClip[];
   if (source.format === 'fbx') {

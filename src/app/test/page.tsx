@@ -204,7 +204,7 @@ const ANIMATION_GROUPS: {
  */
 
 const MODEL_FILE =
-  '/assets/characters/SK_Chr_Farmer_Female_01.fbx'
+  '/reference/assets/characters/SK_Chr_FarmBoy_01.fbx'
 
 /**
  * -------------------------------------------------------

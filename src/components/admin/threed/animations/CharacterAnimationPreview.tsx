@@ -110,7 +110,7 @@ export function CharacterAnimationPreview() {
         if (character.model && readModelSource(character.model) === 'shape') throw new Error('Shape source is active. Restore the saved rig on the Model before previewing rig animations.');
         if (!character.model?.filePath) throw new Error('No accessible primary Model file is available for preview.');
         if (!controller.signal.aborted) setPreview({ target, character: { ...character, positionX: 0, positionY: 0, positionZ: 0,
-          rotation: 0, scale: 1, animationSpeed: 1, status: 'active', visible: true, movementType: 'stationary',
+          rotation: 0, animationSpeed: 1, status: 'active', visible: true, movementType: 'stationary',
           movementSpeed: 0, movementRadius: 0, interactable: false, activeStartHour: null, activeEndHour: null } });
       } catch (cause) { clearTimeout(timeout); if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Preview failed'); }
     }
@@ -127,7 +127,7 @@ export function CharacterAnimationPreview() {
     return () => window.removeEventListener('message', receive);
   }, []);
   useEffect(() => {
-    if (!preview) return;
+    if (!preview || !ready) return;
     const requestedId = request.animationId;
     if (requestedId === null) { playingName.current = 'T-Pose'; setSelection(null); setSwitching(false); setError(''); return; }
     const controller = new AbortController();
@@ -142,7 +142,7 @@ export function CharacterAnimationPreview() {
       if (!controller.signal.aborted) { setSwitching(false); setError(cause instanceof Error ? cause.message : 'Animation unavailable'); }
     }).finally(() => clearTimeout(timeout));
     return () => { controller.abort(); clearTimeout(timeout); };
-  }, [request, preview]);
+  }, [request, preview, ready]);
   // Removing the frame tears down the entire preview world, caches and renderer.
   return <div className="flex h-dvh flex-col gap-2 bg-background p-3 text-foreground">
     <p className="text-sm">{preview ? preview.character.name : 'Animation preview'}</p>
