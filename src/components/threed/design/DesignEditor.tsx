@@ -136,6 +136,7 @@ interface LevelMoveRequest {
 }
 const groupsByHistoryStep = new WeakMap<DesignDocument, { before: ThreeDGroup[]; after: ThreeDGroup[] }>();
 const moveByHistoryStep = new WeakMap<DesignDocument, ModelMove>();
+const noLockedLevels: string[] = [];
 const levelCopyByHistoryStep = new WeakMap<DesignDocument, { previousId: string; copyId: string }>();
 
 export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelBusy = false, selectedModelId, modelImages, terrain, metersPerSceneUnit, onModelSelect, frameRequest, active = true, canSave = true, detailsCard, scene, onActionsBusyChange }: DesignEditorProps = {}) {
@@ -179,7 +180,7 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
       return { ...current, workspace: { ...state, sections: { ...state.sections, [`threed:details:v1:design:${scene.projectId}:selected-properties`]: true } } };
     });
   }, [selectedModel?.id, scene?.projectId, updateDraft]);
-  const lockedLevelIds = workspace.lockedLevelIds ?? [];
+  const lockedLevelIds = workspace.lockedLevelIds ?? noLockedLevels;
   const units = workspace.measurementUnits ?? 'imperial';
   const displayLength = (value: number) => units === 'metric' ? `${Number(value.toFixed(4))} m` : formatLength(value);
   const gridSnap = workspace.gridSnap, showRoofs = workspace.showRoofs, levelChoice = workspace.levelId, showAllLevels = workspace.showAllLevels;

@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-Preparing [v0.38.18 - README Updates and ThreeD Learn Documentation](docs/releases/v0.38.18.md), the final planned patch in the v0.38.x series. The README and Learn landing page link to the illustrated Deck and Railing walkthrough. The preceding [v0.38.17 checkpoint](docs/releases/v0.38.17.md) was committed at `1d61a10d`. Marty confirmed the Design v18 migration.
+Preparing [v0.39.0 - ThreeD Visuals: Wall and Stair Editing](docs/releases/v0.39.0.md) as the first ThreeD Visuals checkpoint. It fixes Wall and Stair gestures and adds PostgreSQL schema and saved Design checks.
+
+Marty confirmed production release of [v0.38.18 - README Updates and ThreeD Learn Documentation](docs/releases/v0.38.18.md), the final planned patch in the v0.38.x series. The README and Learn landing page link to the illustrated Deck and Railing walkthrough. The preceding [v0.38.17 checkpoint](docs/releases/v0.38.17.md) was committed at `1d61a10d`. Marty confirmed the Design v18 migration.
 
 This candidate includes the [v0.38.16 Railing checkpoint](docs/releases/v0.38.16.md). Marty confirmed the Design v17 migration and verified adding, editing and saving Railings.
 
