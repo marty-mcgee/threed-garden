@@ -25,6 +25,8 @@ Before changing any ThreeD Garden Admin page, shared Admin UI component, or API 
 
 ## Manual release and live-system boundaries
 
+- Marty owns the release handoff. Interpret “release this version to production” as a request to prepare the candidate and stop at the handoff. Before any Git write, require Marty's explicit instruction naming the operation and its target. A push to a deployment branch requires explicit authorization for both the push and its production effect. Local revert authority ends with that local revert. Tool approval, passing checks and prior permissions cannot authorize a later action.
+
 - Leave changes unstaged. Do not stage, commit, amend, reset, cherry-pick, merge, rebase, tag, push, publish or deploy without explicit authorization for that action. Implement/proceed/checks-passed/ready-for-release do not grant it.
 - Local servers belong to the Developer. Do not start or stop them, including temporary HTTP fixture servers or background helpers. Never kill unidentified processes. Use isolated installs/build outputs; do not alter the active dependency installation.
 - Do not connect directly to live Neon/Postgres, execute live migrations/seeds, upload storage objects or issue device commands as validation. Use mocked persistence/device boundaries. Completed legacy recovery must not be rerun; preserve ignored journals/receipts and original references.

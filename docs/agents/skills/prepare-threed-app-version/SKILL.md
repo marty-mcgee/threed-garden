@@ -5,6 +5,18 @@ description: Prepare a requested ThreeD App version for the Developer's manual r
 
 # Prepare ThreeD App: New Version v0.x.x
 
+## Mandatory authorization gate
+
+Marty performs Git publication and production deployment. This skill ends at the local, unstaged handoff by default. Apply the gate before issuing any command or connector call that can change Git or production, including a combined stage/commit/push command.
+
+| Marty's instruction | Authorized outcome |
+| --- | --- |
+| “Prepare for production”, “release this planned version to production”, “proceed”, or “yes” without an explicit operation and target | Prepare and validate locally, provide the handoff, then stop. |
+| “Revert locally” or “I authorize only this revert” | Perform only the specified local rollback. Stop before any remote update. |
+| Explicit instruction to perform a named Git operation on a named target | Perform only that operation. For a push to a deployment branch, Marty must also explicitly authorize the resulting deployment. |
+
+A prohibition such as “no releases to Git” remains in force until Marty explicitly lifts it. A request to “fix this” does not lift it. Sandbox approval, automatic review, release readiness and an earlier authorization cannot substitute for Marty's instruction. If the requested operation or its deployment effect is unclear, stop before the write.
+
 Use the version the Developer requests, including any prerelease suffix. An explicit increment such as “next patch” can be resolved from the current version. If the target is still ambiguous or the request contains only `v0.x.x`, inspect the checkout and ask for the target before editing. A request for a plan or read-only check ends with the requested information.
 
 ## Chat command parameters
