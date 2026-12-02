@@ -6,6 +6,8 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 ## Release records
 
+- [v0.40.0 - ThreeD Scenario Sequences and Animation Mappings](v0.40.0.md)
+
 - [v0.39.1 - ThreeD Characters: Animation Preview Fixes](v0.39.1.md)
 
 - [v0.39.0 - ThreeD Visuals: Wall and Stair Editing (Developer-confirmed production)](v0.39.0.md#production-status)

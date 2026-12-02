@@ -2,17 +2,26 @@ export class ScenarioInputError extends Error {}
 
 export type ScenarioSetup = {
   version: 1;
-  kind: 'soccer' | 'farming';
+  kind: 'soccer' | 'farming' | 'outline';
   environmentMarkerId: string | null;
   sensorGroupId: string | null;
+  simulationIds?: number[];
 };
 
 export function parseScenarioSetup(value: unknown): ScenarioSetup | null {
   if (value === null) return null;
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new ScenarioInputError('Invalid Scenario setup.');
   const input = value as Record<string, unknown>;
-  if (Object.keys(input).sort().join(',') !== 'environmentMarkerId,kind,sensorGroupId,version'
-    || input.version !== 1 || (input.kind !== 'soccer' && input.kind !== 'farming')) throw new ScenarioInputError('Invalid Scenario setup.');
+  if (Object.keys(input).some(key => !['version', 'kind', 'environmentMarkerId', 'sensorGroupId', 'simulationIds'].includes(key))
+    || input.version !== 1 || (input.kind !== 'soccer' && input.kind !== 'farming' && input.kind !== 'outline')) throw new ScenarioInputError('Invalid Scenario setup.');
+  if (Object.hasOwn(input, 'simulationIds') && (!Array.isArray(input.simulationIds)
+    || input.simulationIds.length < 1 || input.simulationIds.length > 100
+    || input.simulationIds.some(id => !Number.isSafeInteger(id) || id < 1))) {
+    throw new ScenarioInputError('Choose between 1 and 100 Simulations for the Sequence.');
+  }
+  if (input.kind === 'outline' && (!input.simulationIds || input.environmentMarkerId !== null || input.sensorGroupId !== null)) {
+    throw new ScenarioInputError('A Sequence outline requires Simulations and empty setup bindings.');
+  }
   if (input.environmentMarkerId !== null && (typeof input.environmentMarkerId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(input.environmentMarkerId))) throw new ScenarioInputError('Invalid environment Model marker.');
   if (input.sensorGroupId !== null && (typeof input.sensorGroupId !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(input.sensorGroupId))) throw new ScenarioInputError('Invalid Sensor Group.');
   if (input.kind === 'farming' && input.sensorGroupId !== null) throw new ScenarioInputError('Farming setup cannot select a Sensor Group.');

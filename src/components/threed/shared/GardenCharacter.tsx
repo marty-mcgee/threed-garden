@@ -36,12 +36,10 @@ import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { loadCharacterTextureManager, applyCharacterModelMaterialAssignments } from '@/libraries/services/threed/models/character-model-textures';
 
-import {
-  buildAnimationMap,
-  type AnimationMap,
-} from '@/libraries/utils/animation';
+import type { AnimationMap } from '@/libraries/utils/animation';
+import { prepareSceneClips } from '@/libraries/utils/sceneAnimationClips';
 
-import { loadAssignedCharacterAnimations, loadCharacterPreviewAnimation, type AssignedAnimationClip, assignedAnimationMap } from '@/libraries/utils/assignedCharacterAnimations';
+import { loadAssignedCharacterAnimations, loadCharacterPreviewAnimation, type AssignedAnimationClip } from '@/libraries/utils/assignedCharacterAnimations';
 import { LIBRARY_ACTIONS } from '@/libraries/services/threed/animations/contracts';
 import { playCharacterPreviewAction, playCharacterPreviewIdle, type CharacterPreviewAction, type CharacterPreviewClip } from '@/libraries/utils/character-preview-action';
 import { createActionCollisionSampler, type ThreeDActionCollisionSampler } from '@/libraries/services/threed/physics/action-collision-points';
@@ -144,7 +142,8 @@ interface CharacterData {
 interface GardenCharacterProps {
   previewMode?: boolean;
   previewClip?: AssignedAnimationClip;
-  previewSelection?: AssignedAnimationClip | null;
+  previewSelection?: AssignedAnimationClip | { resolvedClip: THREE.AnimationClip } | null;
+  onPreviewRig?: (rig: THREE.Object3D) => void;
   onPreviewState?: (error: string | null) => void;
   previewActions?: boolean;
   previewAction?: CharacterPreviewAction | null;
@@ -357,6 +356,7 @@ export function GardenCharacter({
   previewMode = false,
   previewClip,
   previewSelection,
+  onPreviewRig,
   onPreviewState,
   previewActions = false,
   previewAction,
@@ -843,55 +843,11 @@ export function GardenCharacter({
             return;
           }
 
-          // ================================================
-          // MERGE ANIMATIONS
-          // ================================================
-
-          const clipByName =
-            new Map<
-              string,
-              THREE.AnimationClip
-            >();
-
-          for (
-            const clip
-            of embeddedClips
-          ) {
-            if (externalLibrary.blocked.has(clip.name.toLowerCase())) continue;
-            clipByName.set(
-              clip.name.toLowerCase(),
-              clip,
-            );
-          }
-
-          /**
-           * External normalized clips are added second.
-           *
-           * Therefore:
-           *
-           * idle
-           * walk
-           * run
-           *
-           * from the verified library take priority over
-           * embedded clips with matching normalized names.
-           */
-          for (
-            const clip
-            of externalLibrary
-              .clips
-          ) {
-            if (externalLibrary.blocked.has(clip.name.toLowerCase())) continue;
-            clipByName.set(
-              clip.name.toLowerCase(),
-              clip,
-            );
-          }
-
-          const animations =
-            Array.from(
-              clipByName.values(),
-            );
+          const prepared = await prepareSceneClips(
+            loadedModel, embeddedClips, externalLibrary, character.model?.metadata?.animationMap, 'garden',
+          );
+          if (cancelled) return;
+          const animations = Array.from(prepared.clips.values());
 
           animationsRef.current =
             animations;
@@ -936,22 +892,7 @@ export function GardenCharacter({
           // ANIMATION MAP
           // ================================================
 
-          const overrides =
-            character.model
-              ?.metadata
-              ?.animationMap;
-
-          animMapRef.current =
-            buildAnimationMap(
-              animations.map(
-                (
-                  animation,
-                ) =>
-                  animation.name,
-              ),
-              overrides,
-            );
-          animMapRef.current = assignedAnimationMap(animMapRef.current, externalLibrary.blocked, externalLibrary.assigned);
+          animMapRef.current = prepared.map;
           if (!cancelled && previewMode && previewActions) onPreviewActions?.([...new Set([
             ...LIBRARY_ACTIONS, ...(character.sceneAnimationMapping?.slots ?? []).filter(slot => slot.isActive).map(slot => slot.actionKey), ...animations.map(clip => clip.name),
           ])].flatMap(action => {
@@ -1084,6 +1025,7 @@ export function GardenCharacter({
             !cancelled
           ) {
             reportResourceIssue?.(character.model?.filePath ?? '', 'Could not load Character resources');
+            if (isPreview) onPreviewRig?.(loadedModel);
             if (isPreview) onPreviewState?.(null);
             setModel(
               loadedModel,
@@ -1175,7 +1117,7 @@ export function GardenCharacter({
       );
     };
   }, [
-    character, previewClip, previewMode, previewActions, isPreview, onPreviewActions, onPreviewState, onPreviewResourceIssue, reportResourceIssue,
+    character, previewClip, previewMode, previewActions, isPreview, onPreviewRig, onPreviewActions, onPreviewState, onPreviewResourceIssue, reportResourceIssue,
   ]);
 
   const previewContact = useRef<ThreeDActionCollisionSampler | null>(null);
@@ -1216,7 +1158,10 @@ export function GardenCharacter({
       return;
     }
     let cancelled = false;
-    void loadCharacterPreviewAnimation(previewSelection, model).then(({ clips }) => {
+    const pending = 'resolvedClip' in previewSelection
+      ? Promise.resolve({ clips: [previewSelection.resolvedClip] })
+      : loadCharacterPreviewAnimation(previewSelection, model);
+    void pending.then(({ clips }) => {
       if (cancelled || !mixerRef.current) return;
       const mixer = mixerRef.current;
       const previous = currentActionRef.current;

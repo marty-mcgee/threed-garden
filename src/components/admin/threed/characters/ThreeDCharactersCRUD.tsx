@@ -235,8 +235,8 @@ function CharacterRuntimeReadiness({ model, isMovable }: { model?: Model; isMova
   const source = model ? readModelSource(model) : null;
   return <section className="admin-editor-panel space-y-2 rounded-md border p-3" aria-label="Character runtime">
     <div className="flex items-center gap-2"><h3 className="text-xs font-medium">Character runtime</h3><ModelFieldHelp label="Character runtime">Take Control selects the Ecctrl runtime and WASD. Automatic Characters use Garden movement. Model geometry preview does not run either Scene movement or physics. Animation availability is established by loaded clips and saved Action assignments.</ModelFieldHelp><Badge variant="outline" className="text-[10px]">{isMovable ? 'User controlled' : 'Automatic'}</Badge></div>
-    <p className="text-xs text-muted-foreground">{!model ? 'Choose an accessible Model to inspect geometry.' : source === 'shape' ? 'Shape source is active. Saved rig and animation settings are retained, but rig animation and contact points are unavailable until the rig is restored.' : 'File geometry is configured. Use Animations & Actions to inspect saved defaults, overrides and clip compatibility.'}</p>
-    <div className="flex items-center gap-1 text-xs"><span>Animation Actions</span><ModelFieldHelp label="Animation Actions">Character overrides take precedence over Model defaults, then existing runtime behavior. Disabled Actions stay off. Clip previews do not save assignments or perform world actions. Scene actions follow the existing completion and contact rules.</ModelFieldHelp></div>
+    <p className="text-xs text-muted-foreground">{!model ? 'Choose an accessible Model to inspect geometry.' : source === 'shape' ? 'Shape source is active. Saved rig and animation settings are retained, but rig animation and contact points are unavailable until the rig is restored.' : 'File geometry is configured. Use Animations & Preview to inspect Character mappings, inherited Model mappings and built-in App rules.'}</p>
+    <div className="flex items-center gap-1 text-xs"><span>Animation Actions</span><ModelFieldHelp label="Animation Actions">The app checks the Character mapping first, then the linked Model mapping, then built-in App rules. Disabled Actions stay off. Clip previews do not save assignments or perform world actions. Scene actions follow the existing completion and contact rules.</ModelFieldHelp></div>
   </section>;
 }
 export function ThreeDCharactersCRUD({ onModuleUpdate, scrollRecords = false, view = 'list', characterId }: { onModuleUpdate?: () => void; scrollRecords?: boolean; view?: 'list' | 'create' | 'edit' | 'animations'; characterId?: number }) {
@@ -649,19 +649,19 @@ export function ThreeDCharactersCRUD({ onModuleUpdate, scrollRecords = false, vi
   );
   if (view !== 'list') return <div className="flex h-full min-h-0 min-w-0 flex-col gap-2">
     {ToastComponent}
-    <AdminWorkspaceHeader iconColor="purple" icon={Users} title={view === 'create' ? 'Add Character' : view === 'animations' ? 'Character Animations & Actions' : 'Edit Character'} description="Reusable Character workspace">
+    <AdminWorkspaceHeader iconColor="purple" icon={Users} title={view === 'create' ? 'Add Character' : view === 'animations' ? 'Character Animations & Preview' : 'Edit Character'} description="Reusable Character workspace">
       {editingCharacter && <Badge variant="outline">#{editingCharacter.id} / {editingCharacter.name}</Badge>}
       <nav className="flex flex-wrap gap-2 lg:ml-auto" aria-label="Character workspace">
         <Button asChild variant="outline" size="sm" className="h-7 text-xs"><a href="/admin/threed/characters">Characters</a></Button>
         {editingCharacter && !recordLoading && !recordError && <DuplicateSavedObject kind="character" sourceId={editingCharacter.id} disabled={isSubmitting} />}
-        {characterId && <><Button asChild variant={view === 'edit' ? 'secondary' : 'outline'} size="sm" className="h-7 text-xs"><a aria-current={view === 'edit' ? 'page' : undefined} href={'/admin/threed/characters/' + characterId}>Details</a></Button><Button asChild variant={view === 'animations' ? 'secondary' : 'outline'} size="sm" className="h-7 text-xs"><a aria-current={view === 'animations' ? 'page' : undefined} href={'/admin/threed/characters/' + characterId + '/animations'}>Animations & Actions</a></Button></>}
+        {characterId && <><Button asChild variant={view === 'edit' ? 'secondary' : 'outline'} size="sm" className="h-7 text-xs"><a aria-current={view === 'edit' ? 'page' : undefined} href={'/admin/threed/characters/' + characterId}>Details</a></Button><Button asChild variant={view === 'animations' ? 'secondary' : 'outline'} size="sm" className="h-7 text-xs"><a aria-current={view === 'animations' ? 'page' : undefined} href={'/admin/threed/characters/' + characterId + '/animations'}>Animations & Preview</a></Button></>}
         <AdminWorkspaceLink href="/admin/threed/simulations" icon={FlaskConical}>Simulations</AdminWorkspaceLink>
       </nav>
     </AdminWorkspaceHeader>
     {recordLoading ? <p role="status">Loading Character...</p> : recordError ? <div role="alert"><p className="text-destructive">{recordError}</p><Button variant="outline" size="sm" onClick={fetchCharacters}>Retry</Button></div> : view === 'animations' && characterId ? <CharacterAnimationAssignments characterId={characterId} onStateChange={setAssignmentState} /> : <>
       <div className="grid min-h-0 min-w-0 flex-1 gap-3 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden">
         <section className="min-h-0 min-w-0 space-y-3 lg:overflow-y-auto lg:pr-1" aria-label="Character Model preview" tabIndex={0}>
-          <ThreeDModelAssetPreview model={previewModel} dependencyCount={0} attachedDependencyCount={0} preserveCameraOnEdit centerAtOrigin perspective={MODEL_WORKSPACE_PERSPECTIVE} title="Character Model Canvas" canvasClassName="h-[clamp(16rem,42dvh,30rem)]" headerHelp={<ModelFieldHelp label="Character Model Canvas">Geometry preview uses the saved Model and draft Character scale. Orbit, Fit and Reset change only the camera. Animation playback and rig compatibility are checked separately under Animations & Actions; Scene physics and world actions are not run here.</ModelFieldHelp>} />
+          <ThreeDModelAssetPreview model={previewModel} dependencyCount={0} attachedDependencyCount={0} preserveCameraOnEdit centerAtOrigin perspective={MODEL_WORKSPACE_PERSPECTIVE} title="Character Model Canvas" canvasClassName="h-[clamp(16rem,42dvh,30rem)]" headerHelp={<ModelFieldHelp label="Character Model Canvas">Geometry preview uses the saved Model and draft Character scale. Orbit, Fit and Reset change only the camera. Animation playback and rig compatibility are checked separately under Animations & Preview; Scene physics and world actions are not run here.</ModelFieldHelp>} />
           {modelLoading && <p role="status" className="text-xs">Loading selected Model...</p>}
           {modelError && <p role="alert" className="text-xs text-destructive">{modelError} The assigned relationship is retained.</p>}
           {view === 'edit' && editingCharacter && <EntityAlbumsSection moduleType="character" entityId={editingCharacter.id} entityName={editingCharacter.name} disabled={isSubmitting || recordLoading} />}
@@ -769,7 +769,7 @@ export function ThreeDCharactersCRUD({ onModuleUpdate, scrollRecords = false, vi
             </div>
             {/* Animation */}
             <details className="rounded-md border p-3">
-              <summary className="cursor-pointer text-sm font-medium">Animation settings <ModelFieldHelp label="Animation settings">These existing Character fields are separate from saved Action assignments. Character overrides and Model defaults are managed under Animations & Actions. Scene availability depends on compatible loaded clips.</ModelFieldHelp></summary>
+              <summary className="cursor-pointer text-sm font-medium">Animation settings <ModelFieldHelp label="Animation settings">Default Animation selects an action. Open Animations & Preview to see which clip that action uses on the linked rig and to save a mapping.</ModelFieldHelp></summary>
               <div className="space-y-2 mt-2">
                 <div>
                   <Label htmlFor="edit-animations" className="text-xs">Animations (JSON array)</Label>

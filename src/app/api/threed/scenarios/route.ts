@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { and, asc, desc, eq, ilike, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { auth } from '@/libraries/auth';
 import { db } from '@/libraries/db/client';
 import { project, projectAssets, projectThreed, projectThreedMarkers } from '@/libraries/schema/project';
-import { threed, threedScenarios } from '@/libraries/schema/threed';
+import { threed, threedScenarios, threedSimulations } from '@/libraries/schema/threed';
 import { positiveId, scenarioFields, scenarioListQuery, parseScenarioSetup, ScenarioInputError, type ScenarioSetup } from '@/libraries/services/threed/scenarios/scenario-input';
 import { readSensorGroups } from '@/libraries/services/threed/physics/sensor-group-core';
 import { IMPORTED_SENSOR_GROUP } from '@/libraries/services/threed/physics/sensor-legacy-compat';
@@ -26,6 +26,17 @@ async function assignedModule(userId: string, projectId: number, threedId: numbe
 
 async function validateSetupReferences(userId: string, projectId: number, threedId: number, setup: ScenarioSetup | null) {
   if (!setup) return;
+  if (setup.simulationIds) {
+    const members = [...new Set(setup.simulationIds)];
+    const available = await db.select({ id: threedSimulations.id }).from(threedSimulations).where(and(
+      eq(threedSimulations.userId, userId),
+      eq(threedSimulations.projectId, projectId),
+      eq(threedSimulations.threedId, threedId),
+      eq(threedSimulations.isActive, true),
+      inArray(threedSimulations.id, members),
+    ));
+    if (available.length !== members.length) throw new ScenarioInputError('Choose active Simulations assigned to this Project and ThreeD module.');
+  }
   if (setup.environmentMarkerId) {
     const [saved] = await db.select({ id: projectThreedMarkers.id }).from(projectThreedMarkers).where(and(
       eq(projectThreedMarkers.userId, userId), eq(projectThreedMarkers.projectId, projectId),

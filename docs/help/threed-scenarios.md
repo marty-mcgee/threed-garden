@@ -1,12 +1,31 @@
 # ThreeD Scene Scenarios
 
-A **Scenario** is a plan for a Project's setup and exploration. **Open Scenario** displays that plan and its guidance. A **Simulation** separately runs supported Actions and collects Results; it does not require an open Scenario. See the [Simulation guide](threed-simulations.md).
+A **Scenario** can group a Project’s saved Simulations in execution order. Each Simulation keeps its own Actions, participants, target and Results. A Scenario can also include a Soccer or Farming setup guide. See the [Simulation guide](threed-simulations.md).
+
+## Run an unsaved Scenario
+
+In the Project Scene, open **Tools → Scenarios → New Scenario**. You can also select **New Scenario** in the Scenario chooser.
+
+1. Use **Add Simulation to sequence** to choose the Project Simulations you want to run. You can add a Simulation more than once.
+2. Use the arrows to change the order or remove an entry. Review the target for each Simulation.
+3. Click **Run Scenario**. Follow each Simulation in order and open its saved Result when signed in as the Project owner.
+
+To keep a copy for replay, enter a name and click **Save Scenario** below the list. Open the copy with **Change Scenario**. The draft stays editable in this Project session. You can also configure the optional field or farm guide from the draft.
+
+## Run a Scenario sequence
+
+1. In **Admin → ThreeD → Scenarios**, open or create a Scenario and choose its Project and ThreeD module.
+2. Add the Simulations in the order you want them to run. Save the Scenario with **Active** enabled.
+3. In the Project Scene, open **Tools → Scenarios** and choose the saved Scenario. Review the Simulations in order and check their targets.
+4. Click **Run Scenario** once. The Scene carries Character and ball positions forward between Simulations. Follow the current Simulation in the sequence and open each saved Result from its row when signed in as the Project owner.
+
+**Tools → Simulations** also has a shortcut for each saved sequence. Both panels use the same runner. Select an individual Simulation and click **Run Simulation** to run just that member.
 
 ## Create or edit a plan
 
-![Scenario guidance is separate from the Simulation path from saved definition through Actions to Results.](../../public/learn/illustrations/scenarios-simulations.svg)
+![A saved Scenario plays its Simulations in order. Each Simulation runs Actions and produces a Result.](../../public/learn/illustrations/scenarios-simulations.svg)
 
-*Conceptual illustration: Open Scenario provides guidance; Run Simulation executes supported Actions.*
+*Conceptual illustration: Run Scenario plays the sequence. Run Simulation plays one saved Simulation.*
 
 1. Open **Admin → ThreeD → Scenarios**, or **Set up Scenario** from an owned Project in Admin.
 2. Choose a starting idea or **Start from scratch**, then select the Project's assigned ThreeD module.
@@ -17,17 +36,16 @@ Starting ideas suggest editable text. Saving a Scenario does not add Scene objec
 
 The detail view shows the Project's current active ThreeD asset inventory. Its counts describe Project assignments, not assets stored inside the Scenario or proof of working interaction. Use the Project workspace action to place and review assets.
 
-## Open a saved Scenario in the Scene
+## Open the optional field guide
 
 1. Open the Project at `/dashboard/scene`.
 2. Choose **Tools → Scenarios**, then **Choose Scenario**. The chooser lists active saved Scenarios for this Project.
-3. Review the loaded **Scenario type**, **Field Model** or **Environment Model**, and **Sensor Group** where applicable.
-4. Resolve missing or inactive references. The Setup checks describe available assignments; check actual placement and interaction separately.
-5. When setup is ready, choose **Open Scenario**.
+3. For Soccer, expand **Field and goal tracking** to see the field, Sensor Group and goal-counter checks. For Farming, expand **Farm exploration and observations** to review the environment and FarmBot observations.
+4. Resolve any missing guide assignments, then choose **Open field guide** or **Open farm guide**. These checks apply to opening the guide. You can run a saved Run + Kick sequence with goal tracking unconfigured.
 
 **Change Scenario** selects another plan; **Clear selected Scenario** clears the current choice. Older Scenarios without saved setup need **Edit Scenario** before their Model/group choices can be restored.
 
-Opening a Scenario displays guidance in the current view. Soccer also opens **Physics Sensors** for its selected group. Farming prompts exploration of the environment, Beds and Plantings. Opening does not execute a Simulation, move assets, reset counts or issue FarmBot commands.
+Opening the field guide displays guidance in the current view. Soccer also opens **Physics Sensors** for its selected group. Farming prompts exploration of the environment, Beds and Plantings. Opening does not execute a Simulation, move assets, reset counts or issue FarmBot commands.
 
 Setup Guide changes are kept with the Project by **Save ThreeD Project**. Editing the saved Scenario definition uses its Admin form; selecting a plan in the Scene is not an automatic rewrite of that definition.
 

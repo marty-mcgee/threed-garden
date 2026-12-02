@@ -17,6 +17,7 @@ import { useToast } from '@/components/ui/toast';
 import { Switch } from '@/components/ui/switch';
 import { ModelFieldHelp } from '../models/ModelFieldHelp';
 import { ScenarioEditorSurface } from './ScenarioEditorSurface';
+import { ScenarioSimulationSequence } from './ScenarioSimulationSequence';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ScenarioContinuationDialog } from './ScenarioContinuationDialog';
 import type { ScenarioSetup } from '@/libraries/services/threed/scenarios/scenario-input';
@@ -27,8 +28,8 @@ type Module = { id: number; name: string };
 type AssignedAsset = { assetType: string; assetId: number; moduleId: number };
 type ModelChoice = { id: string; name: string };
 type GroupChoice = { id: string; name: string };
-type Form = { projectId: string; threedId: string; name: string; slug: string; description: string; isActive: boolean; setupKind: '' | 'soccer' | 'farming'; environmentMarkerId: string; sensorGroupId: string };
-const emptyForm: Form = { projectId: '', threedId: '', name: '', slug: '', description: '', isActive: true, setupKind: '', environmentMarkerId: '', sensorGroupId: '' };
+type Form = { projectId: string; threedId: string; name: string; slug: string; description: string; isActive: boolean; setupKind: '' | 'soccer' | 'farming'; environmentMarkerId: string; sensorGroupId: string; simulationIds: number[] };
+const emptyForm: Form = { projectId: '', threedId: '', name: '', slug: '', description: '', isActive: true, setupKind: '', environmentMarkerId: '', sensorGroupId: '', simulationIds: [] };
 const pageSizes = [25, 50, 100];
 const sortKeys = ['name', 'slug', 'project', 'active', 'createdAt'] as const;
 type SortKey = typeof sortKeys[number];
@@ -37,6 +38,32 @@ const purposePrompts = [
   { id: 'soccer', icon: CircleDot, color: 'bg-amber-500/15 text-amber-600 dark:text-amber-400', title: 'Practice soccer', outcome: 'Play and observe the field.', suggested: 'Field + ball + Sensor Group', name: 'Soccer Practice', description: 'Practice on the field and explore how the Scene responds.' },
   { id: 'monitor', icon: Radar, color: 'bg-sky-500/15 text-sky-600 dark:text-sky-400', title: 'Monitor activity', outcome: 'Watch what happens in the Scene.', suggested: 'Project Sensors', name: 'Project Activity', description: 'Observe activity in the Project Scene.' },
 ] as const;
+
+function scenarioForm(row: Scenario): Form {
+  return {
+    projectId: String(row.projectId),
+    threedId: String(row.threedId),
+    name: row.name,
+    slug: row.slug,
+    description: row.description ?? '',
+    isActive: row.isActive,
+    setupKind: row.setup?.kind === 'outline' ? '' : row.setup?.kind ?? '',
+    environmentMarkerId: row.setup?.environmentMarkerId ?? '',
+    sensorGroupId: row.setup?.sensorGroupId ?? '',
+    simulationIds: row.setup?.simulationIds ?? [],
+  };
+}
+
+function setupFromForm(form: Form): ScenarioSetup | null {
+  if (!form.setupKind && !form.simulationIds.length) return null;
+  return {
+    version: 1,
+    kind: form.setupKind || 'outline',
+    environmentMarkerId: form.setupKind ? form.environmentMarkerId || null : null,
+    sensorGroupId: form.setupKind === 'soccer' ? form.sensorGroupId || null : null,
+    ...(form.simulationIds.length ? { simulationIds: form.simulationIds } : {}),
+  };
+}
 
 function slugFromName(name: string) {
   return name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 100).replace(/-$/, '');
@@ -122,7 +149,7 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
       if (!response.ok || !result.success || result.data?.id !== id) throw new Error(result.error || 'Scenario unavailable.');
       if (controller.signal.aborted) return;
       const row: Scenario = result.data;
-      const draft: Form = { projectId: String(row.projectId), threedId: String(row.threedId), name: row.name, slug: row.slug, description: row.description ?? '', isActive: row.isActive, setupKind: row.setup?.kind ?? '', environmentMarkerId: row.setup?.environmentMarkerId ?? '', sensorGroupId: row.setup?.sensorGroupId ?? '' };
+      const draft: Form = scenarioForm(row);
       setEditing(row); setForm(draft); setBaseline(JSON.stringify(draft)); setChoosingPurpose(false);
     }).catch(error => { if (!controller.signal.aborted) setRecordError(error instanceof Error ? error.message : 'Scenario unavailable.'); })
       .finally(() => { if (!controller.signal.aborted) setRecordLoading(false); });
@@ -254,9 +281,9 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
     if (!compact) { router.push(`/admin/threed/scenarios/${row.id}`); return; }
     setEditing(row);
     setChoosingPurpose(false);
-    setForm({ projectId: String(row.projectId), threedId: String(row.threedId), name: row.name, slug: row.slug, description: row.description ?? '', isActive: row.isActive, setupKind: row.setup?.kind ?? '', environmentMarkerId: row.setup?.environmentMarkerId ?? '', sensorGroupId: row.setup?.sensorGroupId ?? '' });
+    setForm(scenarioForm(row));
     setFormError(''); setDialogOpen(true);
-    setBaseline(JSON.stringify({ projectId: String(row.projectId), threedId: String(row.threedId), name: row.name, slug: row.slug, description: row.description ?? '', isActive: row.isActive, setupKind: row.setup?.kind ?? '', environmentMarkerId: row.setup?.environmentMarkerId ?? '', sensorGroupId: row.setup?.sensorGroupId ?? '' }));
+    setBaseline(JSON.stringify(scenarioForm(row)));
   }
   function changeSort(key: SortKey) {
     setDirection(sort === key && direction === 'asc' ? 'desc' : 'asc'); setSort(key); resetList();
@@ -267,14 +294,12 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
     mutationLock.current = true;
     setBusy(true); setFormError('');
     try {
-      const setup: ScenarioSetup | null = form.setupKind
-        ? { version: 1, kind: form.setupKind, environmentMarkerId: form.environmentMarkerId || null, sensorGroupId: form.setupKind === 'soccer' ? form.sensorGroupId || null : null }
-        : null;
-      const setupChanged = JSON.stringify(setup) !== JSON.stringify(editing?.setup ?? null);
+      const setup = setupFromForm(form);
+      const setupChanged = !editing || JSON.stringify(setup) !== JSON.stringify(setupFromForm(scenarioForm(editing)));
       const response = await fetch('/api/threed/scenarios', {
         signal: AbortSignal.timeout(30000),
         method: editing ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, id: editing?.id, projectId: Number(form.projectId), threedId: Number(form.threedId),
+        body: JSON.stringify({ name: form.name, slug: form.slug, description: form.description, isActive: form.isActive, id: editing?.id, projectId: Number(form.projectId), threedId: Number(form.threedId),
           ...(editing && !setupChanged ? {} : { setup }) }),
       });
       const result = await response.json();
@@ -282,7 +307,7 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
       setBaseline(JSON.stringify(form));
       showToast(editing ? 'Scenario updated.' : 'Scenario created.', 'success');
       if (view === 'create') { router.replace(`/admin/threed/scenarios/${result.data.id}`); return; }
-      if (view === 'edit') return;
+      if (view === 'edit' && editing) { setEditing({ ...editing, ...result.data }); return; }
       setDialogOpen(false); setRevision(value => value + 1);
       setDetail({ id: result.data.id, projectId: result.data.projectId, name: result.data.name, description: result.data.description,
         projectName: editing?.projectName ?? projects.find(project => project.id === result.data.projectId)?.name ?? 'Project',
@@ -346,7 +371,7 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
       {total > pageSize && <nav aria-label="Saved Scenarios pages" className="flex items-center justify-between gap-2 text-xs"><span>Page {page + 1} of {pages}</span><div className="flex gap-1"><Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button><Button variant="outline" size="sm" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</Button></div></nav>}
     </section> : <>
     <AdminWorkspaceHeader showModuleAlbums={false} icon={BookOpen} title="ThreeD Scenarios" description="Manage Project-scoped ThreeD Scenario definitions.">
-      <ModelFieldHelp label="Scenarios">Save a purpose and setup outline for this Project. Setup bindings use its Models and Sensor Groups. Saving does not run Actions or start a Simulation.</ModelFieldHelp>
+      <ModelFieldHelp label="Scenarios">Choose a Project setup and order its Simulations for replay in the Scene.</ModelFieldHelp>
       <span className="rounded border px-2 py-0.5 text-xs">{total} total</span>
       <Input aria-label="Search Scenarios" placeholder="Search Scenarios" className="h-7 min-w-48 flex-1 text-xs" maxLength={120} value={search} onChange={event => { setSearch(event.target.value); resetList(); }} />
       <select aria-label="Filter by Project" className="h-7 max-w-48 rounded border bg-background px-2 text-xs" value={projectFilter} onChange={event => { setProjectFilter(event.target.value); resetList(); }}>
@@ -359,7 +384,7 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
       <AdminWorkspaceLink icon={FlaskConical} href={`/admin/threed/simulations${projectFilter ? `?projectId=${projectFilter}` : ''}`}>Simulations</AdminWorkspaceLink>
       {projectFilter && <AdminWorkspaceLink icon={MapIcon} href={`/dashboard/scene?projectId=${projectFilter}`}>Project Scene</AdminWorkspaceLink>}
     </AdminWorkspaceHeader>
-    <p className="text-xs text-muted-foreground">Scenarios describe Project plans and setup. Simulations manage executable Actions independently.</p>
+    <p className="text-xs text-muted-foreground">A Scenario can run its saved Simulations in order in the Project Scene.</p>
     {visibleProjectError && <p role="alert" className="text-xs text-destructive">{visibleProjectError}</p>}
 
     <nav aria-label="Scenarios pagination" className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -422,8 +447,8 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
           <span className="mt-1 block text-xs text-muted-foreground">Blank outline, your idea.</span>
         </button></div>
       </div> : <div className="space-y-3">
-        <div className="admin-editor-panel rounded-md border p-3"><Label htmlFor="scenario-project">Project</Label><select id="scenario-project" className="mt-1 w-full rounded border bg-background p-2 text-xs" disabled={!!editing} value={form.projectId} onChange={event => { setForm(value => ({ ...value, projectId: event.target.value, threedId: '', environmentMarkerId: '', sensorGroupId: '' })); setFormError(''); }}><option value="">Choose a Project</option>{projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></div>
-        <div className="admin-editor-panel rounded-md border p-3"><Label htmlFor="scenario-threed">ThreeD module</Label>{editing ? <Input id="scenario-threed" disabled value={editing.threedName} /> : <select id="scenario-threed" className="mt-1 w-full rounded border bg-background p-2 text-xs" value={form.threedId} onChange={event => setForm(value => ({ ...value, threedId: event.target.value }))} disabled={!form.projectId || modulesLoading || !!modulesError}><option value="">Choose an assigned ThreeD module</option>{form.threedId && !modules.some(module => String(module.id) === form.threedId) && <option value={form.threedId}>Module #{form.threedId} (unavailable)</option>}{modules.map(module => <option key={module.id} value={module.id}>{module.name}</option>)}</select>}
+        <div className="admin-editor-panel rounded-md border p-3"><Label htmlFor="scenario-project">Project</Label><select id="scenario-project" className="mt-1 w-full rounded border bg-background p-2 text-xs" disabled={!!editing} value={form.projectId} onChange={event => { setForm(value => ({ ...value, projectId: event.target.value, threedId: '', environmentMarkerId: '', sensorGroupId: '', simulationIds: [] })); setFormError(''); }}><option value="">Choose a Project</option>{projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></div>
+        <div className="admin-editor-panel rounded-md border p-3"><Label htmlFor="scenario-threed">ThreeD module</Label>{editing ? <Input id="scenario-threed" disabled value={editing.threedName} /> : <select id="scenario-threed" className="mt-1 w-full rounded border bg-background p-2 text-xs" value={form.threedId} onChange={event => setForm(value => ({ ...value, threedId: event.target.value, simulationIds: [] }))} disabled={!form.projectId || modulesLoading || !!modulesError}><option value="">Choose an assigned ThreeD module</option>{form.threedId && !modules.some(module => String(module.id) === form.threedId) && <option value={form.threedId}>Module #{form.threedId} (unavailable)</option>}{modules.map(module => <option key={module.id} value={module.id}>{module.name}</option>)}</select>}
           {!editing && modulesLoading && <p role="status" className="mt-1 text-xs text-muted-foreground">Loading ThreeD modules…</p>}
           {!editing && modulesError && <p role="alert" className="mt-1 text-xs text-destructive">{modulesError}</p>}
           {!editing && form.projectId && !modulesLoading && !modulesError && !modules.length && <p className="mt-1 text-xs text-muted-foreground">Assign a ThreeD module in <Link className="underline" href={`/admin/projects/${form.projectId}`}>Project Modules</Link> to save.</p>}
@@ -436,6 +461,14 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
           {form.setupKind && <div className="admin-editor-panel rounded-md border p-3"><Label htmlFor="scenario-environment">{form.setupKind === 'soccer' ? 'Field Model' : 'Environment Model'}</Label><select id="scenario-environment" className="mt-1 w-full rounded border bg-background p-2 text-xs" value={form.environmentMarkerId} onChange={event => setForm(value => ({ ...value, environmentMarkerId: event.target.value }))}><option value="">Choose an assigned Model</option>{form.environmentMarkerId && !modelChoices.some(choice => choice.id === form.environmentMarkerId) && <option value={form.environmentMarkerId}>Missing Model ({form.environmentMarkerId})</option>}{modelChoices.map(choice => <option key={choice.id} value={choice.id}>{choice.name}</option>)}</select></div>}
           {form.setupKind === 'soccer' && <div className="admin-editor-panel rounded-md border p-3"><Label htmlFor="scenario-sensor-group">Sensor Group</Label><select id="scenario-sensor-group" className="mt-1 w-full rounded border bg-background p-2 text-xs" value={form.sensorGroupId} onChange={event => setForm(value => ({ ...value, sensorGroupId: event.target.value }))}><option value="">Choose a group</option>{form.sensorGroupId && !groupChoices.some(choice => choice.id === form.sensorGroupId) && <option value={form.sensorGroupId}>Missing group ({form.sensorGroupId})</option>}{groupChoices.map(choice => <option key={choice.id} value={choice.id}>{choice.name}</option>)}</select></div>}
         </div>
+        {form.projectId && form.threedId && <ScenarioSimulationSequence
+          key={`${form.projectId}-${form.threedId}`}
+          projectId={form.projectId}
+          threedId={form.threedId}
+          ids={form.simulationIds}
+          onChange={simulationIds => setForm(value => ({ ...value, simulationIds }))}
+          revision={choicesRevision}
+        />}
         {choicesLoading && <p role="status" className="text-xs text-muted-foreground">Loading Project setup choices…</p>}
         {choicesError && <p role="alert" className="text-xs text-destructive">{choicesError}</p>}
         {form.projectId && <Button variant="outline" size="sm" disabled={busy || choicesLoading || modulesLoading} onClick={() => setChoicesRevision(value => value + 1)}><RefreshCw aria-hidden="true" className="mr-1 h-3.5 w-3.5" /> Reload choices</Button>}

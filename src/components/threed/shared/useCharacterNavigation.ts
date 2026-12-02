@@ -7,7 +7,8 @@ import { createCharacterNavigation, stepCharacterNavigation, type CharacterNavig
 import { NAVIGATION_REQUEST, NAVIGATION_STATUS, type NavigationRequest } from '@/libraries/services/threed/orchestration/navigation-events';
 
 // This adapter emits steering only. Ecctrl retains body, locomotion and live-position ownership.
-export function useCharacterNavigation({ markerId, targetMarkerId, controlled, enabled, taskLocked, clearance }: {
+export function useCharacterNavigation({ gait, markerId, targetMarkerId, controlled, enabled, taskLocked, clearance }: {
+  gait?: { current: 'RUN' | 'WALK' | null };
   markerId?: string; targetMarkerId?: string; controlled: boolean; enabled: boolean;
   taskLocked: { current: boolean }; clearance: number;
 }) {
@@ -17,8 +18,12 @@ export function useCharacterNavigation({ markerId, targetMarkerId, controlled, e
   const box = useRef(new Box3()), position = useRef(new Vector3()), destination = useRef(new Vector3());
   const scratch = useRef(new Box3());
   const publish = useCallback((value: CharacterNavigationState) => {
+    // Keep the requested animation during braking. Ignore rejected requests for another route.
+    if (gait && state.current?.requestId === value.requestId) {
+      gait.current = value.phase === 'walking' ? (running.current ? 'RUN' : 'WALK') : null;
+    }
     window.dispatchEvent(new CustomEvent(NAVIGATION_STATUS, { detail: { actorMarkerId: markerId, targetMarkerId: value.targetMarkerId, requestId: value.requestId, phase: value.phase, reason: value.reason } }));
-  }, [markerId]);
+  }, [markerId, gait]);
   const cancel = useCallback(() => {
     if (state.current?.phase === 'walking') {
       state.current = { ...state.current, phase: 'cancelled', reason: 'unavailable' };

@@ -5,7 +5,10 @@ import { useThree } from '@react-three/fiber';
 import { SafeCanvas as Canvas } from '@/components/threed/shared/SafeCanvas';
 import { Bounds, OrbitControls, useBounds } from '@react-three/drei';
 import { GardenCharacter } from '@/components/threed/shared/GardenCharacter';
-import type { AssignedAnimationClip } from '@/libraries/utils/assignedCharacterAnimations';
+import type { Object3D } from 'three';
+import { inspectSceneAnimations } from './inspectSceneAnimations';
+import type { PlaybackMode } from '@/libraries/utils/sceneAnimationClips';
+import type { CharacterAnimationMapping } from '@/libraries/utils/assignedCharacterAnimations';
 import { Vector3 } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { positiveId } from '@/libraries/services/threed/animations/contracts';
@@ -13,7 +16,17 @@ import { readModelSource } from '@/libraries/services/threed/models/model-source
 import { Button } from '@/components/ui/button';
 
 type Character = ComponentProps<typeof GardenCharacter>['character'];
-type Clip = AssignedAnimationClip & { name: string };
+type Selection = ComponentProps<typeof GardenCharacter>['previewSelection'];
+type Inspection = {
+  revision: number;
+  mapping: CharacterAnimationMapping;
+};
+type PreviewRequest = {
+  animationId: number | null;
+  action?: string;
+  mode?: PlaybackMode;
+  revision?: number;
+};
 type Preview = { character: Character; target: 'model' | 'character' };
 class PreviewBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -72,8 +85,11 @@ export function CharacterAnimationPreview() {
   const cameraTools = useRef<CameraTools | null>(null);
   const [cameraNotice, setCameraNotice] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
-  const [selection, setSelection] = useState<Clip | null | undefined>(null);
-  const [request, setRequest] = useState<{ animationId: number | null }>({ animationId: null });
+  const [selection, setSelection] = useState<Selection>(null);
+  const [request, setRequest] = useState<PreviewRequest>({ animationId: null });
+  const [rig, setRig] = useState<Object3D | null>(null);
+  const [inspection, setInspection] = useState<Inspection>();
+  const resolved = useRef<(Awaited<ReturnType<typeof inspectSceneAnimations>> & { revision: number }) | null>(null);
   const playingName = useRef('T-Pose');
   const [playbackStatus, setPlaybackStatus] = useState('Loading Model…');
   const [switching, setSwitching] = useState(false);
@@ -120,14 +136,70 @@ export function CharacterAnimationPreview() {
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (event.origin !== window.location.origin || event.source !== window.parent || event.data?.type !== 'threed-preview-animation') return;
+      if (typeof event.data.action === 'string' && ['controlled', 'garden'].includes(event.data.mode)) {
+        const { action, mode, revision } = event.data;
+        setRequest({ animationId: null, action, mode, revision });
+        return;
+      }
       try { setRequest({ animationId: event.data.animationId === null ? null : positiveId(event.data.animationId) }); } catch { /* Ignore invalid messages. */ }
     };
+    const inspect = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || event.source !== window.parent || event.data?.type !== 'threed-inspect-animations') return;
+      const { revision, mapping } = event.data;
+      setInspection(previous => previous?.revision === revision ? previous : { revision, mapping });
+    };
+    window.addEventListener('message', inspect);
     window.addEventListener('message', receive);
     window.parent.postMessage({ type: 'threed-preview-ready' }, window.location.origin);
-    return () => window.removeEventListener('message', receive);
+    return () => {
+      window.removeEventListener('message', inspect);
+      window.removeEventListener('message', receive);
+    };
   }, []);
+  const rigError = rig ? '' : error;
+  useEffect(() => {
+    if (!inspection) return;
+    const { revision, mapping } = inspection;
+    const reply = (result: object) => window.parent.postMessage({
+      type: 'threed-animation-report',
+      revision,
+      ...result,
+    }, window.location.origin);
+    if (!preview?.character.model || !rig) {
+      if (rigError) reply({ error: rigError });
+      return;
+    }
+    const model = preview.character.model;
+    if (mapping.modelId !== model.id) {
+      reply({ error: 'The linked Model changed. Reopen this editor to check its clips.' });
+      return;
+    }
+    let cancelled = false;
+    const saved = preview.target === 'model'
+      ? { ...mapping, assignments: [], inherited: mapping.assignments }
+      : mapping;
+    void inspectSceneAnimations(rig, model, preview.character.id, saved).then(result => {
+      if (cancelled) return;
+      resolved.current = { revision, ...result };
+      reply({ report: result.report, bundleSize: result.bundleSize, modelName: model.modelName });
+    }).catch(cause => {
+      if (!cancelled) reply({ error: cause instanceof Error ? cause.message : 'Clip check failed.' });
+    });
+    return () => { cancelled = true; resolved.current = null; };
+  }, [inspection, preview, rig, rigError]);
   useEffect(() => {
     if (!preview || !ready) return;
+    if (request.action && request.mode) {
+      const data = resolved.current;
+      const clip = data?.playable.get(`${request.mode}:${request.action}`);
+      if (!clip || !data || request.revision !== data.revision) {
+        setError('Mapping changed. Check the current clip and preview again.');
+        return;
+      }
+      playingName.current = data.report[request.mode][request.action].name ?? clip.name;
+      setSelection({ resolvedClip: clip });
+      return;
+    }
     const requestedId = request.animationId;
     if (requestedId === null) { playingName.current = 'T-Pose'; setSelection(null); setSwitching(false); setError(''); return; }
     const controller = new AbortController();
@@ -164,7 +236,7 @@ export function CharacterAnimationPreview() {
           <Canvas camera={{ position: [3, 2, 3], fov: 45 }}>
             <ambientLight intensity={1.5} /><directionalLight position={[3, 6, 4]} intensity={2} />
             <Suspense fallback={null}><Bounds margin={1.3}>
-              <GardenCharacter character={preview.character} previewMode previewSelection={selection} onPreviewState={settled} />
+              <GardenCharacter character={preview.character} previewMode previewSelection={selection} onPreviewRig={setRig} onPreviewState={settled} />
               <PreviewCamera ready={ready} characterId={preview.character.id} target={preview.target} tools={cameraTools} report={setCameraNotice} />
             </Bounds></Suspense>
           </Canvas>

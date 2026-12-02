@@ -50,7 +50,7 @@ function fixture(props, initialProjectFailure = false) {
     '@/components/admin/shared/AdminRelationshipBadge': proxy,
     react: rt.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'next/navigation': { useRouter: () => router }, 'next/link': { default: 'Link' }, 'lucide-react': proxy,
     '@/components/admin/layout/AdminWorkspaceHeader': proxy, '@/components/ui/button': proxy, '@/components/ui/input': proxy, '@/components/ui/label': proxy, '@/components/ui/textarea': proxy,
-    '@/components/ui/table': proxy, '@/components/ui/switch': proxy, '../models/ModelFieldHelp': proxy, './ScenarioEditorSurface': proxy, './ScenarioContinuationDialog': proxy,
+    '@/components/ui/table': proxy, '@/components/ui/switch': proxy, '../models/ModelFieldHelp': proxy, './ScenarioEditorSurface': proxy, './ScenarioSimulationSequence': proxy, './ScenarioContinuationDialog': proxy,
     '@/components/ui/toast': { useToast: () => ({ showToast: (...args) => notifications.push(args), ToastComponent: null }) },
   };
   const exports = {};
@@ -88,6 +88,54 @@ function inventoryFixture() {
   assert(!edit.requests.some(request => request.url.includes('scenarios?limit=')), 'Standalone editing does not read paginated list');
   const input = (f, id) => f.find(node => node.props?.id === id);
   const button = (f, label) => f.find(node => node.type === 'Button' && node.props.children === label);
+  const sequenceEditor = fixture({ view: 'edit', scenarioId: 9 });
+  await sequenceEditor.rt.flush();
+  const sequenceField = () => sequenceEditor.find(node => node.type === 'ScenarioSimulationSequence');
+  assert.deepEqual(Array.from(sequenceField().props.ids), [], 'Older Scenarios begin with an empty sequence');
+  sequenceField().props.onChange([12, 8, 12]); sequenceEditor.rt.render();
+  await button(sequenceEditor, 'Save Changes').props.onClick(); await sequenceEditor.rt.flush();
+  const sequenceBody = () => JSON.parse(sequenceEditor.requests.filter(request => request.method === 'PATCH').at(-1).body).setup;
+  assert.deepEqual(sequenceBody().simulationIds, [12, 8, 12], 'Order and repeated Simulations are preserved');
+  assert.equal(sequenceBody().environmentMarkerId, 'marker-source', 'Sequence editing preserves the field binding');
+  assert.equal(sequenceBody().sensorGroupId, 'group-source');
+  sequenceField().props.onChange([]); sequenceEditor.rt.render();
+  await button(sequenceEditor, 'Save Changes').props.onClick(); await sequenceEditor.rt.flush();
+  assert.equal(sequenceBody().kind, 'soccer', 'Clearing an existing saved sequence preserves the setup');
+  assert(!Object.hasOwn(sequenceBody(), 'simulationIds'));
+  input(sequenceEditor, 'scenario-setup-kind').props.onChange({ target: { value: '' } }); sequenceEditor.rt.render();
+  sequenceField().props.onChange([8]); sequenceEditor.rt.render();
+  await button(sequenceEditor, 'Save Changes').props.onClick(); await sequenceEditor.rt.flush();
+  assert.deepEqual(sequenceBody(), { version: 1, kind: 'outline', environmentMarkerId: null, sensorGroupId: null, simulationIds: [8] });
+  const sequenceRuntime = runtime();
+  let orderedIds = [12, 8, 12];
+  const pageReads = [];
+  const component = load('src/components/admin/threed/scenarios/ScenarioSimulationSequence.tsx', {
+    react: sequenceRuntime.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'lucide-react': proxy,
+    '@/components/ui/button': proxy, '@/components/ui/label': proxy,
+  }, {
+    URLSearchParams,
+    fetch(url) {
+      const params = new URL(url, 'https://fixture.invalid').searchParams;
+      assert.equal(params.get('projectId'), '15');
+      assert.equal(params.get('threedId'), '1');
+      const offset = Number(params.get('offset'));
+      pageReads.push(offset);
+      const row = offset === 0 ? { id: 12, name: 'First' } : { id: 8, name: 'Second' };
+      return Promise.resolve(Response.json({ success: true, data: [row], pagination: { total: 2 } }));
+    },
+  });
+  sequenceRuntime.mount(() => component.ScenarioSimulationSequence({
+    projectId: '15', threedId: '1', revision: 0, ids: orderedIds, onChange: next => { orderedIds = Array.from(next); },
+  }));
+  await sequenceRuntime.flush();
+  assert.deepEqual(pageReads, [0, 1], 'Module choices are read across pages');
+  const sequenceControl = label => nodes(sequenceRuntime.value).find(node => node.props?.['aria-label'] === label);
+  sequenceControl('Move step 2 up').props.onClick(); sequenceRuntime.render();
+  assert.deepEqual(orderedIds, [8, 12, 12]);
+  sequenceControl('Remove step 2').props.onClick(); sequenceRuntime.render();
+  assert.deepEqual(orderedIds, [8, 12], 'Only the selected occurrence is removed');
+  nodes(sequenceRuntime.value).find(node => node.type === 'select').props.onChange({ target: { value: '8' } });
+  assert.deepEqual(orderedIds, [8, 12, 8]);
   assert.equal(input(edit, 'scenario-project').props.disabled, true);
   input(edit, 'scenario-name').props.onChange({ target: { value: 'New name' } }); edit.rt.render();
   assert(edit.listeners.has('beforeunload')); edit.confirm(false); button(edit, 'Cancel').props.onClick(); assert.equal(edit.navigation.length, 0);

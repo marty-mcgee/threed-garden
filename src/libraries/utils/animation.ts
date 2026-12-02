@@ -42,6 +42,17 @@ export const ANIMATION_ACTIONS = [
   'wave',
 ] as const;
 
+/** Controlled movement uses the clip-name map. Task requests use exact keys. */
+export const CONTROLLED_MOVEMENT_KEYS: readonly string[] = [
+  'idle',
+  'walk',
+  'run',
+  'jump_start',
+  'jump_idle',
+  'jump_fall',
+  'jump_land',
+];
+
 export type AnimationActionKey = (typeof ANIMATION_ACTIONS)[number];
 
 /**
@@ -137,7 +148,15 @@ export function looksLikePositionalClip(name: string): boolean {
 // ANIMATION MAP (PRIMARY ENTRY POINT)
 // ============================================================
 
+export type ClipMatch = {
+  clipName: string;
+  matchedAction: string;
+  rule: 'Model clip map' | 'Name' | 'Clip order';
+};
+
 export interface AnimationMap {
+  /** How the base rules matched a name before explicit library assignments. */
+  explainBase?: (action: string) => ClipMatch | null;
   /** Explicit disabled library actions must not use a legacy fallback. */
   blockedActions?: Set<string>;
   /** The resolved clip names (originals) available on the model. */
@@ -169,14 +188,14 @@ export function buildAnimationMap(
   overrides?: Record<string, string>,
 ): AnimationMap {
   const cleaned = (clipNames || []).filter(Boolean);
-  const byAction = new Map<string, string>();
+  const byAction = new Map<string, ClipMatch>();
 
   // 0) Explicit per-model overrides win (user-mapped in the admin UI).
   if (overrides) {
     for (const [action, clipName] of Object.entries(overrides)) {
       if (!action || !clipName) continue;
       if (cleaned.includes(clipName)) {
-        byAction.set(action.toLowerCase(), clipName);
+        byAction.set(action.toLowerCase(), { matchedAction: action.toLowerCase(), clipName, rule: 'Model clip map' });
       }
     }
   }
@@ -185,18 +204,18 @@ export function buildAnimationMap(
   for (const action of ANIMATION_ORDER) {
     if (byAction.has(action)) continue;
     const hit = matchClipName(cleaned, ACTION_CANDIDATES[action]);
-    if (hit) byAction.set(action, hit);
+    if (hit) byAction.set(action, { matchedAction: action, clipName: hit, rule: 'Name' });
   }
 
   // 2) Positional fallback — ONLY when nothing was mapped AND the clips look generic.
   if (byAction.size === 0 && cleaned.length > 0 && cleaned.every(looksLikePositionalClip)) {
     for (let i = 0; i < ANIMATION_ORDER.length && i < cleaned.length; i++) {
-      byAction.set(ANIMATION_ORDER[i], cleaned[i]);
+      byAction.set(ANIMATION_ORDER[i], { matchedAction: ANIMATION_ORDER[i], clipName: cleaned[i], rule: 'Clip order' });
     }
   }
 
   // Resolve an action, falling back through ACTION_FALLBACK when its clip is missing.
-  const resolve = (action: string): string | null => {
+  const explainBase = (action: string): ClipMatch | null => {
     if (!action) return null;
     const lower = action.toLowerCase();
     const chain: string[] = [lower, ...(ACTION_FALLBACK[lower as AnimationActionKey] ?? [])];
@@ -207,5 +226,9 @@ export function buildAnimationMap(
     return null;
   };
 
-  return { clipNames: cleaned, resolve };
+  return {
+    clipNames: cleaned,
+    resolve: action => explainBase(action)?.clipName ?? null,
+    explainBase,
+  };
 }

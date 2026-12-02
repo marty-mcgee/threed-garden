@@ -52,28 +52,39 @@ function runtime() {
 }
 function browser(rt, initial = '/admin/threed/models/7') {
   let index = 0;
-  const entries = [{ href: new URL(initial, 'https://fixture.invalid').href, state: {} }];
+  const entries = [{ href: new URL(initial, 'https://fixture.invalid').href, state: { __NA: true } }];
   const writes = [], events = new Map();
   const window = {
     get location() { return new URL(entries[index].href); },
     history: {
       get state() { return entries[index].state; },
       replaceState(state, _, href) { entries[index] = { href: new URL(href, entries[index].href).href, state }; writes.push(['replace', href]); },
-      pushState(state, _, href) { entries.splice(index + 1); entries.push({ href: new URL(href, entries[index].href).href, state }); ++index; writes.push(['push', href]); },
+      pushState(state, _, href) {
+        assert(!state.__NA && !state._N, 'Tab links must notify the Next router');
+        entries.splice(index + 1); entries.push({ href: new URL(href, entries[index].href).href, state: { ...state, __NA: true } });
+        ++index; writes.push(['push', href]);
+      },
       go(delta) { const next = index + delta; if (next < 0 || next >= entries.length) return; index = next; },
     },
     addEventListener(event, listener) { events.set(event, listener); },
-    removeEventListener(event) { events.delete(event); },
+    removeEventListener(event, listener) { if (events.get(event) === listener) events.delete(event); },
   };
   return { window, writes, entries, events, back() { window.history.go(-1); rt.render(); }, forward() { window.history.go(1); rt.render(); } };
+}
+function tabHook(rt, b) {
+  const pageGuard = load('src/components/admin/threed/characters/use-character-page-guard.ts', { react: rt.react }, {
+    window: b.window, document: b.window, HTMLAnchorElement: URL,
+  });
+  return load('src/components/admin/threed/models/use-model-editor-tabs.ts', {
+    react: rt.react, 'next/navigation': { useSearchParams: () => b.window.location.searchParams },
+    '../characters/use-character-page-guard': pageGuard,
+  }, { window: b.window });
 }
 async function controllerChecks() {
   const rt = runtime(), b = browser(rt);
   let dirty = false, busy = false, saves = 0, discards = 0, refreshes = 0, saveOK = false, discardOK = true;
-  const hook = load('src/components/admin/threed/models/use-model-editor-tabs.ts', {
-    react: rt.react, 'next/navigation': { useSearchParams: () => b.window.location.searchParams },
-  }, { window: b.window });
-  const render = () => hook.useModelEditorTabs({ enabled: true, dirty, busy,
+  const hook = tabHook(rt, b);
+  const render = () => hook.useModelEditorTabs({ enabled: true, dirty, animationsDirty: false, busy,
     save: async () => { ++saves; return saveOK; }, discard: async () => { ++discards; return discardOK; }, refresh: async () => { ++refreshes; return true; } });
   rt.mount(render);
   dirty = true; rt.render().requestTab('files'); rt.render();
@@ -94,13 +105,17 @@ async function controllerChecks() {
   discardOK = true; await rt.value.resolve('discard'); dirty = false; rt.render(); assert.equal(rt.value.tab, 'files'); assert.equal(discards, 2);
   const event = { preventDefault() { this.prevented = true; } }; busy = true; rt.render(); b.events.get('beforeunload')(event); assert(event.prevented);
 }
-async function editorChecks() {
-  const rt = runtime(), b = browser(rt), requests = [];
-  let failRefresh = false, failSave = false, wrongOwnerProjection = false, wrongId = false, waitRefresh = null, failDiscard = false;
+async function editorChecks(entry = 'details') {
+  const path = entry === 'list' ? '/admin/threed/models' : '/admin/threed/models/7';
+  const rt = runtime(), b = browser(rt, entry === 'animations' || entry === 'public' ? path + '?tab=animations' : path), requests = [];
+  let failRefresh = false, failSave = false, wrongOwnerProjection = entry === 'public', wrongId = false, waitRefresh = null, failDiscard = false;
+  let destination, allowLeave = false;
+  b.window.confirm = () => allowLeave;
   let saved = { id: 7, userId: 'owner', modelName: 'Oak', modelType: 'procedural', filePath: '', metadata: {}, files: [], categories: [], mainModelFileId: null };
   const fetch = async (url, options = {}) => {
     requests.push({ url, options });
     if (url === '/api/threed/model-categories') return { ok: true, json: async () => ({ success: true, data: [] }) };
+    if (entry === 'list' && url.startsWith('/api/threed/models?limit=')) return { ok: true, json: async () => ({ success: true, data: [saved], pagination: { total: 1 } }) };
     if (url === '/api/threed/models/upload') return { ok: !failDiscard, json: async () => ({ success: !failDiscard, data: { url: 'https://fixture.invalid/staged.glb', fileName: 'staged.glb', fileSize: 100, modelType: 'glb' } }) };
     assert.equal(url, '/api/threed/models?id=7', 'Exact selected Model');
     if (options.method === 'PATCH') {
@@ -113,8 +128,7 @@ async function editorChecks() {
     if (wrongOwnerProjection) delete data.userId;
     return { ok: !failRefresh, json: async () => ({ success: !failRefresh, data }) };
   };
-  const hook = load('src/components/admin/threed/models/use-model-editor-tabs.ts', { react: rt.react,
-    'next/navigation': { useSearchParams: () => b.window.location.searchParams } }, { window: b.window });
+  const hook = tabHook(rt, b);
   const lighting = load('src/libraries/services/threed/models/model-lighting-core.ts', {});
   const form = load('src/components/admin/threed/models/model-admin-form-core.ts', { '../../../../libraries/services/threed/models/model-lighting-core.ts': lighting, '../../../../libraries/services/threed/models/model-source-core.ts': sourceCore });
   const listQuery = load('src/libraries/services/threed/models/model-list-query.ts', {});
@@ -123,7 +137,7 @@ async function editorChecks() {
   const module = load('src/components/admin/threed/models/ThreeDModelsCRUD.tsx', {
     './use-model-list-state':listState,'./category-tree-core':categoryTree,
     react: rt.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'next/link': { default: 'link' },
-    'next/navigation': { useRouter: () => ({ push() {} }) }, 'lucide-react': proxy,
+    'next/navigation': { useRouter: () => ({ push(href) { destination = href; } }) }, 'lucide-react': proxy,
     '@/components/admin/threed/animations/CharacterAnimationAssignments': proxy,
     '@/components/settings/ModuleAppearanceProvider': {ModuleIcon:'module-icon'},
     '@/components/admin/threed/DuplicateSavedObject': proxy, '@/components/admin/layout/AdminWorkspaceHeader': proxy, '@/components/ui/toast': { useToast: () => ({ showToast: () => {}, ToastComponent: null }) },
@@ -143,14 +157,34 @@ async function editorChecks() {
     '@/libraries/services/threed/models/model-upload-policy-core': require('../services/threed/models/model-upload-policy-core.ts'),
     './ThreeDModelsBulkImport': proxy, './ThreeDModelFilesCRUD': proxy, './BulkModelCategoriesDialog': proxy,
     './model-preview-requirements': { modelForPreview: value => value }, './use-model-editor-tabs': hook,
-  }, { window: b.window, fetch, confirm: () => true, AbortController });
-  const shell = module.ThreeDModelsCRUD({ view: 'edit', linkedModelId: 7 });
-  rt.mount(() => shell.props.children.type(shell.props.children.props)); await rt.flush();
+  }, { window: b.window, fetch, confirm: b.window.confirm, AbortController, URLSearchParams });
+  const shell = module.ThreeDModelsCRUD(entry === 'list' ? { view: 'list' } : { view: 'edit', linkedModelId: 7 });
+  rt.mount(() => shell.props.children.type(shell.props.children.props));
   const find = predicate => nodes(rt.value).find(predicate);
+  const mappings = () => find(node => node.type === 'ModelAnimationAssignments');
+  assert(!mappings(), 'Wait for the selected Model owner record before mounting animation preview');
+  await rt.flush();
+  if (entry === 'list') {
+    const link = find(node => node.type === 'link' && node.props['aria-label'] === 'Animation defaults for Oak');
+    assert.equal(link.props.href, '/admin/threed/models/7?tab=animations');
+    assert(!mappings());
+    return;
+  }
   const fields = () => find(node => node.type === 'fields');
   const tabs = () => find(node => node.type === 'Tabs');
   const files = () => find(node => node.type === 'ThreeDModelFilesCRUD');
   const saveButton = () => nodes(rt.value).find(node => node.type === 'Button' && node.props.onClick?.name === 'handleUpdate');
+  if (entry === 'public') {
+    assert(!mappings() && !files() && !fields());
+    assert(find(node => node.props.role === 'alert' && text(node).includes('could not be opened')));
+    return;
+  }
+  if (entry === 'animations') {
+    assert.equal(tabs().props.value, 'animations');
+    assert.equal(mappings().props.modelId, 7);
+    assert(!files().props.active && !find(node => node.type === 'ThreeDModelAssetPreview').props.active);
+    return;
+  }
   assert.equal(fields().props.form.modelName, 'Oak');
   assert.equal(fields().props.showPreviewImage, false, 'Form column omits duplicate image controls');
   const imageFields = () => find(node => node.type === 'image-fields');
@@ -212,6 +246,40 @@ async function editorChecks() {
   failDiscard = false;
   find(node => node.type === 'Button' && text(node) === 'Discard Changes').props.onClick(); await rt.flush();
   assert.equal(tabs().props.value, 'files'); assert.equal(fields().props.form.filePath, saved.filePath);
+  const choose = async value => { tabs().props.onValueChange(value); await rt.flush(); };
+  const dialog = () => find(node => node.type === 'Dialog' && node.props.open);
+  const decide = async label => { nodes(dialog()).find(node => node.type === 'Button' && text(node) === label).props.onClick(); await rt.flush(); };
+  const report = (dirty, busy) => { mappings().props.onStateChange({ dirty, busy }); rt.render(); };
+  const models = () => find(node => node.props['aria-label'] === 'Back to Models');
+  files().props.onBusyChange(true); rt.render(); await choose('animations'); assert(!mappings());
+  files().props.onBusyChange(false); rt.render(); await choose('animations');
+  assert.equal(mappings().props.modelId, 7);
+  assert.equal(b.window.location.searchParams.get('tab'), 'animations');
+  assert(!files().props.active && !draftPreview().props.active);
+  report(false, true);
+  b.back(); await rt.flush(); assert(mappings() && models().props.disabled);
+  report(true, false);
+  const anchor = new URL('https://fixture.invalid/admin/threed/animations');
+  anchor.hasAttribute = () => false;
+  const outgoing = { button: 0, target: { closest: () => anchor }, preventDefault() { this.blocked = true; }, stopImmediatePropagation() {} };
+  b.events.get('click')(outgoing); assert(outgoing.blocked);
+  models().props.onClick(); assert(!destination);
+  const entries = b.entries.map(item => item.href);
+  b.back(); await rt.flush();
+  assert(mappings() && dialog());
+  assert(!nodes(dialog()).some(node => node.type === 'Button' && text(node) === 'Save Changes'));
+  await decide('Stay'); assert(mappings() && !dialog());
+  b.back(); await rt.flush(); await decide('Discard Changes');
+  assert.equal(tabs().props.value, 'files'); assert(!mappings());
+  assert.deepEqual(b.entries.map(item => item.href), entries, 'Accepting Back preserves Forward');
+  b.forward(); await rt.flush(); assert(mappings(), 'Re-entry mounts a fresh assignment editor');
+  report(true, false); await choose('details');
+  saved.modelName = 'Latest Oak';
+  await decide('Discard Changes'); assert(!mappings()); assert.equal(fields().props.form.modelName, 'Latest Oak');
+  edit({ modelName: 'Details draft' }); await choose('animations');
+  assert(text(dialog()).includes('before opening Animations'));
+  await decide('Save Changes'); assert.equal(saved.modelName, 'Details draft'); assert(mappings());
+  report(true, false); allowLeave = true; models().props.onClick(); assert.equal(destination, '/admin/threed/models');
 }
 async function redirects() {
   const route = load('src/app/admin/threed/models/[id]/files/page.tsx', { 'next/navigation': {
@@ -406,6 +474,7 @@ function imageAndGeometryChecks() {
   }
 }
 (async () => {
-  await controllerChecks(); await editorChecks(); await filesChecks(); await redirects(); previewChecks(); imageAndGeometryChecks();
+  await controllerChecks(); await editorChecks('list'); await editorChecks(); await editorChecks('animations'); await editorChecks('public');
+  await filesChecks(); await redirects(); previewChecks(); imageAndGeometryChecks();
   console.log('Model editor tabs: draft/save/discard/history/busy/owner refresh/stale-save/redirect/Canvas checks passed (offline).');
 })().catch(error => { console.error(error); process.exitCode = 1; });

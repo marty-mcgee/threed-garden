@@ -41,8 +41,8 @@ export const guideIllustrations = {
     caption: 'Character, target, compatible Animation and readiness must agree.'
   },
   'scenarios-simulations': {
-    alt: 'Scenario guidance is separate from the Simulation path from saved definition through Actions to Results.',
-    caption: 'Open Scenario provides guidance; Run Simulation executes supported Actions.'
+    alt: 'A saved Scenario plays its Simulations in order. Each Simulation runs Actions and produces a Result.',
+    caption: 'Run Scenario plays the sequence. Run Simulation plays one saved Simulation.'
   },
   'multimedia-lyrics': {
     alt: 'An eligible public Album contains ordered Tracks; independent active Lyrics use their saved assignments and ownership.',

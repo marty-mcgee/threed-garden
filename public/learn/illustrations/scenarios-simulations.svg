@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" role="img" aria-labelledby="title description">
-<title id="title">Guidance and execution are different</title>
-<desc id="description">Two distinct horizontal paths show Scenario guidance opened for review, and a saved Simulation definition executing supported Actions before captured read-only Results. The Scenario is not a prerequisite for a Simulation.</desc>
+<title id="title">Run a Scenario or a Simulation</title>
+<desc id="description">A Scenario runs its saved sequence of Simulations. Each Simulation executes its supported Actions and records a Result for the Project owner.</desc>
 <defs>
     <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
       <stop stop-color="#102b30"/>
@@ -113,10 +113,10 @@
 <rect x="1" y="1" width="1198" height="638" rx="24" fill="url(#background)" stroke="#36555e"/>
 <path d="M40 35h32" stroke="#80dfc5" stroke-width="4" stroke-linecap="round"/>
 <text x="86" y="42" class="small accent" text-anchor="start">THREED APP / LEARN</text>
-<text x="40" y="100" class="title" text-anchor="start">Guidance and execution are different</text>
-<text x="40" y="138" class="body" text-anchor="start">A Scenario helps explain the plan. A Simulation runs supported Actions.</text>
+<text x="40" y="100" class="title" text-anchor="start">Run a Scenario or a Simulation</text>
+<text x="40" y="138" class="body" text-anchor="start">A Scenario groups saved Simulations in the order they will run.</text>
 <rect x="40" y="178" width="1120" height="145" rx="18" fill="#142a35" stroke="#36555e"/><text x="67" y="216" class="small accent" text-anchor="start">SCENARIO</text><g transform="translate(208 270) scale(0.45)"><use href="#plan"/></g><path d="M353 254H439" fill="none" stroke="#74ddc3" stroke-width="3" marker-end="url(#arrow)"/>
- <text x="470" y="244" class="heading" text-anchor="start">Open Scenario</text><text x="470" y="277" class="body" text-anchor="start">Review the plan and its guidance.</text><rect x="903" y="235" width="225" height="32" rx="16" fill="#20463f" stroke="#417b66"/><text x="1015.5" y="258" class="small accent" text-anchor="middle">Guidance</text>
+ <text x="470" y="244" class="heading" text-anchor="start">Run Scenario</text><text x="470" y="277" class="body" text-anchor="start">Play the saved Simulations in order.</text><rect x="903" y="235" width="225" height="32" rx="16" fill="#20463f" stroke="#417b66"/><text x="1015.5" y="258" class="small accent" text-anchor="middle">Sequence</text>
  <rect x="40" y="346" width="1120" height="188" rx="18" fill="#142a35" stroke="#36555e"/><text x="67" y="384" class="small accent" text-anchor="start">SIMULATION</text><g transform="translate(103 453) scale(0.7)"><use href="#file"/></g><text x="153" y="439" class="heading" text-anchor="start">Saved</text>
 <text x="153" y="466" class="heading" text-anchor="start">definition</text>
  <path d="M329 447H420" fill="none" stroke="#74ddc3" stroke-width="3" marker-end="url(#arrow)"/><g transform="translate(470 443) scale(0.64)"><use href="#person"/></g><circle cx="521" cy="475" r="11" fill="#dce8e5"/><text x="562" y="439" class="heading" text-anchor="start">Supported</text>
@@ -124,6 +124,6 @@
  <path d="M728 447H818" fill="none" stroke="#74ddc3" stroke-width="3" marker-end="url(#arrow)"/><g transform="translate(871 453) scale(0.7)"><use href="#file"/></g><text x="920" y="439" class="heading" text-anchor="start">Captured</text>
 <text x="920" y="466" class="heading" text-anchor="start">Results</text><text x="919" y="508" class="small accent" text-anchor="start">Read-only record</text>
 <rect x="40" y="562" width="1120" height="44" rx="12" fill="#173b32" stroke="#396c59"/>
-<text x="60" y="591" class="body accent" text-anchor="start">A Simulation has no Scenario prerequisite. Results record a run; they do not execute it.</text>
+<text x="60" y="591" class="body accent" text-anchor="start">Each Simulation can run on its own or as part of a Scenario.</text>
 <text x="40" y="629" class="small" text-anchor="start">Conceptual illustration · use the guide for current controls and supported behavior.</text>
 </svg>

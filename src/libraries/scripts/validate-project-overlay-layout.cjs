@@ -53,6 +53,19 @@ result.handle.onKeyDown({ key: 'ArrowLeft', currentTarget: handle, target: handl
 assert.equal(layout.positions.simulations.x, 234 / 250);
 console.log('PASS: actual overlay drag, viewport bounds, resizing, cancellation, control exclusion, keyboard movement and reset.');
 
+overlayId = 'scenarios';
+layout.positions.scenarios = { x: 0.5, y: 0.5 };
+render();
+const anchor = render().style;
+const originalHeight = panel.offsetHeight;
+for (const height of [900, 100]) {
+  panel.offsetHeight = height;
+  render();
+  assert.equal(render().style.top, anchor.top, 'Scenario content grows and shrinks below the header');
+  assert(anchor.maxHeight > 0 && anchor.top + anchor.maxHeight <= parent.clientHeight);
+}
+panel.offsetHeight = originalHeight;
+
 // The active DetailsCard uses the same persisted slot and reset path.
 overlayId = 'details'; layout.positions = {}; parent.clientWidth = 1000;
 result = render(); result = render(); result.handle.onPointerDown(event(0, 0)); result.handle.onPointerMove(event(9999, 9999)); result.handle.onPointerUp(event(9999,9999));

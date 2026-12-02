@@ -12,7 +12,7 @@ export const ProjectOverlayLayoutContext = createContext<{
 export function useProjectOverlayPosition(id: keyof ProjectOverlayPositions) {
   const layout = useContext(ProjectOverlayLayoutContext);
   const ref = useRef<HTMLElement | null>(null);
-  const [bounds, setBounds] = useState({ width: 0, height: 0, top: 40 });
+  const [bounds, setBounds] = useState({ width: 0, height: 0, top: 40, bottom: 0 });
   const drag = useRef<{ pointer: number; x: number; y: number; left: number; top: number } | null>(null);
   const position = layout?.positions[id];
   useLayoutEffect(() => {
@@ -23,12 +23,17 @@ export function useProjectOverlayPosition(id: keyof ProjectOverlayPositions) {
       if (!(parent instanceof HTMLElement)) return;
       const box = parent.getBoundingClientRect();
       const width = Math.max(0, Math.min(parent.clientWidth, window.innerWidth - box.left) - element.offsetWidth);
-      const height = Math.max(0, Math.min(parent.clientHeight, window.innerHeight - box.top) - element.offsetHeight - 8);
+      const bottom = Math.max(0, Math.min(parent.clientHeight, window.innerHeight - box.top) - 8);
       // Scene and Dashboard panels have different containing blocks. Reserve
       // only the toolbar's actual overlap, rather than adding another fixed gap.
       const toolbar = document.querySelector('.threed-project-toolbar');
-      const top = Math.min(height, Math.max(0, (toolbar?.getBoundingClientRect().bottom ?? box.top) - box.top));
-      setBounds(current => current.width === width && current.height === height && current.top === top ? current : { width, height, top });
+      const toolbarBottom = Math.max(0, (toolbar?.getBoundingClientRect().bottom ?? box.top) - box.top);
+      // Reserve room for the Scenario header and controls independently of expanded content.
+      const height = id === 'scenarios'
+        ? Math.min(bottom, Math.max(toolbarBottom, bottom - 144))
+        : Math.max(0, bottom - element.offsetHeight);
+      const top = Math.min(height, toolbarBottom);
+      setBounds(current => current.width === width && current.height === height && current.top === top && current.bottom === bottom ? current : { width, height, top, bottom });
     };
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -39,6 +44,7 @@ export function useProjectOverlayPosition(id: keyof ProjectOverlayPositions) {
     measure();
     return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
   });
+  const panelTop = bounds.top + (position?.y ?? 0) * (bounds.height - bounds.top);
   const move = (left: number, top: number) => layout?.move(id, {
     x: bounds.width ? Math.max(0, Math.min(1, left / bounds.width)) : 0,
     y: bounds.height > bounds.top ? Math.max(0, Math.min(1, (top - bounds.top) / (bounds.height - bounds.top))) : 0,
@@ -54,7 +60,7 @@ export function useProjectOverlayPosition(id: keyof ProjectOverlayPositions) {
     ref,
     // Tailwind 4 centering uses the independent translate property; clearing
     // transform alone still leaves the panel shifted by half its own width.
-    style: position ? { left: position.x * bounds.width, top: bounds.top + position.y * (bounds.height - bounds.top), transform: 'none', translate: 'none' } : undefined,
+    style: position ? { left: position.x * bounds.width, top: panelTop, maxHeight: id === 'scenarios' && bounds.bottom ? bounds.bottom - panelTop : undefined, transform: 'none', translate: 'none' } : undefined,
     handle: {
       role: 'button' as const, tabIndex: 0, 'aria-label': `Move ${id === 'tour' ? 'Project Tour' : id} panel`,
       title: 'Drag to move. Arrow keys move the panel. Save Project to keep its position.',

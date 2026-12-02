@@ -1,12 +1,12 @@
 # ThreeD Simulations
 
-A **Simulation** runs supported Actions through a Project's participating ThreeD modules and collects their responses. A **Scenario** is a separate plan: **Open Scenario** displays guidance; **Run Simulation** executes Actions. You can run a Simulation without opening a Scenario.
+A **Simulation** runs its saved Actions and records their outcomes. Use **Run Simulation** for a single definition. To play several Simulations in order, choose **New Scenario** in the Scene or open a saved Scenario, then use **Run Scenario**. See the [Scenario guide](threed-scenarios.md#run-an-unsaved-scenario).
 
 ## Prepare a definition
 
-![Scenario guidance is separate from the Simulation path from saved definition through Actions to Results.](../../public/learn/illustrations/scenarios-simulations.svg)
+![A saved Scenario plays its Simulations in order. Each Simulation runs Actions and produces a Result.](../../public/learn/illustrations/scenarios-simulations.svg)
 
-*Conceptual illustration: Open Scenario provides guidance; Run Simulation executes supported Actions.*
+*Conceptual illustration: Run Scenario plays the sequence. Run Simulation plays one saved Simulation.*
 
 1. Open **Admin → ThreeD → Simulations** and choose **Add Simulation**. From a Project's **Tools → Simulations** controls, **Create Simulation** opens the same Admin creation workflow with the available Project context.
 2. Choose an owned Project and its assigned ThreeD module, then enter a name and slug.
@@ -19,7 +19,7 @@ Place and save the required instances in the Project before selecting them in a 
 
 An inactive empty draft can be saved. With **Active** on and no Actions, Save explains that an Action is required. Saving a definition never executes Actions, collects readings or resets counts.
 
-The Scene runner currently supports **Run to target ball** and **Kick ball** with one Character and one ball. Other Action types can exist in definitions but are not listed as runnable in this launcher. Broader Action execution and cross-Project definitions remain outside the current workflow.
+The Scene runner supports **Run to target ball** and **Kick ball** with one Character and ball, and supported Multimedia commands with one Character and target object. The launcher lists compatible definitions. Open the help beside **Simulations** for details.
 
 ## Preview before running
 
@@ -41,7 +41,7 @@ Preview movement remains inside this Canvas. It does not change the Project Scen
 
 The runner checks current saved references, ownership/module membership and revision before execution. A changed definition needs review before running again. Missing rigs, mappings or required references block the run.
 
-Opening or changing a Scenario does not prepare or interrupt a Simulation. Saving or restoring a Project or definition never starts a run automatically.
+To run several saved Simulations in order, use the **Run Scenario** shortcut in this panel or open **Tools → Scenarios** to review the full sequence, targets and per-Simulation Results.
 
 ## Review Results
 

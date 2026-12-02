@@ -30,7 +30,8 @@ function load(file) {
 const { useCharacterNavigation } = load('src/components/threed/shared/useCharacterNavigation.ts');
 const { NAVIGATION_REQUEST, NAVIGATION_STATUS } = load('src/libraries/services/threed/orchestration/navigation-events.ts');
 const taskLocked = { current: false };
-const step = useCharacterNavigation({ markerId: 'actor', targetMarkerId: 'target', controlled: true, enabled: true, taskLocked, clearance: 1 });
+const gait = { current: null };
+const step = useCharacterNavigation({ gait, markerId: 'actor', targetMarkerId: 'target', controlled: true, enabled: true, taskLocked, clearance: 1 });
 const cleanup = effects[0]();
 const request = (command = 'walk', actorMarkerId = 'actor', targetMarkerId = 'target') => window.dispatchEvent(new CustomEvent(NAVIGATION_REQUEST, { detail: { requestId: 'test', command, actorMarkerId, targetMarkerId } }));
 const phase = () => messages.filter(m => m.type === NAVIGATION_STATUS).at(-1)?.detail.phase;
@@ -60,6 +61,7 @@ request(); request('teleport'); assert.equal(phase(), 'cancelled'); assert.equal
 request(); scene.remove(target); step({ x: 0, y: 1, z: 0 }, false); assert.equal(phase(), 'cancelled'); scene.add(target);
 request('run'); assert.equal(step({ x: 0, y: 1, z: 0 }, false).run, true, 'Run intent retains steering and uses run speed');
 assert.equal(step({ x: 7.5, y: 1, z: 0 }, false).run, false, 'Final approach brakes through normal walk speed');
+assert.equal(gait.current, 'RUN', 'Braking keeps the requested running animation');
 window.dispatchEvent(new CustomEvent(NAVIGATION_REQUEST, { detail: { requestId: 'old-stop', command: 'stop', actorMarkerId: 'actor', targetMarkerId: 'target', cancelRequestId: 'older-request' } }));
 assert.equal(phase(), 'walking', 'Scoped Stop cannot cancel a newer request');
 window.dispatchEvent(new CustomEvent(NAVIGATION_REQUEST, { detail: { requestId: 'stop', command: 'stop', actorMarkerId: 'actor', targetMarkerId: 'target', cancelRequestId: 'test' } }));
@@ -70,6 +72,16 @@ console.log('PASS: navigation adapter actor isolation, real bounds arrival, inpu
 
 // Exercise the actual Ecctrl frame callback: automatic steering must use its movement API.
 const source = ts.createSourceFile('EcctrlCharacter.tsx', fs.readFileSync('src/components/threed/shared/EcctrlCharacter.tsx', 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const resolverNode = source.statements.find(node => node.name?.text === 'createAnimationResolver');
+const resolverCode = ts.transpileModule(resolverNode.getText(source), {}).outputText;
+const intent = { current: 'RUN' };
+const resolveGait = vm.runInNewContext(resolverCode + '\ncreateAnimationResolver(intent)', { intent });
+const moving = { isOnGround: true, wasOnGround: true, isMoving: true, runActive: false };
+assert.equal(resolveGait(moving), 'RUN');
+intent.current = 'WALK';
+assert.equal(resolveGait(moving), 'WALK');
+intent.current = null;
+assert.equal(resolveGait({ ...moving, runActive: true }), 'RUN');
 let callback;
 function visit(node) {
   if (ts.isCallExpression(node) && node.expression.getText(source) === 'useFrame' && node.arguments[0]?.getText(source).includes('const navigationKeys')) callback = node.arguments[0];

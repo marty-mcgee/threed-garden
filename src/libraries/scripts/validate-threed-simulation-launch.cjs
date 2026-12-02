@@ -13,6 +13,8 @@ function load(file, mocks = {}, globals = {}, cache = new Map()) {
       if (name.endsWith('MultimediaSimulationControls')) return { MultimediaSimulationControls: 'MultimediaSimulationControls' };
       if (name.endsWith('scene-multimedia-read')) return { readSceneMultimedia: async () => { throw Error('Legacy fixture must not read Multimedia'); }, SceneMultimediaReadError: class extends Error {} };
 
+      if (name === './ScenarioRunSlot') return { ScenarioRunSlot: 'ScenarioRunSlot', useScenarioRunSlot: () => mocks.selectedSlot ?? null };
+      if (name === 'react-dom') return { createPortal: child => child };
       if (name in mocks) return mocks[name];
       const target = name.startsWith('@/') ? path.resolve('src', name.slice(2)) : name.startsWith('.') ? path.resolve(path.dirname(file), name) : null;
       assert(target, name); return load(target.endsWith('.ts') ? target : fs.existsSync(target + '.tsx') ? target + '.tsx' : target + '.ts', mocks, globals, cache);
@@ -123,8 +125,7 @@ function launcherFixture(total = 1, initial = context, options = {}) {
 function scenarioGuideFixture() {
   const rt = runtime(), starts = [], selected = [], guides = [], closed = [];
   let selection = null, guide = {kind: 'soccer', environmentId: '', groupId: '', farmbotId: ''};
-  const props = () => ({projectId: '16', markers, loadedScenario: selection, guide, onGuideChange: next => {guide = next;},
-    onChooseTemplate: () => {}, onClearLoaded: () => {}, onStartScenario: next => starts.push(next)});
+  const props = () => nodes(panelRt.tree).find(node => node.type === 'ScenarioGuidance').props;
   const ui = load('src/components/map/panels/ScenarioGuidance.tsx', {
     react: rt.react, 'react/jsx-runtime': {jsx, jsxs: jsx}, 'lucide-react': proxy, 'next/link': {default: 'Link'}, '@/components/ui/button': proxy, '@/components/admin/threed/models/ModelFieldHelp': proxy,
     '@/components/threed/physics/SensorGroupsWorkspace': {useSensorGroups: () => ({groups: [{id: 'goals', name: 'Goals'}]})},
@@ -139,17 +140,247 @@ function scenarioGuideFixture() {
   panelRt.mount(() => panel.ProjectScenariosPanel({isOpen: true, projectId: '16', markers, selected: selection, guide, startedScenarioName: null,
     onSelectedChange: next => { selection = next; selected.push(next); }, onGuideChange: next => {guide = next; guides.push(next);},
     onClose: () => closed.push(true), onStartScenario: next => starts.push(next)}));
+  const dialogRt = runtime();
+  const chooser = load('src/components/map/panels/ProjectScenarioLoadDialog.tsx', {
+    react: dialogRt.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'lucide-react': proxy, 'next/link': {default: 'Link'},
+    '@/components/ui/button': proxy, '@/components/ui/input': proxy, '@/components/ui/dialog': proxy
+  }, { setTimeout: () => 1, clearTimeout: () => {} });
+  dialogRt.mount(() => chooser.ProjectScenarioLoadDialog(nodes(panelRt.tree).find(node => node.type === 'ProjectScenarioLoadDialog').props));
   rt.mount(() => ui.ScenarioGuidance(props()));
+  const render = () => { panelRt.render(); rt.render(); dialogRt.render(); };
   const panelStart = nodes(panelRt.tree).find(node => node.type === 'ScenarioGuidance').props.onStartScenario;
   panelStart({ projectId: 16, name: 'Preview plan' });
   assert.equal(closed.length, 0, 'Opening a Scenario preserves its panel');
   starts.length = 0;
   const find = predicate => nodes(rt.tree).find(predicate);
-  return {rt, panelRt, starts, selected, guides, closed, find, props,
-    select(next) {nodes(panelRt.tree).find(node => node.type === 'ProjectScenarioLoadDialog').props.onLoad(next); rt.render(); panelRt.render();},
+  return {rt, panelRt, dialogRt, starts, selected, guides, closed, find, props, render,
+    select(next) {nodes(panelRt.tree).find(node => node.type === 'ProjectScenarioLoadDialog').props.onLoad(next); render();},
     sensors(value) {markers[2].metadata = {testSensors: value}; rt.render();} };
 }
+async function verifyUnsavedScenario() {
+  const rt = runtime();
+  const launched = [], reports = [], requests = [], writes = [];
+  const slot = { projectId: 21, scenarioId: null, element: {} };
+  const catalog = [
+    { id: 7, name: 'Farmer Boy Run + Kick', targetMarkerId: 'ball-a', targetName: 'Soccer Ball: Generic 1k' },
+    { id: 8, name: 'Farmer Girl Run + Kick', targetMarkerId: 'ball-b', targetName: 'Second ball' }
+  ];
+  const mocks = {
+    selectedSlot: slot,
+    react: rt.react, 'react/jsx-runtime': {jsx, jsxs: jsx}, 'lucide-react': proxy,
+    '@/components/ui/button': proxy, 'next/link': { default: 'Link' },
+    '@/libraries/services/threed/simulations/simulation-result-journal': { simulationResultJournal: {
+      list: () => reports, subscribe: () => () => {}
+    } }
+  };
+  const ui = load('src/components/map/panels/ProjectScenarioRuns.tsx', mocks, {
+    fetch: async (url, options) => {
+      const parsed = new URL(url, 'http://fixture');
+      requests.push(parsed.pathname);
+      if (parsed.pathname === '/api/threed/scenarios' && options.method === 'POST') {
+        writes.push(JSON.parse(options.body));
+        return { ok: true, json: async () => ({ success: true, data: { id: 91 } }) };
+      }
+      assert.equal(options?.method ?? 'GET', 'GET', 'Draft setup and playback never write a Scenario');
+      assert.equal(parsed.searchParams.get('projectId'), '21');
+      if (parsed.pathname === '/api/project/simulation-sequences') {
+        return { ok: true, json: async () => ({ success: true, data: [] }) };
+      }
+      assert.equal(parsed.pathname, '/api/project/simulations');
+      assert.equal(parsed.searchParams.get('includeTargets'), '1');
+      return { ok: true, json: async () => ({ success: true, data: catalog.map(row => ({ ...row, threedId: 1 })), pagination: { total: catalog.length } }) };
+    }
+  });
+  const controller = { current: null };
+  rt.mount(() => ui.ProjectScenarioRuns({
+    projectId: 21, visible: false, disabled: false, refresh: 0, saveResults: true, controller,
+    onActiveChange: () => {}, onStop: () => controller.current.abort(),
+    runSimulation: async (id, signal, targetMarkerId) => {
+      assert(!signal.aborted);
+      launched.push([id, targetMarkerId]);
+      const runId = 'draft-' + launched.length;
+      reports.push({ start: {runId}, status: 'saved', resultId: 100 + launched.length });
+      return { name: catalog.find(member => member.id === id).name, state: {runId, simulationId: id, phase: 'completed'} };
+    }
+  }));
+  await rt.flush();
+  const byLabel = label => nodes(rt.tree).find(node => node.props?.['aria-label'] === label);
+  const run = () => byLabel('Run Scenario: Unsaved Scenario');
+  const add = id => {
+    byLabel('Add Simulation to sequence').props.onChange({target: {value: String(id)}});
+    rt.render();
+  };
+  const click = label => { byLabel(label).props.onClick(); rt.render(); };
+  assert(run().props.disabled, 'An empty draft cannot run');
+  add(7); add(8); add(7); add(7);
+  click('Move step 2 up');
+  click('Remove step 4');
+  assert.equal(launched.length, 0, 'Building or editing a draft never starts playback');
+  mocks.selectedSlot = null; await rt.flush();
+  mocks.selectedSlot = { ...slot, scenarioId: 50 }; await rt.flush();
+  mocks.selectedSlot = slot; await rt.flush();
+  assert.equal(run().props.disabled, false);
+  run().props.onClick(); run().props.onClick();
+  await rt.flush();
+  assert.deepEqual(launched, [[8, 'ball-b'], [7, 'ball-a'], [7, 'ball-a']],
+    'One click runs the edited draft in order with each saved target, including repeated Simulations');
+  const links = nodes(byLabel('Unsaved Scenario sequence')).filter(node => node.type === 'Link');
+  assert.deepEqual(links.map(link => link.props.href), [1, 2, 3].map(i => '/admin/threed/simulation-results/draft-' + i));
+  assert(requests.includes('/api/project/simulations'));
+  assert.equal(writes.length, 0);
+  slot.guide = { kind: 'soccer', environmentId: 'field', groupId: '' };
+  byLabel('Scenario name').props.onChange({ target: { value: 'Practice' } });
+  rt.render();
+  const save = nodes(rt.tree).find(node => node.props?.children === 'Save Scenario');
+  assert(!save.props.disabled);
+  save.props.onClick(); save.props.onClick(); await rt.flush();
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0].setup, { version: 1, kind: 'soccer', environmentMarkerId: 'field', sensorGroupId: null, simulationIds: [8, 7, 7] });
+  assert.equal(writes[0].name, 'Practice');
+  rt.cleanup();
+  console.log('PASS: unsaved Scenario setup, editing, retained draft, exact participant targets, one-click execution and per-attempt Results with no saved Scenario.');
+}
+
+async function verifyScenarioReplay() {
+  const rt = runtime(), launches = [], listeners = new Set(), entries = new Map(), active = [];
+  const saved = { id: 77, name: 'Field sequence', simulationIds: [26, 24, 26],
+    members: [26, 24, 26].map(id => ({id, name: 'Member ' + id, targetMarkerId: 'soccer-ball', targetName: 'Soccer Ball: Generic 1k'})) };
+  const selectedSlot = { projectId: 16, scenarioId: 77, element: {} };
+  const alternate = { id: 78, name: 'Second field sequence', simulationIds: [26, 24], members: [
+    saved.members[0], { ...saved.members[1], targetMarkerId: 'second-ball' }
+  ] };
+  let rows = [saved, alternate], preflightFailure = false, disabledReason = null;
+  const ui = load('src/components/map/panels/ProjectScenarioRuns.tsx', {
+    selectedSlot,
+    'lucide-react': proxy,
+    react: rt.react, 'react/jsx-runtime': {jsx, jsxs: jsx}, '@/components/ui/button': proxy, 'next/link': {default: 'Link'},
+    '@/libraries/services/threed/simulations/simulation-result-journal': { simulationResultJournal: {
+      list: () => [...entries.values()], subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); }
+    }}
+  }, {fetch: async () => ({ok: true, json: async () => ({success: true, data: rows})})});
+  const controller = {current: null};
+  rt.mount(() => ui.ProjectScenarioRuns({
+    projectId: 16, visible: true, disabled: !!disabledReason, disabledReason, controller, refresh: 0, saveResults: true,
+    onActiveChange: value => active.push(value), onStop: () => controller.current.abort(),
+    runSimulation: async (id, signal, targetMarkerId) => {
+      assert.equal(targetMarkerId, 'soccer-ball');
+      assert(!signal.aborted);
+      if (preflightFailure) throw Error('Participant is missing');
+      launches.push(id);
+      const runId = 'test-' + launches.length;
+      const phase = launches.length === 2 ? 'failed' : 'completed';
+      entries.set(runId, {start: {runId}, status: 'saving'});
+      return {name: 'Member ' + id, state: {simulationId: id, phase, runId}};
+    }
+  }));
+  await rt.flush();
+  const play = () => nodes(rt.tree).find(node => node.type === 'Button' && node.props.children === 'Run Scenario: Field sequence').props.onClick();
+  const card = () => nodes(rt.tree).find(node => node.props?.['aria-label'] === (selectedSlot.scenarioId === saved.id ? saved.name : alternate.name) + ' sequence');
+  const text = value => Array.isArray(value) ? value.map(text).join('') : value && typeof value === 'object' ? text(value.props?.children) : value == null || typeof value === 'boolean' ? '' : String(value);
+  const cardRows = () => nodes(card()).filter(node => node.type === 'li');
+  assert.deepEqual(cardRows().map(text), ['Member 26', 'Member 24', 'Member 26']);
+  assert.equal(text(card()).split('Target · Soccer Ball: Generic 1k').length - 1, 1);
+  disabledReason = 'Finish placing an asset.'; await rt.flush();
+  assert(text(card()).includes(disabledReason));
+  disabledReason = null; await rt.flush();
+  const acknowledge = (index, status = 'saved') => {
+    Object.assign(entries.get('test-' + index), {status, resultId: 100 + index});
+    [...listeners].forEach(fn => fn());
+  };
+  const launchButtons = nodes(rt.tree).filter(node => node.type === 'Button' && node.props['aria-label'] === 'Run Scenario: Field sequence');
+  assert.equal(launchButtons.length, 2, 'Both panels offer the selected sequence');
+  launchButtons[1].props.onClick(); play(); await rt.flush();
+  assert.deepEqual(launches, [26], 'Duplicate clicks and a pending save must not dispatch another member');
+  assert.equal(cardRows()[0].props['aria-current'], 'step');
+  assert(text(cardRows()[0]).includes('Saving Result'));
+  acknowledge(1); await rt.flush(); assert.deepEqual(launches, [26, 24]);
+  assert.equal(cardRows()[1].props['aria-current'], 'step');
+  acknowledge(2); await rt.flush(); assert.deepEqual(launches, [26, 24, 26], 'A saved action failure is reported before the next member');
+  acknowledge(3); await rt.flush();
+  assert.deepEqual(active, [true, false]);
+  assert.deepEqual(nodes(card()).filter(node => node.type === 'Link').map(node => node.props.href),
+    [1, 2, 3].map(idx => '/admin/threed/simulation-results/test-' + idx), 'Selected Scenario links each exact Result in saved order, including repeated members');
+  assert(text(cardRows()[1]).includes('failed'));
+  assert.equal(nodes(nodes(rt.tree).find(node => node.props?.['aria-label'] === 'Scenario results')).filter(node => node.type === 'Link').length, 3);
+  assert(nodes(rt.tree).some(node => node.props?.role === 'status' && node.props.children.includes('2 of 3')));
+  selectedSlot.scenarioId = alternate.id; await rt.flush();
+  assert.equal(nodes(card()).filter(node => node.type === 'Link').length, 0, 'Switching Scenarios does not attach another sequence’s results');
+  assert.equal(cardRows().filter(row => text(row).includes('Target · Soccer Ball: Generic 1k')).length, 2, 'Distinct target markers with the same name are shown per member');
+  rows = [{ ...saved, simulationIds:[24, 26, 26], members:[saved.members[1], saved.members[0], saved.members[2]] }, alternate];
+  selectedSlot.scenarioId = saved.id; await rt.flush();
+  assert.equal(nodes(card()).filter(node => node.type === 'Link').length, 0, 'A saved reorder under the same Scenario cannot inherit stale member outcomes');
+  selectedSlot.scenarioId = alternate.id; await rt.flush();
+  rows = [{ ...saved, members: saved.members.map(member => ({ ...member, targetMarkerId: 'another-ball-with-same-name' })) }, alternate];
+  selectedSlot.scenarioId = saved.id; await rt.flush();
+  assert.equal(nodes(card()).filter(node => node.type === 'Link').length, 0, 'The same sequence with new target markers cannot inherit stale outcomes, even when target labels match');
+  rows = [saved, { ...alternate, members:[alternate.members[0], { ...alternate.members[1], targetMarkerId:null, targetName:null }] }];
+  selectedSlot.scenarioId = alternate.id; await rt.flush();
+  assert(text(cardRows()[1]).includes('Target unavailable'));
+  assert(nodes(card()).find(node => node.type === 'Button').props.disabled, 'Unresolved member target disables replay');
+  selectedSlot.scenarioId = saved.id; await rt.flush();
+  play(); await rt.flush(); acknowledge(4, 'error'); await rt.flush();
+  assert.equal(launches.length, 4, 'A save failure stops the sequence');
+  assert(text(cardRows()[0]).includes('completed Result not saved'), 'Terminal outcome survives a Result save failure');
+  assert(text(cardRows()[1]).includes('Not run'));
+  play(); await rt.flush();
+  nodes(rt.tree).find(node => node.type === 'Button' && node.props.children === 'Stop Scenario').props.onClick();
+  await rt.flush();
+  assert(text(cardRows()[0]).includes('Save unconfirmed'));
+  acknowledge(5); await rt.flush();
+  assert.equal(launches.length, 5, 'Stopping a sequence prevents later dispatch after save');
+  assert(text(cardRows()[0]).includes('Result #105'), 'A later save acknowledgement updates the stopped attempt');
+  preflightFailure = true;
+  play(); await rt.flush();
+  assert(text(cardRows()[0]).includes('Stopped') && text(cardRows()[1]).includes('Not run'), 'Attempted member is distinguished from remaining members after preflight failure');
+  selectedSlot.scenarioId = 100; await rt.flush();
+  assert(nodes(rt.tree).some(node => node.props?.children === 'No Simulations in this Scenario.'));
+  const names = ['Farmer Boy', 'Farmer Girl', 'Farmer Joey', 'Farmer Kate', 'Gardener Marty', 'Scare Crow'];
+  const six = names.map((name, index) => ({ id: index + 7, name: name + ' Run + Kick', targetMarkerId: 'soccer-ball', targetName: 'Soccer Ball: Generic 1k' }));
+  rows = [{ ...saved, simulationIds: six.map(member => member.id), members: six }];
+  preflightFailure = false;
+  selectedSlot.scenarioId = saved.id;
+  await rt.flush();
+  assert.deepEqual(cardRows().map(text), six.map(member => member.name));
+  for (const runFrom of ['selected Scenario', 'Simulations shortcut']) {
+    const before = launches.length;
+    if (runFrom === 'selected Scenario') nodes(card()).find(node => node.type === 'Button').props.onClick();
+    else play();
+    for (let step = 1; step <= six.length; step++) {
+      await rt.flush();
+      assert.equal(launches.length, before + step);
+      acknowledge(before + step);
+    }
+    await rt.flush();
+    assert.deepEqual(launches.slice(before), rows[0].simulationIds, runFrom);
+    assert.equal(nodes(card()).filter(node => node.type === 'Link').length, six.length);
+    assert(text(card()).includes('6 of 6 Simulations completed successfully.'));
+  }
+  assert.equal(listeners.size, 0);
+  rt.cleanup();
+
+  const launcher = launcherFixture();
+  await launcher.rt.flush();
+  const startMember = (target = 'ball') => launcher.find(node => node.type?.name === 'ProjectScenarioRuns').props.runSimulation(26, new AbortController().signal, target);
+  await assert.rejects(startMember('a-different-ball'), /target changed/);
+  assert.equal(launcher.prepares.length, 0, 'A retargeted definition must not dispatch to the new ball halfway through a Scenario');
+  await launcher.rt.flush();
+  const first = startMember(); await launcher.rt.flush();
+  const old = launcher.find(node => node.type === 'ProjectSimulationControls').props.launch;
+  assert.equal(old.request, 1);
+  old.onStatus(false, {simulationId: 26, phase: 'completed', runId: 'first'});
+  assert.equal((await first).state.runId, 'first');
+  await launcher.rt.flush();
+  const second = startMember(); await launcher.rt.flush();
+  old.onStatus(false, {simulationId: 26, phase: 'completed', runId: 'first'});
+  const next = launcher.find(node => node.type === 'ProjectSimulationControls').props.launch;
+  next.onStatus(false, {simulationId: 26, phase: 'completed', runId: 'second'});
+  assert.equal((await second).state.runId, 'second', 'Late terminal events from an earlier member cannot advance replay');
+  launcher.rt.cleanup();
+  console.log('PASS: one-click replay respects ordered members, saved outcomes, duplicate clicks, cancellation, and exact result identity.');
+}
 (async () => {
+  await verifyUnsavedScenario();
+  await verifyScenarioReplay();
   fixture(); let result = await read(); assert.equal(result.body.data.length, 1); assert.equal(result.body.data[0].id, 26);
   assert.deepEqual(Object.keys(result.body.data[0]).sort(), ['id', 'name']);
   result = await read('&id=26'); assert.equal(result.status, 200); assert.equal(result.body.data.simulation.id, 26);
@@ -178,6 +409,9 @@ function scenarioGuideFixture() {
   let controls = ui.find(node => node.type === 'ProjectSimulationControls'); assert.equal(controls.props.launch.request, 1); assert.equal(controls.props.launch.saveResults, false);
   assert.equal(ui.timers.size, 0); controls.props.launch.onStatus(false, null); ui.rt.render(); ui.rt.cleanup();
   ui = launcherFixture(2); await ui.rt.flush(); assert.equal(ui.button().props.disabled, true, 'Multiple choices require explicit selection');
+  assert.equal(ui.find(node => node.type?.name === 'ProjectScenarioRuns').props.disabled, false, 'A Scenario runs without an individual Simulation selection');
+  assert.match(ui.find(node => node.type === 'ModelFieldHelp' && node.props.label === 'Run Simulation').props.children, /Multimedia commands/);
+  assert(!ui.find(node => node.type === 'p' && String(node.props.children).includes('Multimedia commands')), 'Capabilities belong in Simulation help');
   ui.find(node => node.props?.['aria-label'] === 'Simulation').props.onChange({ target: { value: '26' } }); ui.rt.render(); ui.button().props.onClick(); await ui.rt.flush();
   controls = ui.find(node => node.type === 'ProjectSimulationControls'); controls.props.launch.onStatus(false, { phase: 'completed' }); ui.rt.render();
   ui.find(node => node.props?.['aria-label'] === 'Simulation').props.onChange({ target: { value: '' } }); ui.rt.render();
@@ -222,16 +456,43 @@ function scenarioGuideFixture() {
   ui.find(node => node.type === 'ProjectSimulationControls').props.launch.onStatus(false, null, 'Result table is missing. Run db:push.'); ui.rt.render();
   assert(textOf(ui.rt.tree).includes('Result table is missing'), 'Preflight and result errors remain visible outside collapsed details'); ui.rt.cleanup();
   const guided = scenarioGuideFixture();
-  const loadButton = () => guided.find(node => node.type === 'Button' && textOf(node).includes('Open Scenario'));
-  assert.equal(loadButton().props.disabled, true); assert(textOf(guided.rt.tree).includes('Choose a saved Scenario to enable loading'));
+  const loadButton = () => guided.find(node => node.type === 'Button' && textOf(node).includes('Open field guide'));
+  assert.equal(loadButton(), undefined);
+  const newScenario = () => guided.find(node => node.type === 'Button' && textOf(node).includes('New Scenario'));
+  newScenario().props.onClick(); guided.render();
+  assert.equal(guided.find(node => node.type === 'ScenarioRunSlot').props.scenarioId, null);
+  assert.equal(guided.selected.length, 0, 'A new Scenario does not replace or require a saved selection');
+  assert(loadButton().props.disabled, 'The optional field guide has its own readiness checks');
+  guided.find(node => node.props?.['aria-label'] === 'Leave unsaved Scenario').props.onClick(); guided.render();
   guided.select({...chosen, threedName: 'Soccer'}); assert.equal(guided.starts.length, 0, 'Selecting fills guidance without starting or executing');
   assert.equal(guided.props().guide.environmentId, 'field'); assert.equal(guided.props().guide.groupId, 'goals');
-  assert.equal(loadButton().props.disabled, true); assert(textOf(guided.rt.tree).includes('remaining setup check'));
+  const disclosure = guided.find(node => node.type === 'details');
+  assert(disclosure && !disclosure.props.open && textOf(disclosure).includes('Field and goal tracking'));
+  const guideNodes = nodes(guided.rt.tree);
+  const runSlotIndex = guideNodes.findIndex(node => node.type === 'ScenarioRunSlot');
+  const editIndex = guideNodes.findIndex(node => node.props?.href === '/admin/threed/scenarios/7');
+  assert(runSlotIndex >= 0 && editIndex > runSlotIndex && editIndex < guideNodes.indexOf(disclosure));
+  assert(!nodes(disclosure).some(node => node.type === 'ScenarioRunSlot'), 'Optional guide checks cannot hide replay');
+  assert.equal(loadButton().props.disabled, true); assert(textOf(disclosure).includes('remaining guide checks'));
   guided.sensors([{id: 'left', behavior: 'counter', detection: 'movable-ball', groupId: 'goals'}, {id: 'right', behavior: 'counter', detection: 'movable-ball', groupId: 'goals'}]);
   assert.equal(loadButton().props.disabled, false); loadButton().props.onClick(); assert.equal(guided.starts.length, 1);
   assert.equal(guided.starts[0].scenarioId, 7); assert.equal(guided.starts[0].environmentMarkerId, 'field'); assert.equal(guided.starts[0].groupId, 'goals');
-  guided.rt.cleanup(); guided.panelRt.cleanup(); delete markers[2].metadata;
+  guided.props().onChooseTemplate(); guided.render();
+  assert(nodes(guided.dialogRt.tree).some(node => node.type === 'Dialog' && node.props.open));
+  const draftCard = nodes(guided.dialogRt.tree).find(node => node.type === 'button' && textOf(node).includes('New Scenario'));
+  draftCard.props.onClick(); guided.render();
+  assert(guided.props().editingDraft);
+  assert(!nodes(guided.dialogRt.tree).find(node => node.type === 'Dialog').props.open);
+  guided.props().onGuideChange({ kind: 'soccer', environmentId: 'field', groupId: 'goals', farmbotId: '' });
+  guided.render(); assert.equal(loadButton().props.disabled, false);
+  loadButton().props.onClick();
+  assert.equal(guided.starts.at(-1).scenarioId, undefined);
+  assert.equal(guided.starts.at(-1).projectId, 16);
+  assert.equal(guided.starts.at(-1).groupId, 'goals');
+  guided.props().onClearLoaded(); guided.render();
+  assert.equal(guided.find(node => node.type === 'ScenarioRunSlot').props.scenarioId, chosen.id, 'Leaving a draft restores the saved selection');
+  guided.rt.cleanup(); guided.panelRt.cleanup(); guided.dialogRt.cleanup(); delete markers[2].metadata;
   console.log('PASS: actual Scenario selection fills exact setup without running; guidance explains blocked loading and enables only complete checks.');
-  console.log('PASS: separate Open Scenario/Run Simulation terminology, unfiltered Simulation choices, empty/error/placement feedback and refresh without auto-execution. Scenario schema/runtime dependencies are removed.');
+  console.log('PASS: separate optional field guide and Run Simulation controls, unfiltered Simulation choices, empty/error/placement feedback and refresh without auto-execution. Scenario schema/runtime dependencies are removed.');
   console.log('PASS: actual launch UI selects a sole Simulation, requires multiple-choice selection, prepares exact participants once, waits for readiness, stops late replies and never auto-runs on mount.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

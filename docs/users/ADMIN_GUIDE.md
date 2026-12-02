@@ -14,6 +14,16 @@ Use Admin at `/admin` to manage your Projects and reusable content. Existing use
 
 In **Admin → ThreeD → Characters**, choose **Animations & Preview** on a Character’s row. Use **Preview any animation** to try an active clip from your library, or choose **T-Pose** to inspect the Character at rest. Previewing a clip leaves the Character’s saved Action assignments intact.
 
+### Inspect and copy Character animation mappings
+
+Open **Edit Model → Animations** to review the shared defaults. The **Animation defaults** clapperboard in the Models list and **Model defaults** in the Character editor both open this tab directly. Save each action with **Save to Model**. When leaving the tab with unsaved choices, stay to review them or discard them to continue. The preview shows the Model rig with its shared defaults. To inspect a particular Character, open **Characters → Animations & Preview**. This preview includes that Character's overrides. **Save to Character** edits only that Character.
+
+Under **Action mappings**, choose **Controlled Character** for Run + Kick Simulations or **Autonomous Character** for Garden actions. The editor checks the linked Model and shows the source and the clip selected for each action. Expand **Rules for Run** to see the name matches, fallback order and compatible-rig substitution. Use **Substitutions** to find actions using an alternative clip. **Preview animation** plays the resolved clip or the Library selection you are editing. Preview checks motion only. Verify foot contact in the Scene.
+
+The first saved mapping wins. The app checks the Character, then its Model. **Disabled** stops playback. With neither mapping, the app checks the clips and rules available for that rig. Choose a Library clip and save it to the intended Character or Model. Saving the first option in the list clears the local mapping and reveals the inherited or automatic choice. Reload the Scene after saving.
+
+**Animation Mapping Presets** lists the saved mappings to copy, including inherited Model mappings and Disabled. App rules run separately on each destination. To include the motion from an automatic action, assign a compatible Library clip to the action and save it before creating the preset. On the destination, review which actions will be applied or skipped. Preview the result on that rig.
+
 ![Admin navigation leads to record management and eligible asset assignments for the Project workspace.](../../public/learn/illustrations/admin-navigation.svg)
 
 *Conceptual illustration: Manage records in Admin; place and inspect assigned content in the Project.*

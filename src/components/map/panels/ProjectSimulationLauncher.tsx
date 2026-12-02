@@ -8,6 +8,7 @@ import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp'
 import { useToast } from '@/components/ui/toast';
 import { useProjectOverlayPosition } from './ProjectOverlayLayout';
 import { ProjectSimulationControls } from './ProjectSimulationControls';
+import { ProjectScenarioRuns, type ScenarioMemberResult } from './ProjectScenarioRuns';
 import { getCharacterAnimationAvailability, subscribeCharacterAnimationAvailability } from '@/libraries/services/threed/animations/runtime-availability';
 import { soccerSimulationReadiness, type SoccerSceneContext } from '@/libraries/services/threed/simulations/soccer-simulation-scene';
 import { simulationLaunchParticipants, type SimulationLaunch, type SimulationLaunchSummary } from '@/libraries/services/threed/simulations/simulation-launch';
@@ -35,6 +36,16 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
   const [runError, setRunError] = useState('');
   const [request, setRequest] = useState(0), [stopRequest, setStopRequest] = useState(0);
   const [refresh, setRefresh] = useState(0);
+  const [sequenceBusy, setSequenceBusy] = useState(false);
+  const sequenceController = useRef<AbortController | null>(null);
+  const memberToken = useRef(0);
+  const [controlsKey, setControlsKey] = useState(0);
+  const member = useRef<{
+    token: number;
+    id: number;
+    finish: (state: SimulationRunState) => void;
+    fail: (message: string) => void;
+  } | null>(null);
   const [localHidden, setLocalHidden] = useState(false);
   const hidden = visible === undefined ? localHidden : !visible;
   const setHidden = useCallback((value: boolean) => { setLocalHidden(value); onVisibleChange?.(!value); }, [onVisibleChange]);
@@ -53,7 +64,14 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
     () => getCharacterAnimationAvailability(Number(actor?.data?.id), String(actor?.data?.model?.filePath ?? '')), () => null);
   const mapping = launch?.kickMappings.find(item => availability?.has(item.action.toLowerCase())) ?? null;
   const readiness = launch ? soccerSimulationReadiness(launch.simulation, context, mapping) : null;
-  const onStatus = useCallback((running: boolean, next: SimulationRunState | null, message?: string) => { setBusy(running); setState(next); setRunError(message ?? ''); }, []);
+  const onStatus = useCallback((running: boolean, next: SimulationRunState | null, message?: string) => {
+    if (controlsKey !== memberToken.current) return;
+    setBusy(running); setState(next); setRunError(message ?? '');
+    const waiting = member.current;
+    if (!waiting || waiting.token !== controlsKey || running) return;
+    if (message) waiting.fail(message);
+    else if (next && next.phase !== 'running' && next.simulationId === waiting.id) waiting.finish(next);
+  }, [controlsKey]);
 
   useEffect(() => {
     const abort = new AbortController(); setLoading(true); setError('');
@@ -92,6 +110,8 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
   }, [preparing]);
 
   function stop(reason?: string) {
+    if (reason && member.current) member.current.fail(reason);
+    else sequenceController.current?.abort();
     controller.current?.abort(); controller.current = null; pending.current = null; lock.current = false;
     setPreparing(false); setStopRequest(value => value + 1);
     if (reason) { setError(reason); showToast(reason, 'info'); }
@@ -101,34 +121,66 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
     window.addEventListener('threed:design:entered', cancel);
     return () => window.removeEventListener('threed:design:entered', cancel);
   }, []);
-  async function start() {
-    if (!selectedId || lock.current || busy || !current.current.ready || current.current.busy || !current.current.allowed) return;
+  async function start(id = selectedId, expectedTargetId?: string) {
+    if (!id || lock.current || busy || !current.current.ready || current.current.busy || !current.current.allowed) {
+      if (expectedTargetId) member.current?.fail('The Scene is unavailable or busy.');
+      return;
+    }
     const abort = new AbortController(); controller.current = abort; lock.current = true; setPreparing(true); setError(''); setRunError('');
     try {
-      const result = await read(current.current.projectId!, abort.signal, `&id=${selectedId}`);
+      const result = await read(current.current.projectId!, abort.signal, `&id=${id}`);
       if (abort.signal.aborted) return;
       const next = result.data as SimulationLaunch;
-      if (next.simulation.id !== Number(selectedId) || next.simulation.projectId !== current.current.projectId) throw new Error('Project Simulation changed.');
-      simulationLaunchParticipants(next, current.current);
+      if (next.simulation.id !== Number(id) || next.simulation.projectId !== current.current.projectId) throw new Error('Project Simulation changed.');
+      const participants = simulationLaunchParticipants(next, current.current);
+      if (expectedTargetId && participants.target.markerId !== expectedTargetId) throw new Error('The Simulation target changed. Review the Scenario before running it again.');
       if (launch?.simulation.id === next.simulation.id && launch.simulation.revision !== next.simulation.revision) {
         setLaunch(next); throw new Error('This Simulation changed. Review Simulation details, then Run again.');
       }
       pending.current = next; setLaunch(next); setState(null); onPrepare(next);
     } catch (cause) {
-      if (!abort.signal.aborted) { const message = cause instanceof Error ? cause.message : 'Simulation could not start.'; setError(message); showToast(message, 'error'); }
+      if (!abort.signal.aborted) { const message = cause instanceof Error ? cause.message : 'Simulation could not start.'; setError(message); showToast(message, 'error'); member.current?.fail(message); }
       pending.current = null; lock.current = false; setPreparing(false);
     }
   }
 
+  function runScenarioMember(id: number, signal: AbortSignal, expectedTargetId: string | null): Promise<ScenarioMemberResult> {
+    return new Promise((resolve, reject) => {
+      if (signal.aborted) { reject(Error('Scenario stopped.')); return; }
+      if (!expectedTargetId) { reject(Error('The saved Simulation target is unavailable.')); return; }
+      const token = ++memberToken.current;
+      const cleanup = () => { member.current = null; signal.removeEventListener('abort', cancel); };
+      const cancel = () => { cleanup(); reject(Error('Scenario stopped.')); };
+      member.current = {
+        token,
+        id,
+        finish: state => {
+          const name = activeName.current;
+          cleanup();
+          resolve({ name, state });
+        },
+        fail: message => { cleanup(); reject(Error(message)); },
+      };
+      signal.addEventListener('abort', cancel, { once: true });
+      // A new child starts with no consumed request. Only the readiness check dispatches its first run.
+      setSelectedId(String(id)); setLaunch(null); setState(null);
+      setRequest(0); setStopRequest(0); setControlsKey(token);
+      void start(String(id), expectedTargetId);
+    });
+  }
+  const activeName = useRef('');
+  activeName.current = launch?.simulation.name ?? '';
+
   function reload() {
-    if (preparing || busy || lock.current) return;
+    if (preparing || busy || lock.current || sequenceController.current) return;
     setPage(0); setSelectedId(''); setLaunch(null); setRequest(0); setStopRequest(0); setState(null); setRunError(''); setLoading(true);
     setRefresh(value => value + 1);
   }
-  const disabledReason = loading ? 'Checking saved Simulations…' : !context.allowed ? 'This Project is unavailable.'
-    : !context.ready ? 'Waiting for the Scene and physics to be ready.' : context.busy ? 'Finish placing or editing an asset to enable Run.'
-    : !total ? 'No runnable Simulation is available in this Project.'
-    : !selectedId ? 'Choose a Simulation above to enable Run.' : null;
+  const sceneDisabledReason = loading ? 'Checking saved Simulations…' : !context.allowed ? 'This Project is unavailable.'
+    : !context.ready ? 'Waiting for the Scene and physics to be ready.' : context.busy ? 'Finish placing or editing an asset to enable Run.' : null;
+  const disabledReason = sceneDisabledReason ?? (!total ? 'No runnable Simulation is available in this Project.'
+    : !selectedId ? 'Choose a Simulation to run.' : null);
+  const sequenceDisabledReason = sceneDisabledReason ?? (preparing || busy ? 'A Simulation is already running.' : null);
   const selectedRow = rows.find(row => String(row.id) === selectedId);
   const draftParams = new URLSearchParams({ projectId: String(context.projectId) });
 
@@ -137,38 +189,37 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
     <div {...overlay.handle} className={`${overlay.handle.className} flex items-center justify-between gap-3 text-left`}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
       <h2 className="flex items-center gap-2 text-sm font-semibold"><FlaskConical aria-hidden="true" className="h-4 w-4 text-cyan-600 dark:text-cyan-300" /> Simulations</h2>
-      <span data-overlay-control><ModelFieldHelp label="Run Simulation">Choose a saved Simulation, then Run to activate its participants and Actions. {disabledReason || 'Ready to run.'} Owner runs record Results; public runs stay in your browser. A Scenario is a separate plan. Close hides these controls; Setup reopens them.</ModelFieldHelp></span>
+      <span data-overlay-control><ModelFieldHelp label="Run Simulation">Run Simulation plays one saved set of Actions. The Scene supports Run and Kick with one Character and ball, and Multimedia commands with one Character and target object. Run Scenario plays its saved Simulations in order. Owners can open a saved Result for each Simulation.</ModelFieldHelp></span>
       </div>
       <div className="flex shrink-0 items-center gap-1">
       {saveResults && <Button asChild variant="ghost" size="icon" className="h-7 w-7"><Link aria-label="Create Simulation" title="Create Simulation" href={`/admin/threed/simulations/new?${draftParams}`}><Plus aria-hidden="true" className="h-3.5 w-3.5" /></Link></Button>}
-      <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Refresh Simulations" title="Refresh Simulations" disabled={preparing || busy || loading} onClick={reload}><RotateCw className="h-3.5 w-3.5" /></Button>
+      <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Refresh Simulations" title="Refresh Simulations" disabled={sequenceBusy || preparing || busy || loading} onClick={reload}><RotateCw className="h-3.5 w-3.5" /></Button>
       <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Close Simulations" onClick={() => { stop(); setHidden(true); }}><X className="h-3.5 w-3.5" /></Button>
       </div>
     </div>
     {total > 1 && <label className="block text-left text-xs"><span className="sr-only">Simulation</span>
-      <select aria-label="Simulation" value={selectedId} disabled={preparing || busy || loading} onChange={event => { setSelectedId(event.target.value); setLaunch(null); setRequest(0); setStopRequest(0); setState(null); setError(''); setRunError(''); }}
+      <select aria-label="Simulation" value={selectedId} disabled={preparing || busy || loading || sequenceBusy} onChange={event => { setSelectedId(event.target.value); setLaunch(null); setRequest(0); setStopRequest(0); setState(null); setError(''); setRunError(''); }}
         className="h-8 w-full rounded-md border border-foreground/15 bg-background/60 px-2 text-xs">
-        <option value="">Choose a Simulation</option>{selectedId && !rows.some(row => String(row.id) === selectedId) && <option value={selectedId}>{launch?.simulation.name ?? 'Selected Simulation'}</option>}
+        <option value="">Choose a Simulation to run</option>{selectedId && !rows.some(row => String(row.id) === selectedId) && <option value={selectedId}>{launch?.simulation.name ?? 'Selected Simulation'}</option>}
         {rows.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
       </select>
-      {total > 25 && <span className="mt-1 flex items-center justify-between"><Button variant="ghost" size="sm" disabled={!page || preparing || busy || loading} onClick={() => setPage(value => value - 1)}>Previous</Button>Page {page + 1} of {Math.ceil(total / 25)}<Button variant="ghost" size="sm" disabled={(page + 1) * 25 >= total || preparing || busy || loading} onClick={() => setPage(value => value + 1)}>Next</Button></span>}
+      {total > 25 && <span className="mt-1 flex items-center justify-between"><Button variant="ghost" size="sm" disabled={!page || sequenceBusy || preparing || busy || loading} onClick={() => setPage(value => value - 1)}>Previous</Button>Page {page + 1} of {Math.ceil(total / 25)}<Button variant="ghost" size="sm" disabled={(page + 1) * 25 >= total || sequenceBusy || preparing || busy || loading} onClick={() => setPage(value => value + 1)}>Next</Button></span>}
     </label>}
     {total === 1 && selectedRow && <p className="text-left text-xs font-medium">{selectedRow.name}</p>}
-    <p className="text-left text-[11px] text-muted-foreground">Scene runs support Run/Kick with one Character and ball, or Multimedia commands with one Character and target object. Other saved Actions are not listed here.</p>
     <Button className="h-8 w-full bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:bg-muted/60 disabled:text-muted-foreground"
       aria-busy={preparing || busy}
-      aria-describedby="simulation-launch-status" disabled={!preparing && !busy && !!disabledReason} onClick={() => preparing || busy ? stop() : void start()}>
+      aria-describedby="simulation-launch-status" disabled={sequenceBusy || (!preparing && !busy && !!disabledReason)} onClick={() => preparing || busy ? stop() : void start()}>
       {preparing ? <LoaderCircle className="h-4 w-4 animate-spin" /> : busy ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
       {preparing ? 'Preparing… · Stop' : busy ? 'Stop Simulation' : 'Run Simulation'}
     </Button>
-    <div id="simulation-launch-status" role="status" className={error || runError || preparing || busy || state || (disabledReason && selectedId) ? 'text-left text-[11px]' : 'sr-only'}>
+    <div id="simulation-launch-status" role="status" className={error || runError || preparing || busy || state || sceneDisabledReason || !total ? 'text-left text-[11px]' : 'sr-only'}>
       {error || runError || (preparing ? readiness ?? 'Preparing the Simulation’s participants…' : busy ? (state?.phase === 'running' && launch ? `Running Action ${state.stepIndex + 1}: ${simulationActionLabel(launch.simulation.definition.steps[state.stepIndex]?.action ?? '')}` : 'Checking Simulation...')
         : disabledReason ?? (state ? `Simulation ${state.phase}${state.reason ? ` · ${state.reason}` : ''}` : `Ready · ${selectedRow?.name ?? launch?.simulation.name}`))}
     </div>
-    {!loading && !total && !preparing && !busy && <div className="mt-1 space-y-2 rounded-lg border border-foreground/15 bg-background/90 p-2 text-left text-xs backdrop-blur-md">
+    {!loading && !error && !total && !preparing && !busy && <div className="mt-1 space-y-2 rounded-lg border border-foreground/15 bg-background/90 p-2 text-left text-xs backdrop-blur-md">
       {saveResults ? <>
         <ol className="list-inside list-decimal space-y-1 text-[11px]">
-          <li>Prepare a Simulation and choose its participants and target Sensors.</li>
+          <li>Choose the Character, target and Actions for the Simulation.</li>
           <li>Save the Simulation with Active enabled, then refresh here.</li>
         </ol>
         <div className="flex flex-wrap items-center gap-2">
@@ -179,8 +230,11 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
     </div>}
     {launch && <details className="mt-1 max-h-[min(28rem,calc(100dvh-13rem))] overflow-y-auto rounded-lg border border-foreground/15 bg-background/90 p-2 text-left text-xs backdrop-blur-md">
       <summary className="cursor-pointer">Simulation details · {launch.simulation.name}</summary>
-      <ProjectSimulationControls context={context} subscribeSensors={subscribeSensors} launch={{ ...launch, saveResults, request, stopRequest, onStatus }} />
+      <ProjectSimulationControls key={controlsKey} context={context} subscribeSensors={subscribeSensors} launch={{ ...launch, saveResults, request, stopRequest, onStatus }} />
     </details>}
+    {context.projectId && <ProjectScenarioRuns key={context.projectId} projectId={context.projectId} saveResults={saveResults} refresh={refresh} visible={!hidden}
+      disabled={!!sequenceDisabledReason} disabledReason={sequenceDisabledReason}
+      controller={sequenceController} onActiveChange={setSequenceBusy} onStop={() => stop()} runSimulation={runScenarioMember} />}
     {ToastComponent}
   </div>;
 }

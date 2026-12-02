@@ -55,12 +55,10 @@ import { useCharacterTeleport } from './useCharacterTeleport';
 import { FadingRing } from './FadingRing';
 import { PulseRing } from './PulseRing';
 
-import {
-  buildAnimationMap,
-  type AnimationMap,
-} from '@/libraries/utils/animation';
+import type { AnimationMap } from '@/libraries/utils/animation';
+import { prepareSceneClips } from '@/libraries/utils/sceneAnimationClips';
 
-import { loadAssignedCharacterAnimations, assignedAnimationMap } from '@/libraries/utils/assignedCharacterAnimations';
+import { loadAssignedCharacterAnimations } from '@/libraries/utils/assignedCharacterAnimations';
 
 import {
   planThreeDInteractionApproach,
@@ -312,7 +310,7 @@ void STATE_CLIPS;
 // ECCTRL ANIMATION STATE RESOLVER
 // ========================================================
 
-function createAnimationResolver():
+function createAnimationResolver(gait?: { current: 'RUN' | 'WALK' | null }):
   (
     ctx: EcctrlAnimationStateContext
   ) => EcctrlAnimationState {
@@ -349,9 +347,7 @@ function createAnimationResolver():
       }
 
       if (isMoving) {
-        return runActive
-          ? 'RUN'
-          : 'WALK';
+        return gait?.current ?? (runActive ? 'RUN' : 'WALK');
       }
 
       return 'IDLE';
@@ -615,50 +611,11 @@ function useCharacterModel(
             return;
           }
 
-          // ==================================================
-          // MERGE EMBEDDED + EXTERNAL CLIPS
-          // ==================================================
-
-          /**
-           * Use a case-insensitive map so duplicate logical
-           * animation names are resolved cleanly.
-           *
-           * External normalized clips are inserted second,
-           * so they override embedded clips with the same name.
-           */
-          const clipByName =
-            new Map<
-              string,
-              THREE.AnimationClip
-            >();
-
-          for (
-            const clip
-            of embeddedClips
-          ) {
-            if (externalLibrary.blocked.has(clip.name.toLowerCase())) continue;
-            clipByName.set(
-              clip.name.toLowerCase(),
-              clip
-            );
-          }
-
-          for (
-            const clip
-            of externalLibrary
-              .clips
-          ) {
-            if (externalLibrary.blocked.has(clip.name.toLowerCase())) continue;
-            clipByName.set(
-              clip.name.toLowerCase(),
-              clip
-            );
-          }
-
-          const clips =
-            Array.from(
-              clipByName.values()
-            );
+          const prepared = await prepareSceneClips(
+            loadedModel, embeddedClips, externalLibrary, character.model?.metadata?.animationMap, 'controlled',
+          );
+          if (cancelled) return;
+          const clips = Array.from(prepared.clips.values());
 
           // ==================================================
           // CREATE MIXER + ACTION LOOKUP
@@ -715,22 +672,7 @@ function useCharacterModel(
           // BUILD APP ANIMATION MAP
           // ==================================================
 
-          const overrides =
-            character.model
-              ?.metadata
-              ?.animationMap;
-
-          animMapRef.current =
-            buildAnimationMap(
-              clips.map(
-                (
-                  clip
-                ) =>
-                  clip.name
-              ),
-              overrides
-            );
-          animMapRef.current = assignedAnimationMap(animMapRef.current, externalLibrary.blocked, externalLibrary.assigned);
+          animMapRef.current = prepared.map;
           if (!cancelled) releaseAvailability = reportCharacterAnimationAvailability(character.id, character.model!.filePath, [...new Set([...DETAILS_ANIMATION_ACTIONS, ...actionsRef.current.keys()])].filter(action => actionsRef.current.has(action.toLowerCase())));
 
           // ==================================================
@@ -1251,7 +1193,8 @@ export function EcctrlCharacter({
   const taskLockedRef =
     useRef(false);
 
-  const stepNavigation = useCharacterNavigation({ markerId, targetMarkerId: navigationTargetMarkerId, controlled: isControlled, enabled: layerEnabled && characterVisualReady, taskLocked: taskLockedRef, clearance: CAPSULE_RADIUS + 0.5 });
+  const navigationGait = useRef<'RUN' | 'WALK' | null>(null);
+  const stepNavigation = useCharacterNavigation({ gait: navigationGait, markerId, targetMarkerId: navigationTargetMarkerId, controlled: isControlled, enabled: layerEnabled && characterVisualReady, taskLocked: taskLockedRef, clearance: CAPSULE_RADIUS + 0.5 });
   const [isAutoWalking, setIsAutoWalking] = useState(false);
   useEffect(() => {
     const onStatus = (event: Event) => {
@@ -2745,7 +2688,7 @@ export function EcctrlCharacter({
         }
         enabled={!usesShape && physicsEnabled}
         resolver={
-          createAnimationResolver()
+          createAnimationResolver(navigationGait)
         }
         onChange={
           handleAnimChange

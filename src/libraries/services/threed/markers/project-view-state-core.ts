@@ -31,7 +31,7 @@ export interface ProjectScenarioSelection {
   threedId?: number;
   name: string;
   threedName: string;
-  setup: { version: 1; kind: ProjectScenarioKind; environmentMarkerId: string | null; sensorGroupId: string | null } | null;
+  setup: { version: 1; kind: ProjectScenarioKind | 'outline'; environmentMarkerId: string | null; sensorGroupId: string | null } | null;
 }
 export interface ProjectScenarioGuideState {
   kind: ProjectScenarioKind;
@@ -329,7 +329,7 @@ function scenarioPanel(value: unknown): ProjectScenarioPanelState {
       if (!details || details.version !== 1) throw new ProjectViewStateError();
       setup = {
         version: 1,
-        kind: scenarioKind(details.kind),
+        kind: details.kind === 'outline' ? 'outline' : scenarioKind(details.kind),
         environmentMarkerId: details.environmentMarkerId === null ? null : boundedText(details.environmentMarkerId, 200),
         sensorGroupId: details.sensorGroupId === null ? null : boundedText(details.sensorGroupId, 200),
       };

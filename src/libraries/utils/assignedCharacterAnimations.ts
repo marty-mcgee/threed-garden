@@ -5,7 +5,36 @@ import { resolveAssignments, type Assignment } from '@/libraries/services/threed
 import { getExternalAnimationSourcesForModel, loadExternalCharacterAnimations } from './externalCharacterAnimations';
 import type { AnimationMap } from './animation';
 
-export type AssignedAnimationClip = { id: number; isActive: boolean; filePath: string; format: string; clipIndex: number };
+export async function ensureDistinctRun(
+  root: THREE.Object3D,
+  clips: Map<string, THREE.AnimationClip>,
+  mapping: AnimationMap,
+  assigned: Set<string>,
+) {
+  if (mapping.blockedActions?.has('run')) return;
+  const lookup = (key: string) => clips.get(mapping.resolve(key)?.toLowerCase() ?? '');
+  const run = lookup('run');
+  const walk = lookup('walk');
+  const sameMotion = run && walk && run.duration === walk.duration &&
+    run.tracks.length === walk.tracks.length && run.tracks.every((track, index) => {
+      const other = walk.tracks[index];
+      return track.name === other.name && track.values.length === other.values.length &&
+        track.values.every((value, i) => value === other.values[i]);
+    });
+  if (run && run !== walk && run !== lookup('idle') && !sameMotion) return;
+  // Only use the bundled motion on rigs with the matching leg and torso bones.
+  const required = ['Pelvis', 'spine_01', 'Thigh_L', 'Thigh_R', 'calf_l', 'calf_r', 'Foot_L', 'Foot_R'];
+  if (!required.every(name => root.getObjectByName(name)?.type === 'Bone')) return;
+  const library = await loadExternalCharacterAnimations([{ action: 'run', filePath: '/assets/animations/Running.fbx', loop: true }]);
+  const clip = library.clips[0]?.clone();
+  if (!clip) return;
+  clip.tracks = clip.tracks.filter(track => THREE.PropertyBinding.findNode(root, THREE.PropertyBinding.parseTrackName(track.name).nodeName));
+  clips.set('run', clip);
+  assigned.add('run');
+  return clip;
+}
+
+export type AssignedAnimationClip = { name?: string; id: number; isActive: boolean; filePath: string; format: string; clipIndex: number };
 export type CharacterAnimationMapping = { assignments: Assignment[]; inherited: Assignment[]; animations: AssignedAnimationClip[]; modelId: number | null; slots?: { actionKey: string; isActive: boolean }[] };
 async function mapping(target: string, targetId: number): Promise<CharacterAnimationMapping> {
   const response = await fetch(`/api/threed/animation-assignments?target=${target}&targetId=${targetId}`, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
@@ -62,7 +91,7 @@ export function assignedAnimationMap(base: AnimationMap, blocked: Set<string>, a
   return { ...base, blockedActions: blocked, resolve: action => blocked.has(action.toLowerCase()) ? null : assigned.has(action.toLowerCase()) ? base.clipNames.find(name => name.toLowerCase() === action.toLowerCase()) ?? null : base.resolve(action) };
 }
 
-export async function loadAssignedCharacterAnimations(characterId: number, modelId: number, modelName: string, filePath: string, root: THREE.Object3D, projectMapping?: CharacterAnimationMapping) {
+export async function loadAssignedCharacterAnimations(characterId: number, modelId: number, modelName: string, filePath: string, root: THREE.Object3D, projectMapping?: CharacterAnimationMapping, inspectionErrors?: Map<string, string>) {
   const own = projectMapping ?? await mapping('character', characterId);
   // Project instances may use a different Model from the reusable Character's default.
   const model = projectMapping || own.modelId === modelId ? null : await mapping('model', modelId);
@@ -97,6 +126,12 @@ export async function loadAssignedCharacterAnimations(characterId: number, model
       clips.push(clip); assigned.add(row.actionKey.toLowerCase());
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : 'Animation could not load';
+      // The editor must remain usable for repairing one failed mapping.
+      if (inspectionErrors) {
+        inspectionErrors.set(row.actionKey, reason);
+        blocked.add(row.actionKey.toLowerCase());
+        continue;
+      }
       throw new Error(`${action} — ${owner}, animation #${row.animationId}: ${reason}. Check ${location}.`, { cause });
     }
   }

@@ -75,6 +75,7 @@ import {
   type ThreeDPlantingOption,
   type ThreeDPlantingPlacementDraft,
 } from '@/components/map/panels/ThreeDPlantingPlacementPanel';
+import { ScenarioRunSlotProvider } from '@/components/map/panels/ScenarioRunSlot';
 import { ProjectScenariosPanel } from '@/components/map/panels/ProjectScenariosPanel';
 import type { ScenarioStartRequest } from '@/libraries/services/threed/scenario-core';
 import { THREED_SOCCER_KICK_RESULT_EVENT, type SoccerKickResult } from '@/libraries/services/threed/physics/soccer-kick-core';
@@ -3190,6 +3191,7 @@ function UnifiedMapPageInner() {
   return (
     <ProjectPresentationBoundary projectId={selectedProjectId} mapOnly={viewMode === '2d'}>
     <SceneMultimediaProvider projectId={selectedProjectId} initialWorkspace={savedMultimediaWorkspace} workspaceSavedAt={savedMultimediaWorkspace ? initialProjectViewState?.savedAt : undefined} onRegisterWorkspace={registerMultimediaWorkspace} onOpenProjectPreview={() => { setWeatherProjectId(null); setMultimediaProjectId(selectedProjectId); }}>
+    <ScenarioRunSlotProvider>
     <ProjectDetailsSections.Provider value={canEditProject ? { sections: designWorkspace.sections, change: (key, open) => changeArchitecture(draft => { const workspace = draft.workspace ?? defaultDesignWorkspace(); return { ...draft, workspace: { ...workspace, sections: { ...workspace.sections, [key]: open } } }; }) } : null}>
     <ProjectOverlayLayoutContext.Provider value={{ positions: overlayPositions, move: (id, position) => setOverlayPositions(current => ({ ...current, [id]: position })) }}>
       {ToastComponent}
@@ -4022,6 +4024,7 @@ function UnifiedMapPageInner() {
       
     </ProjectOverlayLayoutContext.Provider>
     </ProjectDetailsSections.Provider>
+    </ScenarioRunSlotProvider>
     </SceneMultimediaProvider>
     </ProjectPresentationBoundary>
   );

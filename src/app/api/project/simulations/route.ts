@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { auth } from '@/libraries/auth';
 import { db } from '@/libraries/db/client';
 import { projectAssets, projectThreed, projectThreedMarkers } from '@/libraries/schema/project';
@@ -14,6 +14,9 @@ import { IMPORTED_SENSOR_GROUP } from '@/libraries/services/threed/physics/senso
 import { defaultKickCollisionPoints } from '@/libraries/services/threed/physics/action-collision-core';
 import { isProjectModelMovableBall } from '@/libraries/services/threed/models/project-model-instance-core';
 
+import { activeSceneMarkerAsset, sceneSupportedSteps } from './read-scope';
+import { simulationPreviewFields, withSceneTargetNames, type PreviewRow } from './target-previews';
+
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
 
 /** Publication permits local execution of assigned active Soccer definitions, never owner CRUD/results. */
@@ -25,27 +28,24 @@ export async function GET(request: NextRequest) {
     const accessible = await readableProject(projectId, session?.user?.id);
     if (!accessible?.userId) return reply({ success: false, error: 'Project not found.' }, 404);
     const owner = accessible.userId, single = params.has('id');
+    const moduleId = params.has('threedId') ? simulationId(params.get('threedId'), 'ThreeD module ID') : null;
     if (params.has('scenarioId')) throw new SimulationInputError('Scenario filters are not supported for Simulations.');
     const offset = params.get('offset') ?? '0';
     if (!/^\d+$/.test(offset) || Number(offset) > 1_000_000) throw new SimulationInputError('Invalid pagination.');
     const where = and(eq(threedSimulations.userId, owner), eq(threedSimulations.projectId, projectId), eq(threedSimulations.isActive, true),
       eq(projectThreed.userId, owner), eq(projectThreed.isActive, true), eq(threed.userId, owner), eq(threed.isActive, true),
-      sql`jsonb_array_length(${threedSimulations.definition}->'steps') > 0 AND NOT EXISTS (
-        SELECT 1 FROM jsonb_array_elements(${threedSimulations.definition}->'steps') AS step
-        WHERE step->>'action' NOT IN ('runToTarget', 'kickBall', 'playMultimedia', 'pauseMultimedia', 'stopMultimedia', 'rewindMultimedia', 'nextTrack')
-          OR step->>'actorMarkerId' <> ${threedSimulations.definition}->'steps'->0->>'actorMarkerId'
-          OR step->>'targetMarkerId' <> ${threedSimulations.definition}->'steps'->0->>'targetMarkerId')
-        AND NOT (
-          EXISTS (SELECT 1 FROM jsonb_array_elements(${threedSimulations.definition}->'steps') AS step WHERE step->>'action' = 'kickBall')
-          AND EXISTS (SELECT 1 FROM jsonb_array_elements(${threedSimulations.definition}->'steps') AS step WHERE step->>'action' IN ('playMultimedia', 'pauseMultimedia', 'stopMultimedia', 'rewindMultimedia', 'nextTrack'))
-        )`,
-      single ? eq(threedSimulations.id, simulationId(params.get('id'), 'Simulation ID')) : undefined);
+      sceneSupportedSteps(),
+      single ? eq(threedSimulations.id, simulationId(params.get('id'), 'Simulation ID')) : undefined,
+      moduleId ? eq(threedSimulations.threedId, moduleId) : undefined);
     const query = (fields: Parameters<typeof db.select>[0]) => db.select(fields).from(threedSimulations)
       .innerJoin(projectThreed, and(eq(projectThreed.projectId, threedSimulations.projectId), eq(projectThreed.threedId, threedSimulations.threedId)))
       .innerJoin(threed, eq(threed.id, threedSimulations.threedId)).where(where);
     if (!single) {
-      const rows = await query({ id: threedSimulations.id, name: threedSimulations.name })
+      const page = (fields: Parameters<typeof db.select>[0]) => query(fields)
         .orderBy(asc(threedSimulations.name), asc(threedSimulations.id)).limit(25).offset(Number(offset));
+      const rows = params.get('includeTargets') === '1'
+        ? await withSceneTargetNames(await page(simulationPreviewFields) as PreviewRow[], owner, projectId)
+        : await page({ id: threedSimulations.id, name: threedSimulations.name, ...(moduleId && { threedId: threedSimulations.threedId }) });
       const [count] = await query({ total: sql<number>`count(*)` });
       return reply({ success: true, data: rows, pagination: { total: Number(count?.total ?? 0), limit: 25, offset: Number(offset) } });
     }
@@ -57,13 +57,7 @@ export async function GET(request: NextRequest) {
       { projectId, threedId: Number(row.threedId) });
     const markers = await db.select({ markerId: projectThreedMarkers.markerId, markerType: projectThreedMarkers.markerType,
       sourceAssetId: projectThreedMarkers.sourceAssetId, data: projectThreedMarkers.data, metadata: projectThreedMarkers.metadata, name: projectThreedMarkers.name }).from(projectThreedMarkers)
-      .innerJoin(projectAssets, and(eq(projectAssets.assetId, projectThreedMarkers.sourceAssetId), eq(projectAssets.projectId, projectId),
-        eq(projectAssets.moduleType, 'threed'), eq(projectAssets.moduleId, simulation.threedId), eq(projectAssets.userId, owner), eq(projectAssets.isActive, true),
-        or(and(eq(projectThreedMarkers.markerType, 'characters'), eq(projectAssets.assetType, 'threed_characters')),
-          and(eq(projectThreedMarkers.markerType, 'models'), eq(projectAssets.assetType, 'threed_models')),
-          and(eq(projectThreedMarkers.markerType, 'beds'), eq(projectAssets.assetType, 'threed_beds')),
-          and(eq(projectThreedMarkers.markerType, 'farmbots'), eq(projectAssets.assetType, 'threed_farmbots')),
-          and(eq(projectThreedMarkers.markerType, 'plantings'), eq(projectAssets.assetType, 'threed_plantings')))))
+      .innerJoin(projectAssets, activeSceneMarkerAsset(owner, projectId))
       .where(and(eq(projectThreedMarkers.userId, owner), eq(projectThreedMarkers.projectId, projectId), eq(projectThreedMarkers.threedId, simulation.threedId), eq(projectThreedMarkers.isActive, true)));
     const first = simulation.definition.steps[0];
     if (isMultimediaSimulation(simulation.definition)) {

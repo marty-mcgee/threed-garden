@@ -17,13 +17,14 @@ import { ModelAnimationAssignments } from '@/components/admin/threed/animations/
 import { Suspense, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ThreeDModelFilesCRUD } from './ThreeDModelFilesCRUD';
-import { useModelEditorTabs } from './use-model-editor-tabs';
+import { modelEditorTab, useModelEditorTabs } from './use-model-editor-tabs';
 import {
   Check,
   X,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  ArrowLeft,
   Plus,
   SquarePen,
   Trash2,
@@ -182,7 +183,7 @@ function ThreeDModelsCRUDContent({ onModuleUpdate, scrollRecords = false, syncLi
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [animationModel, setAnimationModel] = useState<Model | null>(null);
+  const [assignmentState, setAssignmentState] = useState({ dirty: false, busy: false });
   const [editingModel, setEditingModel] = useState<Model | null>(null);
   const [linkedModelError, setLinkedModelError] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -216,9 +217,9 @@ function ThreeDModelsCRUDContent({ onModuleUpdate, scrollRecords = false, syncLi
   const [detailsRefreshError, setDetailsRefreshError] = useState('');
   const refreshLock = useRef(false);
   const dirty = view === 'edit' && Boolean(editingModel) && (JSON.stringify(formData) !== savedForm || Boolean(pendingPrimaryFile));
+  const operationBusy = isSubmitting || uploadingPrimary || uploadingThumbnail || filesBusy || assignmentState.busy || exportOpen || stlImportOpen || refreshingDetails;
   const tabs = useModelEditorTabs({
-    enabled: view === 'edit', dirty,
-    busy: isSubmitting || uploadingPrimary || uploadingThumbnail || filesBusy || exportOpen || refreshingDetails,
+    enabled: view === 'edit', dirty, animationsDirty: assignmentState.dirty, busy: operationBusy,
     save: handleUpdate,
     discard: async () => {
       if (!editingModel) return false;
@@ -229,7 +230,8 @@ function ThreeDModelsCRUDContent({ onModuleUpdate, scrollRecords = false, syncLi
     refresh: refreshDetails,
   });
   useEffect(() => {
-    if (view === 'edit' && tabs.tab === 'files') setDetailsReady(false);
+    if (view === 'edit' && tabs.tab !== 'details') setDetailsReady(false);
+    if (tabs.tab !== 'animations') setAssignmentState(current => current.dirty ? { dirty: false, busy: false } : current);
   }, [view, tabs.tab]);
   const importerPreviewModel = useMemo<ModelData | null>(() => {
     if (!formData.modelType) return null;
@@ -610,7 +612,8 @@ function ThreeDModelsCRUDContent({ onModuleUpdate, scrollRecords = false, syncLi
   }
 
   async function leaveForm(destination = "/admin/threed/models") {
-    if (isSubmitting || uploadingPrimary || uploadingThumbnail || filesBusy || exportOpen || refreshingDetails) return;
+    if (operationBusy || tabs.transitioning) return;
+    if (tabs.tab === 'animations' && assignmentState.dirty && !confirm("Discard unsaved Model animation mappings and return to Models?")) return;
     if (dirty && !confirm("Leave Edit Model and discard unsaved Details changes? Saved Files changes remain saved.")) return;
     if (pendingPrimaryFile && !(await discardPendingPrimaryUpload(pendingPrimaryFile))) return;
     router.push(destination);
@@ -642,29 +645,37 @@ function ThreeDModelsCRUDContent({ onModuleUpdate, scrollRecords = false, syncLi
   const reportFilesBusy = useCallback((value: boolean) => setFilesBusy(value), []);
 
   if (view !== "list") {
-    const busy = isSubmitting || uploadingPrimary || uploadingThumbnail || filesBusy || exportOpen || stlImportOpen || refreshingDetails || tabs.transitioning;
+    const busy = operationBusy || tabs.transitioning;
+    const leavingAnimations = tabs.tab === 'animations';
     return (
       <div className="model-editor-surface flex h-full min-h-0 min-w-0 flex-col gap-2">
         {ToastComponent}
-        <Tabs value={view === 'edit' ? tabs.tab : 'details'} onValueChange={value => tabs.requestTab(value === 'files' ? 'files' : 'details')} activationMode="manual" className="min-h-0 flex-1">
-        <AdminWorkspaceHeader iconColor="blue" className="shrink-0" icon={Box} title={view === "create" ? "Add Model" : "Edit Model"}
-          description={view === "create" ? "Create a reusable ThreeD Model" : "Model #" + linkedModelId + " · Reusable Model details"}>
+        <Tabs value={view === 'edit' ? tabs.tab : 'details'} onValueChange={value => tabs.requestTab(modelEditorTab(value))} activationMode="manual" className="min-h-0 min-w-0 flex-1">
+        <AdminWorkspaceHeader iconColor="blue" showModuleAlbums={false} className="shrink-0" icon={Box} title={view === "create" ? "Add Model" : "Edit Model"}
+          description={view === "create" ? "Create a reusable ThreeD Model" : "Model #" + linkedModelId + " · Reusable Model workspace"}>
           {view === "edit" && editingModel && <DuplicateSavedObject kind="model" sourceId={editingModel.id} disabled={busy || refreshingDetails} />}
           {editingModel && <span className="min-w-0 truncate text-xs text-muted-foreground" title={editingModel.modelName}>{editingModel.modelName} <Badge variant="outline">Model #{editingModel.id}</Badge></span>}
-          {<Badge variant="outline" className="text-[10px]">{tabs.tab === 'files' ? editingModel?.modelType : formData.modelType || 'Choose a type'}</Badge>}
-          {view === 'edit' && <TabsList className="shrink-0" aria-label="Model workspace"><TabsTrigger value="details" disabled={busy || !editingModel}>Details</TabsTrigger><TabsTrigger value="files" disabled={busy || !editingModel}>Files</TabsTrigger></TabsList>}
+          <Badge variant="outline" className="text-[10px]">{tabs.tab === 'details' ? formData.modelType || 'Choose a type' : editingModel?.modelType}</Badge>
+          {view === 'edit' && <TabsList className="shrink-0" aria-label="Model workspace">
+            <TabsTrigger value="details" disabled={busy || !editingModel}>Details</TabsTrigger>
+            <TabsTrigger value="files" disabled={busy || !editingModel}>Files</TabsTrigger>
+            <TabsTrigger value="animations" disabled={busy || !editingModel}>Animations</TabsTrigger>
+          </TabsList>}
           {view === 'edit' && <span ref={setFilesHeaderContainer} className={tabs.tab === 'files' ? "inline-flex items-center gap-2 text-[10px] text-muted-foreground" : "hidden"} />}
+          {view === 'edit' && <Button type="button" variant="outline" size="sm" className="ml-auto h-7 gap-1.5 text-xs" aria-label="Back to Models" disabled={busy} onClick={() => void leaveForm()}>
+            <ArrowLeft aria-hidden="true" className="size-3.5" />Models
+          </Button>}
         </AdminWorkspaceHeader>
         {primaryUploadNotice && <div role="status" className="flex items-center gap-2 rounded border p-2 text-xs">
           <span>{primaryUploadNotice}</span>{uploadingPrimary && primaryCanCancel && <Button type="button" variant="outline" size="sm" onClick={() => primaryUploadAbort.current?.abort()}>Cancel upload</Button>}
         </div>}
 
           {tabs.notice && <p role="status" className="text-sm text-muted-foreground">{tabs.notice}</p>}
+          {linkedModelError && <p role="alert" className="text-destructive">{linkedModelError}</p>}
+          {view === 'edit' && !editingModel && !linkedModelError && <p role="status">Loading Model…</p>}
           <TabsContent value="details" forceMount hidden={view === 'edit' && tabs.tab !== 'details'} className="min-h-0 min-w-0 flex flex-1 flex-col gap-2 data-[state=inactive]:hidden">
             <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain py-1 pr-1">
-              {linkedModelError ? <p role="alert" className="text-destructive">{linkedModelError}</p>
-                : view === "edit" && !editingModel ? <p role="status">Loading Model…</p>
-                : (
+              {(view === "create" || editingModel) && (
                   <div className="grid min-h-0 min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(400px,0.85fr)]">
                     <section aria-label="Model draft preview" tabIndex={0} className="model-details-preview min-w-0 self-start">
                       <ThreeDModelAssetPreview
@@ -740,12 +751,26 @@ function ThreeDModelsCRUDContent({ onModuleUpdate, scrollRecords = false, syncLi
             </div>
             <div ref={setFilesStatusContainer} className="shrink-0" />
           </TabsContent>}
+          {view === 'edit' && editingModel && tabs.tab === 'animations' && (
+            <TabsContent value="animations" inert={tabs.transitioning} className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+              <ModelAnimationAssignments key={editingModel.id} modelId={editingModel.id} onStateChange={setAssignmentState} />
+            </TabsContent>
+          )}
         </Tabs>
         <Dialog open={tabs.pending !== null} onOpenChange={open => { if (!open && !busy) void tabs.resolve('stay'); }}>
           <DialogContent showCloseButton={!busy}>
-            <DialogHeader><DialogTitle>Unsaved Model changes</DialogTitle><DialogDescription>Save or discard your Details changes before opening Files. Saved uploads remain saved.</DialogDescription></DialogHeader>
-            {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
-            <DialogFooter><Button variant="outline" disabled={busy} onClick={() => void tabs.resolve('stay')}>Stay</Button><Button variant="outline" disabled={busy} onClick={() => void tabs.resolve('discard')}>Discard Changes</Button><Button variant="success" disabled={busy || !detailsReady} onClick={() => void tabs.resolve('save')}>{busy ? 'Saving…' : 'Save Changes'}</Button></DialogFooter>
+            <DialogHeader>
+              <DialogTitle>{leavingAnimations ? 'Unsaved Model animation mappings' : 'Unsaved Model changes'}</DialogTitle>
+              <DialogDescription>{leavingAnimations
+                ? 'Stay to use Save to Model for each edited Action, or discard the unsaved mappings and switch tabs.'
+                : `Save or discard your Details changes before opening ${tabs.pending === 'animations' ? 'Animations' : 'Files'}. Saved uploads remain saved.`}</DialogDescription>
+            </DialogHeader>
+            {!leavingAnimations && formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
+            <DialogFooter>
+              <Button variant="outline" disabled={busy} onClick={() => void tabs.resolve('stay')}>Stay</Button>
+              <Button variant="outline" disabled={busy} onClick={() => void tabs.resolve('discard')}>Discard Changes</Button>
+              {!leavingAnimations && <Button variant="success" disabled={busy || !detailsReady} onClick={() => void tabs.resolve('save')}>{busy ? 'Saving…' : 'Save Changes'}</Button>}
+            </DialogFooter>
           </DialogContent>
         </Dialog>
       </div>
@@ -918,10 +943,12 @@ function ThreeDModelsCRUDContent({ onModuleUpdate, scrollRecords = false, syncLi
                             <Files aria-hidden="true" className="h-4 w-4" />
                           </Link>
                         </Button>
-                        <Button type="button" variant="ghost" size="icon"
-                          className="h-8 w-8 text-muted-foreground hover:bg-violet-500/10 hover:text-violet-700 focus-visible:bg-violet-500/10 focus-visible:text-violet-700 dark:hover:text-violet-400 dark:focus-visible:text-violet-400"
-                          disabled={deleting || loading} onClick={() => setAnimationModel(model)} title={`Animations & Preview for ${model.modelName}`} aria-label={`Animations & Preview for ${model.modelName}`}>
-                          <Clapperboard aria-hidden="true" className="h-4 w-4" />
+                        <Button asChild variant="ghost" size="icon"
+                          className="h-8 w-8 text-muted-foreground hover:bg-violet-500/10 hover:text-violet-700 focus-visible:bg-violet-500/10 focus-visible:text-violet-700 dark:hover:text-violet-400 dark:focus-visible:text-violet-400">
+                          <Link href={`/admin/threed/models/${model.id}?tab=animations`} title={`Animation defaults for ${model.modelName}`} aria-label={`Animation defaults for ${model.modelName}`}
+                            aria-disabled={deleting || loading} onClick={event => { if (deleting || loading) event.preventDefault(); }}>
+                            <Clapperboard aria-hidden="true" className="h-4 w-4" />
+                          </Link>
                         </Button>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
@@ -959,12 +986,6 @@ function ThreeDModelsCRUDContent({ onModuleUpdate, scrollRecords = false, syncLi
         </div>
       )}
 
-      <Dialog open={!!animationModel} onOpenChange={open => !open && setAnimationModel(null)}>
-        <DialogContent className="flex h-[90dvh] w-[calc(100%-2rem)] min-w-0 flex-col overflow-hidden sm:max-w-7xl">
-          <DialogHeader className="shrink-0 pr-8"><DialogTitle>Animations & Preview — {animationModel?.modelName}</DialogTitle></DialogHeader>
-          {animationModel && <ModelAnimationAssignments key={animationModel.id} modelId={animationModel.id} />}
-        </DialogContent>
-      </Dialog>
 
       {bulkCategoryTargets && <BulkModelCategoriesDialog targets={bulkCategoryTargets} categories={categories} onClose={() => setBulkCategoryTargets(null)} onComplete={async result => {
         showToast(`${result.updated} of ${bulkCategoryTargets.length} Models updated.${result.failures.length ? ` ${result.failures.join(' · ')}` : ''}`, result.failures.length ? 'error' : 'success');

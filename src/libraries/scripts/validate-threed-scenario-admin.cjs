@@ -15,10 +15,16 @@ for (const bad of [{ ...valid, name: '' }, { ...valid, slug: '../soccer' }, { ..
 const setup = { version: 1, kind: 'soccer', environmentMarkerId: 'models-51', sensorGroupId: 'group_1' };
 assert.deepEqual(input.parseScenarioSetup(setup), setup);
 assert.equal(input.parseScenarioSetup(null), null);
+const sequence = { version: 1, kind: 'outline', environmentMarkerId: null, sensorGroupId: null, simulationIds: [8, 7, 8] };
+assert.deepEqual(input.parseScenarioSetup(sequence).simulationIds, [8, 7, 8]);
+for (const ids of [[], [0], ['7'], Array(101).fill(7)]) {
+  assert.throws(() => input.parseScenarioSetup({ ...sequence, simulationIds: ids }), input.ScenarioInputError);
+}
+assert.throws(() => input.parseScenarioSetup({ ...sequence, environmentMarkerId: 'models-1' }), input.ScenarioInputError);
 for (const bad of [{ ...setup, version: 2 }, { ...setup, environmentMarkerId: '../wrong' }, { ...setup, kind: 'farming' }, { ...setup, sensorGroupId: 'bad/group' }]) assert.throws(() => input.parseScenarioSetup(bad), input.ScenarioInputError);
 for (const query of ['limit=0', 'limit=101', 'offset=-1', 'sort=sql', 'direction=sideways', 'projectId=no', 'isActive=yes']) assert.throws(() => input.scenarioListQuery(new URLSearchParams(query)), input.ScenarioInputError);
-const schema = Object.fromEntries(['threedScenarios', 'project', 'projectThreed', 'projectAssets', 'projectThreedMarkers', 'threed'].map(name => [name, new Proxy({}, { get: (_, column) => `${name}.${column}` })]));
-const orm = Object.fromEntries(['and', 'asc', 'desc', 'eq', 'ilike', 'or'].map(name => [name, (...args) => ({ name, args })]));
+const schema = Object.fromEntries(['threedScenarios', 'threedSimulations', 'project', 'projectThreed', 'projectAssets', 'projectThreedMarkers', 'threed'].map(name => [name, new Proxy({}, { get: (_, column) => `${name}.${column}` })]));
+const orm = Object.fromEntries(['and', 'asc', 'desc', 'eq', 'ilike', 'inArray', 'or'].map(name => [name, (...args) => ({ name, args })]));
 orm.sql = (strings, ...args) => ({ strings: [...strings], args });
 let queue = [], queries = [], signedIn = true;
 const db = {};
@@ -35,6 +41,49 @@ const api = load('src/app/api/threed/scenarios/route.ts', {
   '@/libraries/services/threed/scenarios/scenario-input': input, 'drizzle-orm': orm,
   '@/libraries/services/threed/physics/sensor-group-core': { readSensorGroups: groups => groups },
   '@/libraries/services/threed/physics/sensor-legacy-compat': { IMPORTED_SENSOR_GROUP: { id: 'imported', name: 'Imported' } },
+});
+let accessible = null;
+const readScope = load('src/app/api/project/simulations/read-scope.ts', {
+  'drizzle-orm': orm,
+  '@/libraries/schema/project': schema,
+  '@/libraries/schema/threed': schema,
+});
+const targetPreviews = load('src/app/api/project/simulations/target-previews.ts', {
+  'drizzle-orm': orm,
+  '@/libraries/db/client': { db },
+  '@/libraries/schema/project': schema,
+  '@/libraries/schema/threed': schema,
+  './read-scope': readScope,
+});
+const projectReadMocks = {
+  'next/server': { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } },
+  'drizzle-orm': orm,
+  '@/libraries/auth': { auth: async () => signedIn ? { user: { id: 'owner' } } : null },
+  '@/libraries/db/client': { db },
+  '@/libraries/schema/project': schema,
+  '@/libraries/schema/threed': schema,
+  '@/libraries/services/project/read-access': { readableProject: async () => accessible },
+  '../simulations/read-scope': readScope,
+  '@/libraries/services/threed/scenarios/scenario-input': input,
+};
+const sequenceList = load('src/app/api/project/simulation-sequences/route.ts', {
+  ...projectReadMocks,
+  '../simulations/target-previews': targetPreviews,
+});
+const catalog = load('src/app/api/project/simulations/route.ts', {
+  ...projectReadMocks,
+  './read-scope': readScope,
+  './target-previews': targetPreviews,
+  '@/libraries/services/threed/simulations/simulation-input': {
+    simulationId: input.positiveId,
+    SimulationInputError: input.ScenarioInputError,
+  },
+  '@/libraries/services/threed/simulations/multimedia-simulation': {},
+  '@/libraries/services/threed/multimedia/scene-multimedia-read': { SceneMultimediaReadError: class extends Error {} },
+  '@/libraries/services/threed/physics/sensor-group-core': { SensorGroupInputError: class extends Error {} },
+  '@/libraries/services/threed/physics/sensor-legacy-compat': {},
+  '@/libraries/services/threed/physics/action-collision-core': {},
+  '@/libraries/services/threed/models/project-model-instance-core': {},
 });
 const request = (query = '') => ({ url: `http://localhost/api/threed/scenarios${query}`, json: async () => ({ ...valid, projectId: 15, threedId: 1, id: 9 }) });
 async function run(method, query, responses) { queue = [...responses]; queries = []; const response = await api[method](request(query)); assert.equal(queue.length, 0); return response; }
@@ -59,6 +108,14 @@ async function run(method, query, responses) { queue = [...responses]; queries =
   const created = await run('POST', '', [[{ id: 1 }], [{ id: 9 }]]);
   assert.equal(created.status, 201); assert.equal(queries[1].values[0][0].userId, 'owner'); assert.equal(queries[1].values[0][0].setup, null);
   const configured = { ...valid, projectId: 15, threedId: 1, setup };
+  const sequenceRequest = { json: async () => ({ ...configured, setup: sequence }) };
+  queue = [[{ id: 1 }], [{ id: 7 }]]; queries = [];
+  assert.equal((await api.POST(sequenceRequest)).status, 400, 'Reject missing, inactive or out-of-scope members.');
+  assert.deepEqual(queries[1].where[0][0].args.map(condition => condition.args[0]),
+    ['threedSimulations.userId', 'threedSimulations.projectId', 'threedSimulations.threedId', 'threedSimulations.isActive', 'threedSimulations.id']);
+  queue = [[{ id: 1 }], [{ id: 7 }, { id: 8 }], [{ id: 9, setup: sequence }]]; queries = [];
+  assert.equal((await api.POST(sequenceRequest)).status, 201);
+  assert.deepEqual(queries.at(-1).values[0][0].setup.simulationIds, [8, 7, 8], 'Preserve order and intentional repeats.');
   const configuredRequest = { url: 'http://localhost/api/threed/scenarios', json: async () => configured };
   queue = [[{ id: 1 }], [], []]; queries = [];
   const rejectedModel = await api.POST(configuredRequest);
@@ -77,5 +134,65 @@ async function run(method, query, responses) { queue = [...responses]; queries =
   assert.equal((await run('DELETE', '?id=9', [[]])).status, 404);
   assert.equal((await run('DELETE', '?id=9', [[{ id: 9 }]])).status, 200);
   assert.equal(queries[0].where[0][0].args[1].args[1], 'owner');
+  queries = []; queue = [];
+  assert.equal((await sequenceList.GET(request('?projectId=bad'))).status, 400);
+  assert.equal((await sequenceList.GET(request('?projectId=21'))).status, 404);
+  assert.equal(queries.length, 0, 'Unavailable Projects do not reveal Sequence definitions');
+  accessible = { userId: 'owner' };
+  const summary = { id: 9, name: 'Field practice', threedId: 1, simulationIds: [8, 7, 8, 11, 12] };
+  const second = { id: 10, name: 'Other field', threedId: 2, simulationIds: [12] };
+  queue = [[summary, second], [
+    { id: 7, threedId: 1, name: 'Second kick', targetMarkerId: 'missing-ball' },
+    { id: 8, threedId: 1, name: 'First kick', targetMarkerId: 'ball' },
+    { id: 12, threedId: 2, name: 'Other kick', targetMarkerId: 'ball' },
+  ], [
+    { id: 'ball', threedId: 1, name: 'Soccer Ball: Generic 1k' },
+    { id: 'ball', threedId: 2, name: 'Other ball' },
+  ]];
+  const listedSequences = await sequenceList.GET(request('?projectId=21'));
+  const data = JSON.parse(JSON.stringify(listedSequences.body.data));
+  const kick = { id: 8, name: 'First kick', targetMarkerId: 'ball', targetName: 'Soccer Ball: Generic 1k' };
+  assert.deepEqual(data[0].members, [
+    kick,
+    { id: 7, name: 'Second kick', targetMarkerId: null, targetName: null },
+    kick,
+    { id: 11, name: null, targetMarkerId: null, targetName: null },
+    { id: 12, name: null, targetMarkerId: null, targetName: null },
+  ]);
+  assert.deepEqual(data[1].members, [{ id: 12, name: 'Other kick', targetMarkerId: 'ball', targetName: 'Other ball' }]);
+  assert.deepEqual(Object.keys(data[0]).sort(), ['id', 'members', 'name', 'simulationIds']);
+  assert.deepEqual(Object.keys(queries[1].args[0]).sort(), ['id', 'name', 'targetMarkerId', 'threedId']);
+  assert.match(queries[1].args[0].targetMarkerId.strings.join(''), /'steps'->0->>'targetMarkerId'/);
+  assert.deepEqual(Object.keys(queries[2].args[0]).sort(), ['id', 'name', 'threedId']);
+  assert.equal(queries[2].innerJoin[0][0], schema.projectAssets);
+  assert.deepEqual(queries[1].where[0][0].args.slice(0, 3).map(rule => Array.from(rule.args)), [
+    ['threedSimulations.projectId', 21], ['threedSimulations.userId', 'owner'], ['threedSimulations.isActive', true],
+  ]);
+  assert.deepEqual(queries[2].where[0][0].args.slice(0, 3).map(rule => Array.from(rule.args)), [
+    ['projectThreedMarkers.projectId', 21], ['projectThreedMarkers.userId', 'owner'], ['projectThreedMarkers.isActive', true],
+  ]);
+  assert.deepEqual(queries[0].where[0][0].args.slice(0, 7).map(rule => Array.from(rule.args)), [
+    ['threedScenarios.projectId', 21], ['threedScenarios.userId', 'owner'], ['threedScenarios.isActive', true],
+    ['projectThreed.userId', 'owner'], ['projectThreed.isActive', true], ['threed.userId', 'owner'], ['threed.isActive', true],
+  ]);
+  const catalogRequest = request('?projectId=21&includeTargets=1&threedId=1&offset=25');
+  queue = [[
+    { id: 7, name: 'Missing target', threedId: 1, targetMarkerId: 'missing-ball' },
+    { id: 8, name: 'Kick', threedId: 1, targetMarkerId: 'ball' },
+  ], [{ id: 'ball', threedId: 1, name: 'Soccer Ball: Generic 1k' }], [{ total: 27 }]];
+  queries = [];
+  const page = await catalog.GET(catalogRequest);
+  assert.equal(page.status, 200);
+  assert.deepEqual(JSON.parse(JSON.stringify(page.body.data)), [
+    { id: 7, name: 'Missing target', threedId: 1, targetName: null, targetMarkerId: null },
+    { ...kick, name: 'Kick', threedId: 1 },
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(page.body.pagination)), { total: 27, limit: 25, offset: 25 });
+  assert.equal(queries[0].offset[0][0], 25);
+  assert.deepEqual(queries[0].where, queries[2].where);
+  assert.deepEqual(Array.from(queries[0].where[0][0].args.at(-1).args), ['threedSimulations.threedId', 1]);
+  accessible = null; queries = []; queue = [];
+  assert.equal((await catalog.GET(catalogRequest)).status, 404);
+  assert.equal(queries.length, 0);
   console.log('PASS: Scenario input bounds, setup parser, authorized list/count/sort, assignment-gated create, owner-scoped update/delete');
 })().catch(error => { console.error(error); process.exitCode = 1; });

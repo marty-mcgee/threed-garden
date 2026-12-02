@@ -159,27 +159,6 @@ export async function duplicateProjectGraph(tx: Transaction, owner: string, sour
   await copyGroups(tx, source.id, destination, architecture, markers.models, draft?.groups);
   await copyTerrain(tx, owner, source.id, destination, assignments, draft?.terrain);
   const groundMaps = await copyGroundMap(tx, owner, source.id, destination);
-  const scenarioIds = new Map<number, number>();
-  const scenarios = await tx.select().from(threedScenarios)
-    .where(and(eq(threedScenarios.projectId, source.id), eq(threedScenarios.userId, owner)));
-  for (const { id, createdAt, updatedAt, ...scenario } of scenarios) {
-    let setup;
-    try {
-      setup = parseScenarioSetup(scenario.setup);
-    } catch {
-      throw new ProjectConfigurationConflict(`Review the saved setup for Scenario “${scenario.name}” before duplicating this Project.`);
-    }
-    if (setup?.environmentMarkerId && !markers.keys.has(setup.environmentMarkerId)) {
-      throw new ProjectConfigurationConflict('A Scenario environment marker is missing. Review the Scenario before duplicating.');
-    }
-    const [saved] = await tx.insert(threedScenarios).values({
-      ...scenario,
-      projectId: destination,
-      threedId: await assignments.resolveModule(scenario.threedId),
-      setup,
-    }).returning({ id: threedScenarios.id });
-    scenarioIds.set(id, saved.id);
-  }
   const simulations = await tx.select().from(threedSimulations)
     .where(and(eq(threedSimulations.projectId, source.id), eq(threedSimulations.userId, owner)));
   const simulationIds = new Map<number, number>();
@@ -200,6 +179,34 @@ export async function duplicateProjectGraph(tx: Transaction, owner: string, sour
       definition: copySimulationDefinition(definition, markers.markerIds),
     }).returning({ id: threedSimulations.id });
     simulationIds.set(id, saved.id);
+  }
+  const scenarioIds = new Map<number, number>();
+  const scenarios = await tx.select().from(threedScenarios)
+    .where(and(eq(threedScenarios.projectId, source.id), eq(threedScenarios.userId, owner)));
+  for (const { id, createdAt, updatedAt, ...scenario } of scenarios) {
+    let setup;
+    try {
+      setup = parseScenarioSetup(scenario.setup);
+    } catch {
+      throw new ProjectConfigurationConflict(`Review the saved setup for Scenario “${scenario.name}” before duplicating this Project.`);
+    }
+    if (setup?.environmentMarkerId && !markers.keys.has(setup.environmentMarkerId)) {
+      throw new ProjectConfigurationConflict('A Scenario environment marker is missing. Review the Scenario before duplicating.');
+    }
+    if (setup?.simulationIds) {
+      setup = { ...setup, simulationIds: setup.simulationIds.map(sourceId => {
+        const copiedId = simulationIds.get(sourceId);
+        if (!copiedId) throw new ProjectConfigurationConflict(`Review the missing Simulation in Scenario “${scenario.name}” before duplicating this Project.`);
+        return copiedId;
+      }) };
+    }
+    const [saved] = await tx.insert(threedScenarios).values({
+      ...scenario,
+      projectId: destination,
+      threedId: await assignments.resolveModule(scenario.threedId),
+      setup,
+    }).returning({ id: threedScenarios.id });
+    scenarioIds.set(id, saved.id);
   }
   const config = (source.config ?? {}) as Record<string, unknown>;
   let view = draft?.viewState;

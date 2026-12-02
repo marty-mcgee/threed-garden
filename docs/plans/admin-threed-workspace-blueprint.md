@@ -6,6 +6,10 @@ The standalone Model, Character and Terrain edit routes share the [saved-record 
 
 The Admin Blueprint started with the Models workspace in v0.19.12. The [original ThreeD rollout](v0.19.13.md) established the shared presentation. The current plan extends those conventions across the four Top Modules page by page.
 
+## Character animation mappings
+
+The Models catalog opens the Animations tab of the Edit Model workspace at `/admin/threed/models/[id]?tab=animations`. Details, Files and Animations share the owner-checked parent and guarded tab navigation. The mapping list scrolls beside the rig preview on wide screens. **Save to Model** writes a shared default for one action. **Characters → Animations & Preview** links to that Model and uses **Save to Character** for individual overrides. Both show mapping priority, loaded clip results and preset inclusion per action. The controlled and autonomous checks share Scene clip preparation. Draft and resolved previews use the existing isolated rig and per-action Save. See [Inspect and copy Character animation mappings](../users/ADMIN_GUIDE.md#inspect-and-copy-character-animation-mappings).
+
 ## Current page audit
 
 The November 20 [Admin page audit and Blueprint recommendations](admin-page-blueprint-audit.md) maps all 48 ThreeD routes and the 40 peer-Module and shared Admin routes. Use the [ThreeD route inventory](admin-page-blueprint-audit.md#threed-route-inventory) to find examples of ranked lists, parent-scoped editors, relationship pickers, specialized authoring tools and read-only reports. The [follow-up table](admin-page-blueprint-audit.md#first-follow-ups-to-verify) pairs each observed gap with a concrete verification case.

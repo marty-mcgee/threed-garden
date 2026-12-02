@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-Marty confirmed [v0.39.0 - ThreeD Visuals: Wall and Stair Editing](docs/releases/v0.39.0.md#production-status) reached production. The [v0.39.1 candidate](docs/releases/v0.39.1.md) improves the existing Character animation preview.
+Marty accepted the Project 21 Scenario sequence and Model animation editor and selected [v0.40.0 - ThreeD Scenario Sequences and Animation Mappings](docs/releases/v0.40.0.md) for release. Validation passed and the candidate is ready for manual publication and deployment. Scenarios replay ordered Simulations. Edit Model → Animations manages shared defaults alongside Character overrides. No migration is required.
+
+Marty confirmed [v0.39.0 - ThreeD Visuals: Wall and Stair Editing](docs/releases/v0.39.0.md#production-status) reached production. GitHub verified [v0.39.1](docs/releases/v0.39.1.md#production-status) in Production at commit d69614be.
 
 Marty confirmed production release of [v0.38.18 - README Updates and ThreeD Learn Documentation](docs/releases/v0.38.18.md), the final planned patch in the v0.38.x series. The README and Learn landing page link to the illustrated Deck and Railing walkthrough. The preceding [v0.38.17 checkpoint](docs/releases/v0.38.17.md) was committed at `1d61a10d`. Marty confirmed the Design v18 migration.
 
