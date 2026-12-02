@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-Marty accepted the Project 21 Scenario sequence and Model animation editor and selected [v0.40.0 - ThreeD Scenario Sequences and Animation Mappings](docs/releases/v0.40.0.md) for release. Validation passed and the candidate is ready for manual publication and deployment. Scenarios replay ordered Simulations. Edit Model → Animations manages shared defaults alongside Character overrides. No migration is required.
+The local pre-release [v0.40.1 - ThreeD README with Project and Multimedia Screenshots](docs/releases/v0.40.1.md) includes Marty’s three approved screenshots. The README shows Project 20’s Design workspace, Project 21’s six-Simulation Scenario and the Dashboard Multimedia player. Ready for manual publication.
+
+Marty accepted the Scenario sequence and Model animation editor. GitHub verified [v0.40.0](docs/releases/v0.40.0.md#production-status) in Production and GitHub Releases at `e84fa923` on December 2, 2026.
 
 Marty confirmed [v0.39.0 - ThreeD Visuals: Wall and Stair Editing](docs/releases/v0.39.0.md#production-status) reached production. GitHub verified [v0.39.1](docs/releases/v0.39.1.md#production-status) in Production at commit d69614be.
 

@@ -1,6 +1,6 @@
 # 🥕 ThreeD App
 
-Draw walls, floors and roofs on the 2D Design Canvas and see them in the 3D Scene. Use reference photos while you draw, place reusable Models, and save a new version to explore another layout. Try [ThreeD App](https://threedgarden.com/) or follow the [first Project guide](docs/users/GETTING_STARTED.md).
+Design a space in 2D, explore it in 3D and put its Characters in motion. In [ThreeD App](https://threedgarden.com/), a Project brings your plan, reusable Models and interactive Scene together. Draw a house from a reference plan, lay out a garden or run a sequence of soccer drills.
 
 [![Repository validation](https://github.com/marty-mcgee/threed-garden/actions/workflows/validation.yml/badge.svg?branch=main)](https://github.com/marty-mcgee/threed-garden/actions/workflows/validation.yml)
 ![License: MIT](https://img.shields.io/badge/License-MIT-22c55e)
@@ -8,15 +8,29 @@ Draw walls, floors and roofs on the 2D Design Canvas and see them in the 3D Scen
 ![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)
 ![Three.js](https://img.shields.io/badge/Three.js-111827?logo=threedotjs&logoColor=white)
 
-**[🎮 Explore the demo](https://threedgarden.com/#garden-demo)** · **[📚 Learn ThreeD](https://threedgarden.com/learn)** · **[🚀 Create your first Project](https://threedgarden.com/learn/first-project)** · **[💻 Run locally](#run-locally)**
+**[🎮 Explore the demo](https://threedgarden.com/dashboard/scene?projectId=20&view=design)** · **[📚 Learn ThreeD](https://threedgarden.com/learn)** · **[🚀 Create your first Project](https://threedgarden.com/learn/first-project)** · **[💻 Run locally](#run-locally)**
 
-[Latest features](#latest-features) · [Why build with ThreeD App?](#why-build-with-threed-app) · [Structural basics](#structural-basics) · [Modules](#modules)
+[Latest features](#latest-features) · [Scenarios](#simulations) · [Animation mappings](#characters) · [Why build with ThreeD App?](#why-build-with-threed-app) · [Structural basics](#structural-basics) · [Modules](#modules)
 
-![Project 20 with its reference plan, 3D house and Railing above the selected Deck on the 2D Design Canvas](public/learn/screenshots/deck-design-workspace.webp)
+![A reference floor plan beside a blue house with wooden decks and stairs in the 3D Scene. Below, the 2D Design Canvas shows the selected Deck, with its dimensions in Design Properties on the left.](docs/images/v0.40.1/project-20-inglenook-home-design.png)
 
-*Inglenook Home Design v003, Hero Project #20. Decking Level selected, November 30, 2026.*
+*Inglenook Home Design v003, Project 20, December 2, 2026. Design view shows the selected Deck in plan and in 3D.* [View full-size screenshot](docs/images/v0.40.1/project-20-inglenook-home-design.png)
 
 ## Latest features
+
+### Replay a Scenario in one click
+
+Project 21’s **Soccer Run + Kick** plays six Simulations in order. Each Character uses **Run to target** to approach **Soccer Ball: Generic 1k** at its current position, then attempts **Kick ball (foot contact)**.
+
+![Project 21’s Soccer Field and 2D plan beside the Run + Kick sequence for Farmer Boy, Farmer Girl, Farmer Joey, Farmer Kate, Gardener Marty and Scare Crow, in that order.](docs/images/v0.40.1/project-21-soccer-run-kick.png)
+
+*Project 21, December 2, 2026. Select **Run Scenario** below the six steps or the green **Run Scenario: Soccer Run + Kick** shortcut under **Saved Scenarios** in the Simulations panel. Both start the same sequence.* [View full-size screenshot](docs/images/v0.40.1/project-21-soccer-run-kick.png)
+
+Build and run a draft in the Scene, or save it by name for replay. Project owners can open each Simulation’s Result to check whether the Character reached the ball and made foot contact. [Build and run a sequence](#simulations)
+
+### See which animation an Action uses
+
+Inspect shared defaults in **Edit Model → Animations**. Open **Characters → Animations & Preview** to see what plays for an individual Character. Each Action shows the clip selected for that rig, how the App chose it, or why playback is unavailable. [Preview and copy mappings](#characters)
 
 ### Design a Deck and Railing
 
@@ -24,12 +38,13 @@ Draw a Deck footprint on an unlocked Level and inspect it in the 3D Scene. **Top
 
 ### Choose what to duplicate
 
-Choose where to make a copy based on what you want it to contain.
+For a Project copy, choose whether to include unsaved Scene edits. Saved Scenarios in the new Project refer to its own copies of the Simulations, in the original order.
 
 | Where | Action | What the copy contains |
 | --- | --- | --- |
 | Project Scene | Save As: New Version | The current Project, including your unsaved Scene edits. Use this to try a different layout. |
 | Admin Projects | Duplicate | The last saved Project. Use this to start from an existing design. |
+| Placed Model’s DetailsCard | Duplicate Model | Another placement of the same Library Model in the current Project. |
 | Admin Models, Characters or Terrains | Duplicate from the list or editor | An independently editable copy of the saved record. Model copies reuse stored files, Characters keep their Model links, and Terrains start at revision 1. |
 | 2D Design Canvas | Duplicate Selection | Copies selected architecture, including openings hosted by selected Walls or Roofs. |
 | Design Properties → Levels | Duplicate Level | Copies the Level’s objects and hosted openings to a new Level at the elevation you choose. |
@@ -40,7 +55,7 @@ See the [release history](docs/releases/README.md) for version-specific changes 
 
 ## Why build with ThreeD App?
 
-ThreeD App gives developers a working application around an interactive 3D workspace: authenticated accounts, editable content, database schemas, APIs, asset management, and reusable interface components. It is a useful starting point for a spatial planning tool, interactive learning experience, asset catalog, or domain-specific visualization.
+ThreeD App connects a browser-based 3D workspace to account management, asset libraries, typed APIs and a Postgres database. You can trace a feature from its schema and Admin editor to its behavior in a Project Scene.
 
 | Developer need | What the repository provides |
 | --- | --- |
@@ -48,15 +63,13 @@ ThreeD App gives developers a working application around an interactive 3D works
 | Keep plans, maps, and 3D views connected | A Project-owned workspace with shared assets, selection, architecture, and explicit Save/load across supported views. |
 | Extend a domain without guessing where code belongs | TypeScript contracts, Drizzle schemas, server services, API routes, and domain components organized under established owners. |
 | Reuse interaction and presentation patterns | shadcn/ui components, theme support, configurable Module icons/colors, green creation buttons, and existing loading, error, draft, and Save/Discard flows. |
-| Add behavior to reusable assets | Model/File/Texture relationships, animation libraries, separate Character controllers, and supported Simulation Actions and Results. |
+| Add behavior to reusable assets | Shared Model mappings, Character overrides, ordered Scenarios and per-Simulation Results. |
 | Check changes before involving live systems | A focused validation runner and offline fixtures for ownership, persistence boundaries, UI state, assets, and Scene behavior. |
 | Customize and distribute the application | MIT-licensed application code. Third-party assets retain their own licenses. |
 
 Start with one existing Module as a reference, follow its schema-to-service-to-UI path, and extend the smallest relevant boundary. The [architecture guide](docs/developers/ARCHITECTURE.md), [data model](docs/developers/DATA_MODEL.md), and [API guide](docs/developers/API_GUIDE.md) provide deeper context.
 
 ## 👥 Who is ThreeD for?
-
-These are starting points for exploring the App, rather than claims of established customer deployments.
 
 | For… | Explore… |
 | --- | --- |
@@ -74,23 +87,21 @@ These are starting points for exploring the App, rather than claims of establish
 | 🌱 Arrange a garden or farm scene | **Projects** — Beds, Plantings, Models, and geographic context |
 | 🧩 Organize and reuse 3D assets | **Models** — Files, Textures, Categories, and previews |
 | 🚶 Explore an animated world | **Characters** — animation mappings, movement, and supported Actions |
-| ⚽ Run an interactive example | **Simulations** — supported Actions, Sensors, and captured Results |
+| ⚽ Run an interactive example | **Scenarios** — ordered Simulations, optional Sensor observations and individual Results |
 | 🎵 Browse and play content | **Multimedia** — Albums, Tracks, Lyrics, Media, Links, and Speech |
 
 <a id="try-threed"></a>
 ## 🎮 Try ThreeD
 
-Start with the [website demo](https://threedgarden.com/#garden-demo) to explore the experience, or use [Learn ThreeD](https://threedgarden.com/learn) for guided instructions.
+Open [Project 20 in Design view](https://threedgarden.com/dashboard/scene?projectId=20&view=design) to explore the house and its plan. To build your own, follow the [first Project walkthrough](https://threedgarden.com/learn/first-project).
 
-For an editable Project, follow this first-session path:
-
-1. Follow [Getting started](docs/users/GETTING_STARTED.md) to sign in and create or open a Project.
+1. Sign in with an existing account and create or open a Project you own.
 2. Choose **Design** to draw supported architecture, or inspect the Project's existing content.
 3. Browse the **Model Library**, inspect an eligible Model, and place an instance.
-4. Switch between **3D, Design, 2D, and Combined** views to inspect the same Project.
-5. Use **Project Save**, then reopen the Project to review the saved content.
+4. Switch between **Design, 3D, 2D, and Combined** views to inspect the same Project.
+5. Choose **Save ThreeD Project**, then reopen the Project to check your changes.
 
-Creation, editing, and saving require the appropriate access. Public viewing and interactive behavior depend on the Project and its configured content; do not assume a visitor demo saves your changes. See the [Dashboard guide](docs/users/DASHBOARD_GUIDE.md) for workflow details.
+New account registration is currently paused. Public visitors can explore eligible Projects and run supported Simulations locally. Project owners can save Scene edits and review private Results. [Getting started](docs/users/GETTING_STARTED.md) · [Dashboard guide](docs/users/DASHBOARD_GUIDE.md)
 
 ## 💡 Project ideas
 
@@ -99,10 +110,8 @@ Creation, editing, and saving require the appropriate access. Public viewing and
 | 🌱 Landscape concept | Beds, Plantings, reusable Models, and geographic context | [Projects and maps](#projects) |
 | 🏡 Building concept | Editable architecture, placed Models, and linked plan/3D views | [Design and Architecture](#design) |
 | 🧩 Product scene | An organized asset collection and selected Project placements | [Models and Files](#models) |
-| ⚽ Interactive lesson | A compatible Character, ball, supported Simulation, and observations | [Physics and Simulations](#simulations) |
+| ⚽ Soccer drill | A Scenario that sends several Characters to the same ball in turn | [Scenarios and Simulations](#simulations) |
 | 🎵 Content collection | Albums, artwork, audio/video, and related Links | [Multimedia](#multimedia) |
-
-These are suggested uses of the existing modules. The screenshots illustrate the App at their capture dates, not verified customer deliveries.
 
 <details>
 <summary>Supporting illustration: how reusable Models connect to Project views</summary>
@@ -130,12 +139,14 @@ These are suggested uses of the existing modules. The screenshots illustrate the
 
 </details>
 
+**ThreeD, Multimedia, Traffic and Learn** are the four peer Top Modules. Each owns its sub-modules and records. The schemas define the many-to-many relationships between Modules. [Module architecture](docs/plans/app-module-architecture.md)
+
 **A Project is the workspace boundary.** Reusable Models, Characters, garden records, and other content are managed in their Modules, then assigned or placed in Projects. Design architecture belongs to its Project. A catalog Model and a placed Model instance have separate identities.
 
 | Surface or layer | Responsibility |
 | --- | --- |
 | **Home and Learn** | Public introduction, demo, featured content, and guided workflows. |
-| **Admin** | Create and manage records, configure Projects, prepare assets, and administer authorized account/settings operations. |
+| **Admin** | Create and manage records, configure Projects, prepare assets, and manage accounts and shared settings according to your role. |
 | **Dashboard** | Open Projects, use the Scene and maps, browse Multimedia, and explore configured data. The main Scene route is `/dashboard/scene`. |
 | **API and services** | Validate requests, enforce authentication and ownership, and coordinate persistence and integrations. |
 | **Database and storage** | Drizzle defines relational data in Postgres; existing Blob/S3 integrations handle their respective assets and media. |
@@ -173,30 +184,30 @@ docs/                  User guides, developer contracts, and releases
 
 ### Where to extend the App
 
-- **Add or evolve a Module:** for record-owning Modules, begin with the schema under `src/libraries/schema`, follow the services and API routes, then connect Admin and Dashboard consumers. ThreeD Module Learn demonstrates shared Super Admin content with public reading, while other Modules retain their established ownership. Connect route, navigation and Module appearance identity as well. Preserve server-side ownership checks and review database changes separately.
-- **Change Admin presentation:** reuse [AdminWorkspaceHeader](src/components/admin/layout/AdminWorkspaceHeader.tsx), the [navigation configuration](src/components/admin/layout/admin-navigation.ts), [Module appearance definitions](src/libraries/config/module-appearance.ts), and the shared [Button](src/components/ui/button.tsx). Creation buttons use the green `success` variant; sidebar entries use ordinary navigation styling.
-- **Extend the Project workspace:** start with the [Scene page](src/app/dashboard/scene/page.tsx), [UnifiedMapView](src/components/map/UnifiedMapView.tsx), and [ThreeDScene](src/components/map/ThreeDScene.tsx). Use the existing Project snapshot transaction for supported Save/load changes.
-- **Add an integration:** follow its domain service boundary. The provider-neutral ThreeD MQTT layer and separate FarmBot adapter illustrate how transport and provider behavior stay separate.
-- **Validate a change:** inspect `src/libraries/scripts/validate.mjs`, run the relevant focused tasks, and use the [validation guide](docs/agents/VALIDATION.md) for broader checks.
+- **Add or evolve a Module.** Start with the record and its relationships in `src/libraries/schema`. Follow the ownership checks through the service and API route, then connect the Admin editor, Dashboard view and navigation.
+- **Change Admin presentation.** Follow the [ThreeD Admin Page Blueprint](docs/agents/skills/apply-threed-admin-page-blueprint/SKILL.md) and reuse [AdminWorkspaceHeader](src/components/admin/layout/AdminWorkspaceHeader.tsx), the [navigation configuration](src/components/admin/layout/admin-navigation.ts), [Module appearance definitions](src/libraries/config/module-appearance.ts), and the shared [Button](src/components/ui/button.tsx). Creation buttons use the green `success` variant. Sidebar entries use ordinary navigation styling.
+- **Extend the Project workspace.** Start with the [Scene page](src/app/dashboard/scene/page.tsx), [UnifiedMapView](src/components/map/UnifiedMapView.tsx), and [ThreeDScene](src/components/map/ThreeDScene.tsx). Use the existing Project snapshot transaction for supported Save/load changes.
+- **Add an integration.** Follow its domain service boundary. The provider-neutral ThreeD MQTT layer and separate FarmBot adapter illustrate how transport and provider behavior stay separate.
+- **Validate a change.** Inspect `src/libraries/scripts/validate.mjs`, run the relevant focused tasks, and use the [validation guide](docs/agents/VALIDATION.md) for broader checks.
 
 The active Scene keeps one Canvas/Rapier world during normal editing, with stable Runtime Marker owners. GardenCharacter and EcctrlCharacter retain separate movement paths. Those boundaries let UI and data work evolve while preserving the owners of rendering, physics, and animation resources.
 
 <a id="modules"></a>
 ## 🧭 Explore the modules
 
-[🌍 Projects](#projects) · [📐 Design](#design) · [🧩 Models](#models) · [🏗 Builder](#builder) · [🚶 Characters](#characters) · [⚽ Simulations](#simulations) · [🌱 Garden and FarmBot](#garden) · [🎵 Multimedia](#multimedia) · [🚦 Traffic](#traffic) · [📚 Learn](#learn) · [⚙ Admin](#admin)
+[🌍 Projects](#projects) · [📐 Design](#design) · [🧩 Models](#models) · [🏗 Builder](#builder) · [🚶 Characters](#characters) · [⚽ Scenarios and Simulations](#simulations) · [🌱 Garden and FarmBot](#garden) · [🎵 Multimedia](#multimedia) · [🚦 Traffic](#traffic) · [📚 Learn](#learn) · [⚙ Admin](#admin)
 
 <a id="projects"></a>
 ## 🌍 Projects, Scenes, and Maps
 
 A **Project** brings enabled modules and assigned assets into a shared workspace. Use Dashboard to compose and explore; use Admin to manage reusable records and configuration.
 
-- Switch between **3D, Design, 2D, and Combined** views of the active Project.
+- **Design** pairs the editable 2D plan with the Scene. **3D** shows the Scene, **2D** shows the geographic map, and **Combined** shows the Scene and map together.
 - Place and inspect Models, Characters, Beds, Plantings, and FarmBots.
 - Find content in Project Assets and use the Scene visibility controls to choose what appears.
 - Open a Model's **DetailsCard** for supported placement, appearance, movement, and inspection controls.
-- Save supported Project content and workspace state through the existing Project Save/load workflow.
-- Work with geographic maps and Ground Map settings alongside the Scene.
+- Use **Scene → Scene Setup** to configure the Ground Map, lighting and Environment Model. Choose **Add → Terrain** to place a saved Terrain revision.
+- Use **Save ThreeD Project** to keep the workspace and Design together. **Save As: New Version** opens a new private Project with your current edits.
 
 **Learn more:** [Dashboard guide](docs/users/DASHBOARD_GUIDE.md) · [Align a ground map](https://threedgarden.com/learn/guides/ground-map) · [Ground Maps](docs/users/THREED_GROUND_MAPS.md) · [Scene controls](docs/users/THREED_CONTROLS.md)
 
@@ -209,14 +220,12 @@ Draw a flat plan and see its corresponding architecture in the Project's 3D Scen
 
 *ThreeD App v0.30.2, captured November 2, 2026: browse reusable Models, inspect a locked placement, and work with a linked 3D Scene and 2D Design plan.*
 
-- **Walls and floors:** draw, select, reposition, and edit dimensions.
-- **Doors and windows:** place hosted openings and adjust supported dimensions and sill settings.
-- **Named levels:** organize architecture by elevation and control supported level visibility.
-- **Roofs:** create supported flat, shed, and gable forms, with cutouts and skylights.
-- **Drawing controls:** snapping, pan/zoom, rulers, measurements, and Undo/Redo.
-- **Appearance:** supported Design transparency and calibrated Model top-view images.
-- **Portable plans:** import and export validated architectural JSON; merge imported architecture or replace the Project's architecture.
-- **Project integration:** architectural entries in Project Assets, linked selection, and shared Project Save/load.
+- Keep a reference plan open beside the Scene while you draw Walls and Floors. Use rulers, snapping, measurements and Undo/Redo to refine the plan.
+- Place Doors, Windows and Wall Cutouts. Edit an opening in the Wall elevation. Add Skylights or Cutouts to flat, shed and gable Roofs.
+- Drag Stair outline points, set the start and end elevations, and adjust step length and maximum step height. Draw Decks, Railings, Patios and Driveways.
+- Lock, hide or duplicate a Level. Use **Move to Level** to transfer objects between elevations. Walls and Roofs carry their hosted openings with them.
+- Apply colors, Textures and transparency to individual objects. Use calibrated top-view images for placed Models.
+- Export a Design as JSON. On import, review the plan and choose whether to merge it with or replace the current architecture.
 
 Project measurement preferences support Imperial and Metric presentation. See [Current scope](#current-scope) for architectural boundaries.
 
@@ -224,7 +233,7 @@ Project measurement preferences support Imperial and Metric presentation. See [C
 
 *Architectural content and reusable Models share a Project workspace. This repository screenshot documents an earlier interface checkpoint; current controls may differ.*
 
-**Learn more:** [Draw a room](https://threedgarden.com/learn/guides/draw-room) · [ThreeD Designs](docs/developers/THREED_DESIGNS.md) · [Architecture capabilities and planned extensions](docs/plans/design-architecture-capabilities.md)
+**Learn more:** [Draw a room](https://threedgarden.com/learn/guides/draw-room) · [Design controls](docs/users/THREED_CONTROLS.md#2d-design-tools-and-navigation) · [ThreeD Designs](docs/developers/THREED_DESIGNS.md) · [Architecture capabilities and planned extensions](docs/plans/design-architecture-capabilities.md)
 
 <a id="models"></a>
 ## 🧩 Models, Files, and Textures
@@ -241,7 +250,9 @@ Project measurement preferences support Imperial and Metric presentation. See [C
 Keep reusable **Models** separate from the instances placed in your Projects.
 
 - Import supported **FBX, GLB, GLTF, and OBJ/MTL** assets.
-- Manage primary geometry and supporting **Model Files**.
+- Select the **Primary** geometry File from the Model’s attachments. **Geometry → Source** chooses saved Model geometry, a procedural Shape or a Character rig. Switching sources keeps the Files, Textures, rig and animation settings.
+- Convert an STL to one GLB or import selected parts as an **Assembly Group**. Use **Add → Assembly Group** in the Scene to place its Models as independently editable instances. [STL import](docs/developers/THREED_MODEL_ADMIN.md#import-an-stl-as-a-reusable-model) · [Assembly JSON import](docs/developers/THREED_ASSEMBLY_JSON_IMPORT.md)
+- Set shared animation defaults for rigged Models in **Edit Model → Animations**. [How the App selects a clip](#characters)
 - Review dependency/readiness information and inspect individual assets in previews.
 - Organize Models with hierarchical **Categories** and supported bulk operations.
 - Assign reusable **Textures**, including supported base-color, normal, roughness, metallic, occlusion, and emissive channels.
@@ -257,15 +268,11 @@ Check file readiness and previews before placing imported assets. Compatibility 
 <a id="builder"></a>
 ## 🏗 Model Builder
 
-Generate the supported parametric Cottage using editable dimensions and a repeatable generation recipe.
+Model Builder generates a Cottage with procedural Textures and transparent glazing.
 
-- Adjust dimensions and generate a preview.
-- Produce Cottage geometry with procedural PBR textures and transparent glazing.
-- Download supported GLB and generation-manifest outputs or capture a preview image.
-- Use **Save as New Model** to save a new Model with its associated Files and Textures.
-- Review and activate the resulting Model before placing it through a Project Library.
-
-Saving creates a new Model. Activate it, then place it in a Project through the Library. The Builder guide records export paths and remaining acceptance work.
+1. Set the dimensions in inches and choose **Generate Preview**. Regenerate after changing a dimension.
+2. Use **Download GLB** to export the geometry in metres or **Download Manifest** to keep the generation settings. **Export 2D Image** captures a thumbnail.
+3. Choose **Save as New Model** to create a private, inactive Library Model with its primary File and reusable Textures. Review and activate it before placing it in a Project.
 
 **Learn more:** [Model Builder guide](docs/developers/THREED_MODEL_BUILDER.md)
 
@@ -274,43 +281,63 @@ Saving creates a new Model. Activate it, then place it in a Project through the 
 
 Bring Scenes to life with supported rigged Models, assigned animations, and interactive controls.
 
-- Preview Character assets and configure animation mappings.
 - Use supported idle, walk, run, turning, and task animations where compatible clips exist.
 - Take or release control through DetailsCard; supported controlled Characters use **WASD** movement.
 - Let configured Characters move autonomously.
 - Trigger supported Actions such as Water and Pick Fruit when their prerequisites are met.
 - Inspect placement, physics, Sensors, and available Actions through the existing interface.
 
-Animation previews and world-changing Actions have different responsibilities. Available behavior depends on the Character, mappings, targets, and runtime support.
+### Which clip plays?
+
+The App checks each Action in the following order. The first saved mapping wins. **Disabled** at that level stops playback.
+
+| Priority | Source | Where to inspect or change it |
+| --- | --- | --- |
+| 1 | Character override | **Admin → ThreeD → Characters → Animations & Preview**. **Save to Character** applies to this Character. |
+| 2 | Shared Model default | **Admin → ThreeD → Models → Edit Model → Animations**. **Save to Model** applies to Characters that inherit this Action. |
+| 3 | Built-in App rules | With neither mapping saved, the App looks for a compatible clip on the rig or in an eligible animation bundle. Expand **Rules for Run** to inspect the search and substitutions for Run. |
+
+**Inherit Model mapping** clears the Character’s override when saved. For example, if Farmer Kate inherits **Kick - Right Foot**, changing that clip on her Model also changes her kick. If she has her own **Walk** mapping, the Model’s Walk setting has no effect on her.
+
+To check a Run + Kick Simulation, select **Controlled Character** under **Action mappings** and preview **Run**. If Run is missing or repeats Walk, compatible rigs can use the bundled running clip. Select **Autonomous Character** to check Garden behavior. Reload the Scene after saving and run the Simulation to verify foot contact.
+
+**Animation Mapping Presets** copy saved Library clip references and Disabled settings, including inherited Model mappings. Automatic choices are evaluated on each destination rig. To reproduce an automatic choice, save the matching Library clip before making the preset. Review which Actions will be applied or skipped, then preview the destination Character. [Admin mapping guide](docs/users/ADMIN_GUIDE.md#inspect-and-copy-character-animation-mappings)
 
 **Learn more:** [Try Character actions](https://threedgarden.com/learn/guides/character-actions) · [Character guide](docs/developers/THREED_CHARACTERS.md) · [Animation library](docs/developers/THREED_ANIMATIONS_LIBRARY.md) · [User controls](docs/users/THREED_CONTROLS.md)
 
 <a id="simulations"></a>
 ## ⚽ Physics, Sensors, Scenarios, and Simulations
 
-Combine supported physical interactions with explicit plans, execution, and observation.
+A **Scenario** groups saved Simulations in playback order. Each **Simulation** defines its own participants, target and ordered Actions.
 
 | Feature set | Role |
 | --- | --- |
 | **Physics** | Runtime collisions and supported movement/interactions |
 | **Sensors** | Configured observations, contacts, and counters |
-| **Scenarios** | Plans and guidance — **Open Scenario** |
-| **Simulations** | Execute supported Actions — **Run Simulation** |
-| **Results** | Captured execution and Sensor observations for review |
+| **Scenarios** | **Run Scenario** plays a sequence. Optional Soccer and Farming guides help with setup. |
+| **Simulations** | **Run Simulation** plays one saved set of supported Actions. |
+| **Results** | Read-only reports of individual attempts, Action outcomes and selected Sensor observations. |
 
-Playable soccer exercises Character movement, targeted kicks, ball interaction, and goal-related measurements. Simulation definitions are managed in Admin; supported execution takes place in the Project Scene. Captured Results remain separate from editable definitions.
+### Build a Run + Kick sequence
 
-Execution is limited to the Actions implemented by the Project runner. See [Current scope](#current-scope) and the Simulation guide for boundaries.
+1. Place and save a movable Character and ball in the Project. In **Admin → ThreeD → Simulations**, create an active Simulation with **Run to target** followed by **Kick ball (foot contact)**. Use the same Character and ball for both Actions. Repeat for each Character.
+2. In the Scene, open **Tools → Scenarios → New Scenario**. Add entries from **Available Simulations**, repeat any you want to run again, and use the arrows to set their order.
+3. Select **Run Scenario** to try the draft. To keep it, enter a name and select **Save Scenario**. Replay it from **Tools → Scenarios** or the **Saved Scenarios** buttons under **Tools → Simulations**.
+4. Follow the sequence as it runs. Character and ball positions carry forward between steps. As the Project owner, open the Result link on each completed step to review its outcome.
 
-**Learn more:** [Explore Scenarios and Simulations](https://threedgarden.com/learn/guides/scenarios-simulations) · [Simulation guide](docs/developers/THREED_SIMULATIONS.md) · [Physics and Sensors](docs/developers/THREED_PHYSICS_SENSORS.md)
+**Goal tracking is optional.** A kick registers on foot contact. To count goals, select the stationary Soccer Field in **Project Assets** and place a Sensor across each goal mouth. On both Sensors, choose **Count Entries**, **Detect → Movable balls** and the same Sensor Group, then **Save Sensor**. Select the group under **Field and goal tracking** and open the field guide. Roll the ball into each goal to test its counter.
+
+[Scenario setup and replay](docs/help/threed-scenarios.md) · [Supported Actions and Results](docs/help/threed-simulations.md)
+
+**Developer references** · [Simulation execution](docs/developers/THREED_SIMULATIONS.md) · [Physics and Sensors](docs/developers/THREED_PHYSICS_SENSORS.md)
 
 <a id="garden"></a>
 ## 🌱 Garden Planning and FarmBot
 
 Build a garden context using Plants, Beds, Plantings, and related records, then bring assigned assets into a Project.
 
-- Manage garden records, tasks, watering information, and harvest records through supported Admin workflows.
-- Arrange supported Beds and Plantings in the Project workspace.
+- Name and reorder Plantings in Admin, then arrange assigned Beds and Plantings in the Project. [Reorder Plantings](docs/users/ADMIN_GUIDE.md#reorder-plantings)
+- Record Tasks, Waterings and Harvests, and review harvest trends.
 - Reuse FarmBot component Models and compose local Assembly drafts with relative transforms and JSON import/export.
 - Configure owner-scoped FarmBot connections and inspect read-only status, timestamps, and device position.
 - Present relevant FarmBot observations in the Scene, DetailsCard, and Scenario guidance.
@@ -324,9 +351,9 @@ Build a garden context using Plants, Beds, Plantings, and related records, then 
 
 Keep reference photos and videos in Project Assets without assigning them to an Album. Open a reference in a resizable viewer alongside your Design, zoom into an image, and save the Project to restore the open viewer later.
 
-![Actual Dashboard Multimedia screen showing Album artwork, Track List, waveform, playback controls and available Albums](docs/images/v0.31.3/multimedia-player.png)
+![Dashboard Multimedia with Album artwork and playback controls on the left, a waveform and nine-track list on the right, and more Albums below.](docs/images/v0.40.1/dashboard-multimedia-player.png)
 
-*Captured November 3, 2026: Dashboard Multimedia displays a real Album and its available Tracks, Links, Media and Lyrics tabs. Playback is paused.*
+*Dashboard → Multimedia, December 2, 2026. “Eleven” by Marty McGee is selected and paused at 0:00. Use the tabs above the Track List to explore Links, Media and Lyrics.* [View full-size screenshot](docs/images/v0.40.1/dashboard-multimedia-player.png)
 
 <details>
 <summary>Supporting illustration: Project Album selection and playback</summary>
@@ -356,14 +383,14 @@ Admin provides content management; Dashboard provides discovery and playback. Fi
 
 Explore the combined Traffic map/list interface and focused provider pages.
 
-- Supported source views include **CHP, Caltrans, CalFire, and Bay Area 511**.
+- Choose **CHP Incidents** for live reports or **CHP Historical** for past incidents. Other sources include **Caltrans**, **CalFire** and **Bay Area 511**.
 - Toggle sources and inspect returned records on maps and lists.
 - Select a list item to focus its marker, or a marker to reveal its corresponding item.
 - Review source-specific loading and availability feedback.
 
 Coverage and freshness depend on the upstream providers and configured integrations.
 
-**Learn more:** [Dashboard guide](docs/users/DASHBOARD_GUIDE.md)
+[Dashboard Traffic and other Modules](docs/users/DASHBOARD_GUIDE.md#other-dashboard-modules)
 
 <a id="learn"></a>
 ## 📚 Learn
@@ -372,9 +399,9 @@ Coverage and freshness depend on the upstream providers and configured integrati
 
 *Captured November 3, 2026: the public Learn guide library presents published instructions with search and paging.*
 
-**ThreeD Module Learn** provides public, task-based guides for Projects, Design, Models, Characters, Simulations, Multimedia, Users and Settings. Its v0.29.0 implementation adds shared Markdown records, Super Admin CRUD, preview and explicit publishing. Import Starter Guides adds the fourteen existing how-tos as editable database records without overwriting existing slugs. Each starter links to the fuller Markdown documentation.
+Start with the [illustrated first Project guide](https://threedgarden.com/learn/first-project), search the how-to library or open [Troubleshooting](https://threedgarden.com/learn#troubleshooting). The [Data Structure explorer](https://threedgarden.com/learn/data-structure) shows how the App’s Modules and records connect.
 
-Super Admins use **Learn > All Guides** and **Add Guide** to manage content. Public visitors use **Learn ThreeD** from the App menu to read Active and Published guides. Learn has its own Module icon/color in App Settings and needs no Project assignment. See [Learn setup and authoring](docs/developers/THREED_LEARN.md) for the scoped SQL prerequisite and import workflow; [v0.29.0 release record](docs/releases/v0.29.0.md) tracks validation and release status.
+In **Admin → Learn**, Super Admins edit and preview Markdown guides and organize them into nested Categories. **Import Starter Guides** skips existing slugs to preserve edits. For visitors to read a guide, enable **Active**, **Published** and **Public**. [Learn setup and authoring](docs/developers/THREED_LEARN.md)
 
 **Learn more:** [Browse published guides](https://threedgarden.com/learn#how-to) · [Getting Started](docs/users/GETTING_STARTED.md) · [Documentation index](docs/README.md) · [App Settings](docs/users/SETTINGS.md)
 
@@ -384,7 +411,7 @@ Super Admins use **Learn > All Guides** and **Add Guide** to manage content. Pub
 Manage reusable content in **Admin**, then work with assigned content in **Dashboard**. Shared headers, compact forms, related-record links, filters, and Save/Discard flows provide a consistent foundation across Modules.
 
 - **Content administration:** configure Projects, manage reusable records, activate eligible assets, and assign them to their intended Projects.
-- **Users:** Super Admins can add accounts, edit profiles and roles, and soft-delete eligible accounts. Self-deletion, removal of the last active Super Admin, and deletion of Users who own content are blocked. Deleted accounts retain their records and cannot authenticate or use a session.
+- **Users:** Super Admins can edit profiles and roles and soft-delete eligible accounts. The [registration policy](src/libraries/auth/registration-policy.ts) currently pauses both Sign up and Add User. Self-deletion, removal of the last active Super Admin, and deletion of Users who own content are blocked. Deleted accounts retain their records and cannot authenticate or use a session.
 - **Authentication:** NextAuth owns authentication and sessions; ThreeD App owns new-account defaults. Ordinary Users are Admins of their own content. Super Admin authority covers global Settings and Users management; it does not grant blanket ownership of other Users' private content.
 - **App styling rules:** creation action buttons are green, while sidebar creation links retain ordinary navigation styling. The current page has a distinct highlight. Module identity colors and icons remain configurable through App Settings.
 
@@ -397,7 +424,7 @@ Manage reusable content in **Admin**, then work with assigned content in **Dashb
 | **Per-user browser preferences** | Admin sidebar expansion and the main Settings disclosure sections, with cross-tab synchronization. |
 | **Browser-local appearance** | Scene panels, Project Header/button appearance, and Model preview export dimensions. These have their own persistence scope. |
 
-Global appearance controls provide previews, Save, Discard, Restore defaults, and Reload. Conflicting saves are rejected and failed drafts remain available. Other sessions receive saved styles when the App reloads. Status indicators and individual Layer colors retain their own meaning.
+Global appearance controls provide previews, Save, Discard, Restore defaults, and Reload. Conflicting saves are rejected and failed drafts remain available. Other sessions receive saved styles when the App reloads.
 
 For a new installation, follow the [Super Admin bootstrap guide](docs/developers/SUPER_ADMIN_BOOTSTRAP.md) and review the [Users release prerequisites](docs/releases/v0.28.1.md). Existing installations must check their applied schema state before using the accompanying SQL.
 
@@ -408,7 +435,7 @@ For a new installation, follow the [Super Admin bootstrap guide](docs/developers
 
 ThreeD is actively developed. Use the [current context](CONTEXT.md) for acceptance evidence and known limitations, and the [release history](docs/releases/README.md) for version-specific changes.
 
-- **Concept design:** supported architectural tools are intended for exploring and presenting spaces. Construction-ready CAD deliverables are not established. Advanced roof joins, stairs, annotations, and other extensions have separate scopes.
+- **Concept design:** supported architectural tools are intended for exploring and presenting spaces. Construction-ready CAD deliverables are not established. See the [architecture capability list](docs/plans/design-architecture-capabilities.md) for supported tools and planned extensions.
 - **Asset compatibility:** supported file formats do not guarantee that every third-party asset, rig, or material will work. Review dependencies and previews.
 - **Actions and Results:** animation previews, world Actions, and Simulation execution are distinct. Captured Results describe supported browser-scene execution and observations.
 - **Hardware:** physical FarmBot commands remain disabled; current connectivity is read-only.
@@ -446,7 +473,7 @@ ThreeD is actively developed. Use the [current context](CONTEXT.md) for acceptan
 <a id="run-locally"></a>
 ## 💻 Run locally
 
-Use **Node.js 24** and **npm 11.6.2**, matching [.nvmrc](.nvmrc) and [package.json](package.json). Follow [Local development](docs/developers/LOCAL_DEVELOPMENT.md) to configure the required environment and database first.
+Use **Node.js 24** and **npm 11.6.2**, matching [.nvmrc](.nvmrc) and [package.json](package.json). Create an untracked `.env.local` with your development database and authentication settings, including `DATABASE_URL` and `NEXTAUTH_SECRET`. [Local development](docs/developers/LOCAL_DEVELOPMENT.md)
 
 ```bash
 npm install --global npm@11.6.2
@@ -464,7 +491,7 @@ npm run validate -- ci
 npm run build
 ```
 
-See the [validation guide](docs/agents/VALIDATION.md) for task-specific and isolated checks, and the [deployment guide](docs/developers/DEPLOYMENT.md) for production setup. Database generation and live schema operations are documented separately in the [database workflow](docs/developers/LOCAL_DEVELOPMENT.md#database-schema-commands).
+The build runs `schema:check` before Next.js compiles the App. See the [validation guide](docs/agents/VALIDATION.md) for task-specific and isolated checks, and the [deployment guide](docs/developers/DEPLOYMENT.md) for production setup. Database generation and live schema operations are documented separately in the [database workflow](docs/developers/LOCAL_DEVELOPMENT.md#database-schema-commands).
 
 ## 🤝 Contribute and follow development
 
