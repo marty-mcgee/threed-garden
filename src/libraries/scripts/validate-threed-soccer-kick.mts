@@ -151,12 +151,14 @@ class FakeCustomEvent {
 }
 const timers = new Map<number, () => void>();
 let nextTimer = 1;
+const ballCenters = new Map([[selectedBall.id, ballPosition]]);
 const contextRef = { current: {
   projectId: 15, controlledCharacterId: 9 as number | null,
   actionTarget: { ...eligibility.target, name: 'Selected ball', position: { x: 100, y: 100, z: 100 } },
   sceneMarkers: eligibility.markers,
   activeLayers: eligibility.activeLayers,
   visibleMarkerIds: undefined,
+  ballCenters: { current: (id: string) => ballCenters.get(id) ?? null },
 } };
 const pendingRef: { current: any } = { current: null };
 const effectCode = ts.transpileModule(`const effect = ${sceneEventEffect.getText(sceneSource)}; effect;`,
@@ -167,7 +169,7 @@ const effect = vm.runInNewContext(effectCode, {
   clearTimeout: (id: number) => timers.delete(id),
   soccerKickContextRef: contextRef,
   pendingSoccerKickRef: pendingRef,
-  livePositionsRef: { current: positions },
+  livePositionsRef: { current: new Map([...positions, [selectedBall.id, { x: 90, y: 0, z: -80 }]]) },
   findSoccerKickParticipants, validSoccerKickRequest,
   THREED_ACTION_COLLISION_SAMPLE_EVENT, validThreeDActionCollisionSample,
   THREED_MODEL_PLACEMENT_EVENT,
@@ -185,7 +187,7 @@ assert(events.some(event => event.type === 'garden-character-action'
 assert(!events.some(event => event.type === THREED_SOCCER_KICK_APPLY_EVENT),
   'No ball effect before the matching one-shot completion');
 const actionTarget = events.find(event => event.type === 'garden-character-action')!.detail.target;
-assert.deepEqual(actionTarget.position, ballPosition, 'Animation receives the live ball position, not stale target coordinates');
+assert.deepEqual(actionTarget.position, ballPosition, 'Manual kickoff eligibility and facing use the physical sphere when its Model origin is out of range');
 fakeWindow.dispatchEvent(new FakeCustomEvent('garden-character-action-complete', {
   detail: { characterId: 9, action: 'wrongAction', target: actionTarget },
 }));
@@ -295,11 +297,11 @@ for (const [label, change] of [
 }
 const moved = beginContact();
 const beforeMoved = applyCount();
-positions.set(selectedBall.id, { x: 8, y: 0.5, z: 0 });
+ballCenters.set(selectedBall.id, { x: 8, y: 0.5, z: 0 });
 dispatch(THREED_ACTION_COLLISION_SAMPLE_EVENT, moved.sample);
 assert.equal(applyCount(), beforeMoved, 'Live ball movement beyond range cancels the contact handoff');
 assert.equal(pendingRef.current, null);
-positions.set(selectedBall.id, ballPosition);
+ballCenters.set(selectedBall.id, ballPosition);
 const stoppedContact = beginContact();
 dispatch(THREED_SOCCER_KICK_CANCEL_EVENT, { ...stoppedContact.contactRequest, projectId: 99 });
 assert(pendingRef.current, 'Different Project cannot cancel this contact');
@@ -425,6 +427,7 @@ const startTask = vm.runInNewContext(ts.transpileModule(`const start = ${taskNod
   activeTaskRef: { current: null }, lastLocomotionStateRef: { current: 'IDLE' }, playAnimation: () => {},
   actionCollisionRef: collisionSamplerRef,
   model: characterModel, markerId: request.characterMarkerId,
+  footPhysics: { current: null }, rigidBodyStates: new Map(),
   kickSphere: (id: string) => id === request.ballMarkerId ? { translation: () => ({ x: 0, y: 1, z: 2 }) } : undefined,
   isControlled: true, layerEnabled: true, characterVisualReady: true, usesShape: false,
   validSoccerKickRequest, createActionCollisionSampler, THREED_SOCCER_KICK_REJECT_EVENT,
@@ -513,7 +516,7 @@ const uiContext: any = {
   animationAvailability: new Set(['leftfootsoccer', 'rightfootsoccer']), actionTargetCapabilities: null,
   soccerKickInRange, sceneAvailable: true, kickSlot: {}, isSelectedCharacterControlled: true, isEcctrlCharacter: true,
   hasLiveControlledPosition: true, liveControlledCharacterPosition: { position: actor },
-  currentActionTargetPosition: ballPosition,
+  currentActionTargetPosition: { x: 80, y: 2, z: 100 }, kickBallCenter: ballPosition,
 };
 vm.createContext(uiContext);
 vm.runInContext(ts.transpileModule(
@@ -565,12 +568,12 @@ let previousUiEvents = uiEvents.length;
 uiContext.requestBallKick('leftFootSoccer', true);
 assert.equal(uiEvents.length, previousUiEvents, 'Released control prevents requesting an animated kick');
 uiContext.isSelectedCharacterControlled = true;
-uiContext.currentActionTargetPosition = { x: 8, y: 0.5, z: 0 };
+uiContext.kickBallCenter = { x: 8, y: 0.5, z: 0 };
 uiContext.kickReady = uiContext.computeKickReady();
 assert.equal(uiContext.kickReady, false);
 uiContext.requestBallKick('leftFootSoccer', true);
 assert.equal(uiEvents.length, previousUiEvents, 'Out-of-range live target prevents requesting an animated kick');
-uiContext.currentActionTargetPosition = ballPosition;
+uiContext.kickBallCenter = ballPosition;
 uiContext.kickReady = uiContext.computeKickReady();
 uiContext.isOrchestrationRunning = true;
 uiContext.requestBallKick('leftFootSoccer', true);

@@ -106,7 +106,7 @@ function ModelFileNotice({ type, data }: { type: string; data: Record<string, an
   );
 }
 
-export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSensor, selected, projectId, projectMarkers, onSelectProjectMarker, leftOffsetRem = 0.75, onClose, sceneAvailable, controlledCharacterId, liveControlledCharacterPosition, liveCharacterRotation, onTakeControl, onReleaseControl, cameraMode, onCameraModeChange, onZoomCenter, actionTarget, orchestrationStatus, onSetActionTarget, onClearActionTarget, onFocusActionTarget, resolveRuntimeMarkerPosition, onUpdateModelInstance, updatingModelInstanceId, onDeleteModelInstance, deletingModelInstanceId, onDuplicateModel, modelCopyBusy, onDuplicateCharacter, characterCopyBusy, movingModelInstanceId, onMoveModelToggle, onUpdateBedInstance, updatingBedMarkerId, onDeleteBedInstance, deletingBedMarkerId, onUpdateFarmBotInstance, updatingFarmBotMarkerId, onDeleteFarmBotInstance, deletingFarmBotMarkerId, onUpdatePlantingInstance, updatingPlantingMarkerId, onDeletePlantingInstance, deletingPlantingMarkerId, movingPlantingMarkerId, onMovePlantingToggle, movingModuleMarkerId, onMoveModuleToggle, onUpdatePhysicsSensors, updatingPhysicsSensorMarkerId, placingPhysicsSensor, physicsSensorPlacementResult, onBeginPhysicsSensorPlacement, onCancelPhysicsSensorPlacement, onZoomToPhysicsSensor, onUpdateCharacterPosition, updatingCharacterMarkerId, onDeleteCharacterInstance, deletingCharacterMarkerId }: {
+export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSensor, selected, projectId, projectMarkers, onSelectProjectMarker, leftOffsetRem = 0.75, onClose, sceneAvailable, ballCenterSource, controlledCharacterId, liveControlledCharacterPosition, liveCharacterRotation, onTakeControl, onReleaseControl, cameraMode, onCameraModeChange, onZoomCenter, actionTarget, orchestrationStatus, onSetActionTarget, onClearActionTarget, onFocusActionTarget, resolveRuntimeMarkerPosition, onUpdateModelInstance, updatingModelInstanceId, onDeleteModelInstance, deletingModelInstanceId, onDuplicateModel, modelCopyBusy, onDuplicateCharacter, characterCopyBusy, movingModelInstanceId, onMoveModelToggle, onUpdateBedInstance, updatingBedMarkerId, onDeleteBedInstance, deletingBedMarkerId, onUpdateFarmBotInstance, updatingFarmBotMarkerId, onDeleteFarmBotInstance, deletingFarmBotMarkerId, onUpdatePlantingInstance, updatingPlantingMarkerId, onDeletePlantingInstance, deletingPlantingMarkerId, movingPlantingMarkerId, onMovePlantingToggle, movingModuleMarkerId, onMoveModuleToggle, onUpdatePhysicsSensors, updatingPhysicsSensorMarkerId, placingPhysicsSensor, physicsSensorPlacementResult, onBeginPhysicsSensorPlacement, onCancelPhysicsSensorPlacement, onZoomToPhysicsSensor, onUpdateCharacterPosition, updatingCharacterMarkerId, onDeleteCharacterInstance, deletingCharacterMarkerId }: {
   selected: any;
   metersPerSceneUnit?: number;
   projectId: string | null;
@@ -134,6 +134,7 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSens
   onClearActionTarget?: () => void;
   onFocusActionTarget?: () => void;
   resolveRuntimeMarkerPosition?: ThreeDRuntimeMarkerPositionResolver;
+  ballCenterSource?: import('@/libraries/services/threed/physics/soccer-kick-core').SoccerBallCenterSource;
   onUpdateModelInstance?: (instanceId: number, input: UpdateProjectModelInstanceInput) => void;
   updatingModelInstanceId?: number | null;
   onDeleteModelInstance?: (instanceId: number, name: string) => void;
@@ -384,10 +385,11 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSens
   const kickSlot = customActionSlots.find(slot => slot.isActive !== false
     && isSoccerFootKickSlot(slot.name)
     && animationAvailability?.has(slot.actionKey.toLowerCase()));
+  const kickBallCenter = targetedBall ? ballCenterSource?.current?.(targetedBall.id) : null;
   const kickReady = Boolean(sceneAvailable && kickSlot && targetedBall && projectId && isSelectedCharacterControlled
     && hasLiveControlledPosition && liveControlledCharacterPosition
-    && currentActionTargetPosition
-    && soccerKickInRange(liveControlledCharacterPosition.position, currentActionTargetPosition));
+    && kickBallCenter
+    && soccerKickInRange(liveControlledCharacterPosition.position, kickBallCenter));
   const isCurrentOrchestration = orchestrationStatus
     && orchestrationStatus.characterId === characterId
     && orchestrationStatus.targetId === actionTarget?.id;

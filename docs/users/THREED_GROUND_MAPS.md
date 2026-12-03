@@ -38,6 +38,12 @@ These controls explicitly use Scene units. The Imperial/Metric preference for De
 
 Use **Procedural** to show the normal generated ground or **Hidden** to hide the ground visual. These display modes retain a fixed flat physics and placement surface so Characters and placement tools continue to work.
 
+## Character and ball contact
+
+A fixed Environment Model with **Triangle surface** collision supplies its own playable surface. For example, a ball dropped above an elevated Soccer Field lands on the turf. A ball dropped beyond the field can land on the Ground Map underneath.
+
+For movable Characters with identifiable boots on both feet, the Scene fits collision shapes to the boots and follows their animation. A planted boot can support the Character while the other swings. On rigs with recognizable hip, knee and ankle joints, the leg bends when a stride would carry the sole through a walkable surface. The kick uses that same posed boot to check for ball contact. This works during ordinary movement and Simulations without a per-Character height adjustment. Characters without two measurable boots use capsule support.
+
 ## Save and restore
 
 Select the far-right Save icon in the Project Toolbar or **Save ThreeD Project** in the Project menu. Explicit Project Save stores the selected Ground Map asset and its center, dimensions, height, rotation, opacity and visual mode. Reloading the Project restores those values.

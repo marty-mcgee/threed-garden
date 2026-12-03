@@ -1,5 +1,8 @@
 'use client';
 import { useMemo } from 'react';
+import { createCharacterFootColliders } from '@/libraries/services/threed/characters/character-foot-colliders';
+import { recordKickFootPose } from '@/libraries/services/threed/physics/posed-foot-contact';
+import { mappedKickFacing } from '@/libraries/services/threed/physics/character-kick-facing';
 import { resolveActiveModelGeometry } from '@/libraries/services/threed/models/model-source-core';
 import { readModelFallbackShape } from '@/libraries/services/threed/models/model-fallback-core';
 import { ModelShapeVisual } from './ModelShapeVisual';
@@ -24,7 +27,7 @@ import {
 } from 'react';
 
 import { useFrame } from '@react-three/fiber';
-import { useBeforePhysicsStep } from '@react-three/rapier';
+import { useBeforePhysicsStep, useFilterContactPair, useRapier, type RapierRigidBody } from '@react-three/rapier';
 
 import * as THREE from 'three';
 import { loadCharacterTextureManager, applyCharacterModelMaterialAssignments } from '@/libraries/services/threed/models/character-model-textures';
@@ -1111,6 +1114,20 @@ export function EcctrlCharacter({
   );
   const physicsEnabled = layerEnabled && characterRuntimeReady;
   const actionCollisionRef = useRef<ThreeDActionCollisionSampler | null>(null);
+  const { rapier, world, rigidBodyStates } = useRapier();
+  const footPhysics = useRef<{ body: RapierRigidBody; feet: ReturnType<typeof createCharacterFootColliders> } | null>(null);
+  const managedBallHandle = useRef<number | undefined>(undefined);
+  const [supportedRig, setSupportedRig] = useState<THREE.Object3D | null>(null);
+  useLayoutEffect(() => () => {
+    footPhysics.current?.feet.dispose();
+    footPhysics.current = null;
+    managedBallHandle.current = undefined;
+  }, [model, world]);
+  useFilterContactPair((a, b) => {
+    // Keep the contact manifolds. Only the active scripted ball receives its impulse from the kick action.
+    // All other ground, obstacle, and free-play ball contacts get the normal Rapier response.
+    return footPhysics.current?.feet.contactSolverFlags(a, b, managedBallHandle.current) ?? null;
+  });
   useEffect(() => {
     // A released/hidden/replaced runtime cannot resume a previous contact action.
     actionCollisionRef.current = null;
@@ -1194,7 +1211,7 @@ export function EcctrlCharacter({
     useRef(false);
 
   const navigationGait = useRef<'RUN' | 'WALK' | null>(null);
-  const { stepNavigation, kickSphere } = useCharacterNavigation({ controller: ecctrlRef, gait: navigationGait, markerId, targetMarkerId: navigationTargetMarkerId, controlled: isControlled, enabled: layerEnabled && characterVisualReady, taskLocked: taskLockedRef, clearance: CAPSULE_RADIUS + 0.5 });
+  const { stepNavigation, kickSphere, approachBallHandle } = useCharacterNavigation({ controller: ecctrlRef, gait: navigationGait, markerId, targetMarkerId: navigationTargetMarkerId, controlled: isControlled, enabled: layerEnabled && characterVisualReady, taskLocked: taskLockedRef, clearance: CAPSULE_RADIUS + 0.5 });
   const [isAutoWalking, setIsAutoWalking] = useState(false);
   useEffect(() => {
     const onStatus = (event: Event) => {
@@ -1549,8 +1566,9 @@ export function EcctrlCharacter({
           }
 
           try {
-            const contactCenter = collisionSampler && validSoccerKickRequest(collisionRequest) && collisionRequest.fromKickApproach
-              ? kickSphere(collisionRequest.ballMarkerId)?.translation() : undefined;
+            const sphere = collisionSampler && validSoccerKickRequest(collisionRequest) && collisionRequest.fromKickApproach
+              ? kickSphere(collisionRequest.ballMarkerId) : undefined;
+            const contactCenter = sphere?.translation();
             const approach = planThreeDInteractionApproach({
               characterPosition: {
                 x: ecctrlRef.current.currPos.x,
@@ -1576,11 +1594,18 @@ export function EcctrlCharacter({
               originalForward.x,
               originalForward.z
             );
-            let facingYaw = approach.facingYaw;
-            const foot = contactCenter && collisionSampler?.strikingFootPosition();
+            const controller = ecctrlRef.current;
+            const bodyObject = controller.body && rigidBodyStates.get(controller.body.handle)?.object;
+            const boots = footPhysics.current?.feet.colliders;
+            const strikeYaw = bodyObject && model && boots && sphere && contactCenter && collisionSampler
+              ? mappedKickFacing({ model, bodyObject, boots, clip: taskAction.getClip(), pointIds: collisionSampler.pointIds,
+                actor: controller.body.translation(), ball: contactCenter, radius: sphere.radius(),
+                groundY: controller.isOnGround ? controller.standPoint.y : undefined,
+                blendSeconds: CROSSFADE_DURATION * (character.animationSpeed || 1) }) : undefined;
+            let facingYaw = strikeYaw ?? approach.facingYaw;
+            const foot = strikeYaw === undefined && contactCenter && collisionSampler?.strikingFootPosition();
             if (foot && approach.distanceToTarget > 0) {
-              // Put the ball in the kicking foot's lane at the planted stance.
-              // Use the rig's actual lateral offset, including its model scale.
+              // Bone-only rigs retain their measured stance when no fitted swing is available.
               const origin = ecctrlRef.current.currPos;
               const lateral = (foot.x - origin.x) * Math.cos(originalYaw)
                 - (foot.z - origin.z) * Math.sin(originalYaw);
@@ -1900,6 +1925,7 @@ export function EcctrlCharacter({
         character.animationSpeed,
         character.name,
         kickSphere,
+        rigidBodyStates,
         mixerRef,
         playAnimation,
         markerId,
@@ -2270,18 +2296,34 @@ export function EcctrlCharacter({
     reportControlledPosition(position);
   });
 
-  // Advance the mixer once after steering/facing. Only an active kick observes foot poses.
-  useFrame((_, delta) => {
-    if (usesShape) return;
-    const sampler = actionCollisionRef.current, mixer = mixerRef.current;
-    if (!mixer) return;
-    if (!sampler || !isControlled || !layerEnabled || !characterVisualReady || !taskLockedRef.current) {
-      mixer.update(delta);
-      return;
+  // Evaluate the rig on the physics clock, including when several solver steps fit in one render.
+  useBeforePhysicsStep(() => {
+    if (usesShape || !physicsEnabled || !model || !characterVisualReady) return;
+    const ec = ecctrlRef.current;
+    if (!ec?.body || !ec.collider) return;
+    if (footPhysics.current?.body !== ec.body) {
+      const bodyObject = rigidBodyStates.get(ec.body.handle)?.object;
+      if (!bodyObject) return;
+      footPhysics.current?.feet.dispose();
+      const feet = createCharacterFootColliders(model, bodyObject, ec.body, world, rapier, ec.collider);
+      footPhysics.current = { body: ec.body, feet };
+      setSupportedRig(feet.supportsBody ? model : null);
     }
-    advanceContactAnimation(mixer, sampler, delta, sample => {
-      window.dispatchEvent(new CustomEvent(THREED_ACTION_COLLISION_SAMPLE_EVENT, { detail: sample }));
-    });
+    const { feet } = footPhysics.current;
+    const sampler = actionCollisionRef.current, mixer = mixerRef.current;
+    const request = isControlled && sampler && taskLockedRef.current ? taskRequestRef.current : null;
+    managedBallHandle.current = request ? kickSphere(request.ballMarkerId)?.handle : approachBallHandle();
+    if (mixer && sampler && isControlled && taskLockedRef.current) {
+      advanceContactAnimation(mixer, sampler, world.timestep, sample => {
+        recordKickFootPose(sample, feet.pose(sample.pointId));
+        window.dispatchEvent(new CustomEvent(THREED_ACTION_COLLISION_SAMPLE_EVENT, { detail: sample }));
+      }, feet);
+    } else {
+      feet.restorePose();
+      mixer?.update(world.timestep);
+      feet.constrainPose();
+    }
+    feet.update(ec.isOnGround);
   });
 
   // ======================================================
@@ -2642,6 +2684,9 @@ export function EcctrlCharacter({
     <Ecctrl
       mass={physics.mass}
       jumpVel={physics.jumpSpeed}
+      springK={model && supportedRig === model ? 0 : undefined}
+      dampingC={model && supportedRig === model ? 0 : undefined}
+      applyCounterMass={!(model && supportedRig === model)}
       ref={
         ecctrlRef
       }
@@ -2748,11 +2793,7 @@ export function EcctrlCharacter({
             0,
           ]}
         >
-          <primitive
-            object={
-              model
-            }
-          />
+          <primitive object={model} />
         </group>
       )}
 

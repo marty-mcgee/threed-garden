@@ -61,7 +61,8 @@ function clipMovesPoint(clip: THREE.AnimationClip, node: THREE.Bone, model: THRE
 
 /** Evaluate the actual clip between displayed frames. Never sweep across a stalled frame's poses. */
 export function advanceContactAnimation(mixer: THREE.AnimationMixer, sampler: ThreeDActionCollisionSampler,
-  delta: number, onContactSample: (sample: ThreeDActionCollisionSample) => void) {
+  delta: number, onContactSample: (sample: ThreeDActionCollisionSample) => void,
+  groundPose?: { restorePose(): void; constrainPose(): void }) {
   if (!(delta > 0) || !Number.isFinite(delta)) return;
   if (delta > 0.1) {
     sampler.reset();
@@ -72,7 +73,9 @@ export function advanceContactAnimation(mixer: THREE.AnimationMixer, sampler: Th
   const steps = Math.ceil(elapsed * 60);
   const step = elapsed / steps;
   for (let i = 0; i < steps; i++) {
+    groundPose?.restorePose();
     mixer.update(step);
+    groundPose?.constrainPose();
     for (const sample of sampler.sample(step)) onContactSample(sample);
   }
 }

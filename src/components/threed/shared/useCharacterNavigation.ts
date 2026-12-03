@@ -1,7 +1,8 @@
 'use client';
 import { useCallback, useEffect, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
-import { useBeforePhysicsStep, useRapier } from '@react-three/rapier';
+import { useBeforePhysicsStep } from '@react-three/rapier';
+import { useKickBallCollider } from './useKickBallCollider';
 import type { EcctrlHandle } from 'ecctrl';
 import { CHARACTER_CAPSULE_RADIUS } from '@/libraries/services/threed/characters/character-controller-dimensions';
 import { Box3, Vector3 } from 'three';
@@ -23,9 +24,8 @@ export function useCharacterNavigation({ controller, gait, markerId, targetMarke
   const { scene } = useThree();
   const state = useRef<CharacterNavigationState | null>(null);
   const running = useRef(false);
-  const { colliderStates } = useRapier();
+  const kickSphere = useKickBallCollider();
   const kickingFoot = useRef<NavigationRequest['kickingFoot']>(undefined);
-  const kickCollider = useRef<number | undefined>(undefined);
   const settledSeconds = useRef(0);
   const box = useRef(new Box3()), position = useRef(new Vector3()), destination = useRef(new Vector3());
   const scratch = useRef(new Box3());
@@ -61,22 +61,11 @@ export function useCharacterNavigation({ controller, gait, markerId, targetMarke
       running.current = request.command === 'run';
       kickingFoot.current = request.kickingFoot;
       settledSeconds.current = 0;
-      kickCollider.current = undefined;
       publish(state.current);
     }
     window.addEventListener(NAVIGATION_REQUEST, receive);
     return () => { window.removeEventListener(NAVIGATION_REQUEST, receive); cancel(); };
-  }, [markerId, targetMarkerId, controlled, enabled, taskLocked, cancel, publish, colliderStates]);
-
-  const kickSphere = useCallback((id: string) => {
-    const name = `kick-ball-${id}`;
-    let entry = kickCollider.current === undefined ? undefined : colliderStates.get(kickCollider.current);
-    if (entry?.object.name !== name) {
-      entry = Array.from(colliderStates.values()).find(item => item.object.name === name);
-      kickCollider.current = entry?.collider.handle;
-    }
-    return entry?.collider.isEnabled() ? entry.collider : undefined;
-  }, [colliderStates]);
+  }, [markerId, targetMarkerId, controlled, enabled, taskLocked, cancel, publish]);
 
   // Ecctrl can take multiple physics steps per render. Limit the actor's closing
   // speed before each solver step so a late render cannot drive it through the ball.
@@ -166,5 +155,10 @@ export function useCharacterNavigation({ controller, gait, markerId, targetMarke
       run: running.current && Math.hypot(destination.current.x - currentPosition.x, destination.current.z - currentPosition.z) > stoppingDistance + 1,
     } : null;
   };
-  return { stepNavigation, kickSphere };
+  const approachBallHandle = () => {
+    const route = state.current;
+    return controlled && enabled && kickingFoot.current && route?.phase === 'walking'
+      ? kickSphere(route.targetMarkerId)?.handle : undefined;
+  };
+  return { stepNavigation, kickSphere, approachBallHandle };
 }

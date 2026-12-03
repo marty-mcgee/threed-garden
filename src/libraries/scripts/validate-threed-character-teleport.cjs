@@ -55,8 +55,8 @@ function load(file) {
   const rotated = find(highlightedBounds); assert(rotated);
   const surface = targetCollider.projectPoint({ ...rotated, y: 1 }, true).point;
   assert(Math.abs(Math.hypot(rotated.x - surface.x, rotated.z - surface.z) - 0.4) < 1e-5, 'Rotated target uses the collider surface, not its world-aligned visual box');
-  // Match InteractiveGround: Drei Plane auto-generates a rotated, zero-depth cuboid.
-  // Rapier can return its downward normal even when queried from above.
+  // Previously generated Scene planes could have zero depth. Rapier can
+  // return their downward normal even when queried from above.
   setup(false);
   const groundBody = world.createRigidBody(rapier.RigidBodyDesc.fixed());
   const groundRotation = { x: -Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 };

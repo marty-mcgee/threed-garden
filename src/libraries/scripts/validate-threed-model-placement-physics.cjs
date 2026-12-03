@@ -29,6 +29,15 @@ const collisionCore = { exports: {} };
 vm.runInNewContext(compile(fs.readFileSync('src/libraries/services/threed/physics/action-collision-core.ts', 'utf8')), {
   exports: collisionCore.exports,
 });
+const posedFoot = { exports: {} };
+vm.runInNewContext(compile(fs.readFileSync('src/libraries/services/threed/physics/posed-foot-contact.ts', 'utf8')), {
+  exports: posedFoot.exports,
+  require(name) {
+    if (name === 'three') return THREE;
+    assert.equal(name, './action-collision-core');
+    return collisionCore.exports;
+  },
+});
 const core = { exports: {} };
 vm.runInNewContext(compile(fs.readFileSync('src/libraries/services/threed/physics/soccer-kick-core.ts', 'utf8')), {
   exports: core.exports,
@@ -46,8 +55,16 @@ const destination = { x: 1, y: 0.5, z: 0 };
 function harness(body, overrides = {}) {
   const events = [];
   const listeners = new Map();
+  const colliderStates = new Map();
+  for (let i = 0; i < body.numColliders(); i++) {
+    const collider = body.collider(i);
+    if (!collider.isSensor() && collider.shapeType() === R.ShapeType.Ball) {
+      colliderStates.set(collider.handle, { object: { name: `kick-ball-${kick.ballMarkerId}` } });
+      break;
+    }
+  }
   const context = {
-    THREE, Date, rapier: R, sceneEnabled: true, smoothPosition: false,
+    THREE, Date, rapier: R, colliderStates, sceneEnabled: true, smoothPosition: false,
     rigidBodyRef: ref(body), pendingModelPlacementRef: ref(null), pendingSoccerKickRef: ref(null),
     pendingActionCollisionRef: ref([]), consumedSoccerKickIdsRef: ref(new Set()),
     pendingTransformRef: ref(null), liveInterpolationRef: ref(null),
@@ -56,8 +73,7 @@ function harness(body, overrides = {}) {
     planSoccerKickImpulse: core.exports.planSoccerKickImpulse,
     validSoccerKickRequest: core.exports.validSoccerKickRequest,
     validThreeDActionCollisionSample: collisionCore.exports.validThreeDActionCollisionSample,
-    sweptPointHitsSphere: collisionCore.exports.sweptPointHitsSphere,
-    sweptPointSphereGap: collisionCore.exports.sweptPointSphereGap,
+    kickFootBallGap: posedFoot.exports.kickFootBallGap,
     THREED_SOCCER_KICK_APPLY_EVENT: core.exports.THREED_SOCCER_KICK_APPLY_EVENT,
     THREED_SOCCER_KICK_RESULT_EVENT: core.exports.THREED_SOCCER_KICK_RESULT_EVENT,
     THREED_SOCCER_KICK_CANCEL_EVENT: core.exports.THREED_SOCCER_KICK_CANCEL_EVENT,
@@ -183,6 +199,35 @@ function harness(body, overrides = {}) {
     stopped.receive(contactKick); stopped.step();
     assert.deepEqual({ ...contactBody.linvel() }, { x: 0, y: 0, z: 0 }, 'Stop clears a queued contact and prevents a late replay before Rapier');
     assert.equal(stopped.events.length, 0); stopped.cleanup();
+
+    // The named sphere and another solid sphere have different rotated offsets.
+    // One representative case for each of the two supported impulse timings.
+    const rotated = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(6, 0.5, -3)
+      .setRotation({ x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 }));
+    const extra = world.createCollider(R.ColliderDesc.ball(0.25).setTranslation(-1, 0, -2), rotated);
+    const main = world.createCollider(R.ColliderDesc.ball(0.25).setTranslation(0, 0, -2), rotated);
+    const actorPosition = { x: 0, y: 0.5, z: -3 };
+    const compound = harness(rotated, { soccerKickActorPosition: () => actorPosition,
+      colliderStates: new Map([[main.handle, { object: { name: `kick-ball-${kick.ballMarkerId}` } }]]) });
+    for (const [id, sphere] of [['completion', main], ['contact', extra]]) {
+      const center = sphere.translation();
+      const requestId = `rotated-ball-${id}`;
+      const collision = { ...sample, requestId, from: center, to: center };
+      compound.receive(id === 'contact' ? { ...contactKick, requestId, collision } : { ...kick, requestId });
+      compound.step();
+      assert.equal(compound.events.at(-1).detail.applied, true, `${id} uses the in-range rotated sphere`);
+      const velocity = rotated.linvel();
+      const length = Math.hypot(velocity.x, velocity.z);
+      const dx = center.x - actorPosition.x, dz = center.z - actorPosition.z;
+      assert.ok(length > 0 && Math.abs(velocity.x / length - dx / Math.hypot(dx, dz)) < 1e-5
+        && Math.abs(velocity.z / length - dz / Math.hypot(dx, dz)) < 1e-5, `${id} impulse aims through the correct sphere center`);
+      rotated.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    }
+    compound.context.soccerKickActorPosition = () => ({ x: 10, y: 0.5, z: -3 });
+    compound.receive({ ...kick, requestId: 'moved-ball-actor' });
+    compound.step();
+    assert.equal(compound.events.at(-1).detail.applied, false, 'Completion rechecks sphere range when the Model origin is still close');
+    compound.cleanup();
 
     for (const [label, overrides] of [
       ['released control', { soccerKickActorPosition: () => null }],

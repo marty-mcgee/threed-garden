@@ -1,15 +1,13 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Plane, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 
 type GroundPoint = { x: number; y: number; z: number };
 interface InteractiveGroundProps {
   size: number;
-  centerX: number;
-  centerZ: number;
   onClick?: () => void;
   placementActive?: boolean;
   onPlacementHover?: (point: GroundPoint) => void;
@@ -164,44 +162,55 @@ export function ProceduralDaylightBackground() {
   return null;
 }
 
-// Shadow light with proper target direction and massive frustum depth
+// Cover the loaded shadow casters, including Environment Models and Architecture.
 export function ShadowLight({ centerX, centerZ, azimuth, elevation }: { centerX: number; centerZ: number; azimuth: number; elevation: number }) {
   const lightRef = useRef<THREE.DirectionalLight>(null);
+  const { scene } = useThree();
+  const nextFit = useRef(0);
+  useLayoutEffect(() => { nextFit.current = 0; }, [centerX, centerZ, azimuth, elevation]);
 
-  useEffect(() => {
+  useFrame(({ clock }) => {
     const light = lightRef.current;
-    if (!light) return;
-    // Aim sunlight at the scene center from the selected direction.
-    light.target.position.set(centerX, 0, centerZ);
+    if (!light || clock.elapsedTime < nextFit.current) return;
+    nextFit.current = clock.elapsedTime + 1;
+    const bounds = new THREE.Box3();
+    const box = new THREE.Box3();
+    scene.traverseVisible(object => {
+      if (!(object instanceof THREE.Mesh) || !object.castShadow) return;
+      object.updateWorldMatrix(true, false);
+      if (object instanceof THREE.SkinnedMesh) {
+        // Animated limbs are covered by the padding around their moving root.
+        bounds.expandByPoint(object.getWorldPosition(new THREE.Vector3()));
+        return;
+      }
+      const source = object instanceof THREE.InstancedMesh ? object : object.geometry;
+      if (!source.boundingBox) source.computeBoundingBox();
+      if (source.boundingBox) bounds.union(box.copy(source.boundingBox).applyMatrix4(object.matrixWorld));
+    });
+    if (bounds.isEmpty()) bounds.setFromCenterAndSize(new THREE.Vector3(centerX, 0, centerZ), new THREE.Vector3(60, 10, 60));
+    // Include the ground below elevated casters. Round to stable increments
+    // so Character motion doesn't continuously rescale the shadow map.
+    bounds.min.y = Math.min(0, bounds.min.y);
+    const center = bounds.getCenter(new THREE.Vector3()).round();
+    const radius = Math.max(32, Math.ceil((bounds.getSize(new THREE.Vector3()).length() / 2 + 8) / 8) * 8);
+    const angle = THREE.MathUtils.degToRad(azimuth), height = THREE.MathUtils.degToRad(elevation);
+    light.target.position.copy(center);
     light.target.updateMatrixWorld();
-    // Set massive frustum
-    light.shadow.camera.left = -300;
-    light.shadow.camera.right = 300;
-    light.shadow.camera.top = 300;
-    light.shadow.camera.bottom = -300;
-    light.shadow.camera.near = 1;
-    light.shadow.camera.far = 5000;
-    light.shadow.camera.updateProjectionMatrix();
-    light.shadow.needsUpdate = true;
-  }, [centerX, centerZ, azimuth, elevation]);
-
-  return (
-    <directionalLight
-      ref={lightRef}
-      position={[centerX + 30 * Math.cos(elevation * Math.PI / 180) * Math.sin(azimuth * Math.PI / 180), 30 * Math.sin(elevation * Math.PI / 180), centerZ + 30 * Math.cos(elevation * Math.PI / 180) * Math.cos(azimuth * Math.PI / 180)]}
-      intensity={1.2}
-      castShadow
-      shadow-mapSize-width={4096}
-      shadow-mapSize-height={4096}
-    />
-  );
+    light.position.set(Math.cos(height) * Math.sin(angle), Math.sin(height), Math.cos(height) * Math.cos(angle))
+      .multiplyScalar(radius * 2).add(center);
+    const camera = light.shadow.camera;
+    camera.left = camera.bottom = -radius;
+    camera.right = camera.top = radius;
+    camera.near = 0.5;
+    camera.far = radius * 4;
+    camera.updateProjectionMatrix();
+  });
+  return <directionalLight ref={lightRef} intensity={1.2} castShadow shadow-mapSize-width={4096} shadow-mapSize-height={4096} />;
 }
 
 // Interactive Ground with shadow catching + left-click deselect
 export function InteractiveGround({
   size,
-  centerX,
-  centerZ,
   onClick,
   placementActive,
   onPlacementHover,
@@ -233,7 +242,7 @@ export function InteractiveGround({
       {showVisualGround && <Plane
         args={[size, size]}
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[centerX, -0.05, centerZ]}
+        position={[0, 0.05, 0]}
         receiveShadow
       >
         <shadowMaterial transparent opacity={0.35} />
@@ -242,7 +251,6 @@ export function InteractiveGround({
       {showVisualGround && <Plane
         args={[size, size]}
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[centerX, -0.1, centerZ]}
         receiveShadow
       >
         <meshStandardMaterial
@@ -257,17 +265,16 @@ export function InteractiveGround({
       <Plane
         args={[size, size]}
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[centerX, -0.03, centerZ]}
         onPointerMove={(e) => {
           if (!placementActive) return;
-          onPlacementHover?.({ x: e.point.x, y: 0, z: e.point.z });
+          onPlacementHover?.({ x: e.point.x, y: e.point.y, z: e.point.z });
         }}
         onPointerLeave={() => onPlacementLeave?.()}
         onClick={(e) => {
           if (!placementActive && !onClick) return;
           e.stopPropagation();
           if (placementActive) {
-            onPlacementClick?.({ x: e.point.x, y: 0, z: e.point.z });
+            onPlacementClick?.({ x: e.point.x, y: e.point.y, z: e.point.z });
           } else if (onClick) {
             onClick();
           }

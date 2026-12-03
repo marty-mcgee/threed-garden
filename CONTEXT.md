@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-[v0.40.3 - ThreeD Soccer Run + Kick Reliability](docs/releases/v0.40.3.md) is the local candidate. Marty accepted Project 21 playback.
+[v0.40.4 - ThreeD Scene Lighting and Character Ground Contact](docs/releases/v0.40.4.md) is the local candidate with React Three Fiber 9.8.2. Marty confirmed v0.40.3 in production. The [v0.41.x plan](docs/plans/v0.41.x.md) covers Scene and physics reliability.
 
 Marty confirmed [v0.40.2 - ThreeD Dashboard Project Featured Images](docs/releases/v0.40.2.md#production-status) reached Production. GitHub verified the successful deployment of `486f30a6` on December 3, 2026. The Dashboard includes fresh captures of all six public Projects.
 

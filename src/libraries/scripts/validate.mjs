@@ -153,9 +153,14 @@ const tasks = {
   'threed-physics-events': [['node', '--import', 'tsx', `${scripts}/validate-threed-physics-events.mts`]],
   'threed-soccer-physics': [['node', '--import', 'tsx', `${scripts}/validate-threed-soccer-physics.mts`]],
   'threed-soccer-kick': [['node', '--import', 'tsx', `${scripts}/validate-threed-soccer-kick.mts`]],
-  'threed-model-placement-physics': [node('validate-threed-model-placement-physics.cjs')],
+  'threed-model-placement-physics': [node('validate-threed-model-placement-physics.cjs'), ts('validate-threed-environment-surface.mts')],
   'threed-character-ball-contact': [node('validate-threed-character-ball-contact.cjs')],
-  'threed-action-collision': [node('validate-threed-action-collision.cjs')],
+  'threed-action-collision': [
+    node('validate-threed-action-collision.cjs'),
+    ['node', '--import', 'tsx', `${scripts}/validate-character-foot-contact.mts`],
+    ['node', '--import', 'tsx', `${scripts}/validate-character-leg-pose.mts`],
+    ['node', '--import', 'tsx', `${scripts}/validate-character-kick-facing.mts`],
+  ],
   'threed-farmbot-live-state': [['node', '--import', 'tsx', `${scripts}/validate-threed-farmbot-live-state.mts`]],
   'threed-farmbot-coordinate-alignment': [['node', '--import', 'tsx', `${scripts}/validate-threed-farmbot-coordinate-alignment.mts`]],
   'threed-character-navigation': [

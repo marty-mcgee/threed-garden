@@ -51,13 +51,13 @@ for (const name of ['GardenCharacter', 'EcctrlCharacter']) {
     assert(text.includes('enabled={!usesShape && physicsEnabled}'));
     let samplerFrame, taskAction;
     function findSourceGuards(node) {
-      if (ts.isCallExpression(node) && node.expression.getText(ast) === 'useFrame' && node.arguments[0]?.getText(ast).includes('advanceContactAnimation(')) samplerFrame = node.arguments[0];
+      if (ts.isCallExpression(node) && node.expression.getText(ast) === 'useBeforePhysicsStep' && node.arguments[0]?.getText(ast).includes('advanceContactAnimation(')) samplerFrame = node.arguments[0];
       if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'playTaskAction') taskAction = node.initializer.arguments[0];
       ts.forEachChild(node, findSourceGuards);
     }
     findSourceGuards(ast); assert(samplerFrame); assert(taskAction);
     // Even before a stale rig's passive cleanup, a Shape cannot sample or start a task.
-    for (const [node, invocation] of [[samplerFrame, 'callback(null, 0.016)'], [taskAction, 'result = callback("kick")']]) {
+    for (const [node, invocation] of [[samplerFrame, 'callback()'], [taskAction, 'result = callback("kick")']]) {
       const context = { usesShape: true, result: undefined };
       vm.runInNewContext(ts.transpileModule('const callback = ' + node.getText(ast) + '; ' + invocation + ';', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context);
       if (node === taskAction) assert.equal(context.result, false);

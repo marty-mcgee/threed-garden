@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh, Vector3 } from 'three';
 // @ts-ignore Node strip-types requires the explicit source extension.
 import { buildEnvironmentSurfaceCollider } from '../services/threed/models/environment-surface-collider.ts';
 const require = createRequire(import.meta.url);
@@ -32,6 +32,42 @@ for(let i=0;i<240;i++) world.step();
 assert(Math.abs(ball.translation().y-1.25)<0.025, `Ball should rest on raised floor: ${ball.translation().y}`);
 assert(Math.abs(ball.translation().x)<0.01, 'No enclosing box should eject ball sideways');
 world.free();
+
+// A transformed Environment and a lower procedural Ground Map coexist. Identify
+// the actual support collider, including at a position outside the field.
+mesh.scale.setScalar(2);
+mesh.position.y = 0.5;
+const field = buildEnvironmentSurfaceCollider(mesh, body);
+assert(field);
+const match = new R.World({ x: 0, y: -9.81, z: 0 });
+const fieldBody = match.createRigidBody(R.RigidBodyDesc.fixed()
+  .setTranslation(body.position.x, body.position.y, body.position.z)
+  .setRotation(body.quaternion));
+const turf = match.createCollider(R.ColliderDesc.trimesh(field.vertices, field.indices), fieldBody);
+const lowerGround = match.createCollider(R.ColliderDesc.cuboid(100, 0.1, 100).setTranslation(0, -0.2, 0));
+const turfHeight = mesh.localToWorld(new Vector3(0, 1, 0)).y;
+const drops = [
+  { point: mesh.localToWorld(new Vector3(-1, 1, 0)), shape: R.ColliderDesc.capsule(0.35, 0.2), clearance: 0.55, support: turf, surfaceY: turfHeight },
+  { point: mesh.localToWorld(new Vector3(1, 1, 0)), shape: R.ColliderDesc.ball(0.25), clearance: 0.25, support: turf, surfaceY: turfHeight },
+  { point: mesh.localToWorld(new Vector3(0, 1, 9)), shape: R.ColliderDesc.ball(0.25), clearance: 0.25, support: lowerGround, surfaceY: -0.1 },
+].map(drop => {
+  const actor = match.createRigidBody(R.RigidBodyDesc.dynamic()
+    .setTranslation(drop.point.x, drop.point.y + 2, drop.point.z)
+    .lockRotations().setCcdEnabled(true));
+  return { ...drop, actor, collider: match.createCollider(drop.shape, actor) };
+});
+for (let i = 0; i < 240; i++) match.step();
+for (const drop of drops) {
+  assert(Math.abs(drop.actor.translation().y - drop.clearance - drop.surfaceY) < 0.015,
+    'Object must settle on the surface beneath it');
+  let touchingSurface = false;
+  match.contactPair(drop.collider, drop.support, (manifold: { numContacts(): number }) => {
+    if (manifold.numContacts() > 0) touchingSurface = true;
+  });
+  assert(touchingSurface, 'Rapier must identify the expected supporting collider');
+}
+match.free();
+console.log('PASS: transformed field supports the capsule and ball; lower ground supports the off-field ball');
 geometry.setIndex([0,1,999]);
 assert.equal(buildEnvironmentSurfaceCollider(mesh,body),null);
 geometry.setIndex(null);

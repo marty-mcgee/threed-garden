@@ -19,6 +19,7 @@ import type { RuntimeMarker } from '@/libraries/types/map';
 import { entityLevelId } from '@/libraries/services/threed/design/document';
 import { SceneResourceFeedback } from './presentation/SceneResourceFeedback';
 import { HighResolutionEnvironmentBackground, ProceduralDaylightBackground, ShadowLight, InteractiveGround } from './presentation/SceneEnvironment';
+import { BallContactShadow } from './presentation/BallContactShadow';
 import { buildTerrainGeometry, ProjectTerrainGround } from './presentation/ProjectTerrainGround';
 import { terrainSpawnFloorY, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
@@ -38,13 +39,16 @@ import { useOptionalSceneTransform } from '@/components/threed/transform/SceneTr
 import { SceneTransformGizmo } from '@/components/threed/transform/SceneTransformGizmo';
 import { Button } from '@/components/ui/button';
 import { SensorOccupancySync } from '@/components/threed/shared/SensorOccupancySync';
+import { SoccerBallCenterReader } from '@/components/threed/shared/useKickBallCollider';
+import type { SoccerBallCenterSource } from '@/libraries/services/threed/physics/soccer-kick-core';
 import { acceptsSensorEntry, sensorEntryNormal } from '@/libraries/services/threed/physics/sensor-direction-core';
 
 import { EnvironmentRegionColliders } from '@/components/threed/shared/EnvironmentRegionColliders';
 import { resolveBallPhysics } from '@/libraries/services/threed/models/ball-physics';
 import { THREED_MODEL_PLACEMENT_EVENT, type ThreeDModelPlacement } from '@/libraries/services/threed/models/project-model-instance-core';
 import { findSoccerKickParticipants, planSoccerKickImpulse, validSoccerKickRequest, THREED_SOCCER_KICK_APPLY_EVENT, THREED_SOCCER_KICK_REJECT_EVENT, THREED_SOCCER_KICK_REQUEST_EVENT, THREED_SOCCER_KICK_RESULT_EVENT, THREED_SOCCER_KICK_CANCEL_EVENT, THREED_CHARACTER_ACTION_CANCEL_EVENT, type SoccerKickCancel, type SoccerKickApply, type SoccerKickRequest, type SoccerKickResult } from '@/libraries/services/threed/physics/soccer-kick-core';
-import { THREED_ACTION_COLLISION_SAMPLE_EVENT, validThreeDActionCollisionSample, sweptPointSphereGap } from '@/libraries/services/threed/physics/action-collision-core';
+import { THREED_ACTION_COLLISION_SAMPLE_EVENT, validThreeDActionCollisionSample } from '@/libraries/services/threed/physics/action-collision-core';
+import { kickFootBallGap } from '@/libraries/services/threed/physics/posed-foot-contact';
 
 
 import {
@@ -244,6 +248,7 @@ interface ThreeDSceneProps {
   controlledCharacterId?: number | null;
   /** Called when an ecctrl character's control state changes, with its current world position */
   onControlChange?: (markerId: string, pos: { x: number; y: number; z: number }, characterId?: number) => void;
+  ballCenterSource?: SoccerBallCenterSource;
   /** Sends explicit source identity and live physics position to the Runtime Marker mirror. */
   onRuntimeMarkerPositionChange?: (
     moduleType: string,
@@ -786,7 +791,7 @@ function SceneMarkerRigidBody({
       syncGardenColliders(rigidBodyRef.current, visualMotionRef.current);
     }
   });
-  const { rapier } = useRapier();
+  const { rapier, colliderStates } = useRapier();
   const pendingSoccerKickRef = useRef<SoccerKickApply | null>(null);
   const pendingActionCollisionRef = useRef<SoccerKickApply[]>([]);
   const pendingModelPlacementRef = useRef<ThreeDModelPlacement | null>(null);
@@ -879,6 +884,7 @@ function SceneMarkerRigidBody({
     }
     const collisionSamples = pendingActionCollisionRef.current;
     pendingActionCollisionRef.current = [];
+    let kickSphere: ReturnType<RapierRigidBody['collider']> | undefined;
     for (const contact of collisionSamples) {
       if (consumedSoccerKickIdsRef.current.has(contact.requestId)) continue;
       const body = rigidBodyRef.current;
@@ -889,9 +895,10 @@ function SceneMarkerRigidBody({
         for (let i = 0; i < body.numColliders(); i++) {
           const collider = body.collider(i);
           if (!collider.isEnabled() || collider.isSensor() || collider.shapeType() !== rapier.ShapeType.Ball) continue;
-          const gap = sweptPointSphereGap(contact.collision, collider.translation(), collider.radius());
+          const gap = kickFootBallGap(contact.collision, collider);
           if (Number.isFinite(gap)) contact.observeGap?.(gap);
           if (gap === 0) {
+            kickSphere = collider;
             hit = true;
             break;
           }
@@ -908,15 +915,26 @@ function SceneMarkerRigidBody({
       pendingSoccerKickRef.current = null;
       const body = rigidBodyRef.current;
       const actorPosition = soccerKickActorPosition?.(kick);
+      if (body && kick.timing !== 'contact') {
+        const sphereName = `kick-ball-${kick.ballMarkerId}`;
+        for (let i = 0; i < body.numColliders(); i++) {
+          const collider = body.collider(i);
+          if (colliderStates.get(collider.handle)?.object.name === sphereName && collider.isEnabled()
+            && !collider.isSensor() && collider.shapeType() === rapier.ShapeType.Ball) {
+            kickSphere = collider;
+            break;
+          }
+        }
+      }
       const impulse = sceneEnabled && soccerKickTarget?.markerId === kick.ballMarkerId
         && soccerKickTarget.projectId === kick.projectId
-        && body?.isDynamic() && body.isEnabled()
+        && body?.isDynamic() && body.isEnabled() && kickSphere
         // Explicit placement takes precedence over an impulse queued for the
         // previous position, including placement consumed earlier this step.
         && !placement && !pendingTransformRef.current && actorPosition
         ? planSoccerKickImpulse({
           actor: actorPosition,
-          ball: body.translation(),
+          ball: kickSphere.translation(),
           velocity: body.linvel(),
           mass: body.mass(),
         }) : null;
@@ -1213,6 +1231,7 @@ function ProjectModelMarkerBody({
 }) {
   const isEnvironment = isProjectModelEnvironment(marker.metadata);
   const isMovableBall = isProjectModelMovableBall(marker.metadata);
+  const shadowAnchor = useRef<THREE.Group>(null);
   const hasModelFile = typeof marker.data?.filePath === 'string' && marker.data.filePath.trim().length > 0;
   const requestedCollisionMode = resolveProjectModelCollisionMode(marker.metadata, isEnvironment);
   const wantsSurfaceCollider = requestedCollisionMode === 'triangle-surface' && !isMovableBall;
@@ -1335,8 +1354,8 @@ function ProjectModelMarkerBody({
     visualSettled: modelVisualSettled,
     hasBounds: collisionBounds !== null,
     hasGeometryAudit: geometryAudit !== null,
-    hasSurface: surfaceCollider !== null,
-    hasRegions: regionIndex !== undefined,
+    hasSurface: Boolean(surfaceCollider),
+    hasRegions: regionsReady,
     hasCollisionPreview: collisionPreview !== null,
   });
   useEffect(() => {
@@ -1422,6 +1441,7 @@ function ProjectModelMarkerBody({
   }, [physicsDebug, isEnvironment, marker.id, geometryAudit, regionIndex, regionsReady, surfaceCollider]);
 
   return (
+    <>
     <SceneMarkerRigidBody
       sceneEnabled={isLayerEnabled}
       type={isMovableBall && collisionBounds ? 'dynamic' : 'fixed'}
@@ -1450,6 +1470,9 @@ function ProjectModelMarkerBody({
           args={collisionBounds.halfExtents}
           position={collisionBounds.center}
         />
+      )}
+      {isMovableBall && collisionBounds && (
+        <group ref={shadowAnchor} position={collisionBounds.center} />
       )}
       {isMovableBall && collisionBounds && (
         <BallCollider key={colliderKey} name={`kick-ball-${marker.id}`} args={[Math.max(...collisionBounds.halfExtents)]}
@@ -1538,6 +1561,10 @@ function ProjectModelMarkerBody({
           </>}
       </group>
     </SceneMarkerRigidBody>
+    {isLayerEnabled && isMovableBall && collisionBounds && (
+      <BallContactShadow anchor={shadowAnchor} radius={Math.max(...collisionBounds.halfExtents)} />
+    )}
+    </>
   );
 }
 
@@ -2176,6 +2203,7 @@ export function ThreeDScene({
   controlledCharacterId,
   onControlChange,
   onRuntimeMarkerPositionChange,
+  ballCenterSource,
   resolveRuntimeMarkerPosition,
   cameraMode,
   onCameraModeChange,
@@ -2229,6 +2257,8 @@ export function ThreeDScene({
   // Ecctrl retains this internal bridge for its complete runtime unit. Shared
   // position reads are resolved through the Runtime Marker registry instead.
   const livePositionsRef = useRef<Map<string, { x: number; y: number; z: number }>>(new Map());
+  const localBallCenterSource = useRef<SoccerBallCenterSource['current']>(null);
+  const ballCenters = ballCenterSource ?? localBallCenterSource;
   const controlsRef = useRef<any>(null);
   const restoredProjectViewKeyRef = useRef<string | null>(null);
   const [showCompass, setShowCompass] = useState(true);
@@ -2790,9 +2820,9 @@ export function ThreeDScene({
   // A request belongs to one Scene session and one exact Project ball instance.
   // The animation path stays with Ecctrl; only the ball body changes physics.
   const soccerKickContextRef = useRef({ sceneMarkers, actionTarget, controlledCharacterId,
-    activeLayers, visibleMarkerIds, projectId });
+    activeLayers, visibleMarkerIds, projectId, ballCenters });
   soccerKickContextRef.current = { sceneMarkers, actionTarget, controlledCharacterId,
-    activeLayers, visibleMarkerIds, projectId };
+    activeLayers, visibleMarkerIds, projectId, ballCenters };
   const getSoccerKickActorPosition = useCallback((request: SoccerKickRequest) => {
     const context = soccerKickContextRef.current;
     if (request.timing === 'contact') {
@@ -2801,7 +2831,8 @@ export function ThreeDScene({
         controlledCharacterId: context.controlledCharacterId, target: context.actionTarget,
         markers: context.sceneMarkers, activeLayers: context.activeLayers,
         visibleMarkerIds: context.visibleMarkerIds,
-        positionForMarker: markerId => livePositionsRef.current.get(markerId),
+        positionForMarker: id => id === request.ballMarkerId
+          ? context.ballCenters.current?.(id) : livePositionsRef.current.get(id),
       })?.actorPosition ?? null;
     }
     if (context.projectId !== request.projectId
@@ -2840,7 +2871,8 @@ export function ThreeDScene({
         controlledCharacterId: context.controlledCharacterId, target: context.actionTarget,
         markers: context.sceneMarkers, activeLayers: context.activeLayers,
         visibleMarkerIds: context.visibleMarkerIds,
-        positionForMarker: markerId => livePositionsRef.current.get(markerId),
+        positionForMarker: id => id === request.ballMarkerId
+          ? context.ballCenters.current?.(id) : livePositionsRef.current.get(id),
       });
     };
     const onRequest = (event: Event) => {
@@ -3875,9 +3907,9 @@ export function ThreeDScene({
           <HighResolutionEnvironmentBackground url={environmentPreset.backgroundUrl} />
         )}
 
-        <ambientLight intensity={0.6} />
+        <ambientLight intensity={0.42} />
         <ShadowLight centerX={centerX} centerZ={centerZ} azimuth={sunlight.azimuth} elevation={sunlight.elevation} />
-        <directionalLight position={[-5, 5, -5]} intensity={0.3} />
+        <directionalLight position={[-5, 5, -5]} intensity={0.22} />
         <hemisphereLight args={['#87CEEB', '#2d5a27', 0.4]} />
 
         <OrbitControls
@@ -3984,6 +4016,7 @@ export function ThreeDScene({
           debug={physicsDebug}
           paused={transforming}
         >
+          <SoccerBallCenterReader source={ballCenters} />
           <SensorOccupancySync stateRef={sensorCounterStateRef} onSeparated={clearSeparatedSensorOccupancy} />
           {terrain && <ProjectTerrainGround
             surface={terrain}
@@ -4036,12 +4069,11 @@ export function ThreeDScene({
               <meshStandardMaterial color="#527b38" roughness={0.9} visible={effectiveGroundVisualMode === 'procedural'} />
             </mesh>
           </RigidBody>}
-          {/* v0.16.0-alpha: Interactive ground plane as fixed physics body */}
-          {!terrain && !hasMatchingGroundMapImage && !extraGround.enabled && <RigidBody type="fixed" colliders="cuboid">
+          {/* Only the visible ground surface supports bodies. Shadow and pointer meshes have no colliders. */}
+          {!terrain && !hasMatchingGroundMapImage && !extraGround.enabled && <RigidBody type="fixed" colliders={false} position={[groundCenterX, -0.1, groundCenterZ]}>
+            <CuboidCollider args={[groundSize / 2, 0.1, groundSize / 2]} position={[0, -0.1, 0]} />
             <InteractiveGround
               size={groundSize}
-              centerX={groundCenterX}
-              centerZ={groundCenterZ}
               placementActive={Boolean(placementLabel)}
               onPlacementHover={setPlacementPreviewPosition}
               onPlacementLeave={() => setPlacementPreviewPosition(null)}

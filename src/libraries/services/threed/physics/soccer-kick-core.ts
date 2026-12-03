@@ -15,6 +15,7 @@ export const SOCCER_KICK_MAX_SPEED = 18;
 export const SOCCER_KICK_SPEED_GAIN = 10;
 
 export type SoccerKickPosition = Readonly<{ x: number; y: number; z: number }>;
+export type SoccerBallCenterSource = { current: ((markerId: string) => SoccerKickPosition | null) | null };
 export type SoccerKickRequest = Readonly<{
   version: 1;
   requestId: string;

@@ -78,7 +78,7 @@ import {
 import { ScenarioRunSlotProvider } from '@/components/map/panels/ScenarioRunSlot';
 import { ProjectScenariosPanel } from '@/components/map/panels/ProjectScenariosPanel';
 import type { ScenarioStartRequest } from '@/libraries/services/threed/scenario-core';
-import { THREED_SOCCER_KICK_RESULT_EVENT, type SoccerKickResult } from '@/libraries/services/threed/physics/soccer-kick-core';
+import { THREED_SOCCER_KICK_RESULT_EVENT, type SoccerKickResult, type SoccerBallCenterSource } from '@/libraries/services/threed/physics/soccer-kick-core';
 import { ProjectSetupPanel } from '@/components/map/panels/ProjectSetupPanel';
 import { ThreeDProjectLoadingPresentation } from '@/components/map/presentation/ThreeDProjectLoadingPresentation';
 import { ProjectPresentationBoundary } from '@/components/map/presentation/ProjectPresentationBoundary';
@@ -243,6 +243,7 @@ function UnifiedMapPageInner() {
   const searchParams = useSearchParams();
   const projectIdParam = searchParams.get('projectId');
   const projectRuntimeMarkerRegistryRef = useRef<ThreeDRuntimeMarkerRegistry | null>(null);
+  const ballCenterSource = useRef<SoccerBallCenterSource['current']>(null);
   if (!projectRuntimeMarkerRegistryRef.current) {
     projectRuntimeMarkerRegistryRef.current = new ThreeDRuntimeMarkerRegistry();
   }
@@ -3812,6 +3813,7 @@ function UnifiedMapPageInner() {
                 environmentModelName={projectEnvironmentMarkers[0]?.name}
                 hasProjectEnvironment={projectEnvironmentMarkers.length > 0}
                 runtimeMarkerRegistry={projectRuntimeMarkerRegistryRef.current}
+                ballCenterSource={ballCenterSource}
                 geographicOrigin={projectGeographicOrigin}
                 data={data}
                 layers={layers}
@@ -3867,6 +3869,7 @@ function UnifiedMapPageInner() {
                 onResourceIssuesChange={handleResourceIssuesChange}
                 projectId={selectedProjectId ? Number(selectedProjectId) : null}
                 runtimeMarkerRegistry={projectRuntimeMarkerRegistryRef.current}
+                ballCenterSource={ballCenterSource}
                 geographicOrigin={projectGeographicOrigin}
                 data={data}
                 layers={layers}
@@ -3922,6 +3925,7 @@ function UnifiedMapPageInner() {
       />}
       <div hidden={groupInspector !== null || Boolean(groundMapInspector?.open && viewMode !== '2d')}>
       <DetailsCard
+        ballCenterSource={ballCenterSource}
         metersPerSceneUnit={metersPerSceneUnit}
         selected={selectedMarker || selectedIncident}
         projectMarkers={projectRuntimeMarkers}

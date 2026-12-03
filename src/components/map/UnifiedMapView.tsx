@@ -2,6 +2,7 @@
 'use client';
 import { isProjectModelCanvasLocked } from '@/libraries/services/threed/models/project-model-instance-core';
 import type { ModelPlanImage } from '@/libraries/services/threed/models/model-plan-image';
+import type { SoccerBallCenterSource } from '@/libraries/services/threed/physics/soccer-kick-core';
 import type { ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 
 import { entityPoints } from '@/libraries/services/threed/design/object-properties';
@@ -78,6 +79,7 @@ interface UnifiedMapViewProps {
   projectId?: number | null;
   /** Shared Project-session registry; required when 2D and 3D mount separately. */
   runtimeMarkerRegistry?: ThreeDRuntimeMarkerRegistry;
+  ballCenterSource?: SoccerBallCenterSource;
   data: UnifiedMapData;
   layers: MapLayerConfig;
   viewMode: MapViewMode;
@@ -225,6 +227,7 @@ export function UnifiedMapView({
 
   projectId,
   runtimeMarkerRegistry,
+  ballCenterSource,
   data,
   layers,
   viewMode,
@@ -753,6 +756,7 @@ export function UnifiedMapView({
         controlledCharacterId={controlledCharacterId}
         onControlChange={onControlChange}
         onRuntimeMarkerPositionChange={handleRuntimeMarkerPositionChange}
+        ballCenterSource={ballCenterSource}
         resolveRuntimeMarkerPosition={resolveRuntimeMarkerPosition}
         cameraMode={cameraMode as any}
         onCameraModeChange={onCameraModeChange}
