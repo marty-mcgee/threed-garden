@@ -22,7 +22,7 @@ function load(relative) {
   return exports;
 }
 const { validThreeDActionCollisionSample, sweptPointHitsSphere, defaultKickCollisionPoints } = load('action-collision-core.ts');
-const { createActionCollisionSampler } = load('action-collision-points.ts');
+const { advanceContactAnimation, createActionCollisionSampler } = load('action-collision-points.ts');
 const plain = value => JSON.parse(JSON.stringify(value));
 const context = { requestId: 'offline-contact-1', projectId: 16,
   actorMarkerId: 'characters-1', targetMarkerId: 'models-2', action: 'custom_kick' };
@@ -89,6 +89,17 @@ function rig(scale = 1) {
   return { parent, model, foot, toe, mixer, action, sampler };
 }
 const r = rig(2);
+const slow = rig(2);
+const initialFoot = slow.sampler.strikingFootPosition();
+assert(initialFoot.equals(slow.toe.getWorldPosition(new THREE.Vector3())));
+const slowSamples = [];
+for (let i = 0; i < 4; i++) advanceContactAnimation(slow.mixer, slow.sampler, 0.125, sample => slowSamples.push(sample));
+assert.ok(Math.abs(slow.action.time - 0.5) < 1e-6, 'Eight FPS keeps the kick clip on time');
+assert.ok(slowSamples.some(s => sweptPointHitsSphere(s, { x: initialFoot.x, y: initialFoot.y, z: initialFoot.z - 1.5 }, 0.1)));
+slow.parent.position.x += 10;
+const afterMove = [];
+advanceContactAnimation(slow.mixer, slow.sampler, 0.125, sample => afterMove.push(sample));
+assert.ok(afterMove.length && afterMove.every(s => s.from.x > initialFoot.x + 9), 'A delayed frame cannot connect poses across a body relocation');
 assert.equal(r.sampler.sample().length, 0, 'First pose primes the sweep');
 r.mixer.update(0.05);
 const observations = r.sampler.sample(0.05);

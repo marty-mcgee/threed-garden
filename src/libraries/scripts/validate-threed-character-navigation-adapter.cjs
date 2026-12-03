@@ -1,4 +1,4 @@
-// Real hook + Three.js bounds; no DOM, network, Rapier writes or model assets.
+// Real hook and Three.js bounds with a simulated controller body and physics steps.
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript');
 const THREE = require('three');
 const scene = new THREE.Scene(), target = new THREE.Group();
@@ -6,10 +6,11 @@ target.name = 'threed-marker-target';
 target.add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2)));
 target.position.set(10, 1, 0); scene.add(target);
 const actor = new THREE.Group(); actor.name = 'threed-marker-actor'; scene.add(actor);
-let now = 0, effects = [], messages = [];
+let now = 0, effects = [], messages = [], beforeStep;
 const listeners = new Map();
 const window = { addEventListener: (name, handler) => listeners.set(name, handler), removeEventListener: name => listeners.delete(name), dispatchEvent: event => { messages.push(event); listeners.get(event.type)?.(event); } };
 class CustomEvent { constructor(type, { detail }) { this.type = type; this.detail = detail; } }
+const colliderStates = new Map();
 const cache = new Map();
 function load(file) {
   file = path.resolve(file);
@@ -20,6 +21,7 @@ function load(file) {
     require(name) {
       if (name === 'react') return { useRef: value => ({ current: value }), useCallback: fn => fn, useEffect: fn => effects.push(fn) };
       if (name === '@react-three/fiber') return { useThree: () => ({ scene }) };
+      if (name === '@react-three/rapier') return { useRapier: () => ({ colliderStates }), useBeforePhysicsStep: fn => { beforeStep = fn; } };
       if (name === 'three') return THREE;
       if (name.startsWith('@/')) return load(path.resolve('src', name.slice(2)) + '.ts');
       if (name.startsWith('.')) return load(path.resolve(path.dirname(file), name.endsWith('.ts') ? name : `${name}.ts`));
@@ -31,7 +33,9 @@ const { useCharacterNavigation } = load('src/components/threed/shared/useCharact
 const { NAVIGATION_REQUEST, NAVIGATION_STATUS } = load('src/libraries/services/threed/orchestration/navigation-events.ts');
 const taskLocked = { current: false };
 const gait = { current: null };
-const step = useCharacterNavigation({ gait, markerId: 'actor', targetMarkerId: 'target', controlled: true, enabled: true, taskLocked, clearance: 1 });
+let actorPosition = { x: 10, y: 1, z: 0 }, velocity = { x: 0, y: 0, z: 0 };
+const body = { translation: () => actorPosition, linvel: () => velocity, setLinvel: value => { velocity = value; } };
+const { stepNavigation: step } = useCharacterNavigation({ controller: { current: { body } }, gait, markerId: 'actor', targetMarkerId: 'target', controlled: true, enabled: true, taskLocked, clearance: 1 });
 const cleanup = effects[0]();
 const request = (command = 'walk', actorMarkerId = 'actor', targetMarkerId = 'target') => window.dispatchEvent(new CustomEvent(NAVIGATION_REQUEST, { detail: { requestId: 'test', command, actorMarkerId, targetMarkerId } }));
 const phase = () => messages.filter(m => m.type === NAVIGATION_STATUS).at(-1)?.detail.phase;
@@ -66,6 +70,44 @@ window.dispatchEvent(new CustomEvent(NAVIGATION_REQUEST, { detail: { requestId: 
 assert.equal(phase(), 'walking', 'Scoped Stop cannot cancel a newer request');
 window.dispatchEvent(new CustomEvent(NAVIGATION_REQUEST, { detail: { requestId: 'stop', command: 'stop', actorMarkerId: 'actor', targetMarkerId: 'target', cancelRequestId: 'test' } }));
 assert.equal(phase(), 'cancelled');
+const center = { x: 12, y: 1, z: 0 };
+colliderStates.set(41, { object: { name: 'kick-ball-target' }, collider: {
+  handle: 41, translation: () => center, radius: () => 0.44, isEnabled: () => true,
+} });
+const approach = kickingFoot => window.dispatchEvent(new CustomEvent(NAVIGATION_REQUEST, { detail: {
+  requestId: 'approach', command: 'run', actorMarkerId: 'actor', targetMarkerId: 'target', kickingFoot,
+} }));
+approach('left-foot');
+const left = step({ x: 10, y: 1, z: 0 }, false);
+assert.ok(left && left.x > 0, 'Keep approaching the live center even inside the visual bounds');
+approach('right-foot');
+assert.ok(step({ x: 10, y: 1, z: 0 }, false).z * left.z < 0, 'Left and right feet approach opposite sides');
+// Hold full run input across render frames. The physics guard must stop the
+// capsule outside the ball even when steering hasn't seen the new position.
+for (let i = 0; i < 90; i++) {
+  velocity = { x: 7, y: -0.2, z: 0 };
+  beforeStep({ timestep: 1 / 60 });
+  actorPosition.x += velocity.x / 60;
+  assert.ok(center.x - actorPosition.x > 0.44 + 0.3);
+  assert.equal(velocity.y, -0.2);
+  if (velocity.x === 0) break;
+}
+assert.equal(velocity.x, 0);
+assert.equal(step(actorPosition, false), null);
+assert.equal(phase(), 'walking', 'One frame inside the stance cannot start the kick');
+center.x += 0.5;
+beforeStep({ timestep: 1 / 60 });
+assert.ok(step(actorPosition, false).x > 0, 'Reacquire a ball that rolls away while settling');
+center.x -= 0.5;
+actorPosition = { x: 11.3, y: 1, z: 0 };
+assert.ok(step(actorPosition, false).x < 0, 'Back away if another actor pushed the ball into the capsule');
+actorPosition.x = 11.19;
+for (let i = 0; i < 8; i++) beforeStep({ timestep: 1 / 60 });
+assert.equal(step(actorPosition, false), null);
+assert.equal(phase(), 'arrived');
+velocity = { x: 4, y: 0, z: 1 };
+beforeStep({ timestep: 1 / 60 });
+assert.equal(velocity.x, 4, 'Release approach braking on completion');
 request(); cleanup(); assert.equal(phase(), 'cancelled'); assert.ok(!listeners.has(NAVIGATION_REQUEST));
 assert.ok(!messages.some(m => /action-complete/.test(m.type)));
 console.log('PASS: navigation adapter actor isolation, real bounds arrival, input/task/visibility/removal cancellation, blocked path, stop and teardown.');

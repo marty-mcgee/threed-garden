@@ -5,9 +5,9 @@ import { isMultimediaAction } from '../multimedia/scene-multimedia-contract';
 export type SoccerSimulation = { id: number; revision: number; name: string; projectId: number; threedId: number;
   isActive: boolean; definition: SimulationDefinition };
 export type SimulationReply = { requestId: string; actorMarkerId?: string; targetMarkerId?: string; projectId?: number;
-  kind: 'navigation' | 'kick' | 'multimedia'; success: boolean; reason?: string };
+  kind: 'navigation' | 'kick' | 'multimedia'; success: boolean; reason?: string; closestGap?: number };
 export type SimulationOutcome = { stepId: string; action: string; requestId: string; startedAt: number; endedAt: number;
-  status: 'completed' | 'failed' | 'cancelled' | 'timed-out'; reason?: string };
+  status: 'completed' | 'failed' | 'cancelled' | 'timed-out'; reason?: string; closestGap?: number };
 export type SimulationRunState = { runId: string; simulationId: number; revision: number; phase: 'running' | 'completed' | 'failed' | 'cancelled' | 'timed-out';
   stepIndex: number; outcomes: SimulationOutcome[]; reason?: string };
 
@@ -79,7 +79,7 @@ export class SoccerSimulationRunner {
       if (reply.kind !== 'multimedia' || reply.projectId !== simulation.projectId || reply.actorMarkerId !== pending.step.actorMarkerId || reply.targetMarkerId !== pending.step.targetMarkerId) return;
     } else if (reply.kind !== 'kick' || reply.projectId !== simulation.projectId || reply.targetMarkerId !== pending.step.targetMarkerId) return;
     const step = pending.step;
-    this.finishPending(reply.success ? 'completed' : 'failed', reply.reason, !reply.success);
+    this.finishPending(reply.success ? 'completed' : 'failed', reply.reason, !reply.success, reply.kind === 'kick' ? reply.closestGap : undefined);
     if (reply.success) { this.state!.stepIndex++; this.next(); }
     else this.advanceFailure(step, 'failed', reply.reason);
   }
@@ -89,14 +89,15 @@ export class SoccerSimulationRunner {
     if (step.onFailure === 'continue' && (step.action === 'kickBall' || isMultimediaAction(step.action))) { this.state!.stepIndex++; this.next(); }
     else this.finish(phase, reason);
   }
-  private finishPending(status: SimulationOutcome['status'], reason?: string, cancel = false) {
+  private finishPending(status: SimulationOutcome['status'], reason?: string, cancel = false, closestGap?: number) {
     const pending = this.pending;
     if (!pending) return;
     this.pending = null; // Nested synchronous cancellation/result events cannot settle this step twice.
     this.port.clear(pending.timer);
     if (cancel) this.port.cancel(pending.step, pending.requestId);
     this.state!.outcomes.push({ stepId: pending.step.id, action: pending.step.action, requestId: pending.requestId,
-      startedAt: pending.startedAt, endedAt: this.port.now(), status, ...(reason ? { reason: reason.slice(0, 200) } : {}) });
+      startedAt: pending.startedAt, endedAt: this.port.now(), status, ...(reason ? { reason: reason.slice(0, 200) } : {}),
+      ...(typeof closestGap === 'number' && Number.isFinite(closestGap) && closestGap >= 0 ? { closestGap } : {}) });
   }
   private finish(phase: SimulationRunState['phase'], reason?: string) {
     if (!this.state) return;

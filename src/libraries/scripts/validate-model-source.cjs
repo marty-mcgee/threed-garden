@@ -51,7 +51,7 @@ for (const name of ['GardenCharacter', 'EcctrlCharacter']) {
     assert(text.includes('enabled={!usesShape && physicsEnabled}'));
     let samplerFrame, taskAction;
     function findSourceGuards(node) {
-      if (ts.isCallExpression(node) && node.expression.getText(ast) === 'useFrame' && node.arguments[0]?.getText(ast).includes('actionCollisionRef.current?.sample')) samplerFrame = node.arguments[0];
+      if (ts.isCallExpression(node) && node.expression.getText(ast) === 'useFrame' && node.arguments[0]?.getText(ast).includes('advanceContactAnimation(')) samplerFrame = node.arguments[0];
       if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'playTaskAction') taskAction = node.initializer.arguments[0];
       ts.forEachChild(node, findSourceGuards);
     }

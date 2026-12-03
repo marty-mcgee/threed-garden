@@ -38,13 +38,18 @@ export function resultReport(value: unknown, saved: { snapshot: SimulationResult
   const requestIds = new Set<string>(); let previousEnd = start;
   const outcomeValues = r.outcomes;
   const outcomes = outcomeValues.map((value, index): SimulationOutcome => {
-    const item = object(value, ['stepId', 'action', 'requestId', 'startedAt', 'endedAt', 'status', 'reason']);
+    const item = object(value, ['stepId', 'action', 'requestId', 'startedAt', 'endedAt', 'status', 'reason', 'closestGap']);
     const step = definition.steps[index], requestId = simulationRunId(item.requestId);
     if (item.stepId !== step.id || item.action !== step.action || requestIds.has(requestId) || !['completed', 'failed', 'cancelled', 'timed-out'].includes(String(item.status))
       || !Number.isSafeInteger(item.startedAt) || !Number.isSafeInteger(item.endedAt) || Number(item.startedAt) < previousEnd || Number(item.endedAt) < Number(item.startedAt) || Number(item.endedAt) > end) throw new SimulationInputError('Invalid correlated Action outcome.');
     if (index < outcomeValues.length - 1 && item.status !== 'completed' && (step.onFailure !== 'continue' || step.action === 'runToTarget')) throw new SimulationInputError('An interrupted Action cannot advance.');
+    const gap = item.closestGap;
+    if (gap !== undefined && (step.action !== 'kickBall' || typeof gap !== 'number' || !Number.isFinite(gap) || gap < 0
+      || (item.status === 'completed' && gap !== 0))) throw new SimulationInputError('Invalid Kick contact gap.');
     requestIds.add(requestId); previousEnd = Number(item.endedAt);
-    return { stepId: step.id, action: step.action, requestId, startedAt: Number(item.startedAt), endedAt: Number(item.endedAt), status: item.status as SimulationOutcome['status'], ...(item.reason !== undefined ? { reason: text(item.reason, 200) } : {}) };
+    return { stepId: step.id, action: step.action, requestId, startedAt: Number(item.startedAt), endedAt: Number(item.endedAt),
+      status: item.status as SimulationOutcome['status'], ...(item.reason !== undefined ? { reason: text(item.reason, 200) } : {}),
+      ...(gap !== undefined ? { closestGap: gap } : {}) };
   });
   if (r.phase === 'completed' && (outcomes.length !== definition.steps.length || outcomes.some(item => item.status !== 'completed'))) throw new SimulationInputError('Completion requires every Action to complete.');
   let sensors = 0, events = 0;

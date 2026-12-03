@@ -217,7 +217,9 @@ export function SoccerProjectSimulationControls({ context, subscribeSensors, lau
           const navigation = (event: Event) => { const reply = (event as CustomEvent).detail;
             if (reply && reply.phase !== 'walking') receive({ ...reply, kind: 'navigation', success: reply.phase === 'arrived', reason: reply.phase === 'arrived' ? undefined : `Navigation ${reply.phase}: ${reply.reason ?? 'unavailable'}` }); };
           const result = (event: Event) => { const reply = (event as CustomEvent<SoccerKickResult>).detail;
-            if (reply) receive({ requestId: reply.requestId, projectId: reply.projectId, targetMarkerId: reply.ballMarkerId, kind: 'kick', success: reply.applied === true, reason: reply.applied ? undefined : `Kick ${reply.reason ?? 'not applied'}` }); };
+            if (reply) receive({ requestId: reply.requestId, projectId: reply.projectId, targetMarkerId: reply.ballMarkerId,
+              kind: 'kick', success: reply.applied === true, closestGap: reply.closestGap,
+              reason: reply.applied ? undefined : reply.reason === 'miss' ? 'Kick missed' : `Kick ${reply.reason ?? 'not applied'}` }); };
           const input = (event: KeyboardEvent) => { if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight', 'Escape'].includes(event.code)) instance.stop('Manual control interrupted the Simulation.'); };
           const placement = (event: Event) => { const value = (event as CustomEvent).detail; if (value?.projectId === binding.projectId && [actor, ball].includes(value.markerId)) instance.stop('A Simulation participant was repositioned.'); };
           const action = (event: Event) => { const value = (event as CustomEvent).detail; if ((value?.markerId === actor || (!value?.markerId && value?.characterId === characterId)) && value?.target?.actionRequestId !== activeRequest.current) instance.stop('Another Character Action interrupted the Simulation.'); };
@@ -240,9 +242,18 @@ export function SoccerProjectSimulationControls({ context, subscribeSensors, lau
           ?? (step.action === 'kickBall' && !soccerSimulationKickReady(captured, current.current) ? 'The ball moved out of kick range.' : null),
         dispatch: (step, requestId) => {
           activeRequest.current = requestId;
-          if (step.action === 'runToTarget') window.dispatchEvent(new CustomEvent<NavigationRequest>(NAVIGATION_REQUEST, { detail: { requestId, actorMarkerId: actor, targetMarkerId: ball, command: 'run' } }));
-          else if (kick) window.dispatchEvent(new CustomEvent(THREED_SOCCER_KICK_REQUEST_EVENT, { detail: { version: 1, requestId, projectId: binding.projectId,
-            characterId, characterMarkerId: actor, ballMarkerId: ball, action: kick.action, timing: 'contact', pointIds: kick.points } }));
+          const steps = captured.definition.steps;
+          const index = steps.findIndex(item => item.id === step.id);
+          if (step.action === 'runToTarget') {
+            const nextStep = steps[index + 1];
+            const kickingFoot = nextStep?.action === 'kickBall' && kick
+              ? (kick.points.length === 1 ? kick.points[0] : 'either') : undefined;
+            window.dispatchEvent(new CustomEvent<NavigationRequest>(NAVIGATION_REQUEST, { detail: {
+              requestId, actorMarkerId: actor, targetMarkerId: ball, command: 'run', kickingFoot,
+            } }));
+          } else if (kick) window.dispatchEvent(new CustomEvent(THREED_SOCCER_KICK_REQUEST_EVENT, { detail: { version: 1, requestId, projectId: binding.projectId,
+            characterId, characterMarkerId: actor, ballMarkerId: ball, action: kick.action, timing: 'contact', pointIds: kick.points,
+            fromKickApproach: steps[index - 1]?.action === 'runToTarget' } }));
           else throw new Error('Foot-kick mapping unavailable.');
         },
         cancel: (step, requestId) => emitCancel(requestId, step.action),

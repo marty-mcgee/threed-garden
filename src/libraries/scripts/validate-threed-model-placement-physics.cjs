@@ -57,6 +57,7 @@ function harness(body, overrides = {}) {
     validSoccerKickRequest: core.exports.validSoccerKickRequest,
     validThreeDActionCollisionSample: collisionCore.exports.validThreeDActionCollisionSample,
     sweptPointHitsSphere: collisionCore.exports.sweptPointHitsSphere,
+    sweptPointSphereGap: collisionCore.exports.sweptPointSphereGap,
     THREED_SOCCER_KICK_APPLY_EVENT: core.exports.THREED_SOCCER_KICK_APPLY_EVENT,
     THREED_SOCCER_KICK_RESULT_EVENT: core.exports.THREED_SOCCER_KICK_RESULT_EVENT,
     THREED_SOCCER_KICK_CANCEL_EVENT: core.exports.THREED_SOCCER_KICK_CANCEL_EVENT,
@@ -149,8 +150,10 @@ function harness(body, overrides = {}) {
     contactRuntime.receive({ ...contactKick, ballMarkerId: 'another-ball' });
     contactRuntime.step();
     assert.equal(contactRuntime.events.length, 0, 'Another instance cannot queue a contact effect');
-    contactRuntime.receive({ ...contactKick, collision: miss });
+    let observedGap;
+    contactRuntime.receive({ ...contactKick, collision: miss, observeGap: value => { observedGap = value; } });
     contactRuntime.step();
+    assert.ok(Math.abs(observedGap - (Math.hypot(0.8, 2) - 0.35)) < 1e-6, 'Gap uses the swept foot and offset physical sphere');
     assert.deepEqual({ ...contactBody.linvel() }, { x: 0, y: 0, z: 0 }, 'A sensor-only overlap cannot kick the ball');
     assert.equal(contactRuntime.events.length, 0, 'A missed sample leaves the action open for a later real contact');
     assert(!contactRuntime.context.consumedSoccerKickIdsRef.current.has(sample.requestId));

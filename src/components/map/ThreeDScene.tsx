@@ -44,7 +44,7 @@ import { EnvironmentRegionColliders } from '@/components/threed/shared/Environme
 import { resolveBallPhysics } from '@/libraries/services/threed/models/ball-physics';
 import { THREED_MODEL_PLACEMENT_EVENT, type ThreeDModelPlacement } from '@/libraries/services/threed/models/project-model-instance-core';
 import { findSoccerKickParticipants, planSoccerKickImpulse, validSoccerKickRequest, THREED_SOCCER_KICK_APPLY_EVENT, THREED_SOCCER_KICK_REJECT_EVENT, THREED_SOCCER_KICK_REQUEST_EVENT, THREED_SOCCER_KICK_RESULT_EVENT, THREED_SOCCER_KICK_CANCEL_EVENT, THREED_CHARACTER_ACTION_CANCEL_EVENT, type SoccerKickCancel, type SoccerKickApply, type SoccerKickRequest, type SoccerKickResult } from '@/libraries/services/threed/physics/soccer-kick-core';
-import { THREED_ACTION_COLLISION_SAMPLE_EVENT, validThreeDActionCollisionSample, sweptPointHitsSphere } from '@/libraries/services/threed/physics/action-collision-core';
+import { THREED_ACTION_COLLISION_SAMPLE_EVENT, validThreeDActionCollisionSample, sweptPointSphereGap } from '@/libraries/services/threed/physics/action-collision-core';
 
 
 import {
@@ -801,8 +801,10 @@ function SceneMarkerRigidBody({
         || consumedSoccerKickIdsRef.current.has(request.requestId)) return;
       if (request.timing === 'contact') {
         if (!validThreeDActionCollisionSample(request.collision)) return;
-        // Bound render-to-physics work; retain both feet and swept crossings.
-        pendingActionCollisionRef.current = [...pendingActionCollisionRef.current.slice(-7), request];
+        // One delayed frame can evaluate 15 poses for each of two feet before physics runs.
+        const pending = pendingActionCollisionRef.current;
+        if (pending.length >= 32) pending.shift();
+        pending.push(request);
         return;
       }
       consumedSoccerKickIdsRef.current.add(request.requestId);
@@ -886,8 +888,10 @@ function SceneMarkerRigidBody({
       if (!placement && !pendingTransformRef.current && contact.collision) {
         for (let i = 0; i < body.numColliders(); i++) {
           const collider = body.collider(i);
-          if (collider.isEnabled() && !collider.isSensor() && collider.shapeType() === rapier.ShapeType.Ball
-            && sweptPointHitsSphere(contact.collision, collider.translation(), collider.radius())) {
+          if (!collider.isEnabled() || collider.isSensor() || collider.shapeType() !== rapier.ShapeType.Ball) continue;
+          const gap = sweptPointSphereGap(contact.collision, collider.translation(), collider.radius());
+          if (Number.isFinite(gap)) contact.observeGap?.(gap);
+          if (gap === 0) {
             hit = true;
             break;
           }
@@ -919,7 +923,7 @@ function SceneMarkerRigidBody({
       if (impulse && body) body.applyImpulse(impulse, true);
       window.dispatchEvent(new CustomEvent<SoccerKickResult>(THREED_SOCCER_KICK_RESULT_EVENT, {
         detail: { requestId: kick.requestId, projectId: kick.projectId,
-          ballMarkerId: kick.ballMarkerId, applied: Boolean(impulse) },
+          ballMarkerId: kick.ballMarkerId, applied: Boolean(impulse), ...(kick.collision ? { closestGap: 0 } : {}) },
       }));
     }
     const pending = pendingTransformRef.current;
@@ -1448,7 +1452,7 @@ function ProjectModelMarkerBody({
         />
       )}
       {isMovableBall && collisionBounds && (
-        <BallCollider key={colliderKey} args={[Math.max(...collisionBounds.halfExtents)]}
+        <BallCollider key={colliderKey} name={`kick-ball-${marker.id}`} args={[Math.max(...collisionBounds.halfExtents)]}
           position={collisionBounds.center} mass={ballPhysics.mass} friction={ballPhysics.friction} restitution={ballPhysics.restitution} />
       )}
       {modelVolumeSensor && collisionBounds && (
@@ -2816,6 +2820,7 @@ export function ThreeDScene({
   const pendingSoccerKickRef = useRef<{
     request: SoccerKickRequest;
     phase: 'animating' | 'applying';
+    closestGap?: number;
     timer: ReturnType<typeof setTimeout>;
   } | null>(null);
   useEffect(() => {
@@ -2827,7 +2832,7 @@ export function ThreeDScene({
       if (report) window.dispatchEvent(new CustomEvent<SoccerKickResult>(
         THREED_SOCCER_KICK_RESULT_EVENT, { detail: { requestId: pending.request.requestId,
           projectId: pending.request.projectId, ballMarkerId: pending.request.ballMarkerId,
-          applied: false, reason } }));
+          applied: false, reason, closestGap: pending.closestGap } }));
     };
     const currentMarkers = (request: SoccerKickRequest) => {
       const context = soccerKickContextRef.current;
@@ -2901,7 +2906,11 @@ export function ThreeDScene({
       const positions = currentMarkers(pending.request);
       if (!positions) { cancel(true); return; }
       window.dispatchEvent(new CustomEvent<SoccerKickApply>(THREED_SOCCER_KICK_APPLY_EVENT,
-        { detail: { ...pending.request, actorPosition: { ...positions.actorPosition }, collision: sample } }));
+        { detail: { ...pending.request, actorPosition: { ...positions.actorPosition }, collision: sample,
+          observeGap: gap => {
+            if (pendingSoccerKickRef.current === pending) pending.closestGap = Math.min(pending.closestGap ?? Infinity, gap);
+          },
+        } }));
     };
     const onPlacement = (event: Event) => {
       const placement = (event as CustomEvent<ThreeDModelPlacement>).detail;

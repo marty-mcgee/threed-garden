@@ -61,13 +61,13 @@ export function validThreeDActionCollisionSample(value: unknown): value is Three
 }
 
 /** Capsule formed by a moving contact point, tested against the live target sphere. */
-export function sweptPointHitsSphere(
+export function sweptPointSphereGap(
   sample: ThreeDActionCollisionSample,
   center: ActionCollisionPosition,
   radius: number,
-): boolean {
+): number {
   if (!validThreeDActionCollisionSample(sample) || !validPosition(center)
-    || !Number.isFinite(radius) || radius <= 0) return false;
+    || !Number.isFinite(radius) || radius <= 0) return Infinity;
   const dx = sample.to.x - sample.from.x;
   const dy = sample.to.y - sample.from.y;
   const dz = sample.to.z - sample.from.z;
@@ -77,5 +77,9 @@ export function sweptPointHitsSphere(
       + (center.z - sample.from.z) * dz) / lengthSquared));
   const distance = Math.hypot(sample.from.x + dx * fraction - center.x,
     sample.from.y + dy * fraction - center.y, sample.from.z + dz * fraction - center.z);
-  return distance <= sample.radius + radius;
+  return Math.max(0, distance - (sample.radius + radius));
+}
+
+export function sweptPointHitsSphere(sample: ThreeDActionCollisionSample, center: ActionCollisionPosition, radius: number): boolean {
+  return sweptPointSphereGap(sample, center, radius) === 0;
 }

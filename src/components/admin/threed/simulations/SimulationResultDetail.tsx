@@ -67,7 +67,8 @@ export function SimulationResultDetail({ runId }: { runId: string }) {
           <TableBody>{record.snapshot.definition.steps.map((step, index) => {
             const outcome = record.report?.outcomes.find(item => item.stepId === step.id);
             return <TableRow key={step.id}><TableCell>{index + 1}. {simulationActionLabel(step.action)}</TableCell><TableCell className="break-all">{step.actorMarkerId}</TableCell><TableCell className="break-all">{step.targetMarkerId}</TableCell>
-              <TableCell>{step.timeoutMs / 1000}s / {step.onFailure}</TableCell><TableCell>{outcome ? <>{outcome.status} ({((outcome.endedAt - outcome.startedAt) / 1000).toFixed(2)}s){outcome.reason && <p>{outcome.reason}</p>}</> : record.report ? 'No outcome reported' : 'Awaiting report'}</TableCell></TableRow>;
+              <TableCell>{step.timeoutMs / 1000}s / {step.onFailure}</TableCell><TableCell>{outcome ? <>{outcome.status} ({((outcome.endedAt - outcome.startedAt) / 1000).toFixed(2)}s){outcome.reason && <p>{outcome.reason}</p>}
+                {outcome.closestGap !== undefined && <p>Closest foot-to-ball gap: {outcome.closestGap.toFixed(3)} Scene units</p>}</> : record.report ? 'No outcome reported' : 'Awaiting report'}</TableCell></TableRow>;
           })}</TableBody>
         </Table></div>
       </section>

@@ -50,7 +50,7 @@ import { useCharacterNavigation } from './useCharacterNavigation';
 import { NAVIGATION_STATUS } from '@/libraries/services/threed/orchestration/navigation-events';
 import { THREED_SOCCER_KICK_REJECT_EVENT, THREED_CHARACTER_ACTION_CANCEL_EVENT, validSoccerKickRequest, type SoccerKickCancel } from '@/libraries/services/threed/physics/soccer-kick-core';
 import { THREED_ACTION_COLLISION_SAMPLE_EVENT } from '@/libraries/services/threed/physics/action-collision-core';
-import { createActionCollisionSampler, type ThreeDActionCollisionSampler } from '@/libraries/services/threed/physics/action-collision-points';
+import { advanceContactAnimation, createActionCollisionSampler, type ThreeDActionCollisionSampler } from '@/libraries/services/threed/physics/action-collision-points';
 import { useCharacterTeleport } from './useCharacterTeleport';
 import { FadingRing } from './FadingRing';
 import { PulseRing } from './PulseRing';
@@ -1194,7 +1194,7 @@ export function EcctrlCharacter({
     useRef(false);
 
   const navigationGait = useRef<'RUN' | 'WALK' | null>(null);
-  const stepNavigation = useCharacterNavigation({ gait: navigationGait, markerId, targetMarkerId: navigationTargetMarkerId, controlled: isControlled, enabled: layerEnabled && characterVisualReady, taskLocked: taskLockedRef, clearance: CAPSULE_RADIUS + 0.5 });
+  const { stepNavigation, kickSphere } = useCharacterNavigation({ controller: ecctrlRef, gait: navigationGait, markerId, targetMarkerId: navigationTargetMarkerId, controlled: isControlled, enabled: layerEnabled && characterVisualReady, taskLocked: taskLockedRef, clearance: CAPSULE_RADIUS + 0.5 });
   const [isAutoWalking, setIsAutoWalking] = useState(false);
   useEffect(() => {
     const onStatus = (event: Event) => {
@@ -1549,13 +1549,15 @@ export function EcctrlCharacter({
           }
 
           try {
+            const contactCenter = collisionSampler && validSoccerKickRequest(collisionRequest) && collisionRequest.fromKickApproach
+              ? kickSphere(collisionRequest.ballMarkerId)?.translation() : undefined;
             const approach = planThreeDInteractionApproach({
               characterPosition: {
                 x: ecctrlRef.current.currPos.x,
                 y: ecctrlRef.current.currPos.y,
                 z: ecctrlRef.current.currPos.z,
               },
-              targetPosition: {
+              targetPosition: contactCenter ?? {
                 x: Number(target.position.x),
                 y: Number(target.position.y),
                 z: Number(target.position.z),
@@ -1574,20 +1576,29 @@ export function EcctrlCharacter({
               originalForward.x,
               originalForward.z
             );
+            let facingYaw = approach.facingYaw;
+            const foot = contactCenter && collisionSampler?.strikingFootPosition();
+            if (foot && approach.distanceToTarget > 0) {
+              // Put the ball in the kicking foot's lane at the planted stance.
+              // Use the rig's actual lateral offset, including its model scale.
+              const origin = ecctrlRef.current.currPos;
+              const lateral = (foot.x - origin.x) * Math.cos(originalYaw)
+                - (foot.z - origin.z) * Math.sin(originalYaw);
+              facingYaw -= Math.asin(THREE.MathUtils.clamp(lateral / approach.distanceToTarget, -0.7, 0.7));
+            }
             farmBotTurnDelta = Math.atan2(
-              Math.sin(approach.facingYaw - originalYaw),
-              Math.cos(approach.facingYaw - originalYaw)
+              Math.sin(facingYaw - originalYaw),
+              Math.cos(facingYaw - originalYaw)
             );
 
             if (
-              Math.abs(farmBotTurnDelta) >
-              THREED_INTERACTION_FACING_TOLERANCE
+              contactCenter || Math.abs(farmBotTurnDelta) > THREED_INTERACTION_FACING_TOLERANCE
             ) {
-              farmBotOriginalQuaternion = currentQuaternion;
-              taskFacingYawRef.current = approach.facingYaw;
+              if (!contactCenter) farmBotOriginalQuaternion = currentQuaternion;
+              taskFacingYawRef.current = facingYaw;
               taskFacingQuaternionRef.current.setFromAxisAngle(
                 new THREE.Vector3(0, 1, 0),
-                approach.facingYaw
+                facingYaw
               );
             }
           } catch {
@@ -1888,6 +1899,7 @@ export function EcctrlCharacter({
         character.id,
         character.animationSpeed,
         character.name,
+        kickSphere,
         mixerRef,
         playAnimation,
         markerId,
@@ -2028,27 +2040,6 @@ export function EcctrlCharacter({
     playAnimation,
     markerId,
   ]);
-
-  // ======================================================
-  // UPDATE MIXER
-  // ======================================================
-
-  useFrame(
-    (
-      _,
-      delta
-    ) => {
-      if (
-        mixerRef.current
-      ) {
-        mixerRef
-          .current
-          .update(
-            delta
-          );
-      }
-    }
-  );
 
   // ======================================================
   // CONTROLLED MOVEMENT
@@ -2279,12 +2270,18 @@ export function EcctrlCharacter({
     reportControlledPosition(position);
   });
 
-  // Observe the posed rig after mixer/facing updates; the Model owner alone writes physics.
+  // Advance the mixer once after steering/facing. Only an active kick observes foot poses.
   useFrame((_, delta) => {
-    if (usesShape || !isControlled || !layerEnabled || !characterVisualReady || !taskLockedRef.current) return;
-    for (const sample of actionCollisionRef.current?.sample(delta) ?? []) {
-      window.dispatchEvent(new CustomEvent(THREED_ACTION_COLLISION_SAMPLE_EVENT, { detail: sample }));
+    if (usesShape) return;
+    const sampler = actionCollisionRef.current, mixer = mixerRef.current;
+    if (!mixer) return;
+    if (!sampler || !isControlled || !layerEnabled || !characterVisualReady || !taskLockedRef.current) {
+      mixer.update(delta);
+      return;
     }
+    advanceContactAnimation(mixer, sampler, delta, sample => {
+      window.dispatchEvent(new CustomEvent(THREED_ACTION_COLLISION_SAMPLE_EVENT, { detail: sample }));
+    });
   });
 
   // ======================================================

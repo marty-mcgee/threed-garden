@@ -1608,6 +1608,8 @@ function UnifiedMapPageInner() {
       if (!result || result.projectId !== Number(selectedProjectId)) return;
       showToastRef.current(result.applied
         ? 'Kick applied to the selected ball. Watch the goal sensor for an entry count.'
+        : result.reason === 'miss'
+          ? `Kick missed. ${result.closestGap === undefined ? 'No foot contact was registered.' : `Closest gap: ${result.closestGap.toFixed(3)} Scene units.`}`
         : result.reason === 'animation-rejected'
           ? 'Kick could not start. Wait for the current Character action to finish and check the mapped kick animation.'
           : result.reason === 'timeout'

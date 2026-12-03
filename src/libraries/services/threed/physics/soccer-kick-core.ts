@@ -24,17 +24,20 @@ export type SoccerKickRequest = Readonly<{
   ballMarkerId: string;
   action: string;
   timing?: 'contact';
+  fromKickApproach?: boolean;
   pointIds?: readonly ThreeDActionCollisionPointId[];
 }>;
 export type SoccerKickApply = SoccerKickRequest & Readonly<{
   actorPosition: SoccerKickPosition;
   collision?: ThreeDActionCollisionSample;
+  observeGap?: (gap: number) => void;
 }>;
 export type SoccerKickResult = Readonly<{
   requestId: string;
   projectId: number;
   ballMarkerId: string;
   applied: boolean;
+  closestGap?: number;
   reason?: 'animation-rejected' | 'collision-unavailable' | 'miss' | 'timeout' | 'changed';
 }>;
 
@@ -52,6 +55,7 @@ export function validSoccerKickRequest(value: unknown): value is SoccerKickReque
     && typeof request.characterMarkerId === 'string' && request.characterMarkerId.length > 0
     && typeof request.ballMarkerId === 'string' && request.ballMarkerId.length > 0
     && typeof request.action === 'string' && request.action.length > 0 && request.action.length <= 120
+    && (request.fromKickApproach === undefined || typeof request.fromKickApproach === 'boolean')
     && (request.timing === undefined || (request.timing === 'contact'
       && Array.isArray(request.pointIds) && request.pointIds.length > 0 && request.pointIds.length <= 2
       && new Set(request.pointIds).size === request.pointIds.length

@@ -6,6 +6,8 @@ export type NavigationRequest = {
   requestId: string;
   targetMarkerId: string;
   command: 'walk' | 'run' | 'stop' | 'teleport';
+  /** Only a Run immediately followed by a contact kick requests a striking position. */
+  kickingFoot?: 'left-foot' | 'right-foot' | 'either';
   /** Scoped Stop leaves a newer manual/navigation request alone. */
   cancelRequestId?: string;
 };

@@ -25,6 +25,7 @@ export interface CharacterNavigationFrame {
   // Runtime must derive this from collision bounds; the target center is not a safe destination.
   stoppingDistance: number;
   maxVerticalGap: number;
+  readyToArrive?: boolean;
 }
 const ZERO = Object.freeze({ x: 0, y: 0, z: 0 });
 const finitePosition = (p: ThreeDPlanarPosition) => p && [p.x, p.y, p.z].every(Number.isFinite);
@@ -47,7 +48,7 @@ export function stepCharacterNavigation(state: CharacterNavigationState, frame: 
   const navigation = planThreeDTargetRelativeNavigation(frame);
   // Planar proximity cannot prove arrival on a different floor/elevation.
   const verticalGap = Math.abs(frame.targetPosition.y - frame.characterPosition.y);
-  if (navigation.distanceToTarget <= frame.stoppingDistance && verticalGap <= frame.maxVerticalGap) return stop('arrived');
+  if (navigation.distanceToTarget <= frame.stoppingDistance && verticalGap <= frame.maxVerticalGap && frame.readyToArrive !== false) return stop('arrived');
   if (frame.now - state.startedAt >= 120_000) return stop('blocked', 'timeout');
   const distance = Math.hypot(navigation.distanceToTarget, verticalGap);
   const progressing = distance < state.bestDistance - 0.05;

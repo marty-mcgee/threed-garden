@@ -260,8 +260,16 @@ assert.equal(pendingRef.current, null);
 
 const missed = beginContact();
 const beforeMiss = applyCount();
+dispatch(THREED_ACTION_COLLISION_SAMPLE_EVENT, missed.sample);
+const observeGap = events.filter(event => event.type === THREED_SOCCER_KICK_APPLY_EVENT).at(-1)!.detail.observeGap;
+observeGap(0.2);
+observeGap(0.149);
+observeGap(0.3);
+const afterSample = applyCount();
 dispatch('garden-character-action-complete', { characterId: 9, action: request.action, target: missed.target });
-assert.equal(applyCount(), beforeMiss, 'A contact kick that misses has no completion-time fallback impulse');
+assert.equal(afterSample, beforeMiss + 1);
+assert.equal(applyCount(), afterSample, 'A contact kick that misses has no completion-time fallback impulse');
+assert.equal(events.filter(event => event.type === THREED_SOCCER_KICK_RESULT_EVENT).at(-1)?.detail.closestGap, 0.149);
 assert.equal(pendingRef.current, null);
 assert.equal(events.filter(event => event.type === THREED_SOCCER_KICK_RESULT_EVENT).at(-1)?.detail.reason, 'miss');
 
@@ -417,6 +425,7 @@ const startTask = vm.runInNewContext(ts.transpileModule(`const start = ${taskNod
   activeTaskRef: { current: null }, lastLocomotionStateRef: { current: 'IDLE' }, playAnimation: () => {},
   actionCollisionRef: collisionSamplerRef,
   model: characterModel, markerId: request.characterMarkerId,
+  kickSphere: (id: string) => id === request.ballMarkerId ? { translation: () => ({ x: 0, y: 1, z: 2 }) } : undefined,
   isControlled: true, layerEnabled: true, characterVisualReady: true, usesShape: false,
   validSoccerKickRequest, createActionCollisionSampler, THREED_SOCCER_KICK_REJECT_EVENT,
   planThreeDInteractionApproach, THREED_INTERACTION_FACING_TOLERANCE, CROSSFADE_DURATION: 0.2,
@@ -435,6 +444,8 @@ assert.equal(startTask('kick', straightTarget), true);
 assert(collisionSamplerRef.current, 'Direct contact action arms the actual rendered-rig sampler');
 mixer.update(2);
 assert.equal(collisionSamplerRef.current, null, 'Direct one-shot completion clears collision sampling');
+assert.equal(startTask('kick', { ...rangeTarget, collisionRequest: { ...collisionRequest, fromKickApproach: true } }), true);
+mixer.update(2);
 assert.equal(taskLock.current, false);
 assert.equal(startTask('kick', { ...straightTarget,
   collisionRequest: { ...collisionRequest, pointIds: ['right-foot'] } }), false,

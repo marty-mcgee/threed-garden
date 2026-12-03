@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-The [v0.40.2 release candidate](docs/releases/v0.40.2.md) refreshes all six public Dashboard Project featured images. Marty accepted the signed-out localhost Dashboard captures.
+[v0.40.3 - ThreeD Soccer Run + Kick Reliability](docs/releases/v0.40.3.md) is the local candidate. Marty accepted Project 21 playback.
+
+Marty confirmed [v0.40.2 - ThreeD Dashboard Project Featured Images](docs/releases/v0.40.2.md#production-status) reached Production. GitHub verified the successful deployment of `486f30a6` on December 3, 2026. The Dashboard includes fresh captures of all six public Projects.
 
 Marty confirmed [v0.40.1 - ThreeD README with Project and Multimedia Screenshots](docs/releases/v0.40.1.md#production-status) reached Production. GitHub verified the successful deployment and published release at `c5d07cb9` on December 2, 2026. The README shows Project 20’s Design workspace, Project 21’s six-Simulation Scenario and the Dashboard Multimedia player.
 

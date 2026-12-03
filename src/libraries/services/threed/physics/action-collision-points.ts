@@ -34,6 +34,7 @@ function resolveFoot(model: THREE.Object3D, pointId: ThreeDActionCollisionPointI
 
 export type ThreeDActionCollisionSampler = Readonly<{
   pointIds: readonly ThreeDActionCollisionPointId[];
+  strikingFootPosition: () => THREE.Vector3 | undefined;
   sample: (delta?: number) => ThreeDActionCollisionSample[];
   reset: () => void;
 }>;
@@ -58,6 +59,24 @@ function clipMovesPoint(clip: THREE.AnimationClip, node: THREE.Bone, model: THRE
   });
 }
 
+/** Evaluate the actual clip between displayed frames. Never sweep across a stalled frame's poses. */
+export function advanceContactAnimation(mixer: THREE.AnimationMixer, sampler: ThreeDActionCollisionSampler,
+  delta: number, onContactSample: (sample: ThreeDActionCollisionSample) => void) {
+  if (!(delta > 0) || !Number.isFinite(delta)) return;
+  if (delta > 0.1) {
+    sampler.reset();
+    sampler.sample(); // Prime at the actor's current transform after physics has caught up.
+  }
+  // Bound work after suspension and sample curved foot trajectories at 60 Hz or finer.
+  const elapsed = Math.min(delta, 0.25);
+  const steps = Math.ceil(elapsed * 60);
+  const step = elapsed / steps;
+  for (let i = 0; i < steps; i++) {
+    mixer.update(step);
+    for (const sample of sampler.sample(step)) onContactSample(sample);
+  }
+}
+
 /** Reads the active clip's rendered rig; never advances a mixer or writes physics. */
 export function createActionCollisionSampler(input: {
   model: THREE.Object3D;
@@ -75,6 +94,8 @@ export function createActionCollisionSampler(input: {
   const reset = () => { previousTime = null; previous.clear(); };
   return {
     pointIds,
+    strikingFootPosition: () => points.length === 1
+      ? points[0].resolved!.node.getWorldPosition(new THREE.Vector3()) : undefined,
     reset,
     sample(delta?: number) {
       // A stalled frame cannot establish the path between two distant poses.

@@ -25,6 +25,12 @@ const report = { version: 1, source: 'browser-scene', phase: 'completed', client
   observations: [{ groupId: 'goals', name: 'Goals', baseline: 2, final: 3, delta: 1, events: 1, truncated: false, countersReset: false,
     sensors: [{ ownerMarkerId: 101, id: 'left', name: 'Left goal', behavior: 'counter', baseline: 2, final: 3 }] }] };
 assert.equal(result.resultReport({ runId: uuid(1), report }, saved).report.outcomes.length, 2);
+const measuredMiss = { ...report, phase: 'failed', outcomes: [report.outcomes[0], { ...report.outcomes[1], status: 'failed', closestGap: 0.149 }] };
+assert.equal(result.resultReport({ runId: uuid(1), report: measuredMiss }, saved).report.outcomes[1].closestGap, 0.149);
+for (const gap of [NaN, -1, Infinity, '0.1']) {
+  const invalid = { ...measuredMiss, outcomes: [report.outcomes[0], { ...measuredMiss.outcomes[1], closestGap: gap }] };
+  assert.throws(() => result.resultReport({ runId: uuid(1), report: invalid }, saved));
+}
 const historical = { ...saved, snapshot: { ...snapshot, scenarioId: 4, scenarioName: 'Historical plan' } };
 assert.equal(result.resultReport({ runId: uuid(1), report }, historical).report.outcomes.length, 2, 'Retained historical JSON needs no current Scenario relation');
 for (const bad of [{ ...report, source: 'physical-device' }, { ...report, version: 2 }, { ...report, phase: 'running' }, { ...report, clientStartedAt: now + 1 },
@@ -80,6 +86,8 @@ const where = query => JSON.stringify(query.where);
   assert.equal((await call('POST', start, [[], []])).status, 404);
   assert.equal((await call('POST', start, [[], [{ ...simulationRow, simulation: { ...simulationRow.simulation, revision: 4 } }]])).status, 409);
   assert.equal((await call('POST', start, [[], [simulationRow], [], [saved]])).status, 200, 'Concurrent capture resolves the same run');
+  assert.equal((await call('PATCH', { runId: uuid(1), report: measuredMiss }, [[saved], [{ id: 1, runId: uuid(1), status: 'failed' }]])).status, 200);
+  assert.equal(queries[1].set[0][0].report.outcomes[1].closestGap, 0.149, 'Owner-scoped finalize retains the measured gap');
   const missing = new Error('redacted'); missing.code = '42P01'; assert.equal((await call('POST', start, [missing])).status, 503);
   assert.equal((await call('PATCH', { runId: uuid(1), report }, [[]])).status, 404);
   assert.equal((await call('PATCH', { runId: uuid(1), report: { ...report, outcomes: [] } }, [[saved]])).status, 400);

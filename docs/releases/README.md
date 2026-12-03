@@ -6,7 +6,9 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 ## Release records
 
-- [v0.40.2 - ThreeD Dashboard Project Featured Images (release candidate)](v0.40.2.md)
+- [v0.40.3 - ThreeD Soccer Run + Kick Reliability](v0.40.3.md)
+
+- [v0.40.2 - ThreeD Dashboard Project Featured Images (Production verified)](v0.40.2.md#production-status)
 
 - [v0.40.1 - ThreeD README with Project and Multimedia Screenshots (Production verified)](v0.40.1.md#production-status)
 
