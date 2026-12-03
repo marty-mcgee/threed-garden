@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-The local pre-release [v0.40.1 - ThreeD README with Project and Multimedia Screenshots](docs/releases/v0.40.1.md) includes Marty’s three approved screenshots. The README shows Project 20’s Design workspace, Project 21’s six-Simulation Scenario and the Dashboard Multimedia player. Ready for manual publication.
+The [v0.40.2 release candidate](docs/releases/v0.40.2.md) refreshes all six public Dashboard Project featured images. Marty accepted the signed-out localhost Dashboard captures.
+
+Marty confirmed [v0.40.1 - ThreeD README with Project and Multimedia Screenshots](docs/releases/v0.40.1.md#production-status) reached Production. GitHub verified the successful deployment and published release at `c5d07cb9` on December 2, 2026. The README shows Project 20’s Design workspace, Project 21’s six-Simulation Scenario and the Dashboard Multimedia player.
 
 Marty accepted the Scenario sequence and Model animation editor. GitHub verified [v0.40.0](docs/releases/v0.40.0.md#production-status) in Production and GitHub Releases at `e84fa923` on December 2, 2026.
 

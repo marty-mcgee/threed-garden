@@ -10,14 +10,14 @@ export function HomeShowcase() {
   return <section aria-labelledby="home-showcase-title" className="mx-auto max-w-7xl px-6 py-12 sm:py-16">
     <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-muted-foreground">Inside the App</p>
     <h2 id="home-showcase-title" className="text-3xl font-bold tracking-tight sm:text-4xl">Real Projects. Room for your ideas.</h2>
-    <p className="mt-4 max-w-3xl leading-relaxed text-muted-foreground">These are actual public Project screens, captured as a Guest on November 14, 2026. Open a Project to explore its current state. Guest access lets you look around; saving changes requires the appropriate account.</p>
+    <p className="mt-4 max-w-3xl leading-relaxed text-muted-foreground">These are actual public Project screens, captured as a Guest on December 3, 2026. Open a Project to explore its current state. Guest access lets you look around; saving changes requires the appropriate account.</p>
     <div className="mt-8 grid gap-8 lg:grid-cols-3">
       {PROJECT_SHOWCASE.map(project => <article key={project.id} className="flex min-w-0 flex-col">
         <figure>
           <a href={project.featured_image} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-500" aria-label={`View full-size capture of ${project.title} (opens a new tab)`}>
             <Image src={project.featured_image} alt={project.alt} width={1920} height={1080} sizes="(min-width: 1024px) 33vw, 100vw" className="h-auto w-full" />
           </a>
-          <figcaption className="mt-2 text-xs leading-relaxed text-muted-foreground">Actual App capture · November 14, 2026 · Select image for full size.</figcaption>
+          <figcaption className="mt-2 text-xs leading-relaxed text-muted-foreground">Actual App capture · December 3, 2026 · Select image for full size.</figcaption>
         </figure>
         <p className="mb-2 mt-5 text-sm font-medium text-emerald-800 dark:text-emerald-200">{project.theme}</p>
         <h3 className="text-xl font-semibold">{project.title}</h3>

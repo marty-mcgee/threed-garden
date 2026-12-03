@@ -6,7 +6,9 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 ## Release records
 
-- [v0.40.1 - ThreeD README with Project and Multimedia Screenshots](v0.40.1.md) (local pre-release)
+- [v0.40.2 - ThreeD Dashboard Project Featured Images (release candidate)](v0.40.2.md)
+
+- [v0.40.1 - ThreeD README with Project and Multimedia Screenshots (Production verified)](v0.40.1.md#production-status)
 
 - [v0.40.0 - ThreeD Scenario Sequences and Animation Mappings (Production verified)](v0.40.0.md#production-status)
 

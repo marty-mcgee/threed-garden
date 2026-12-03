@@ -6,7 +6,7 @@ export const PROJECT_SHOWCASE = [
     theme: 'Explore an architectural idea',
     description: 'See buildings and a structural frame alongside the linked Design plan.',
     featured_image: '/home/showcase/project-design.png',
-    alt: 'Actual Fun House Project showing a house and structural frame above its linked Design plan.',
+    alt: 'Timber-framed houses, a translucent building and a garage with cars above the Fun House design plan.',
   },
   {
     id: 5,
@@ -14,7 +14,7 @@ export const PROJECT_SHOWCASE = [
     theme: 'Arrange a space',
     description: 'Explore a garden setting with buildings, reusable Models and a corresponding plan.',
     featured_image: '/home/showcase/garden-project.png',
-    alt: 'Actual Garden Project with buildings and garden Models in a 3D Scene above their Design footprints.',
+    alt: 'Red farm buildings on aerial terrain beneath a purple sky, above their footprints on the Design plan.',
   },
   {
     id: 15,
@@ -22,7 +22,7 @@ export const PROJECT_SHOWCASE = [
     theme: 'Discover an interactive Scene',
     description: 'Look around a soccer Project with Characters, a field and Terrain. Available interactions depend on the Project setup.',
     featured_image: '/home/showcase/soccer-project.png',
-    alt: 'Actual Soccer Project showing the field, Characters and raised Terrain above the linked plan.',
+    alt: 'Soccer pitch with two goals and raised green Terrain, above a plan view of the field.',
   },
 ];
 
@@ -39,7 +39,13 @@ export const PROJECT_CAPTURES = [
     id: 20,
     title: 'Inglenook Home Design v003',
     featured_image: '/home/showcase/inglenook-project-20.webp',
-    alt: 'Inglenook house with intersecting roof planes and a driveway in the 3D Scene.',
+    alt: 'Blue gabled house with tall windows and a wooden deck against a woodland backdrop.',
+  },
+  {
+    id: 21,
+    title: 'ThreeD Physics: Soccer Simulations + Scenarios',
+    featured_image: '/home/showcase/soccer-simulations-project-21.png',
+    alt: 'Six Characters around midfield above the Soccer Field plan, with the saved Run + Kick Scenario visible.',
   },
   {
     id: 16,
@@ -57,6 +63,6 @@ export const PROJECT_CAPTURES = [
     id: 8,
     title: 'ThreeD Farm Project',
     featured_image: '/home/showcase/farm-project.png',
-    alt: 'Actual Farm Project showing its 3D Scene above the linked Design plan.',
+    alt: 'A farmer beside two soccer balls in a yard with a red barn, hay bales and a wheelbarrow, above the farm plan.',
   },
 ];
