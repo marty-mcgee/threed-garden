@@ -11,7 +11,7 @@ import { getCharacterAnimationAvailability, subscribeCharacterAnimationAvailabil
 import { NAVIGATION_REQUEST, NAVIGATION_STATUS, type NavigationRequest } from '@/libraries/services/threed/orchestration/navigation-events';
 import { defaultKickCollisionPoints } from '@/libraries/services/threed/physics/action-collision-core';
 import { THREED_SOCCER_KICK_REQUEST_EVENT, THREED_SOCCER_KICK_RESULT_EVENT, THREED_SOCCER_KICK_CANCEL_EVENT,
-  THREED_CHARACTER_ACTION_CANCEL_EVENT, type SoccerKickResult } from '@/libraries/services/threed/physics/soccer-kick-core';
+  THREED_CHARACTER_ACTION_CANCEL_EVENT, validSoccerKickRequest, type SoccerKickResult } from '@/libraries/services/threed/physics/soccer-kick-core';
 import { THREED_MODEL_PLACEMENT_EVENT, isProjectModelMovableBall } from '@/libraries/services/threed/models/project-model-instance-core';
 import type { ThreeDPhysicsEventV1 } from '@/libraries/services/threed/physics/physics-event-core';
 import { captureSoccerSimulation, SoccerSimulationRunner, type SoccerSimulation, type SimulationRunState, type SimulationReply } from '@/libraries/services/threed/simulations/soccer-simulation-runner';
@@ -27,6 +27,7 @@ import { MultimediaSimulationControls } from '../multimedia/MultimediaSimulation
 type Summary = Pick<SoccerSimulation, 'id' | 'name' | 'revision'>;
 type Props = { context: SoccerSceneContext; subscribeSensors: (listener: (event: Readonly<ThreeDPhysicsEventV1>) => void) => () => void;
   launch?: SimulationLaunch & { saveResults: boolean; request: number; stopRequest: number;
+    waitForGroupStart?: () => Promise<void>;
     onStatus: (busy: boolean, state: SimulationRunState | null, error?: string) => void } };
 async function read(url: string, signal: AbortSignal) {
   const response = await fetch(url, { signal, cache: 'no-store' });
@@ -152,8 +153,10 @@ export function SoccerProjectSimulationControls({ context, subscribeSensors, lau
         clientStartedAt: capture.clientStartedAt, clientEndedAt: Date.now(), outcomes: [], observations: initialObservations, reason: reason.slice(0, 200) }).catch(() => {});
     };
     try {
-      // Re-read exact owner records and module membership immediately before execution.
-      const publicLaunch = launch ? (await read(`/api/project/simulations?projectId=${binding.projectId}&id=${simulation.id}`, controller.signal)).data as SimulationLaunch : null;
+      // The group launcher validates the exact public record before arming the group.
+      // Owner checks and capture still apply before any member can start.
+      const publicLaunch = launch?.waitForGroupStart ? launch
+        : launch ? (await read(`/api/project/simulations?projectId=${binding.projectId}&id=${simulation.id}`, controller.signal)).data as SimulationLaunch : null;
       if (publicLaunch && (publicLaunch.simulation.revision !== simulation.revision
         || (currentMapping.current && !publicLaunch.kickMappings.some(item => item.action === currentMapping.current!.action
           && JSON.stringify(item.points) === JSON.stringify(currentMapping.current!.points))))) throw new Error('Simulation or foot-kick mapping changed. Review Simulation details, then Run again.');
@@ -177,6 +180,7 @@ export function SoccerProjectSimulationControls({ context, subscribeSensors, lau
       capture = { simulationId: captured.id, revision: captured.revision, runId: crypto.randomUUID(), clientStartedAt: Date.now() };
       initialObservations = simulationSensorSnapshot(captured, current.current);
       if (saveResults) await simulationResultJournal.begin(capture, binding.projectId);
+      if (!controller.signal.aborted) await launch?.waitForGroupStart?.();
       if (controller.signal.aborted) { finalizeCapture('cancelled', 'Stopped during run capture.'); return; }
       const afterCaptureReason = soccerSimulationReadiness(captured, current.current, currentMapping.current);
       if (afterCaptureReason) throw new Error(afterCaptureReason);
@@ -216,10 +220,28 @@ export function SoccerProjectSimulationControls({ context, subscribeSensors, lau
         subscribe: receive => {
           const navigation = (event: Event) => { const reply = (event as CustomEvent).detail;
             if (reply && reply.phase !== 'walking') receive({ ...reply, kind: 'navigation', success: reply.phase === 'arrived', reason: reply.phase === 'arrived' ? undefined : `Navigation ${reply.phase}: ${reply.reason ?? 'unavailable'}` }); };
-          const result = (event: Event) => { const reply = (event as CustomEvent<SoccerKickResult>).detail;
-            if (reply) receive({ requestId: reply.requestId, projectId: reply.projectId, targetMarkerId: reply.ballMarkerId,
-              kind: 'kick', success: reply.applied === true, closestGap: reply.closestGap,
-              reason: reply.applied ? undefined : reply.reason === 'miss' ? 'Kick missed' : `Kick ${reply.reason ?? 'not applied'}` }); };
+          // A contact result arrives during the swing. Advance only after this Character has also resumed Idle.
+          let appliedKick: SoccerKickResult | undefined;
+          let finishedKickId: string | undefined;
+          const reportKick = (reply: SoccerKickResult) => receive({
+            requestId: reply.requestId, projectId: reply.projectId, targetMarkerId: reply.ballMarkerId,
+            kind: 'kick', success: reply.applied === true, closestGap: reply.closestGap,
+            reason: reply.applied ? undefined : reply.reason === 'miss' ? 'Kick missed' : `Kick ${reply.reason ?? 'not applied'}`,
+          });
+          const result = (event: Event) => {
+            const reply = (event as CustomEvent<SoccerKickResult>).detail;
+            if (!reply || reply.requestId !== activeRequest.current || reply.projectId !== binding.projectId || reply.ballMarkerId !== ball) return;
+            if (!reply.applied || finishedKickId === reply.requestId) reportKick(reply);
+            else appliedKick = reply;
+          };
+          const animationFinished = (event: Event) => {
+            const request = (event as CustomEvent).detail?.target?.collisionRequest;
+            if (!validSoccerKickRequest(request) || !request.finishInIdle || request.requestId !== activeRequest.current
+              || request.projectId !== binding.projectId || request.characterMarkerId !== actor || request.ballMarkerId !== ball
+              || request.characterId !== characterId || request.action !== kick?.action) return;
+            finishedKickId = request.requestId;
+            if (appliedKick?.requestId === finishedKickId) reportKick(appliedKick);
+          };
           const input = (event: KeyboardEvent) => { if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight', 'Escape'].includes(event.code)) instance.stop('Manual control interrupted the Simulation.'); };
           const placement = (event: Event) => { const value = (event as CustomEvent).detail; if (value?.projectId === binding.projectId && [actor, ball].includes(value.markerId)) instance.stop('A Simulation participant was repositioned.'); };
           const action = (event: Event) => { const value = (event as CustomEvent).detail; if ((value?.markerId === actor || (!value?.markerId && value?.characterId === characterId)) && value?.target?.actionRequestId !== activeRequest.current) instance.stop('Another Character Action interrupted the Simulation.'); };
@@ -233,8 +255,10 @@ export function SoccerProjectSimulationControls({ context, subscribeSensors, lau
           window.addEventListener(NAVIGATION_STATUS, navigation); window.addEventListener(THREED_SOCCER_KICK_RESULT_EVENT, result);
           window.addEventListener('keydown', input); window.addEventListener(THREED_MODEL_PLACEMENT_EVENT, placement);
           window.addEventListener('garden-character-action', action); window.addEventListener(NAVIGATION_REQUEST, navigationRequest);
+          window.addEventListener('garden-character-action-complete', animationFinished);
           window.addEventListener('pagehide', pageHide);
           return () => { clearInterval(monitor); window.removeEventListener(NAVIGATION_STATUS, navigation); window.removeEventListener(THREED_SOCCER_KICK_RESULT_EVENT, result);
+            window.removeEventListener('garden-character-action-complete', animationFinished);
             window.removeEventListener('keydown', input); window.removeEventListener(THREED_MODEL_PLACEMENT_EVENT, placement);
             window.removeEventListener('garden-character-action', action); window.removeEventListener(NAVIGATION_REQUEST, navigationRequest); window.removeEventListener('pagehide', pageHide); };
         },
@@ -253,7 +277,7 @@ export function SoccerProjectSimulationControls({ context, subscribeSensors, lau
             } }));
           } else if (kick) window.dispatchEvent(new CustomEvent(THREED_SOCCER_KICK_REQUEST_EVENT, { detail: { version: 1, requestId, projectId: binding.projectId,
             characterId, characterMarkerId: actor, ballMarkerId: ball, action: kick.action, timing: 'contact', pointIds: kick.points,
-            fromKickApproach: steps[index - 1]?.action === 'runToTarget' } }));
+            finishInIdle: true, fromKickApproach: steps[index - 1]?.action === 'runToTarget' } }));
           else throw new Error('Foot-kick mapping unavailable.');
         },
         cancel: (step, requestId) => emitCancel(requestId, step.action),

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import { useScenarioRunSlot } from './ScenarioRunSlot';
+import { scenarioGroups } from '@/libraries/services/threed/scenarios/scenario-input';
 import { Button } from '@/components/ui/button';
 import type { SimulationRunState } from '@/libraries/services/threed/simulations/soccer-simulation-runner';
 import { simulationResultJournal } from '@/libraries/services/threed/simulations/simulation-result-journal';
@@ -16,9 +17,9 @@ type SequenceMember = {
   targetName: string | null;
   targetMarkerId: string | null;
 };
-type Sequence = { id: number | null; name: string; simulationIds: number[]; members: SequenceMember[] };
+type Sequence = { id: number | null; name: string; simulationIds: number[]; parallelWithPrevious?: number[]; members: SequenceMember[] };
 export type ScenarioMemberResult = { name: string; state: SimulationRunState };
-type Result = ScenarioMemberResult & { resultId?: number; saveStatus?: 'Saving Result…' | 'Result not saved' | 'Save unconfirmed' };
+type Result = ScenarioMemberResult & { index: number; resultId?: number; saveStatus?: 'Saving Result…' | 'Result not saved' | 'Save unconfirmed' };
 type Props = {
   projectId: number;
   disabled: boolean;
@@ -29,6 +30,8 @@ type Props = {
   controller: React.RefObject<AbortController | null>;
   onActiveChange: (active: boolean) => void;
   onStop: () => void;
+  prepareGroup?: (ids: readonly number[], signal: AbortSignal) => void;
+  runGroup?: (members: readonly SequenceMember[], signal: AbortSignal) => Promise<ScenarioMemberResult>[];
   runSimulation: (id: number, signal: AbortSignal, targetMarkerId: string | null) => Promise<ScenarioMemberResult>;
 };
 
@@ -64,7 +67,8 @@ function draftSequence(ids: number[], choices: SequenceMember[]): Sequence {
 }
 
 function sameMembers(first: Sequence, second: Sequence) {
-  return first.members.length === second.members.length && first.members.every((member, index) => {
+  return JSON.stringify(first.parallelWithPrevious ?? []) === JSON.stringify(second.parallelWithPrevious ?? [])
+    && first.members.length === second.members.length && first.members.every((member, index) => {
     const other = second.members[index];
     return member.id === other.id && member.targetMarkerId === other.targetMarkerId;
   });
@@ -74,6 +78,9 @@ function unavailableReason(sequence: Sequence) {
   for (const member of sequence.members) {
     if (!member.name) return `Simulation #${member.id} is unavailable. Update the sequence to run it.`;
     if (!member.targetMarkerId || !member.targetName) return `${member.name} needs an available target before the Scenario can run.`;
+  }
+  if (scenarioGroups(sequence.simulationIds, sequence.parallelWithPrevious).some(group => group.length > 6 || new Set(group).size !== group.length)) {
+    return 'Use up to six different Simulations in each simultaneous group.';
   }
   return sequence.members.length ? null : sequence.id === null ? 'Add a Simulation to run this Scenario.' : 'This Scenario has no saved Simulations.';
 }
@@ -98,7 +105,7 @@ function savedResult(run: SimulationRunState, signal: AbortSignal): Promise<numb
   });
 }
 
-export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveResults, refresh, visible, controller, onActiveChange, onStop, runSimulation }: Props) {
+export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveResults, refresh, visible, controller, onActiveChange, onStop, prepareGroup, runGroup, runSimulation }: Props) {
   const [choices, setChoices] = useState<Sequence[]>([]);
   const [results, setResults] = useState<Result[]>([]);
   const [message, setMessage] = useState('');
@@ -106,7 +113,8 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
   const [loading, setLoading] = useState(true);
   const [active, setActive] = useState(false);
   const [runSequence, setRunSequence] = useState<Sequence | null>(null);
-  const [currentIndex, setCurrentIndex] = useState<number | null>(null);
+  const [currentIndices, setCurrentIndices] = useState<number[]>([]);
+  const [parallel, setParallel] = useState<number[]>([]);
   const [draftIds, setDraftIds] = useState<number[]>([]);
   const [catalog, setCatalog] = useState<SequenceMember[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -186,7 +194,7 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
     onActiveChange(true);
     setActive(true);
     setRunSequence(choice);
-    setCurrentIndex(null);
+    setCurrentIndices([]);
     setResults([]);
     setMessage(`Loading ${choice.name}…`);
     let position = 0;
@@ -196,7 +204,7 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
         const members = await readDraftChoices(projectId, abort.signal);
         if (abort.signal.aborted) return;
         setCatalog(members);
-        sequence = draftSequence(choice.simulationIds, members);
+        sequence = { ...draftSequence(choice.simulationIds, members), parallelWithPrevious: choice.parallelWithPrevious };
       } else {
         const rows = await readSequences(projectId, abort.signal);
         if (abort.signal.aborted) return;
@@ -206,32 +214,48 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
       if (!sequence?.simulationIds.length) throw Error('This Scenario is unavailable or has no Simulations.');
       const unavailable = unavailableReason(sequence);
       if (unavailable) throw Error(unavailable);
-      if (!sameMembers(sequence, choice)) throw Error('The Simulation order or target changed. Review the updated sequence and run again.');
+      if (!sameMembers(sequence, choice)) throw Error('The Simulation order, grouping or target changed. Review the updated sequence and run again.');
       setRunSequence(sequence);
       let completed = 0;
-      for (const id of sequence.simulationIds) {
-        const member = sequence.members[position];
-        position++;
-        setCurrentIndex(position - 1);
-        setMessage(`${sequence.name} · ${position} of ${sequence.members.length} · ${member.name}`);
-        const result = await runSimulation(id, abort.signal, member.targetMarkerId);
-        if (!mounted.current) return;
-        setResults(previous => [...previous, { ...result, saveStatus: saveResults ? 'Saving Result…' : undefined }]);
-        if (saveResults) {
-          const update = (patch: Pick<Result, 'resultId' | 'saveStatus'>) => {
-            if (mounted.current) setResults(previous => previous.map(item => item.state.runId === result.state.runId ? { ...item, ...patch } : item));
-          };
-          try {
-            const resultId = await savedResult(result.state, abort.signal);
-            update({ resultId, saveStatus: undefined });
-          } catch (error) {
-            update({ saveStatus: abort.signal.aborted ? 'Save unconfirmed' : 'Result not saved' });
-            throw error;
-          }
-        }
+      const groups = scenarioGroups(sequence.members.map((member, index) => ({ member, index })), sequence.parallelWithPrevious);
+      for (const [groupIndex, group] of groups.entries()) {
         if (abort.signal.aborted) return;
-        if (result.state.phase === 'cancelled') throw Error(result.state.reason || 'Simulation cancelled.');
-        if (result.state.phase === 'completed') completed++;
+        const indices = group.map(entry => entry.index);
+        setCurrentIndices(indices);
+        position = indices[0] + 1;
+        setMessage(group.length === 1
+          ? `${sequence.name} ? ${position} of ${sequence.members.length} ? ${group[0].member.name}`
+          : `${sequence.name} ? Running Simulations ${position}-${indices.at(-1)! + 1} together`);
+        if (group.length > 1 && !runGroup) throw Error('Simultaneous groups require the 3D Scene.');
+        const runs = group.length > 1 ? runGroup!(group.map(entry => entry.member), abort.signal)
+          : [runSimulation(group[0].member.id, abort.signal, group[0].member.targetMarkerId)];
+        const following = groups[groupIndex + 1];
+        let prefetched = false;
+        const outcomes = await Promise.allSettled(runs.map(async (run, offset) => {
+          const result = await run;
+          if (!mounted.current) return false;
+          if (!prefetched && following?.length > 1 && !abort.signal.aborted) {
+            prefetched = true;
+            prepareGroup?.(following.map(entry => entry.member.id), abort.signal);
+          }
+          const index = indices[offset];
+          const entry: Result = { ...result, index, saveStatus: saveResults ? 'Saving Result…' : undefined };
+          setResults(previous => [...previous, entry].sort((a, b) => a.index - b.index));
+          if (saveResults) {
+            const update = (patch: Pick<Result, 'resultId' | 'saveStatus'>) => {
+              if (mounted.current) setResults(previous => previous.map(item => item.state.runId === result.state.runId ? { ...item, ...patch } : item));
+            };
+            try { update({ resultId: await savedResult(result.state, abort.signal), saveStatus: undefined }); }
+            catch (error) { update({ saveStatus: abort.signal.aborted ? 'Save unconfirmed' : 'Result not saved' }); throw error; }
+          }
+          if (result.state.phase === 'cancelled') throw Error(result.state.reason || 'Simulation cancelled.');
+          return result.state.phase === 'completed';
+        }));
+        if (!mounted.current || abort.signal.aborted) return;
+        const rejected = outcomes.find(result => result.status === 'rejected');
+        if (rejected?.status === 'rejected') throw rejected.reason;
+        completed += outcomes.filter(result => result.status === 'fulfilled' && result.value).length;
+        position = indices.at(-1)! + 1;
       }
       setMessage(`${sequence.name} finished · ${completed} of ${position} Simulations completed successfully.`);
     } catch (error) {
@@ -243,10 +267,11 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
         onActiveChange(false);
         setActive(false);
       }
+      abort.abort();
     }
   }
 
-  const preview = editingDraft ? draftSequence(draftIds, catalog) : choices.find(choice => choice.id === selectedId);
+  const preview = editingDraft ? { ...draftSequence(draftIds, catalog), parallelWithPrevious: parallel } : choices.find(choice => choice.id === selectedId);
   const sameScenario = !!runSequence && !!preview && runSequence.id === preview.id;
   const showRun = sameScenario && (active || sameMembers(runSequence, preview));
   const selected = active && showRun ? runSequence : preview;
@@ -278,6 +303,7 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
             environmentMarkerId: guide?.environmentId || null,
             sensorGroupId: guide?.kind === 'soccer' ? guide.groupId || null : null,
             simulationIds: preview.simulationIds,
+            ...(parallel.length ? { parallelWithPrevious: parallel } : {}),
           },
         }),
       });
@@ -339,8 +365,8 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
       {disabled && disabledReason && !active && <p role="status">{disabledReason}</p>}
       <ol aria-label="Ordered Simulations" className="list-decimal space-y-1 pl-5">
         {selected.members.map((member, index) => {
-          const result = showRun ? results[index] : undefined;
-          const current = showRun && active && index === currentIndex;
+          const result = showRun ? results.find(item => item.index === index) : undefined;
+          const current = showRun && active && currentIndices.includes(index);
           return <li key={index} aria-current={current ? 'step' : undefined} className="pl-1">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
               <span className={current ? 'font-semibold' : undefined}>{result?.name ?? member.name ?? `Unavailable Simulation #${member.id}`}</span>
@@ -348,13 +374,21 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
                 <Button type="button" size="icon" variant="outline" className="h-6 w-6" aria-label={`Move step ${index + 1} up`} disabled={active || index === 0} onClick={() => moveDraftMember(index, -1)}><ArrowUp className="size-3.5" /></Button>
                 <Button type="button" size="icon" variant="outline" className="h-6 w-6" aria-label={`Move step ${index + 1} down`} disabled={active || index === selected.members.length - 1} onClick={() => moveDraftMember(index, 1)}><ArrowDown className="size-3.5" /></Button>
                 <Button type="button" size="icon" variant="ghost" className="h-6 w-6" aria-label={`Remove step ${index + 1}`} disabled={active} onClick={() => {
-                  if (!controller.current) setDraftIds(previous => previous.filter((_, position) => position !== index));
+                  if (controller.current) return;
+                  setDraftIds(previous => previous.filter((_, position) => position !== index));
+                  setParallel(previous => previous.filter(value => value !== index).map(value => value > index ? value - 1 : value).filter(value => value > 0));
                 }}><X className="size-3.5" /></Button>
               </div>}
               {result ? <span className="text-muted-foreground">{result.state.phase}{result.state.reason ? ` · ${result.state.reason}` : ''} {result.saveStatus ?? resultLink(result)}</span>
                 : current ? <span className="font-medium text-emerald-700 dark:text-emerald-300">Running…</span>
-                : showRun && <span className="text-muted-foreground">{active ? 'Queued' : index === currentIndex ? 'Stopped' : 'Not run'}</span>}
+                : showRun && <span className="text-muted-foreground">{active ? 'Queued' : currentIndices.includes(index) ? 'Stopped' : 'Not run'}</span>}
             </div>
+            {editingDraft && index > 0 ? <label className="flex items-center gap-2">
+              <input type="checkbox" checked={parallel.includes(index)} disabled={active || savingDraft}
+                onChange={event => setParallel(previous => event.target.checked
+                  ? [...previous, index].sort((a, b) => a - b) : previous.filter(value => value !== index))} />
+              Run with previous Simulation
+            </label> : selected.parallelWithPrevious?.includes(index) && <p className="text-muted-foreground">Runs with previous Simulation</p>}
             {!sharedTarget && member.name && <p className="text-muted-foreground">{member.targetMarkerId && member.targetName ? `Target · ${member.targetName}` : 'Target unavailable'}</p>}
           </li>;
         })}

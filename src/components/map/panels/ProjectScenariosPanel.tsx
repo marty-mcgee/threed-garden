@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { BookOpen, X } from 'lucide-react';
+import { DuplicateSavedObject } from '@/components/admin/threed/DuplicateSavedObject';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { Button } from '@/components/ui/button';
 import type { RuntimeMarker } from '@/libraries/types/map';
 import type { ScenarioStart } from '@/libraries/services/threed/scenario-core';
 import { useProjectOverlayPosition } from './ProjectOverlayLayout';
 import { ScenarioGuidance } from './ScenarioGuidance';
-import { ProjectScenarioLoadDialog } from './ProjectScenarioLoadDialog';
+import { ProjectScenarioLoadDialog, type LoadableScenario } from './ProjectScenarioLoadDialog';
 import { emptyProjectScenarioPanelState, type ProjectScenarioGuideState, type ProjectScenarioSelection } from '@/libraries/services/threed/markers/project-view-state-core';
 
 export function ProjectScenariosPanel({ isOpen, projectId, markers, selected, guide, startedScenarioName, onSelectedChange, onGuideChange, onClose, onStartScenario }: {
@@ -34,6 +35,29 @@ export function ProjectScenariosPanel({ isOpen, projectId, markers, selected, gu
     setLoadOpen(false);
     setEditingDraft(true);
   }
+  function loadScenario(scenario: LoadableScenario) {
+    if (scenario.projectId !== Number(projectId)) return;
+    setEditingDraft(false);
+    const saved = scenario.setup;
+    const setup = saved ? {
+      version: saved.version,
+      kind: saved.kind,
+      environmentMarkerId: saved.environmentMarkerId,
+      sensorGroupId: saved.sensorGroupId,
+    } : null;
+    onSelectedChange({ id: scenario.id, projectId: scenario.projectId, threedId: scenario.threedId, name: scenario.name, threedName: scenario.threedName, setup });
+    onGuideChange({ kind: setup?.kind === 'farming' ? 'farming' : 'soccer', environmentId: setup?.environmentMarkerId ?? '', groupId: setup?.sensorGroupId ?? '', farmbotId: '' });
+    setLoadOpen(false);
+  }
+
+  async function openCopy(id: number) {
+    const response = await fetch(`/api/threed/scenarios?id=${id}`, { cache: 'no-store', signal: AbortSignal.timeout(15_000) });
+    const result = await response.json();
+    if (!response.ok || !result.success || result.data?.id !== id || result.data.projectId !== Number(projectId)) {
+      throw Error(result.error || 'Could not load the saved copy in this Project.');
+    }
+    loadScenario(result.data);
+  }
   return (
     <section ref={overlay.ref} style={overlay.style} id="project-scenarios-panel" aria-labelledby="project-scenarios-title"
       className={`threed-workspace-panel threed-toolbar-dropdown-surface absolute left-1/2 top-10 z-30 w-[min(36rem,calc(100%_-_2rem))] -translate-x-1/2 max-h-[calc(100%_-_4rem)] overflow-y-auto overscroll-contain rounded-xl border border-foreground/10 p-3 text-foreground shadow-2xl backdrop-blur-md transition-opacity opacity-100`}>
@@ -42,23 +66,12 @@ export function ProjectScenariosPanel({ isOpen, projectId, markers, selected, gu
         <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => { setLoadOpen(false); onClose(); }} aria-label="Close Scenarios"><X className="h-3.5 w-3.5" /></Button>
       </div>
       <ScenarioGuidance projectId={projectId} markers={markers} loadedScenario={editingDraft ? null : currentSelected}
+        duplicateAction={!editingDraft && currentSelected && <DuplicateSavedObject key={currentSelected.id} kind="scenario"
+          sourceId={currentSelected.id} sourceName={currentSelected.name} onOpenCopy={openCopy} />}
         editingDraft={editingDraft} guide={editingDraft ? draftGuide : guide} onGuideChange={editingDraft ? setDraftGuide : onGuideChange}
         onOpenDraft={openDraft} onChooseTemplate={() => setLoadOpen(true)}
         onClearLoaded={() => editingDraft ? setEditingDraft(false) : onSelectedChange(null)} onStartScenario={onStartScenario} />
-      <ProjectScenarioLoadDialog open={loadOpen} projectId={projectId} onClose={() => setLoadOpen(false)} onOpenDraft={openDraft} onLoad={scenario => {
-        if (scenario.projectId !== Number(projectId)) return;
-        setEditingDraft(false);
-        const saved = scenario.setup;
-        const setup = saved ? {
-          version: saved.version,
-          kind: saved.kind,
-          environmentMarkerId: saved.environmentMarkerId,
-          sensorGroupId: saved.sensorGroupId,
-        } : null;
-        onSelectedChange({ id: scenario.id, projectId: scenario.projectId, threedId: scenario.threedId, name: scenario.name, threedName: scenario.threedName, setup });
-        onGuideChange({ kind: setup?.kind === 'farming' ? 'farming' : 'soccer', environmentId: setup?.environmentMarkerId ?? '', groupId: setup?.sensorGroupId ?? '', farmbotId: '' });
-        setLoadOpen(false);
-      }} />
+      <ProjectScenarioLoadDialog open={loadOpen} projectId={projectId} onClose={() => setLoadOpen(false)} onOpenDraft={openDraft} onLoad={loadScenario} />
     </section>
   );
 }

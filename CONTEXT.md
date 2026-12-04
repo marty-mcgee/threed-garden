@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-The [v0.41.1 Scene appearance patch](docs/releases/v0.41.1.md) is prepared for manual release.
+[v0.41.2](docs/releases/v0.41.2.md) adds simultaneous Simulation groups, Scenario duplication and faster Character handoffs. The isolated candidate passed the offline CI suite and the production build.
+
+GitHub verified [v0.41.1](docs/releases/v0.41.1.md#production-status) in Production at commit `dd38d5f3` on December 4, 2026.
 
 Marty confirmed v0.41.0 in production. The [v0.41.1 Jolt evaluation](docs/plans/v0.41.1-jolt.md) is complete. ThreeD Garden will continue using Rapier.
 

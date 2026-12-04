@@ -1,12 +1,14 @@
 # ThreeD Garden release history
 
-Marty confirmed v0.41.0 in production.
+GitHub verified [v0.41.1](v0.41.1.md#production-status) in Production on December 4, 2026.
 
 Version-specific scope, checks, acceptance and production confirmations live in the corresponding release file. Preparation is not deployment; follow the evidence recorded in each file. [Current version/status](../../CONTEXT.md) is maintained separately from this index.
 
 [Preserved entry-point history](history/2026-10-17/README.md) retains former README, AGENTS, CONTEXT and documentation-hub narration, including superseded statuses and unique acceptance evidence. [Repository maintenance record](../plans/repository-maintenance-2026-10-17.md).
 
 ## Release records
+
+- [v0.41.2 - ThreeD Scenario Groups and Faster Run + Kick Handoffs](v0.41.2.md)
 
 - [v0.41.1 - ThreeD Scene Appearance Controls and Soccer Field Shadows](v0.41.1.md)
 

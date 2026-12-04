@@ -6,18 +6,30 @@ export type ScenarioSetup = {
   environmentMarkerId: string | null;
   sensorGroupId: string | null;
   simulationIds?: number[];
+  parallelWithPrevious?: number[];
 };
 
 export function parseScenarioSetup(value: unknown): ScenarioSetup | null {
   if (value === null) return null;
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new ScenarioInputError('Invalid Scenario setup.');
   const input = value as Record<string, unknown>;
-  if (Object.keys(input).some(key => !['version', 'kind', 'environmentMarkerId', 'sensorGroupId', 'simulationIds'].includes(key))
+  if (Object.keys(input).some(key => !['version', 'kind', 'environmentMarkerId', 'sensorGroupId', 'simulationIds', 'parallelWithPrevious'].includes(key))
     || input.version !== 1 || (input.kind !== 'soccer' && input.kind !== 'farming' && input.kind !== 'outline')) throw new ScenarioInputError('Invalid Scenario setup.');
   if (Object.hasOwn(input, 'simulationIds') && (!Array.isArray(input.simulationIds)
     || input.simulationIds.length < 1 || input.simulationIds.length > 100
     || input.simulationIds.some(id => !Number.isSafeInteger(id) || id < 1))) {
     throw new ScenarioInputError('Choose between 1 and 100 Simulations for the Sequence.');
+  }
+  if (input.parallelWithPrevious !== undefined) {
+    const boundaries = input.parallelWithPrevious;
+    if (!Array.isArray(input.simulationIds) || !Array.isArray(boundaries)
+      || boundaries.some((index, offset) => !Number.isSafeInteger(index) || index < 1
+        || index >= (input.simulationIds as number[]).length || (offset > 0 && index <= boundaries[offset - 1]))) {
+      throw new ScenarioInputError('Invalid simultaneous Simulation groups.');
+    }
+    for (const group of scenarioGroups(input.simulationIds, boundaries)) {
+      if (group.length > 6 || new Set(group).size !== group.length) throw new ScenarioInputError('A simultaneous group can contain up to six different Simulations.');
+    }
   }
   if (input.kind === 'outline' && (!input.simulationIds || input.environmentMarkerId !== null || input.sensorGroupId !== null)) {
     throw new ScenarioInputError('A Sequence outline requires Simulations and empty setup bindings.');
@@ -26,6 +38,17 @@ export function parseScenarioSetup(value: unknown): ScenarioSetup | null {
   if (input.sensorGroupId !== null && (typeof input.sensorGroupId !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(input.sensorGroupId))) throw new ScenarioInputError('Invalid Sensor Group.');
   if (input.kind === 'farming' && input.sensorGroupId !== null) throw new ScenarioInputError('Farming setup cannot select a Sensor Group.');
   return input as ScenarioSetup;
+}
+
+/** Each index marked parallel joins the group immediately above it. Older records have one member per group. */
+export function scenarioGroups<T>(items: readonly T[], parallelWithPrevious: readonly number[] = []): T[][] {
+  const groups: T[][] = [];
+  const joined = new Set(parallelWithPrevious);
+  items.forEach((item, index) => {
+    if (index && joined.has(index)) groups.at(-1)!.push(item);
+    else groups.push([item]);
+  });
+  return groups;
 }
 
 export function positiveId(value: unknown, label: string): number {

@@ -32,11 +32,16 @@ function load(file) {
 const { useCharacterNavigation } = load('src/components/threed/shared/useCharacterNavigation.ts');
 const { NAVIGATION_REQUEST, NAVIGATION_STATUS } = load('src/libraries/services/threed/orchestration/navigation-events.ts');
 const taskLocked = { current: false };
+let canKick = true;
+let ballVelocity = { x: 0, y: 0, z: 0 };
 const gait = { current: null };
 let actorPosition = { x: 10, y: 1, z: 0 }, velocity = { x: 0, y: 0, z: 0 };
 const body = { translation: () => actorPosition, linvel: () => velocity, setLinvel: value => { velocity = value; } };
-const { stepNavigation: step } = useCharacterNavigation({ controller: { current: { body } }, gait, markerId: 'actor', targetMarkerId: 'target', controlled: true, enabled: true, taskLocked, clearance: 1 });
+let bound = false;
+const { stepNavigation: step } = useCharacterNavigation({ controller: { current: { body } }, gait, markerId: 'actor', targetMarkerId: 'target', controlled: true, enabled: true, taskLocked, clearance: 1, onReady: () => { bound = listeners.has(NAVIGATION_REQUEST); }, canStartKick: () => canKick, runSpeed: 5.25 });
+assert.equal(bound, false, 'Grouped navigation is not ready before the Canvas effect');
 const cleanup = effects[0]();
+assert.equal(bound, true, 'The group can dispatch after the Canvas listener is installed');
 const request = (command = 'walk', actorMarkerId = 'actor', targetMarkerId = 'target') => window.dispatchEvent(new CustomEvent(NAVIGATION_REQUEST, { detail: { requestId: 'test', command, actorMarkerId, targetMarkerId } }));
 const phase = () => messages.filter(m => m.type === NAVIGATION_STATUS).at(-1)?.detail.phase;
 const highlight = new THREE.Mesh(new THREE.RingGeometry(5, 7, 32));
@@ -73,10 +78,18 @@ assert.equal(phase(), 'cancelled');
 const center = { x: 12, y: 1, z: 0 };
 colliderStates.set(41, { object: { name: 'kick-ball-target' }, collider: {
   handle: 41, translation: () => center, radius: () => 0.44, isEnabled: () => true,
+  parent: () => ({ linvel: () => ballVelocity }),
 } });
 const approach = kickingFoot => window.dispatchEvent(new CustomEvent(NAVIGATION_REQUEST, { detail: {
   requestId: 'approach', command: 'run', actorMarkerId: 'actor', targetMarkerId: 'target', kickingFoot,
 } }));
+approach('either');
+actorPosition.x = 8;
+ballVelocity.z = 4;
+assert.ok(step(actorPosition, false).z > 0.2, 'A grouped runner leads a rolling ball from a distance');
+ballVelocity.z = 0;
+assert.equal(step(actorPosition, false).z, 0, 'A stationary ball uses direct steering');
+actorPosition.x = 10;
 approach('left-foot');
 const left = step({ x: 10, y: 1, z: 0 }, false);
 assert.ok(left && left.x > 0, 'Keep approaching the live center even inside the visual bounds');
@@ -102,7 +115,7 @@ center.x -= 0.5;
 actorPosition = { x: 11.3, y: 1, z: 0 };
 assert.ok(step(actorPosition, false).x < 0, 'Back away if another actor pushed the ball into the capsule');
 actorPosition.x = 11.19;
-for (let i = 0; i < 8; i++) beforeStep({ timestep: 1 / 60 });
+for (let i = 0; i < 2; i++) beforeStep({ timestep: 1 / 60 });
 assert.equal(step(actorPosition, false), null);
 assert.equal(phase(), 'arrived');
 velocity = { x: 4, y: 0, z: 1 };
@@ -130,9 +143,10 @@ function visit(node) {
   ts.forEachChild(node, visit);
 }
 visit(source); assert.ok(callback);
-const writes = [], forward = [], reports = [];
+const writes = [], forward = [], reports = [], animations = [];
 const context = {
-  physicsEnabled: true,
+  physicsEnabled: true, simulationControlled: false,
+  navigationGait: { current: null }, lastLocomotionStateRef: { current: 'RUN' }, playAnimation: value => animations.push(value),
   planThreeDTargetRelativeNavigation: load('src/libraries/services/threed/orchestration/interaction-core.ts').planThreeDTargetRelativeNavigation,
   ecctrlRef: { current: { body: {}, currQuat: new THREE.Quaternion(), setLockForward() {}, currPos: { x: 0, y: 1, z: 0 }, setMovement: value => writes.push(value), setForwardDir: value => forward.push(value.clone()) } },
   keys: { current: { w: false, a: false, s: false, d: false, space: false, shift: false } },
@@ -154,6 +168,12 @@ context.frame(null, 0.016);
 assert.equal(writes.at(-1).run, true); assert.equal(writes.at(-1).joystick.y, 1);
 context.keys.current.w = false; context.keys.current.shift = false;
 context.frame(null, 0.016); assert.equal(writes.at(-1).joystick.y, 0);
+context.navigationGait.current = 'RUN';
+context.stepNavigation = () => { context.navigationGait.current = null; return null; };
+context.frame(null, 0.016);
+assert.equal(animations.at(-1), 'IDLE', 'A navigation-only arrival transitions directly to Idle');
+assert.equal(context.lastLocomotionStateRef.current, 'IDLE');
+context.stepNavigation = () => null;
 console.log('PASS: real Ecctrl frame feeds walk-only steering, retains manual run and returns zero movement after navigation.');
 
 context.cameraRelativeTargetMovement = true;
@@ -175,10 +195,19 @@ assert.equal(forward.at(-1).x, -1, 'Stationary target-relative interactions reta
 context.isControlled = false;
 context.restingForwardDirectionRef.current.set(1, 0, 0);
 let locked = false;
+const reportsBeforeIdle = reports.length;
+context.livePositionsRef.current.clear();
+context.ecctrlRef.current.currPos = { x: 2, y: 1, z: 3 };
 context.ecctrlRef.current.setLockForward = value => { locked = value; };
 context.frame(null, 0.016);
 assert.equal(locked, true);
 assert.equal(forward.at(-1).x, 1, 'Explicit saved facing controls released Character heading');
+const idlePosition = context.livePositionsRef.current.get('actor');
+assert.deepEqual({ ...idlePosition }, { x: 2, y: 1, z: 3 }, 'The next group sees idle Character positions before taking control');
+assert.equal(reports.length, reportsBeforeIdle, 'Sampling idle physics does not report a placement edit');
+context.ecctrlRef.current.currPos.x = NaN;
+context.frame(null, 0.016);
+assert.equal(context.livePositionsRef.current.get('actor'), idlePosition, 'An invalid physics frame does not corrupt the Scene registry');
 let modeExpression, statusEffect;
 function findControllerMode(node) {
   if (ts.isJsxAttribute(node) && node.name.getText(source) === 'useCustomForward' && node.initializer && ts.isJsxExpression(node.initializer)) modeExpression = node.initializer.expression;

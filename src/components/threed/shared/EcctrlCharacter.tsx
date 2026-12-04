@@ -51,7 +51,7 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 
 import { useCharacterNavigation } from './useCharacterNavigation';
 import { NAVIGATION_STATUS } from '@/libraries/services/threed/orchestration/navigation-events';
-import { THREED_SOCCER_KICK_REJECT_EVENT, THREED_CHARACTER_ACTION_CANCEL_EVENT, validSoccerKickRequest, type SoccerKickCancel } from '@/libraries/services/threed/physics/soccer-kick-core';
+import { THREED_SOCCER_KICK_REJECT_EVENT, THREED_CHARACTER_ACTION_CANCEL_EVENT, validSoccerKickRequest, type SoccerKickCancel, type SoccerKickRequest } from '@/libraries/services/threed/physics/soccer-kick-core';
 import { THREED_ACTION_COLLISION_SAMPLE_EVENT } from '@/libraries/services/threed/physics/action-collision-core';
 import { advanceContactAnimation, createActionCollisionSampler, type ThreeDActionCollisionSampler } from '@/libraries/services/threed/physics/action-collision-points';
 import { useCharacterTeleport } from './useCharacterTeleport';
@@ -143,6 +143,7 @@ interface EcctrlCharacterProps {
   runtimePosition: [number, number, number];
 
   isControlled?: boolean;
+  simulationControlled?: boolean;
   isSelected?: boolean;
   /** Layer authority without unmounting the Ecctrl instance. */
   layerEnabled?: boolean;
@@ -199,6 +200,8 @@ interface EcctrlCharacterProps {
 
   cameraRelativeTargetMovement?: boolean;
   navigationTargetMarkerId?: string;
+  onSimulationNavigationReady?: () => void;
+  canStartNavigationKick?: (ballMarkerId: string) => boolean;
   isActionTarget?: boolean;
 
   /** Reports that the complete visual runtime or its safe fallback is ready. */
@@ -1007,6 +1010,9 @@ export function EcctrlCharacter({
   movementTargetPosition,
   cameraRelativeTargetMovement = false,
   navigationTargetMarkerId,
+  canStartNavigationKick,
+  onSimulationNavigationReady,
+  simulationControlled = false,
 
   isActionTarget = false,
 
@@ -1211,7 +1217,7 @@ export function EcctrlCharacter({
     useRef(false);
 
   const navigationGait = useRef<'RUN' | 'WALK' | null>(null);
-  const { stepNavigation, kickSphere, approachBallHandle } = useCharacterNavigation({ controller: ecctrlRef, gait: navigationGait, markerId, targetMarkerId: navigationTargetMarkerId, controlled: isControlled, enabled: layerEnabled && characterVisualReady, taskLocked: taskLockedRef, clearance: CAPSULE_RADIUS + 0.5 });
+  const { stepNavigation, kickSphere, approachBallHandle } = useCharacterNavigation({ controller: ecctrlRef, gait: navigationGait, markerId, targetMarkerId: navigationTargetMarkerId, canStartKick: canStartNavigationKick, onReady: onSimulationNavigationReady, runSpeed: physics.runSpeed, controlled: isControlled || simulationControlled, enabled: layerEnabled && characterVisualReady, taskLocked: taskLockedRef, clearance: CAPSULE_RADIUS + 0.5 });
   const [isAutoWalking, setIsAutoWalking] = useState(false);
   useEffect(() => {
     const onStatus = (event: Event) => {
@@ -1528,7 +1534,7 @@ export function EcctrlCharacter({
         if (collisionRequest !== undefined) {
           if (!validSoccerKickRequest(collisionRequest) || collisionRequest.timing !== 'contact'
             || collisionRequest.characterId !== character.id || collisionRequest.characterMarkerId !== markerId
-            || usesShape || !markerId || !isControlled || !layerEnabled || !characterVisualReady || !model) return false;
+            || usesShape || !markerId || (!isControlled && !simulationControlled) || !layerEnabled || !characterVisualReady || !model) return false;
           collisionSampler = createActionCollisionSampler({
             model, clip: taskAction, pointIds: collisionRequest.pointIds!,
             context: { requestId: collisionRequest.requestId, projectId: collisionRequest.projectId,
@@ -1540,6 +1546,13 @@ export function EcctrlCharacter({
             return false;
           }
         }
+
+        const kickRequest = validSoccerKickRequest(collisionRequest) ? collisionRequest : null;
+        const kickFade = kickRequest?.fromKickApproach ? 0.12 : CROSSFADE_DURATION;
+        const resumeLocomotion = () => {
+          if (kickRequest?.finishInIdle) lastLocomotionStateRef.current = 'IDLE';
+          playAnimation(lastLocomotionStateRef.current, true);
+        };
 
         taskFacingYawRef.current = null;
         taskOrientationTransitionRef.current = null;
@@ -1601,7 +1614,7 @@ export function EcctrlCharacter({
               ? mappedKickFacing({ model, bodyObject, boots, clip: taskAction.getClip(), pointIds: collisionSampler.pointIds,
                 actor: controller.body.translation(), ball: contactCenter, radius: sphere.radius(),
                 groundY: controller.isOnGround ? controller.standPoint.y : undefined,
-                blendSeconds: CROSSFADE_DURATION * (character.animationSpeed || 1) }) : undefined;
+                blendSeconds: kickFade * (character.animationSpeed || 1) }) : undefined;
             let facingYaw = strikeYaw ?? approach.facingYaw;
             const foot = strikeYaw === undefined && contactCenter && collisionSampler?.strikingFootPosition();
             if (foot && approach.distanceToTarget > 0) {
@@ -1715,7 +1728,7 @@ export function EcctrlCharacter({
             taskOrientationTransitionRef.current = null;
             taskLockedRef.current = false;
             lastClipNameRef.current = null;
-            playAnimation(lastLocomotionStateRef.current, true);
+            resumeLocomotion();
             window.dispatchEvent(
               new CustomEvent('garden-character-action-complete', {
                 detail: {
@@ -1815,7 +1828,7 @@ export function EcctrlCharacter({
           currentActionRef.current
             .crossFadeTo(
               taskAction,
-              CROSSFADE_DURATION,
+              kickFade,
               false
             );
         }
@@ -1868,10 +1881,7 @@ export function EcctrlCharacter({
             lastClipNameRef.current =
               null;
 
-            playAnimation(
-              lastLocomotionStateRef.current,
-              true
-            );
+            resumeLocomotion();
 
             // Report the completed semantic action back to the page-level world-action layer.
             window.dispatchEvent(
@@ -1931,6 +1941,7 @@ export function EcctrlCharacter({
         markerId,
         model,
         isControlled,
+        simulationControlled,
         layerEnabled,
         characterVisualReady,
         usesShape,
@@ -1941,7 +1952,7 @@ export function EcctrlCharacter({
   // DETAILS CARD ACTION EVENT
   // ======================================================
 
-  const taskRequestRef = useRef<SoccerKickCancel | null>(null);
+  const taskRequestRef = useRef<SoccerKickRequest | null>(null);
   useEffect(() => {
     const handleCharacterAction =
       (event: Event) => {
@@ -2004,6 +2015,7 @@ export function EcctrlCharacter({
       taskOrientationTransitionRef.current = null;
       taskLockedRef.current = false;
       lastClipNameRef.current = null;
+      if (current.finishInIdle) lastLocomotionStateRef.current = 'IDLE';
       playAnimation(lastLocomotionStateRef.current, true);
     };
     window.addEventListener(THREED_CHARACTER_ACTION_CANCEL_EVENT, cancelCharacterAction);
@@ -2081,18 +2093,36 @@ export function EcctrlCharacter({
       return;
     }
 
+    const position = ec.currPos;
+    if (!Number.isFinite(position.x) || !Number.isFinite(position.y) || !Number.isFinite(position.z)) return;
+
+    // The next Scenario group needs the physics position before it takes control.
+    // Keep idle Characters in the Scene registry without reporting a placement edit.
+    if (livePositionsRef && markerId) {
+      const previous = livePositionsRef.current.get(markerId);
+      if (!previous || previous.x !== position.x || previous.y !== position.y || previous.z !== position.z) {
+        livePositionsRef.current.set(markerId, { x: position.x, y: position.y, z: position.z });
+      }
+    }
+
     // Ecctrl retains its previous input heading while idle. Keep released
     // Characters at their live facing, and honor explicit saved-facing edits.
-    if (isControlled) {
+    if (isControlled || simulationControlled) {
       restingForwardDirectionRef.current.set(0, 0, 1).applyQuaternion(ec.currQuat);
       restingForwardDirectionRef.current.y = 0;
       restingForwardDirectionRef.current.normalize();
     }
-    ec.setLockForward(!isControlled && !taskLockedRef.current);
-    if (!isControlled && !taskLockedRef.current) ec.setForwardDir(restingForwardDirectionRef.current);
+    ec.setLockForward(!isControlled && !simulationControlled && !taskLockedRef.current);
+    if (!isControlled && !simulationControlled && !taskLockedRef.current) ec.setForwardDir(restingForwardDirectionRef.current);
 
     const navigationKeys = keys.current;
-    const navigationDirection = stepNavigation(ec.currPos, navigationKeys.w || navigationKeys.a || navigationKeys.s || navigationKeys.d || navigationKeys.space || navigationKeys.shift);
+    const manualInput = navigationKeys.w || navigationKeys.a || navigationKeys.s || navigationKeys.d || navigationKeys.space || navigationKeys.shift;
+    const wasNavigating = navigationGait.current !== null;
+    const navigationDirection = stepNavigation(ec.currPos, manualInput);
+    if (wasNavigating && !navigationGait.current && !manualInput && !taskLockedRef.current) {
+      lastLocomotionStateRef.current = 'IDLE';
+      playAnimation('IDLE');
+    }
     if (navigationDirection) {
       ec.setForwardDir(targetForwardDirectionRef.current.set(navigationDirection.x, 0, navigationDirection.z));
     }
@@ -2164,10 +2194,7 @@ export function EcctrlCharacter({
         );
       }
 
-      const position =
-        ec.currPos;
-
-      if (cameraFollowRef) {
+      if (isControlled && cameraFollowRef) {
         cameraFollowRef.current =
           new THREE.Vector3(
             position.x,
@@ -2176,26 +2203,12 @@ export function EcctrlCharacter({
           );
       }
 
-      if (
-        livePositionsRef &&
-        markerId
-      ) {
-        livePositionsRef.current.set(
-          markerId,
-          {
-            x: position.x,
-            y: position.y,
-            z: position.z,
-          }
-        );
-      }
-
       reportControlledPosition(position);
 
       return;
     }
 
-    if (!isControlled) {
+    if (!isControlled && !simulationControlled) {
       return;
     }
 
@@ -2250,22 +2263,8 @@ export function EcctrlCharacter({
     /**
      * Camera follow.
      */
-    const position =
-      ec.currPos;
-
-    // Ecctrl/Rapier can briefly expose an incomplete position while its body
-    // is synchronizing. Never allow that transient frame to reach the camera,
-    // live-position store, or Runtime Marker registry.
     if (
-      !Number.isFinite(position.x)
-      || !Number.isFinite(position.y)
-      || !Number.isFinite(position.z)
-    ) {
-      return;
-    }
-
-    if (
-      cameraFollowRef
+      isControlled && cameraFollowRef
     ) {
       cameraFollowRef.current =
         new THREE.Vector3(
@@ -2275,24 +2274,6 @@ export function EcctrlCharacter({
         );
     }
 
-    /**
-     * Persistent live-position registry.
-     */
-    if (
-      livePositionsRef &&
-      markerId
-    ) {
-      livePositionsRef
-        .current
-        .set(
-          markerId,
-          {
-            x: position.x,
-            y: position.y,
-            z: position.z,
-          }
-        );
-    }
     reportControlledPosition(position);
   });
 
@@ -2311,9 +2292,9 @@ export function EcctrlCharacter({
     }
     const { feet } = footPhysics.current;
     const sampler = actionCollisionRef.current, mixer = mixerRef.current;
-    const request = isControlled && sampler && taskLockedRef.current ? taskRequestRef.current : null;
+    const request = (isControlled || simulationControlled) && sampler && taskLockedRef.current ? taskRequestRef.current : null;
     managedBallHandle.current = request ? kickSphere(request.ballMarkerId)?.handle : approachBallHandle();
-    if (mixer && sampler && isControlled && taskLockedRef.current) {
+    if (mixer && sampler && (isControlled || simulationControlled) && taskLockedRef.current) {
       advanceContactAnimation(mixer, sampler, world.timestep, sample => {
         recordKickFootPose(sample, feet.pose(sample.pointId));
         window.dispatchEvent(new CustomEvent(THREED_ACTION_COLLISION_SAMPLE_EVENT, { detail: sample }));

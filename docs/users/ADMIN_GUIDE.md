@@ -170,3 +170,9 @@ Open **ThreeD > FarmBots**, then choose **FarmBot Connection** or **MQTT Activit
 Stored credentials are encrypted and never displayed again. The current integration observes allowlisted status; it does not send movement, Water, pin or other physical commands. Connection readiness does not authorize device control. See [FarmBot integration](../developers/FARMBOT_INTEGRATION.md) for deployment prerequisites and boundaries.
 
 Earlier prototype instructions and their historical scope are preserved in the [user-guide archive](../releases/history/2026-10-27/README.md).
+
+### Run Simulations together in a Scenario
+
+In the Scenario editor, select **Run with previous Simulation** on a row to join the group above it. Each group runs in order, and the next group starts after all its members finish. Simultaneous execution in the 3D Scene supports Run to target and Kick ball with a different Character per Simulation. Multiple Characters can target the same ball, whose live position changes as kicks land.
+
+Use **Duplicate saved Scenario** from the Admin Scenarios list, the Edit Scenario header, or beside the saved Scenario's name in the Project overlay. Enter a name and select **Create copy**. The new record uses the original Project, ThreeD module, guide, and ordered Simulation groups. From the Project overlay, select **Open copy in Scene** or **Edit copy in Admin**. Edit the copy to change which members run together.

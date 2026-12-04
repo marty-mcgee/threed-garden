@@ -38,6 +38,7 @@ async function main() {
   }
   sql.exec(`create unique index receipts on project(user_id, duplicate_request_key);
     create unique index object_receipts on threed_duplicate_receipts(user_id, request_key);
+    create unique index scenario_slug on threed_scenarios(project_id, threed_id, slug);
     create unique index projection on threed_designs(user_id,create_key);
     create trigger placement_id after insert on project_terrain_placements when new.id is null
     begin update project_terrain_placements set id=lower(hex(randomblob(16))) where rowid=new.rowid; end;`);
@@ -299,6 +300,37 @@ async function main() {
   const migration = require('node:fs').readFileSync('docs/releases/sql/threed-object-duplication.sql', 'utf8');
   sql.exec(migration.match(/INSERT INTO threed_duplicate_receipts[\s\S]*?DO NOTHING;/)[0]);
   assert.equal((await (await send(input)).json()).data.projectId, id);
+  const scenarioSetup = { version: 1, kind: 'soccer', environmentMarkerId: 'field-marker', sensorGroupId: 'goals',
+    simulationIds: [7, 8, 9, 10], parallelWithPrevious: [1, 3] };
+  seed('threed_scenarios', { id: 501, project_id: id, threed_id: marker.threed_id, user_id: 'owner',
+    name: 'Soccer Run + Kick', slug: 'soccer-run-kick', description: 'Saved field drill', setup: scenarioSetup, is_active: 1 });
+  const scenarioCopy = { kind: 'scenario', sourceId: 501, name: 'Soccer Run + Kick (Copy)', requestKey: randomUUID() };
+  const sendScenario = (body = scenarioCopy) => duplicateObject(new Request('http://fixture/api/threed/duplicate', {
+    method: 'POST', body: JSON.stringify(body),
+  }));
+  actor = null;
+  assert.equal((await sendScenario()).status, 401);
+  actor = 'other';
+  assert.equal((await sendScenario()).status, 404);
+  actor = 'owner';
+  loseCommitReceipt = true;
+  assert.equal((await sendScenario()).status, 503);
+  const scenarioRetry = await sendScenario();
+  assert.equal(scenarioRetry.status, 200);
+  const copiedScenario = (await scenarioRetry.json()).id;
+  assert.notEqual(copiedScenario, 501);
+  const scenarioRecord = row('select * from threed_scenarios where id=?', copiedScenario);
+  assert.deepEqual(JSON.parse(scenarioRecord.setup), scenarioSetup);
+  assert.equal(scenarioRecord.description, 'Saved field drill');
+  assert.equal(scenarioRecord.project_id, id);
+  assert.equal(scenarioRecord.threed_id, marker.threed_id);
+  assert.equal(scenarioRecord.is_active, 1);
+  assert.equal(row('select slug from threed_scenarios where id=501').slug, 'soccer-run-kick');
+  assert.equal(row("select count(*) as n from threed_scenarios where name=?", scenarioCopy.name).n, 1);
+  assert.equal((await sendScenario({ ...scenarioCopy, name: 'Different copy' })).status, 409);
+  const another = await sendScenario({ ...scenarioCopy, requestKey: randomUUID() });
+  assert.equal(another.status, 201);
+  assert.notEqual((await another.json()).id, copiedScenario);
   const collision = await duplicateObject(new Request('http://fixture/api/threed/duplicate', {
     method: 'POST', body: JSON.stringify({ kind: 'terrain', name: input.name, sourceId: 18, requestKey: input.requestKey }),
   }));

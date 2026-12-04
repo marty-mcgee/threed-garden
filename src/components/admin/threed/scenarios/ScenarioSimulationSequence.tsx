@@ -7,10 +7,12 @@ import { Label } from '@/components/ui/label';
 
 type SimulationChoice = { id: number; name: string };
 
-export function ScenarioSimulationSequence({ projectId, threedId, ids, onChange, revision }: {
+export function ScenarioSimulationSequence({ projectId, threedId, ids, parallelWithPrevious = [], onGroupingChange, onChange, revision }: {
   projectId: string;
   threedId: string;
   ids: number[];
+  parallelWithPrevious?: number[];
+  onGroupingChange?: (indices: number[]) => void;
   onChange: (ids: number[]) => void;
   revision: number;
 }) {
@@ -60,6 +62,12 @@ export function ScenarioSimulationSequence({ projectId, threedId, ids, onChange,
             <Button type="button" variant="outline" size="icon" className="size-7" aria-label={`Move step ${index + 1} down`} disabled={index === ids.length - 1} onClick={() => move(index, index + 1)}><ArrowDown className="size-3.5" /></Button>
             <Button type="button" variant="ghost" size="icon" className="size-7" aria-label={`Remove step ${index + 1}`} onClick={() => onChange(ids.filter((_, position) => position !== index))}><X className="size-3.5" /></Button>
           </div>
+          {index > 0 && onGroupingChange && <label className="flex items-center gap-2 py-1 text-xs">
+            <input type="checkbox" checked={parallelWithPrevious.includes(index)} onChange={event =>
+              onGroupingChange(event.target.checked ? [...parallelWithPrevious, index].sort((a, b) => a - b)
+                : parallelWithPrevious.filter(value => value !== index))} />
+            Run with previous Simulation
+          </label>}
         </li>;
       })}
     </ol>

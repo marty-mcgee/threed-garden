@@ -5,7 +5,7 @@ import type { ThreeDActionCollisionPointId } from './action-collision-core';
 
 type Boot = { pointId: ThreeDActionCollisionPointId; bone: THREE.Bone; collider: Pick<RapierCollider, 'vertices'> };
 type Strike = { pointId: ThreeDActionCollisionPointId; sole: number; points: THREE.Vector3[] };
-const trajectories = new WeakMap<readonly Boot[], WeakMap<THREE.AnimationClip, { frame: THREE.Matrix4; strikes: Strike[] }>>();
+const trajectories = new WeakMap<readonly Boot[], WeakMap<THREE.AnimationClip, { frame: THREE.Matrix4; blendSeconds: number; strikes: Strike[] }>>();
 
 /** Sample the mapped kick on a private rig. Playback and the physics world are untouched. */
 function sampleKick(model: THREE.Object3D, clip: THREE.AnimationClip, boots: readonly Boot[], frame: THREE.Matrix4,
@@ -90,8 +90,8 @@ export function mappedKickFacing(input: {
   let byClip = trajectories.get(boots);
   if (!byClip) { byClip = new WeakMap(); trajectories.set(boots, byClip); }
   let cached = byClip.get(clip);
-  if (!cached || cached.frame.elements.some((v, i) => Math.abs(v - frame.elements[i]) > 1e-5)) {
-    cached = { frame, strikes: sampleKick(model, clip, boots, frame, input.blendSeconds) };
+  if (!cached || cached.blendSeconds !== input.blendSeconds || cached.frame.elements.some((v, i) => Math.abs(v - frame.elements[i]) > 1e-5)) {
+    cached = { frame, blendSeconds: input.blendSeconds, strikes: sampleKick(model, clip, boots, frame, input.blendSeconds) };
     byClip.set(clip, cached);
   }
   const bearing = Math.atan2(dx, dz);

@@ -23,6 +23,7 @@ export async function GET(request: NextRequest) {
       id: threedScenarios.id,
       name: threedScenarios.name,
       threedId: threedScenarios.threedId,
+      parallelWithPrevious: sql<number[] | null>`${threedScenarios.setup}->'parallelWithPrevious'`,
       simulationIds: sql<number[]>`${threedScenarios.setup}->'simulationIds'`,
     }).from(threedScenarios)
       .innerJoin(projectThreed, and(eq(projectThreed.projectId, threedScenarios.projectId), eq(projectThreed.threedId, threedScenarios.threedId)))
@@ -52,6 +53,7 @@ export async function GET(request: NextRequest) {
     const simulationsById = new Map(previews.map(simulation => [simulation.id, simulation]));
     const data = rows.map(({ threedId, ...sequence }) => ({
       ...sequence,
+      parallelWithPrevious: sequence.parallelWithPrevious ?? [],
       members: sequence.simulationIds.map(id => {
         const simulation = simulationsById.get(id);
         if (!simulation || simulation.threedId !== threedId) return { id, name: null, targetName: null, targetMarkerId: null };

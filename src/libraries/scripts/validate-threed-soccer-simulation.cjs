@@ -125,13 +125,14 @@ function reactRuntime() {
   const render = () => { let n = 0; do { assert(++n < 40, 'Stable render'); changed = false; cursor = 0; effects = []; tree = body(); effects.forEach(fn => fn()); } while (changed); return tree; };
   return { react, render, mount(fn) { body = fn; render(); }, get tree() { return tree; }, async flush() { for (let i = 0; i < 5; i++) { await new Promise(resolve => setImmediate(resolve)); render(); } }, cleanup() { slots.forEach(slot => slot?.cleanup?.()); } };
 }
-function controlsFixture(launchMode = false) {
+function controlsFixture(launchMode = false, grouped = false) {
   const rt = reactRuntime(), events = [], listeners = new Map(), requests = [], notices = [], statuses = [], timers = new Map(); let timerId = 0, sensorListener, currentContext = context;
   let saved = { ...simulation }, hold = false, holdCapture = false, captureFailed = false, pendingReads = [];
   class Event { constructor(type, options) { this.type = type; this.detail = options?.detail; } }
   const window = { addEventListener: (name, fn) => { const set = listeners.get(name) ?? new Set(); set.add(fn); listeners.set(name, set); },
     removeEventListener: (name, fn) => listeners.get(name)?.delete(fn), dispatchEvent: event => { events.push(event); [...(listeners.get(event.type) ?? [])].forEach(fn => fn(event)); } };
   const launch = { simulation, kickMappings: [mapping], saveResults: launchMode === 'owner', request: 0, stopRequest: 0, onStatus: (...args) => statuses.push(args) };
+  if (grouped) Object.assign(launch, { waitForGroupStart: async () => {} });
   const response = url => url.includes('/api/project/simulations?') ? { success: true, data: { ...launch, simulation: saved } }
     : url.includes('simulations?id=') ? { success: true, data: saved }
     : url.includes('options=1') ? { success: true, data: { markers: [{ markerId: 'kate', movableCharacter: true }, { markerId: 'ball', movableBall: true }] } }
@@ -183,6 +184,10 @@ function controlsFixture(launchMode = false) {
   ui.sensor({ projectId: 16, sensor: { ownerMarkerId: 1, id: 'left' } }); counts['1:left'] = 3;
   ui.emit(kickCore.THREED_SOCCER_KICK_RESULT_EVENT, { ...kick, applied: true, projectId: 99 }); assert.equal(ui.notices.length, 0);
   ui.emit(kickCore.THREED_SOCCER_KICK_RESULT_EVENT, { ...kick, applied: true }); await ui.rt.flush();
+  assert(!ui.notices.length, 'Contact alone must not end the Simulation during follow-through');
+  ui.emit('garden-character-action-complete', { target: { collisionRequest: { ...kick, characterMarkerId: 'other' } } });
+  assert(!ui.notices.length, 'Another actor cannot finish the kick');
+  ui.emit('garden-character-action-complete', { target: { collisionRequest: kick } }); await ui.rt.flush();
   assert(ui.notices.some(([message, type]) => type === 'success' && message.includes('completed'))); assert.equal(ui.timers.size, 0);
   const report = JSON.parse(ui.requests.find(request => request.url === '/api/threed/simulation-results' && request.options.method === 'PATCH').options.body).report;
   assert.equal(report.phase, 'completed'); assert.equal(report.outcomes.length, 2); assert.equal(report.observations[0].events, 1); assert.equal(report.observations[0].sensors.length, 2);
@@ -206,6 +211,14 @@ function controlsFixture(launchMode = false) {
   assert(ui.requests.some(request => request.options.method === 'PATCH' && JSON.parse(request.options.body).report.phase === 'cancelled'), 'Late capture receives an honest cancelled report'); ui.rt.cleanup();
   ui = controlsFixture(); await ui.rt.flush(); ui.find(node => node.props?.['aria-label'] === 'Saved Simulation').props.onChange({ target: { value: '26' } }); await ui.rt.flush();
   ui.captureFailed(true); await ui.button('Play').props.onClick(); await ui.rt.flush(); assert.equal(ui.events.length, 0); assert(ui.notices.some(([message]) => message.includes('Migration'))); ui.rt.cleanup();
+  ui = controlsFixture('public', true); ui.request(); await ui.rt.flush();
+  assert.equal(ui.requests.length, 0, 'Fresh grouped preflight avoids repeating the public record read');
+  assert(ui.events.some(event => event.type === navigation.NAVIGATION_REQUEST));
+  ui.rt.cleanup();
+  ui = controlsFixture('owner', true); ui.request(); await ui.rt.flush();
+  assert(ui.requests.some(item => item.options?.method === 'POST' && item.url === '/api/threed/simulation-results'));
+  assert(ui.requests.some(item => item.url.includes('options=1')), 'The owner still checks saved assignments before dispatch');
+  ui.rt.cleanup();
   ui = controlsFixture('public'); await ui.rt.flush(); assert(!ui.button('Play') && !ui.button('Square'), 'Embedded runner leaves Run/Stop exclusively to the launcher'); assert.equal(ui.requests.length, 0, 'Public mount makes no private reads or automatic run');
   ui.request(); await ui.rt.flush(); assert(ui.events.some(event => event.type === navigation.NAVIGATION_REQUEST));
   assert(ui.requests.every(request => request.url.startsWith('/api/project/simulations?')), 'Public runs never call owner CRUD/results');
@@ -214,6 +227,8 @@ function controlsFixture(launchMode = false) {
   const publicNavigation = ui.events.find(event => event.type === navigation.NAVIGATION_REQUEST).detail;
   ui.emit(navigation.NAVIGATION_STATUS, { ...publicNavigation, phase: 'arrived' });
   const publicKick = ui.events.find(event => event.type === kickCore.THREED_SOCCER_KICK_REQUEST_EVENT).detail;
+  ui.emit('garden-character-action-complete', { target: { collisionRequest: publicKick } });
+  assert(!ui.notices.length, 'Animation completion alone cannot confirm a kick');
   ui.emit(kickCore.THREED_SOCCER_KICK_RESULT_EVENT, { ...publicKick, applied: true }); await ui.rt.flush();
   assert(ui.notices.some(([message]) => message.includes('completed')));
   assert(ui.requests.every(request => request.url.startsWith('/api/project/simulations?')), 'Completed public runs never persist results');

@@ -17,6 +17,12 @@ assert.deepEqual(input.parseScenarioSetup(setup), setup);
 assert.equal(input.parseScenarioSetup(null), null);
 const sequence = { version: 1, kind: 'outline', environmentMarkerId: null, sensorGroupId: null, simulationIds: [8, 7, 8] };
 assert.deepEqual(input.parseScenarioSetup(sequence).simulationIds, [8, 7, 8]);
+assert.deepEqual(JSON.parse(JSON.stringify(input.scenarioGroups(sequence.simulationIds))), [[8], [7], [8]]);
+assert.deepEqual(JSON.parse(JSON.stringify(input.scenarioGroups(sequence.simulationIds, [1]))), [[8, 7], [8]]);
+assert.deepEqual(input.parseScenarioSetup({ ...sequence, parallelWithPrevious: [1] }).parallelWithPrevious, [1]);
+for (const parallelWithPrevious of [[0], [3], [1, 1], [1, 2], ['1']]) {
+  assert.throws(() => input.parseScenarioSetup({ ...sequence, parallelWithPrevious }), input.ScenarioInputError);
+}
 for (const ids of [[], [0], ['7'], Array(101).fill(7)]) {
   assert.throws(() => input.parseScenarioSetup({ ...sequence, simulationIds: ids }), input.ScenarioInputError);
 }
@@ -116,6 +122,13 @@ async function run(method, query, responses) { queue = [...responses]; queries =
   queue = [[{ id: 1 }], [{ id: 7 }, { id: 8 }], [{ id: 9, setup: sequence }]]; queries = [];
   assert.equal((await api.POST(sequenceRequest)).status, 201);
   assert.deepEqual(queries.at(-1).values[0][0].setup.simulationIds, [8, 7, 8], 'Preserve order and intentional repeats.');
+  const groupedSetup = { ...sequence, parallelWithPrevious: [1] };
+  const copyRequest = { json: async () => ({ ...configured, name: 'Soccer copy', slug: 'soccer-copy', setup: groupedSetup }) };
+  queue = [[{ id: 1 }], [{ id: 7 }, { id: 8 }], [{ id: 10, setup: groupedSetup }]]; queries = [];
+  assert.equal((await api.POST(copyRequest)).status, 201);
+  assert.deepEqual(queries.at(-1).values[0][0].setup, groupedSetup, 'Preserve simultaneous groups on copy.');
+  assert.deepEqual(queries.map(query => query.method), ['select', 'select', 'insert']);
+
   const configuredRequest = { url: 'http://localhost/api/threed/scenarios', json: async () => configured };
   queue = [[{ id: 1 }], [], []]; queries = [];
   const rejectedModel = await api.POST(configuredRequest);
@@ -160,7 +173,7 @@ async function run(method, query, responses) { queue = [...responses]; queries =
     { id: 12, name: null, targetMarkerId: null, targetName: null },
   ]);
   assert.deepEqual(data[1].members, [{ id: 12, name: 'Other kick', targetMarkerId: 'ball', targetName: 'Other ball' }]);
-  assert.deepEqual(Object.keys(data[0]).sort(), ['id', 'members', 'name', 'simulationIds']);
+  assert.deepEqual(Object.keys(data[0]).sort(), ['id', 'members', 'name', 'parallelWithPrevious', 'simulationIds']);
   assert.deepEqual(Object.keys(queries[1].args[0]).sort(), ['id', 'name', 'targetMarkerId', 'threedId']);
   assert.match(queries[1].args[0].targetMarkerId.strings.join(''), /'steps'->0->>'targetMarkerId'/);
   assert.deepEqual(Object.keys(queries[2].args[0]).sort(), ['id', 'name', 'threedId']);

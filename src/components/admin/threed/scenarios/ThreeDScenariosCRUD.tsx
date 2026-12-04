@@ -1,4 +1,5 @@
 'use client';
+import { DuplicateSavedObject } from '@/components/admin/threed/DuplicateSavedObject';
 import { CatalogBulkEditButton } from '@/components/admin/threed/CatalogBulkEditButton';
 import { EntityAlbumsSection } from '../multimedia/EntityAlbumsSection';
 import { AdminRelationshipBadge } from '@/components/admin/shared/AdminRelationshipBadge';
@@ -28,8 +29,8 @@ type Module = { id: number; name: string };
 type AssignedAsset = { assetType: string; assetId: number; moduleId: number };
 type ModelChoice = { id: string; name: string };
 type GroupChoice = { id: string; name: string };
-type Form = { projectId: string; threedId: string; name: string; slug: string; description: string; isActive: boolean; setupKind: '' | 'soccer' | 'farming'; environmentMarkerId: string; sensorGroupId: string; simulationIds: number[] };
-const emptyForm: Form = { projectId: '', threedId: '', name: '', slug: '', description: '', isActive: true, setupKind: '', environmentMarkerId: '', sensorGroupId: '', simulationIds: [] };
+type Form = { projectId: string; threedId: string; name: string; slug: string; description: string; isActive: boolean; setupKind: '' | 'soccer' | 'farming'; environmentMarkerId: string; sensorGroupId: string; simulationIds: number[]; parallelWithPrevious: number[] };
+const emptyForm: Form = { projectId: '', threedId: '', name: '', slug: '', description: '', isActive: true, setupKind: '', environmentMarkerId: '', sensorGroupId: '', simulationIds: [], parallelWithPrevious: [] };
 const pageSizes = [25, 50, 100];
 const sortKeys = ['name', 'slug', 'project', 'active', 'createdAt'] as const;
 type SortKey = typeof sortKeys[number];
@@ -51,6 +52,7 @@ function scenarioForm(row: Scenario): Form {
     environmentMarkerId: row.setup?.environmentMarkerId ?? '',
     sensorGroupId: row.setup?.sensorGroupId ?? '',
     simulationIds: row.setup?.simulationIds ?? [],
+    parallelWithPrevious: row.setup?.parallelWithPrevious ?? [],
   };
 }
 
@@ -61,7 +63,7 @@ function setupFromForm(form: Form): ScenarioSetup | null {
     kind: form.setupKind || 'outline',
     environmentMarkerId: form.setupKind ? form.environmentMarkerId || null : null,
     sensorGroupId: form.setupKind === 'soccer' ? form.sensorGroupId || null : null,
-    ...(form.simulationIds.length ? { simulationIds: form.simulationIds } : {}),
+    ...(form.simulationIds.length ? { simulationIds: form.simulationIds, ...(form.parallelWithPrevious.length ? { parallelWithPrevious: form.parallelWithPrevious } : {}) } : {}),
   };
 }
 
@@ -363,7 +365,7 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
         loadError ? <p role="alert" className="text-xs text-destructive">{loadError}</p> :
         rows.length ? <ul className="space-y-2">{rows.map(row => <li key={row.id} className="rounded-lg border border-foreground/10 bg-background/30 p-2.5 transition-colors hover:bg-foreground/[0.06]">
           <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="text-xs font-semibold">{row.name}</p><p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground"><span>{row.threedName}</span><span aria-hidden="true">·</span><span className={row.isActive ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}>{row.isActive ? 'Active' : 'Inactive'}</span></p></div>
-            <div className="flex shrink-0 gap-1"><Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => { if (compact) setDetail(row); else router.push(`/admin/threed/scenarios/${row.id}/view`); }} aria-label={`View ${row.name}`}>View</Button><Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => openEdit(row)} aria-label={`Edit ${row.name}`}><Pencil aria-hidden="true" className="h-3.5 w-3.5 text-sky-700 dark:text-sky-300" /> Edit</Button><Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" disabled={busy} onClick={() => void remove([row.id])} aria-label={`Delete ${row.name}`}><Trash2 className="h-3.5 w-3.5" /></Button></div>
+            <div className="flex shrink-0 gap-1"><DuplicateSavedObject kind="scenario" sourceId={row.id} sourceName={row.name} compact disabled={busy} onCopied={() => setRevision(value => value + 1)} /><Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => { if (compact) setDetail(row); else router.push(`/admin/threed/scenarios/${row.id}/view`); }} aria-label={`View ${row.name}`}>View</Button><Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => openEdit(row)} aria-label={`Edit ${row.name}`}><Pencil aria-hidden="true" className="h-3.5 w-3.5 text-sky-700 dark:text-sky-300" /> Edit</Button><Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" disabled={busy} onClick={() => void remove([row.id])} aria-label={`Delete ${row.name}`}><Trash2 className="h-3.5 w-3.5" /></Button></div>
           </div>
           {row.description && <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">{row.description}</p>}
         </li>)}</ul> :
@@ -416,7 +418,7 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
             <TableCell className="font-medium">{row.name}<span className="ml-1 text-[10px] text-muted-foreground">#{row.id}</span></TableCell><TableCell>{row.slug}</TableCell><TableCell><AdminRelationshipBadge kind="project" id={row.projectId} label={row.projectName} /></TableCell><TableCell>{row.threedName}</TableCell>
             <TableCell>{row.isActive ? <span className="inline-flex items-center gap-1 text-green-700 dark:text-green-300"><Check className="h-3.5 w-3.5" /> Active</span> : <span className="inline-flex items-center gap-1 text-muted-foreground"><X className="h-3.5 w-3.5" /> Inactive</span>}</TableCell>
             <TableCell>{new Date(row.createdAt).toLocaleDateString()}</TableCell>
-            <TableCell className="whitespace-nowrap text-right"><Button variant="ghost" size="icon" className="h-8 w-8" title="View Scenario" onClick={() => router.push(`/admin/threed/scenarios/${row.id}/view`)} aria-label={`View ${row.name}`}><Eye className="h-4 w-4 text-violet-500" /></Button><Button variant="ghost" size="icon" className="h-8 w-8" title="Edit Scenario" onClick={() => openEdit(row)} aria-label={`Edit ${row.name}`}><Pencil className="h-4 w-4 text-blue-500" /></Button><Button variant="ghost" size="icon" className="h-8 w-8 text-red-500" title="Delete Scenario" disabled={busy} onClick={() => void remove([row.id])} aria-label={`Delete ${row.name}`}><Trash2 className="h-3.5 w-3.5" /></Button></TableCell>
+            <TableCell className="whitespace-nowrap text-right"><DuplicateSavedObject kind="scenario" sourceId={row.id} sourceName={row.name} compact disabled={busy} onCopied={() => setRevision(value => value + 1)} /><Button variant="ghost" size="icon" className="h-8 w-8" title="View Scenario" onClick={() => router.push(`/admin/threed/scenarios/${row.id}/view`)} aria-label={`View ${row.name}`}><Eye className="h-4 w-4 text-violet-500" /></Button><Button variant="ghost" size="icon" className="h-8 w-8" title="Edit Scenario" onClick={() => openEdit(row)} aria-label={`Edit ${row.name}`}><Pencil className="h-4 w-4 text-blue-500" /></Button><Button variant="ghost" size="icon" className="h-8 w-8 text-red-500" title="Delete Scenario" disabled={busy} onClick={() => void remove([row.id])} aria-label={`Delete ${row.name}`}><Trash2 className="h-3.5 w-3.5" /></Button></TableCell>
           </TableRow>)}
         </TableBody>
       </Table>
@@ -428,8 +430,10 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
     {view !== 'list' && visibleProjectError && <p role="alert" className="text-xs text-destructive">{visibleProjectError}</p>}
     {recordLoading ? <p role="status">Loading Scenario…</p> : recordError ? <div role="alert"><p className="text-destructive">{recordError}</p><Button variant="outline" size="sm" onClick={() => setRevision(value => value + 1)}>Retry</Button><Button variant="outline" onClick={() => router.push(listHref)}>Scenarios</Button></div> : <ScenarioEditorSurface standalone={view !== 'list'} open={dialogOpen} title={editing ? 'Edit Scenario' : choosingPurpose ? 'Choose a Scenario' : 'New Scenario'} busy={busy} onClose={closeEditor} actions={<>
       <AdminWorkspaceLink icon={BookOpen} href={listHref}>Scenarios</AdminWorkspaceLink>
+      {editing && <DuplicateSavedObject kind="scenario" sourceId={editing.id} sourceName={editing.name} disabled={busy} />}
       {contextProjectId && <><AdminWorkspaceLink icon={MapIcon} href={`/dashboard/scene?projectId=${contextProjectId}`}>Project Scene</AdminWorkspaceLink><AdminWorkspaceLink icon={FlaskConical} href={`/admin/threed/simulations?projectId=${contextProjectId}`}>Simulations</AdminWorkspaceLink></>}
     </>}>
+      {compact && editing && <DuplicateSavedObject kind="scenario" sourceId={editing.id} sourceName={editing.name} disabled={busy} onCopied={() => setRevision(value => value + 1)} />}
       {!editing && choosingPurpose ? <div className="space-y-3">
         <div className="grid gap-2 sm:grid-cols-2">{purposePrompts.map(prompt => {
           const Icon = prompt.icon;
@@ -447,8 +451,8 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
           <span className="mt-1 block text-xs text-muted-foreground">Blank outline, your idea.</span>
         </button></div>
       </div> : <div className="space-y-3">
-        <div className="admin-editor-panel rounded-md border p-3"><Label htmlFor="scenario-project">Project</Label><select id="scenario-project" className="mt-1 w-full rounded border bg-background p-2 text-xs" disabled={!!editing} value={form.projectId} onChange={event => { setForm(value => ({ ...value, projectId: event.target.value, threedId: '', environmentMarkerId: '', sensorGroupId: '', simulationIds: [] })); setFormError(''); }}><option value="">Choose a Project</option>{projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></div>
-        <div className="admin-editor-panel rounded-md border p-3"><Label htmlFor="scenario-threed">ThreeD module</Label>{editing ? <Input id="scenario-threed" disabled value={editing.threedName} /> : <select id="scenario-threed" className="mt-1 w-full rounded border bg-background p-2 text-xs" value={form.threedId} onChange={event => setForm(value => ({ ...value, threedId: event.target.value, simulationIds: [] }))} disabled={!form.projectId || modulesLoading || !!modulesError}><option value="">Choose an assigned ThreeD module</option>{form.threedId && !modules.some(module => String(module.id) === form.threedId) && <option value={form.threedId}>Module #{form.threedId} (unavailable)</option>}{modules.map(module => <option key={module.id} value={module.id}>{module.name}</option>)}</select>}
+        <div className="admin-editor-panel rounded-md border p-3"><Label htmlFor="scenario-project">Project</Label><select id="scenario-project" className="mt-1 w-full rounded border bg-background p-2 text-xs" disabled={!!editing} value={form.projectId} onChange={event => { setForm(value => ({ ...value, projectId: event.target.value, threedId: '', environmentMarkerId: '', sensorGroupId: '', simulationIds: [], parallelWithPrevious: [] })); setFormError(''); }}><option value="">Choose a Project</option>{projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></div>
+        <div className="admin-editor-panel rounded-md border p-3"><Label htmlFor="scenario-threed">ThreeD module</Label>{editing ? <Input id="scenario-threed" disabled value={editing.threedName} /> : <select id="scenario-threed" className="mt-1 w-full rounded border bg-background p-2 text-xs" value={form.threedId} onChange={event => setForm(value => ({ ...value, threedId: event.target.value, simulationIds: [], parallelWithPrevious: [] }))} disabled={!form.projectId || modulesLoading || !!modulesError}><option value="">Choose an assigned ThreeD module</option>{form.threedId && !modules.some(module => String(module.id) === form.threedId) && <option value={form.threedId}>Module #{form.threedId} (unavailable)</option>}{modules.map(module => <option key={module.id} value={module.id}>{module.name}</option>)}</select>}
           {!editing && modulesLoading && <p role="status" className="mt-1 text-xs text-muted-foreground">Loading ThreeD modules…</p>}
           {!editing && modulesError && <p role="alert" className="mt-1 text-xs text-destructive">{modulesError}</p>}
           {!editing && form.projectId && !modulesLoading && !modulesError && !modules.length && <p className="mt-1 text-xs text-muted-foreground">Assign a ThreeD module in <Link className="underline" href={`/admin/projects/${form.projectId}`}>Project Modules</Link> to save.</p>}
@@ -466,7 +470,12 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
           projectId={form.projectId}
           threedId={form.threedId}
           ids={form.simulationIds}
-          onChange={simulationIds => setForm(value => ({ ...value, simulationIds }))}
+          parallelWithPrevious={form.parallelWithPrevious}
+          onGroupingChange={parallelWithPrevious => setForm(value => ({ ...value, parallelWithPrevious }))}
+          onChange={simulationIds => setForm(value => ({
+            ...value, simulationIds,
+            parallelWithPrevious: value.parallelWithPrevious.filter(index => index < simulationIds.length),
+          }))}
           revision={choicesRevision}
         />}
         {choicesLoading && <p role="status" className="text-xs text-muted-foreground">Loading Project setup choices…</p>}

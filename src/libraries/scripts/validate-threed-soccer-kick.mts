@@ -160,7 +160,7 @@ const contextRef = { current: {
   visibleMarkerIds: undefined,
   ballCenters: { current: (id: string) => ballCenters.get(id) ?? null },
 } };
-const pendingRef: { current: any } = { current: null };
+const pendingRef = { current: new Map<string, any>() };
 const effectCode = ts.transpileModule(`const effect = ${sceneEventEffect.getText(sceneSource)}; effect;`,
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const effect = vm.runInNewContext(effectCode, {
@@ -215,7 +215,7 @@ fakeWindow.dispatchEvent(new FakeCustomEvent('garden-character-action-complete',
 }));
 assert.equal(events.filter(event => event.type === THREED_SOCCER_KICK_APPLY_EVENT).length, 1,
   'Replacing the selected Model target cancels the pending kick');
-assert.equal(pendingRef.current, null);
+assert.equal(pendingRef.current.size, 0);
 contextRef.current.actionTarget = { ...contextRef.current.actionTarget, ...eligibility.target };
 // A contact action forwards only samples from its exact animated point. Neither
 // an unrelated sample nor completion may substitute for a physical hit.
@@ -258,7 +258,7 @@ dispatch(THREED_SOCCER_KICK_RESULT_EVENT, { requestId: contact.contactRequest.re
 dispatch(THREED_ACTION_COLLISION_SAMPLE_EVENT, contact.sample);
 dispatch('garden-character-action-complete', { characterId: 9, action: request.action, target: contact.target });
 assert.equal(applyCount(), beforeContact + 1, 'A successful contact cannot apply again on later samples or completion');
-assert.equal(pendingRef.current, null);
+assert.equal(pendingRef.current.size, 0);
 
 const missed = beginContact();
 const beforeMiss = applyCount();
@@ -272,7 +272,7 @@ dispatch('garden-character-action-complete', { characterId: 9, action: request.a
 assert.equal(afterSample, beforeMiss + 1);
 assert.equal(applyCount(), afterSample, 'A contact kick that misses has no completion-time fallback impulse');
 assert.equal(events.filter(event => event.type === THREED_SOCCER_KICK_RESULT_EVENT).at(-1)?.detail.closestGap, 0.149);
-assert.equal(pendingRef.current, null);
+assert.equal(pendingRef.current.size, 0);
 assert.equal(events.filter(event => event.type === THREED_SOCCER_KICK_RESULT_EVENT).at(-1)?.detail.reason, 'miss');
 
 const initialContext = { ...contextRef.current };
@@ -292,7 +292,7 @@ for (const [label, change] of [
   Object.assign(contextRef.current, change);
   dispatch(THREED_ACTION_COLLISION_SAMPLE_EVENT, guarded.sample);
   assert.equal(applyCount(), before, `${label} cancels the contact before the physics handoff`);
-  assert.equal(pendingRef.current, null, `${label} releases the pending contact request`);
+  assert.equal(pendingRef.current.size, 0, `${label} releases the pending contact request`);
   Object.assign(contextRef.current, initialContext);
 }
 const moved = beginContact();
@@ -300,13 +300,13 @@ const beforeMoved = applyCount();
 ballCenters.set(selectedBall.id, { x: 8, y: 0.5, z: 0 });
 dispatch(THREED_ACTION_COLLISION_SAMPLE_EVENT, moved.sample);
 assert.equal(applyCount(), beforeMoved, 'Live ball movement beyond range cancels the contact handoff');
-assert.equal(pendingRef.current, null);
+assert.equal(pendingRef.current.size, 0);
 ballCenters.set(selectedBall.id, ballPosition);
 const stoppedContact = beginContact();
 dispatch(THREED_SOCCER_KICK_CANCEL_EVENT, { ...stoppedContact.contactRequest, projectId: 99 });
-assert(pendingRef.current, 'Different Project cannot cancel this contact');
+assert(pendingRef.current.size, 'Different Project cannot cancel this contact');
 dispatch(THREED_SOCCER_KICK_CANCEL_EVENT, stoppedContact.contactRequest);
-assert.equal(pendingRef.current, null, 'Correlated Stop invalidates the pending contact');
+assert.equal(pendingRef.current.size, 0, 'Correlated Stop invalidates the pending contact');
 assert(events.some(event => event.type === THREED_CHARACTER_ACTION_CANCEL_EVENT && event.detail.requestId === stoppedContact.contactRequest.requestId));
 const stoppedApplyCount = applyCount(); dispatch(THREED_ACTION_COLLISION_SAMPLE_EVENT, stoppedContact.sample);
 assert.equal(applyCount(), stoppedApplyCount, 'Stopped animation samples cannot hand off another impulse');
@@ -317,7 +317,7 @@ dispatch(THREED_MODEL_PLACEMENT_EVENT, { projectId: 15, markerId: request.ballMa
   position: ballPosition });
 dispatch(THREED_ACTION_COLLISION_SAMPLE_EVENT, placed.sample);
 assert.equal(applyCount(), beforePlacement, 'An explicit ball placement invalidates the contact request');
-assert.equal(pendingRef.current, null);
+assert.equal(pendingRef.current.size, 0);
 
 const ecctrlSource = ts.createSourceFile('EcctrlCharacter.tsx', fs.readFileSync('src/components/threed/shared/EcctrlCharacter.tsx', 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let rejectionHandler: ts.ArrowFunction | undefined;
@@ -337,7 +337,7 @@ fakeWindow.addEventListener('garden-character-action', rejectAction);
 fakeWindow.dispatchEvent(new FakeCustomEvent(THREED_SOCCER_KICK_REQUEST_EVENT, {
   detail: { ...request, requestId: 'rejected-animation-request' },
 }));
-assert.equal(pendingRef.current, null, 'Rejected animation releases the kick immediately');
+assert.equal(pendingRef.current.size, 0, 'Rejected animation releases the kick immediately');
 assert.equal(timers.size, 0, 'Rejected animation must not leave a 30-second wait');
 assert.equal(events.filter(event => event.type === THREED_SOCCER_KICK_RESULT_EVENT).at(-1)?.detail.reason, 'animation-rejected');
 fakeWindow.removeEventListener('garden-character-action', rejectAction);
@@ -373,7 +373,7 @@ assert.equal(resolveActorAtPhysicsStep(request), null, 'Released control cancels
 contextRef.current.controlledCharacterId = 9;
 assert.equal(resolveActorAtPhysicsStep(contact.contactRequest), null,
   'A cancelled or completed contact cannot survive in the physics queue');
-pendingRef.current = { request: contact.contactRequest, phase: 'animating' };
+pendingRef.current.set(contact.contactRequest.requestId, { request: contact.contactRequest, phase: 'animating' });
 assert.equal(resolveActorAtPhysicsStep(contact.contactRequest).x, actor.x);
 for (const updatedBall of [
   { ...selectedBall, isActive: false }, { ...selectedBall, isVisible: false },
@@ -384,7 +384,7 @@ for (const updatedBall of [
     'The ball eligibility must be rechecked after queuing and before a physics impulse');
 }
 contextRef.current.sceneMarkers = eligibility.markers;
-pendingRef.current = null;
+pendingRef.current.clear();
 
 console.log('PASS: exact-instance eligibility, bounded Rapier impulse, assisted completion, contact correlation/miss/cancellation, and final actor recheck');
 
@@ -414,6 +414,7 @@ const kickAction = mixer.clipAction(new THREE.AnimationClip('kick', 1, [
 const taskLock = { current: false };
 const collisionSamplerRef = { current: null };
 const taskActions = new Map([['kick', kickAction]]);
+const statesAfterTask: string[] = [];
 const startTask = vm.runInNewContext(ts.transpileModule(`const start = ${taskNode.getText(ecctrlSource)}; start;`,
   { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, {
   THREE, console, window: fakeWindow, CustomEvent: FakeCustomEvent,
@@ -424,7 +425,7 @@ const startTask = vm.runInNewContext(ts.transpileModule(`const start = ${taskNod
   taskFacingYawRef: { current: null }, taskFacingQuaternionRef: { current: new THREE.Quaternion() },
   taskOrientationTransitionRef: { current: null }, taskCleanupTimerRef: { current: null },
   finishedListenerRef: { current: null }, currentActionRef: { current: null }, lastClipNameRef: { current: null },
-  activeTaskRef: { current: null }, lastLocomotionStateRef: { current: 'IDLE' }, playAnimation: () => {},
+  activeTaskRef: { current: null }, lastLocomotionStateRef: { current: 'RUN' }, playAnimation: (state: string) => statesAfterTask.push(state),
   actionCollisionRef: collisionSamplerRef,
   model: characterModel, markerId: request.characterMarkerId,
   footPhysics: { current: null }, rigidBodyStates: new Map(),

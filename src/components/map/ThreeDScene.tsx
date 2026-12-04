@@ -26,7 +26,7 @@ import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp'
 import { useProjectOverlayPosition } from './panels/ProjectOverlayLayout';
 
 import type { ScenarioStartRequest } from '@/libraries/services/threed/scenario-core';
-import { ProjectSimulationLauncher } from './panels/ProjectSimulationLauncher';
+import { ProjectSimulationLauncher, type ScenarioActor } from './panels/ProjectSimulationLauncher';
 import { simulationLaunchParticipants } from '@/libraries/services/threed/simulations/simulation-launch';
 import { SceneResourceStatus, useSceneResourceStatus, SceneResourceIssues, useSceneResourceIssueReporter, type SceneResourceIssue, type SceneResourceState } from '@/components/threed/shared/SceneResourceStatus';
 
@@ -817,7 +817,7 @@ function SceneMarkerRigidBody({
         if (!validThreeDActionCollisionSample(request.collision)) return;
         // One delayed frame can evaluate 15 poses for each of two feet before physics runs.
         const pending = pendingActionCollisionRef.current;
-        if (pending.length >= 32) pending.shift();
+        if (pending.length >= 192) pending.shift();
         pending.push(request);
         return;
       }
@@ -893,8 +893,13 @@ function SceneMarkerRigidBody({
     }
     const collisionSamples = pendingActionCollisionRef.current;
     pendingActionCollisionRef.current = [];
-    let kickSphere: ReturnType<RapierRigidBody['collider']> | undefined;
+    type SphereCollider = ReturnType<RapierRigidBody['collider']>;
+    const kicks: { request: SoccerKickApply; sphere?: SphereCollider }[] = [];
+    const legacyKick = pendingSoccerKickRef.current;
+    pendingSoccerKickRef.current = null;
+    if (legacyKick) kicks.push({ request: legacyKick });
     for (const contact of collisionSamples) {
+      let kickSphere: SphereCollider | undefined;
       if (consumedSoccerKickIdsRef.current.has(contact.requestId)) continue;
       const body = rigidBodyRef.current;
       if (!body || !sceneEnabled || !body.isEnabled() || !body.isDynamic()
@@ -916,12 +921,10 @@ function SceneMarkerRigidBody({
       // A miss can keep sampling; an explicit placement cancels this action.
       if (!hit && !placement && !pendingTransformRef.current) continue;
       consumedSoccerKickIdsRef.current.add(contact.requestId);
-      pendingSoccerKickRef.current = contact;
-      break;
+      kicks.push({ request: contact, sphere: kickSphere });
     }
-    const kick = pendingSoccerKickRef.current;
-    if (kick) {
-      pendingSoccerKickRef.current = null;
+    for (const { request: kick, sphere } of kicks) {
+      let kickSphere = sphere;
       const body = rigidBodyRef.current;
       const actorPosition = soccerKickActorPosition?.(kick);
       if (body && kick.timing !== 'contact') {
@@ -1206,6 +1209,7 @@ function ProjectModelMarkerBody({
   onClick,
   isSelected,
   isActionTarget,
+  groupBallTarget,
   isLayerEnabled,
   physicsDebug,
   placementActive,
@@ -1228,6 +1232,7 @@ function ProjectModelMarkerBody({
   onClick?: () => void;
   isSelected: boolean;
   isActionTarget: boolean;
+  groupBallTarget?: boolean;
   isLayerEnabled: boolean;
   physicsDebug: boolean;
   placementActive: boolean;
@@ -1458,7 +1463,7 @@ function ProjectModelMarkerBody({
       sceneEnabled={isLayerEnabled}
       type={isMovableBall && collisionBounds ? 'dynamic' : 'fixed'}
       onLivePosition={isMovableBall ? onLivePosition : undefined}
-      soccerKickTarget={isMovableBall && isActionTarget && characterLayerEnabled && projectId
+      soccerKickTarget={isMovableBall && (isActionTarget || groupBallTarget) && characterLayerEnabled && projectId
         ? { projectId, markerId: String(marker.id) } : undefined}
       soccerKickActorPosition={soccerKickActorPosition}
       modelPlacementTarget={projectId ? { projectId, markerId: String(marker.id) } : undefined}
@@ -1621,6 +1626,8 @@ const CharacterSceneInstance = memo(function CharacterSceneInstance({
   isLayerEnabled,
   placementActive,
   controlledCharacterId,
+  scenarioActor,
+  canStartScenarioKick,
   actionTarget,
   soccerBallTargeted,
   onClick,
@@ -1680,6 +1687,9 @@ const CharacterSceneInstance = memo(function CharacterSceneInstance({
         character={characterData}
         runtimePosition={groundedPosition}
         isControlled={isControlled}
+        simulationControlled={!!scenarioActor}
+        onSimulationNavigationReady={scenarioActor?.onNavigationReady}
+        canStartNavigationKick={scenarioActor ? canStartScenarioKick : undefined}
         isSelected={isSelected}
         layerEnabled={isLayerEnabled}
         onClick={selectCharacter}
@@ -1688,7 +1698,7 @@ const CharacterSceneInstance = memo(function CharacterSceneInstance({
         livePositionsRef={livePositionsRef}
         markerId={marker.id}
         cameraRelativeTargetMovement={soccerBallTargeted}
-        navigationTargetMarkerId={actionTarget?.markerId}
+        navigationTargetMarkerId={scenarioActor?.target.markerId ?? actionTarget?.markerId}
         movementTargetPosition={
           isControlled && actionTarget != null
             ? actionTarget.position
@@ -1737,6 +1747,8 @@ const CharacterSceneInstance = memo(function CharacterSceneInstance({
   && previous.isLayerEnabled === next.isLayerEnabled
   && previous.placementActive === next.placementActive
   && previous.controlledCharacterId === next.controlledCharacterId
+  && previous.scenarioActor === next.scenarioActor
+  && previous.canStartScenarioKick === next.canStartScenarioKick
   && previous.actionTarget === next.actionTarget
   && previous.soccerBallTargeted === next.soccerBallTargeted
   && previous.onClick === next.onClick
@@ -1747,7 +1759,7 @@ const CharacterSceneInstance = memo(function CharacterSceneInstance({
 ));
 
 // ✅ ThreeD Marker Component
-const ThreeDMarkerComponent = memo(function ThreeDMarkerComponent({ marker, terrain, metersPerSceneUnit, onClick, isSelected, isActionTarget, isLayerEnabled, placementActive, onPlacementHover, onPlacementClick, actionTarget, soccerBallTargeted, controlledCharacterId, characterLayerEnabled, soccerKickActorPosition, onControlChange, cameraFollowRef, livePositionsRef, physicsDebug, onModelRuntimeSettled, onCharacterRuntimeSettled, characterSpawnPositions, projectId, onSensorPhysicsEvent, onModelPlanImage }: any) {
+const ThreeDMarkerComponent = memo(function ThreeDMarkerComponent({ marker, terrain, metersPerSceneUnit, onClick, isSelected, isActionTarget, isLayerEnabled, placementActive, onPlacementHover, onPlacementClick, actionTarget, soccerBallTargeted, controlledCharacterId, scenarioActor, canStartScenarioKick, groupBallTarget, characterLayerEnabled, soccerKickActorPosition, onControlChange, cameraFollowRef, livePositionsRef, physicsDebug, onModelRuntimeSettled, onCharacterRuntimeSettled, characterSpawnPositions, projectId, onSensorPhysicsEvent, onModelPlanImage }: any) {
   const [hovered, setHovered] = useState(false);
   const color = marker.color || getMarkerColor(marker.type);
   const size = isSelected ? 1.0 : 0.6;
@@ -1806,6 +1818,8 @@ const ThreeDMarkerComponent = memo(function ThreeDMarkerComponent({ marker, terr
         isLayerEnabled={isLayerEnabled}
         placementActive={placementActive}
         controlledCharacterId={controlledCharacterId}
+        scenarioActor={scenarioActor}
+        canStartScenarioKick={canStartScenarioKick}
         actionTarget={actionTarget}
         soccerBallTargeted={soccerBallTargeted}
         onClick={onClick}
@@ -1969,6 +1983,7 @@ const ThreeDMarkerComponent = memo(function ThreeDMarkerComponent({ marker, terr
       characterSpawnPositions={characterSpawnPositions}
       projectId={projectId}
       onSensorPhysicsEvent={onSensorPhysicsEvent}
+      groupBallTarget={groupBallTarget}
     />;
   }
 
@@ -2831,20 +2846,23 @@ export function ThreeDScene({
     return activeLayers.has(normalizeSceneLayerType(marker.type))
       && (visibleMarkerIds?.has(String(marker.id)) ?? true);
   });
+  const [groupActors, setGroupActors] = useState<readonly ScenarioActor[]>([]);
   const soccerBallTargeted = actionTarget?.type === 'models' && sceneMarkers.some(candidate =>
     String(candidate.id) === actionTarget.markerId && isProjectModelMovableBall(candidate.metadata));
   // A request belongs to one Scene session and one exact Project ball instance.
   // The animation path stays with Ecctrl; only the ball body changes physics.
   const soccerKickContextRef = useRef({ sceneMarkers, actionTarget, controlledCharacterId,
-    activeLayers, visibleMarkerIds, projectId, ballCenters });
+    activeLayers, visibleMarkerIds, projectId, ballCenters, groupActors });
   soccerKickContextRef.current = { sceneMarkers, actionTarget, controlledCharacterId,
-    activeLayers, visibleMarkerIds, projectId, ballCenters };
+    activeLayers, visibleMarkerIds, projectId, ballCenters, groupActors };
   const getSoccerKickActorPosition = useCallback((request: SoccerKickRequest) => {
     const context = soccerKickContextRef.current;
+    const actor = context.groupActors?.find(item => item.markerId === request.characterMarkerId);
     if (request.timing === 'contact') {
-      if (pendingSoccerKickRef.current?.request.requestId !== request.requestId) return null;
+      if (!pendingSoccerKickRef.current.has(request.requestId)) return null;
       return findSoccerKickParticipants({ request, projectId: context.projectId,
-        controlledCharacterId: context.controlledCharacterId, target: context.actionTarget,
+        controlledCharacterId: actor?.characterId ?? (context.groupActors?.length ? null : context.controlledCharacterId),
+        target: actor?.target ?? context.actionTarget,
         markers: context.sceneMarkers, activeLayers: context.activeLayers,
         visibleMarkerIds: context.visibleMarkerIds,
         positionForMarker: id => id === request.ballMarkerId
@@ -2852,30 +2870,33 @@ export function ThreeDScene({
       })?.actorPosition ?? null;
     }
     if (context.projectId !== request.projectId
+      || context.groupActors?.length
       || context.controlledCharacterId !== request.characterId
       || context.actionTarget?.markerId !== request.ballMarkerId
       || !context.activeLayers.has('models') || !context.activeLayers.has('characters')
       || (context.visibleMarkerIds && (!context.visibleMarkerIds.has(request.characterMarkerId)
         || !context.visibleMarkerIds.has(request.ballMarkerId)))) return null;
-    const actor = context.sceneMarkers.find(marker => String(marker.id) === request.characterMarkerId
+    const marker = context.sceneMarkers.find(marker => String(marker.id) === request.characterMarkerId
       && normalizeSceneLayerType(marker.type) === 'characters'
       && Number(marker.data?.id) === request.characterId
       && marker.data?.isMovable === true
       && marker.isActive !== false && marker.isVisible !== false);
-    return actor ? livePositionsRef.current.get(request.characterMarkerId) ?? null : null;
+    return marker ? livePositionsRef.current.get(request.characterMarkerId) ?? null : null;
   }, []);
-  const pendingSoccerKickRef = useRef<{
+  const pendingSoccerKickRef = useRef(new Map<string, {
     request: SoccerKickRequest;
-    phase: 'animating' | 'applying';
+    phase: 'animating' | 'applying' | 'recovering';
     closestGap?: number;
     timer: ReturnType<typeof setTimeout>;
-  } | null>(null);
+  }>());
+  const canStartScenarioKick = useCallback((ballMarkerId: string) =>
+    ![...pendingSoccerKickRef.current.values()].some(pending => pending.request.ballMarkerId === ballMarkerId), []);
   useEffect(() => {
-    const cancel = (report: boolean, reason: SoccerKickResult['reason'] = 'changed') => {
-      const pending = pendingSoccerKickRef.current;
+    const cancel = (requestId: string, report: boolean, reason: SoccerKickResult['reason'] = 'changed') => {
+      const pending = pendingSoccerKickRef.current.get(requestId);
       if (!pending) return;
       clearTimeout(pending.timer);
-      pendingSoccerKickRef.current = null;
+      pendingSoccerKickRef.current.delete(requestId);
       if (report) window.dispatchEvent(new CustomEvent<SoccerKickResult>(
         THREED_SOCCER_KICK_RESULT_EVENT, { detail: { requestId: pending.request.requestId,
           projectId: pending.request.projectId, ballMarkerId: pending.request.ballMarkerId,
@@ -2883,8 +2904,10 @@ export function ThreeDScene({
     };
     const currentMarkers = (request: SoccerKickRequest) => {
       const context = soccerKickContextRef.current;
+      const actor = context.groupActors?.find(item => item.markerId === request.characterMarkerId);
       return findSoccerKickParticipants({ request, projectId: context.projectId,
-        controlledCharacterId: context.controlledCharacterId, target: context.actionTarget,
+        controlledCharacterId: actor?.characterId ?? (context.groupActors?.length ? null : context.controlledCharacterId),
+        target: actor?.target ?? context.actionTarget,
         markers: context.sceneMarkers, activeLayers: context.activeLayers,
         visibleMarkerIds: context.visibleMarkerIds,
         positionForMarker: id => id === request.ballMarkerId
@@ -2895,17 +2918,18 @@ export function ThreeDScene({
       const request = (event as CustomEvent<SoccerKickRequest>).detail;
       if (!validSoccerKickRequest(request)) return;
       const positions = currentMarkers(request);
-      if (pendingSoccerKickRef.current || !positions) {
+      if (!positions || [...pendingSoccerKickRef.current.values()].some(item => item.request.characterMarkerId === request.characterMarkerId)) {
         window.dispatchEvent(new CustomEvent<SoccerKickResult>(THREED_SOCCER_KICK_RESULT_EVENT,
           { detail: { requestId: request.requestId, projectId: request.projectId,
             ballMarkerId: request.ballMarkerId, applied: false } }));
         return;
       }
-      const timer = setTimeout(() => cancel(true, 'timeout'), 30_000);
-      pendingSoccerKickRef.current = { request, phase: 'animating', timer };
+      const requestId = request.requestId;
+      const timer = setTimeout(() => cancel(requestId, true, 'timeout'), 30_000);
+      pendingSoccerKickRef.current.set(requestId, { request, phase: 'animating', timer });
       window.dispatchEvent(new CustomEvent('garden-character-action', { detail: {
         characterId: request.characterId, markerId: request.characterMarkerId, action: request.action,
-        target: { ...soccerKickContextRef.current.actionTarget,
+        target: { ...(soccerKickContextRef.current.groupActors?.find(item => item.markerId === request.characterMarkerId)?.target ?? soccerKickContextRef.current.actionTarget),
           markerId: request.ballMarkerId, position: positions.ballPosition,
           actionRequestId: request.requestId, soccerKickRequest: true,
           collisionRequest: request.timing === 'contact' ? request : undefined },
@@ -2913,35 +2937,38 @@ export function ThreeDScene({
     };
     const onCancel = (event: Event) => {
       const request = (event as CustomEvent<SoccerKickCancel>).detail;
-      const pending = pendingSoccerKickRef.current;
+      const pending = request && pendingSoccerKickRef.current.get(request.requestId);
       if (!pending || !request || request.requestId !== pending.request.requestId
         || request.projectId !== pending.request.projectId || request.characterMarkerId !== pending.request.characterMarkerId
         || request.ballMarkerId !== pending.request.ballMarkerId) return;
       // Invalidate contact first, then ask the existing animation owner to cancel its matching task.
-      cancel(true);
+      cancel(request.requestId, true);
       window.dispatchEvent(new CustomEvent(THREED_CHARACTER_ACTION_CANCEL_EVENT, { detail: request }));
     };
     const onComplete = (event: Event) => {
       const detail = (event as CustomEvent<{ characterId?: number; action?: string;
         target?: ThreeDActionTarget | null }>).detail;
-      const pending = pendingSoccerKickRef.current;
-      if (!pending || pending.phase !== 'animating'
+      const requestId = detail?.target?.actionRequestId ?? '';
+      const pending = pendingSoccerKickRef.current.get(requestId);
+      if (!pending || pending.phase === 'applying'
         || detail?.characterId !== pending.request.characterId
         || detail.action !== pending.request.action
         || detail.target?.markerId !== pending.request.ballMarkerId
         || detail.target?.actionRequestId !== pending.request.requestId) return;
-      if (pending.request.timing === 'contact') { cancel(true, 'miss'); return; }
+      if (pending.phase === 'recovering') { cancel(requestId, false); return; }
+      if (pending.request.timing === 'contact') { cancel(requestId, true, 'miss'); return; }
       const positions = currentMarkers(pending.request);
-      if (!positions) { cancel(true); return; }
+      if (!positions) { cancel(requestId, true); return; }
       clearTimeout(pending.timer);
       pending.phase = 'applying';
-      pending.timer = setTimeout(() => cancel(true, 'timeout'), 2_000);
+      pending.timer = setTimeout(() => cancel(requestId, true, 'timeout'), 2_000);
       window.dispatchEvent(new CustomEvent<SoccerKickApply>(THREED_SOCCER_KICK_APPLY_EVENT,
         { detail: { ...pending.request, actorPosition: { ...positions.actorPosition } } }));
     };
     const onCollisionSample = (event: Event) => {
       const sample = (event as CustomEvent).detail;
-      const pending = pendingSoccerKickRef.current;
+      const requestId = sample?.requestId;
+      const pending = pendingSoccerKickRef.current.get(requestId);
       if (!validThreeDActionCollisionSample(sample) || !pending || pending.phase !== 'animating'
         || pending.request.timing !== 'contact'
         || sample.requestId !== pending.request.requestId
@@ -2952,34 +2979,39 @@ export function ThreeDScene({
         || sample.clipName.toLowerCase() !== pending.request.action.toLowerCase()
         || !pending.request.pointIds?.some(id => id === sample.pointId)) return;
       const positions = currentMarkers(pending.request);
-      if (!positions) { cancel(true); return; }
+      if (!positions) { cancel(requestId, true); return; }
       window.dispatchEvent(new CustomEvent<SoccerKickApply>(THREED_SOCCER_KICK_APPLY_EVENT,
         { detail: { ...pending.request, actorPosition: { ...positions.actorPosition }, collision: sample,
           observeGap: gap => {
-            if (pendingSoccerKickRef.current === pending) pending.closestGap = Math.min(pending.closestGap ?? Infinity, gap);
+            if (pendingSoccerKickRef.current.get(requestId) === pending) pending.closestGap = Math.min(pending.closestGap ?? Infinity, gap);
           },
         } }));
     };
     const onPlacement = (event: Event) => {
       const placement = (event as CustomEvent<ThreeDModelPlacement>).detail;
-      const pending = pendingSoccerKickRef.current;
-      if (pending?.request.timing === 'contact' && placement?.projectId === pending.request.projectId
-        && placement.markerId === pending.request.ballMarkerId) cancel(true);
+      for (const [requestId, pending] of pendingSoccerKickRef.current) {
+        if (pending.request.timing === 'contact' && placement?.projectId === pending.request.projectId
+          && placement.markerId === pending.request.ballMarkerId) cancel(requestId, true);
+      }
     };
     const onReject = (event: Event) => {
       const rejected = (event as CustomEvent<{ requestId?: string; reason?: string }>).detail;
-      if (pendingSoccerKickRef.current?.phase === 'animating'
-        && rejected?.requestId === pendingSoccerKickRef.current.request.requestId) {
-        cancel(true, rejected.reason === 'collision-unavailable' ? 'collision-unavailable' : 'animation-rejected');
+      const requestId = rejected?.requestId ?? '';
+      if (pendingSoccerKickRef.current.get(requestId)?.phase === 'animating') {
+        cancel(requestId, true, rejected.reason === 'collision-unavailable' ? 'collision-unavailable' : 'animation-rejected');
       }
     };
     const onResult = (event: Event) => {
       const result = (event as CustomEvent<SoccerKickResult>).detail;
-      const pending = pendingSoccerKickRef.current;
+      const requestId = result?.requestId ?? '';
+      const pending = pendingSoccerKickRef.current.get(requestId);
       if (pending && (pending.phase === 'applying' || pending.request.timing === 'contact')
         && result?.requestId === pending.request.requestId
         && result.projectId === pending.request.projectId
-        && result.ballMarkerId === pending.request.ballMarkerId) cancel(false);
+        && result.ballMarkerId === pending.request.ballMarkerId) {
+        if (result.applied && pending.request.finishInIdle) pending.phase = 'recovering';
+        else cancel(requestId, false);
+      }
     };
     window.addEventListener(THREED_SOCCER_KICK_REQUEST_EVENT, onRequest);
     window.addEventListener(THREED_SOCCER_KICK_CANCEL_EVENT, onCancel);
@@ -2989,7 +3021,7 @@ export function ThreeDScene({
     window.addEventListener(THREED_ACTION_COLLISION_SAMPLE_EVENT, onCollisionSample);
     window.addEventListener(THREED_MODEL_PLACEMENT_EVENT, onPlacement);
     return () => {
-      cancel(false);
+      for (const requestId of pendingSoccerKickRef.current.keys()) cancel(requestId, false);
       window.removeEventListener(THREED_SOCCER_KICK_REQUEST_EVENT, onRequest);
       window.removeEventListener(THREED_SOCCER_KICK_CANCEL_EVENT, onCancel);
       window.removeEventListener(THREED_SOCCER_KICK_REJECT_EVENT, onReject);
@@ -3000,25 +3032,24 @@ export function ThreeDScene({
     };
   }, [projectId]);
   useEffect(() => {
-    const pending = pendingSoccerKickRef.current;
-    if (!pending) return;
     const context = soccerKickContextRef.current;
-    const request = pending.request;
-    const actorExists = context.sceneMarkers.some(marker => String(marker.id) === request.characterMarkerId);
-    const ballExists = context.sceneMarkers.some(marker => String(marker.id) === request.ballMarkerId);
-    if (context.controlledCharacterId !== request.characterId
-      || context.actionTarget?.markerId !== request.ballMarkerId
-      || !context.activeLayers.has('models') || !context.activeLayers.has('characters')
-      || !actorExists || !ballExists
-      || (context.visibleMarkerIds && (!context.visibleMarkerIds.has(request.characterMarkerId)
-        || !context.visibleMarkerIds.has(request.ballMarkerId)))) {
+    for (const [requestId, pending] of pendingSoccerKickRef.current) {
+      const request = pending.request;
+      const actor = context.groupActors.find(item => item.markerId === request.characterMarkerId);
+      const currentCharacter = actor?.characterId ?? (context.groupActors.length ? null : context.controlledCharacterId);
+      const target = actor?.target ?? context.actionTarget;
+      if (currentCharacter === request.characterId && target?.markerId === request.ballMarkerId
+        && context.activeLayers.has('models') && context.activeLayers.has('characters')
+        && context.sceneMarkers.some(marker => String(marker.id) === request.characterMarkerId)
+        && context.sceneMarkers.some(marker => String(marker.id) === request.ballMarkerId)
+        && (!context.visibleMarkerIds || (context.visibleMarkerIds.has(request.characterMarkerId)
+          && context.visibleMarkerIds.has(request.ballMarkerId)))) continue;
       clearTimeout(pending.timer);
-      pendingSoccerKickRef.current = null;
+      pendingSoccerKickRef.current.delete(requestId);
       window.dispatchEvent(new CustomEvent<SoccerKickResult>(THREED_SOCCER_KICK_RESULT_EVENT,
-        { detail: { requestId: request.requestId, projectId: request.projectId,
-          ballMarkerId: request.ballMarkerId, applied: false } }));
+        { detail: { requestId, projectId: request.projectId, ballMarkerId: request.ballMarkerId, applied: false } }));
     }
-  }, [controlledCharacterId, actionTarget?.markerId, activeLayers, sceneMarkers, visibleMarkerIds]);
+  }, [controlledCharacterId, actionTarget?.markerId, activeLayers, sceneMarkers, visibleMarkerIds, groupActors]);
   const hasVisibleEnvironmentModel = visibleMarkers.some((marker: any) =>
     normalizeSceneLayerType(marker.type) === 'models'
     && marker.isVisible !== false
@@ -3724,6 +3755,7 @@ export function ThreeDScene({
       }} />}
       {sceneProductionStarted && canRunSimulations && onSimulationParticipantsChange && <ProjectSimulationLauncher key={projectId} visible={showSimulations} onVisibleChange={setShowSimulations} saveResults={saveSimulationResults}
         subscribeSensors={subscribeSimulationSensors}
+        groupActors={groupActors} onGroupPrepare={setGroupActors}
         context={{ projectId, allowed: canRunSimulations, ready: sceneProductionStarted && !physicsFailed,
           busy: !!placementLabel || transforming, controlledCharacterId, target: actionTarget, markers: sceneMarkers,
           layers: activeLayers, visibleMarkerIds, settledCharacters: settledCharacterMarkerIds, groups: sensorGroups?.groups ?? [], sensorMembers,
@@ -4255,7 +4287,10 @@ export function ThreeDScene({
                   }
                   actionTarget={actionTarget}
                   soccerBallTargeted={soccerBallTargeted}
-                  controlledCharacterId={controlledCharacterId}
+                  controlledCharacterId={groupActors.length ? null : controlledCharacterId}
+                  scenarioActor={groupActors.find(actor => actor.markerId === String(marker.id))}
+                  canStartScenarioKick={canStartScenarioKick}
+                  groupBallTarget={groupActors.some(actor => actor.target.markerId === String(marker.id))}
                   characterLayerEnabled={activeLayers.has('characters')}
                   soccerKickActorPosition={getSoccerKickActorPosition}
                   onControlChange={storeLivePosition}

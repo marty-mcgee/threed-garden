@@ -133,10 +133,14 @@ function scenarioGuideFixture() {
     '@/libraries/services/threed/physics/sensor-cuboid-core': {readPhysicsSensorCuboids: metadata => metadata?.testSensors ?? []},
   });
   const panelRt = runtime();
+  let copy;
   const panel = load('src/components/map/panels/ProjectScenariosPanel.tsx', {
     react: panelRt.react, 'react/jsx-runtime': {jsx, jsxs: jsx}, 'lucide-react': proxy, '@/components/ui/button': proxy, '@/components/admin/threed/models/ModelFieldHelp': proxy,
-    './ScenarioGuidance': {ScenarioGuidance: 'ScenarioGuidance'}, './ProjectScenarioLoadDialog': {ProjectScenarioLoadDialog: 'ProjectScenarioLoadDialog'},
-  });
+    '@/components/admin/threed/DuplicateSavedObject': proxy, './ScenarioGuidance': {ScenarioGuidance: 'ScenarioGuidance'}, './ProjectScenarioLoadDialog': {ProjectScenarioLoadDialog: 'ProjectScenarioLoadDialog'},
+  }, { fetch: async url => {
+    assert.equal(url, '/api/threed/scenarios?id=' + copy.id);
+    return { ok: true, json: async () => ({ success: true, data: copy }) };
+  } });
   panelRt.mount(() => panel.ProjectScenariosPanel({isOpen: true, projectId: '16', markers, selected: selection, guide, startedScenarioName: null,
     onSelectedChange: next => { selection = next; selected.push(next); }, onGuideChange: next => {guide = next; guides.push(next);},
     onClose: () => closed.push(true), onStartScenario: next => starts.push(next)}));
@@ -155,6 +159,11 @@ function scenarioGuideFixture() {
   const find = predicate => nodes(rt.tree).find(predicate);
   return {rt, panelRt, dialogRt, starts, selected, guides, closed, find, props, render,
     select(next) {nodes(panelRt.tree).find(node => node.type === 'ProjectScenarioLoadDialog').props.onLoad(next); render();},
+    async openCopy(next) {
+      copy = next;
+      await props().duplicateAction.props.onOpenCopy(copy.id);
+      render();
+    },
     sensors(value) {markers[2].metadata = {testSensors: value}; rt.render();} };
 }
 async function verifyUnsavedScenario() {
@@ -491,6 +500,13 @@ async function verifyScenarioReplay() {
   assert.equal(guided.starts.at(-1).groupId, 'goals');
   guided.props().onClearLoaded(); guided.render();
   assert.equal(guided.find(node => node.type === 'ScenarioRunSlot').props.scenarioId, chosen.id, 'Leaving a draft restores the saved selection');
+  assert.equal(guided.props().duplicateAction.props.sourceId, chosen.id, 'The saved Scenario header exposes duplication independently of the runner.');
+  assert(guided.find(node => node.props?.kind === 'scenario' && node.props?.sourceId === chosen.id));
+  await assert.rejects(guided.openCopy({ ...chosen, id: 81, projectId: 19 }), /could not load/i);
+  await guided.openCopy({ ...chosen, id: 81, name: 'Soccer copy', threedName: 'Soccer' });
+  assert.equal(guided.find(node => node.type === 'ScenarioRunSlot').props.scenarioId, 81);
+  assert.equal(guided.selected.at(-1).name, 'Soccer copy');
+
   guided.rt.cleanup(); guided.panelRt.cleanup(); guided.dialogRt.cleanup(); delete markers[2].metadata;
   console.log('PASS: actual Scenario selection fills exact setup without running; guidance explains blocked loading and enables only complete checks.');
   console.log('PASS: separate optional field guide and Run Simulation controls, unfiltered Simulation choices, empty/error/placement feedback and refresh without auto-execution. Scenario schema/runtime dependencies are removed.');

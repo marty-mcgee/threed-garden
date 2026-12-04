@@ -4,7 +4,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
 import { auth } from '@/libraries/auth';
 import { db, type Transaction } from '@/libraries/db/client';
-import { threedModelTextures, threedModels, threedCharacters, threedTerrains, threedTerrainRevisions, threedModelFiles, threedModelMaterialAssignments, threedModelCategoryAssignments, threedModelAnimationAssignments, threedCharacterModels, threedCharacterAnimationAssignments } from '@/libraries/schema/threed';
+import { project, projectThreed } from '@/libraries/schema/project';
+import { threed, threedScenarios, threedModelTextures, threedModels, threedCharacters, threedTerrains, threedTerrainRevisions, threedModelFiles, threedModelMaterialAssignments, threedModelCategoryAssignments, threedModelAnimationAssignments, threedCharacterModels, threedCharacterAnimationAssignments } from '@/libraries/schema/threed';
 import { copyAssociatedAlbums } from '@/libraries/services/project/duplicate-project-assignments';
 
 import { completeDuplicate, DuplicateError as CopyError, reserveDuplicate } from '@/libraries/services/threed/duplication-receipt';
@@ -104,6 +105,34 @@ async function copyTexture(tx: Transaction, owner: string, source: number, name:
   return saved.id;
 }
 
+async function copyScenario(tx: Transaction, owner: string, source: number, name: string, requestKey: string) {
+  const [row] = await tx.select({ scenario: threedScenarios }).from(threedScenarios)
+    .innerJoin(project, and(eq(project.id, threedScenarios.projectId), eq(project.userId, owner)))
+    .innerJoin(threed, and(eq(threed.id, threedScenarios.threedId), eq(threed.userId, owner)))
+    .innerJoin(projectThreed, and(eq(projectThreed.projectId, threedScenarios.projectId),
+      eq(projectThreed.threedId, threedScenarios.threedId), eq(projectThreed.userId, owner)))
+    .where(and(eq(threedScenarios.id, source), eq(threedScenarios.userId, owner)))
+    .for('share');
+  if (!row) throw new CopyError('Scenario not found.', 404);
+
+  const { projectId, threedId, description, setup, isActive } = row.scenario;
+  // A stable, source-scoped slug lets a retry find a committed copy without a schema change.
+  const slug = ['scenario-copy', source, requestKey.toLowerCase()].join('-');
+  const [saved] = await tx.insert(threedScenarios)
+    .values({ userId: owner, projectId, threedId, name, slug, description, setup, isActive })
+    .onConflictDoNothing({ target: [threedScenarios.projectId, threedScenarios.threedId, threedScenarios.slug] })
+    .returning({ id: threedScenarios.id });
+  if (saved) {
+    await copyAssociatedAlbums(tx, owner, 'scenario', new Map([[source, saved.id]]));
+    return { id: saved.id, created: true };
+  }
+  const [existing] = await tx.select({ id: threedScenarios.id, name: threedScenarios.name }).from(threedScenarios)
+    .where(and(eq(threedScenarios.projectId, projectId), eq(threedScenarios.threedId, threedId),
+      eq(threedScenarios.userId, owner), eq(threedScenarios.slug, slug)));
+  if (!existing || existing.name !== name) throw new CopyError('This request key belongs to a different copy.', 409);
+  return { id: existing.id, created: false };
+}
+
 export async function POST(request: Request) {
   try {
     const owner = (await auth())?.user?.id;
@@ -111,11 +140,12 @@ export async function POST(request: Request) {
     const input = await request.json().catch(() => null);
     const { kind, sourceId, requestKey, terrainRevision } = input ?? {};
     const name = typeof input?.name === 'string' ? input.name.trim() : '';
-    if (!['model', 'character', 'terrain', 'texture'].includes(kind) || !Number.isSafeInteger(sourceId) || sourceId <= 0 || sourceId > 2147483647 || !name || name.length > 120 || typeof requestKey !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(requestKey)) throw new CopyError('Invalid duplication request.', 400);
+    if (!['model', 'character', 'terrain', 'texture', 'scenario'].includes(kind) || !Number.isSafeInteger(sourceId) || sourceId <= 0 || sourceId > 2147483647 || !name || name.length > 120 || typeof requestKey !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(requestKey)) throw new CopyError('Invalid duplication request.', 400);
     if (terrainRevision !== undefined && (kind !== 'terrain' || !Number.isSafeInteger(terrainRevision) || terrainRevision < 1 || terrainRevision > 2147483647)) {
       throw new CopyError('Specify a positive integer revision for a Terrain.', 400);
     }
     const result = await db.transaction(async tx => {
+      if (kind === 'scenario') return copyScenario(tx, owner, sourceId, name, requestKey);
       const reservation = await reserveDuplicate(tx, { userId: owner, requestKey, sourceId, kind, name });
       if (reservation.existingId) return { id: reservation.existingId, created: false };
       let id: number;

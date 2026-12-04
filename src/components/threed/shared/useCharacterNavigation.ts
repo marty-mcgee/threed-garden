@@ -13,13 +13,17 @@ import { NAVIGATION_REQUEST, NAVIGATION_STATUS, type NavigationRequest } from '@
 // Free space between the actor capsule and the sphere's near edge, in Scene units.
 const MIN_KICK_GAP = 0.03;
 const MAX_KICK_GAP = 0.09;
-const KICK_SETTLE_SECONDS = 0.1;
+// Allow two 60 Hz physics steps to brake and confirm the live striking gap.
+const KICK_SETTLE_SECONDS = 1 / 30;
 
-export function useCharacterNavigation({ controller, gait, markerId, targetMarkerId, controlled, enabled, taskLocked, clearance }: {
+export function useCharacterNavigation({ controller, gait, markerId, targetMarkerId, controlled, enabled, taskLocked, clearance, canStartKick, onReady, runSpeed }: {
   controller: { current: EcctrlHandle | null };
   gait?: { current: 'RUN' | 'WALK' | null };
   markerId?: string; targetMarkerId?: string; controlled: boolean; enabled: boolean;
   taskLocked: { current: boolean }; clearance: number;
+  onReady?: () => void;
+  canStartKick?: (targetMarkerId: string) => boolean;
+  runSpeed?: number;
 }) {
   const { scene } = useThree();
   const state = useRef<CharacterNavigationState | null>(null);
@@ -64,8 +68,11 @@ export function useCharacterNavigation({ controller, gait, markerId, targetMarke
       publish(state.current);
     }
     window.addEventListener(NAVIGATION_REQUEST, receive);
+    // The launcher and the Canvas commit independently. A group can only
+    // dispatch once these listeners are bound to the new actor and target.
+    if (controlled && enabled && targetMarkerId) onReady?.();
     return () => { window.removeEventListener(NAVIGATION_REQUEST, receive); cancel(); };
-  }, [markerId, targetMarkerId, controlled, enabled, taskLocked, cancel, publish]);
+  }, [markerId, targetMarkerId, controlled, enabled, taskLocked, cancel, publish, onReady]);
 
   // Ecctrl can take multiple physics steps per render. Limit the actor's closing
   // speed before each solver step so a late render cannot drive it through the ball.
@@ -108,6 +115,7 @@ export function useCharacterNavigation({ controller, gait, markerId, targetMarke
     let stoppingDistance = clearance;
     let inKickStance = false;
     let backAway = false;
+    let intercept: { x: number; z: number } | undefined;
     if (kickingFoot.current && available) {
       const sphere = kickSphere(state.current.targetMarkerId);
       const body = controller.current?.body;
@@ -129,6 +137,19 @@ export function useCharacterNavigation({ controller, gait, markerId, targetMarke
         backAway = gap < MIN_KICK_GAP;
         inKickStance = !backAway && gap <= MAX_KICK_GAP;
         stoppingDistance = Math.hypot(surfaceDistance + MAX_KICK_GAP, side * CHARACTER_CAPSULE_RADIUS * 0.5);
+        if (canStartKick && running.current && runSpeed && gap > 1) {
+          const velocity = sphere.parent()?.linvel();
+          const ballSpeed = velocity ? Math.hypot(velocity.x, velocity.z) : 0;
+          if (velocity && ballSpeed > 0.15) {
+            // Lead a rolling ball from a distance. Fade out the lead in the final
+            // metre so braking and striking still use the live colliders.
+            const leadSeconds = Math.min(0.4, 1.75 / ballSpeed, (gap - 1) / runSpeed);
+            const x = dx + velocity.x * leadSeconds;
+            const z = dz + velocity.z * leadSeconds;
+            const distance = Math.hypot(x, z);
+            if (distance > 0) intercept = { x: x / distance, z: z / distance };
+          }
+        }
       } else available = false;
     } else if (target && available) {
       // World-space visible bounds give conservative clearance without changing any collider.
@@ -136,11 +157,16 @@ export function useCharacterNavigation({ controller, gait, markerId, targetMarke
       available = !box.current.isEmpty();
       box.current.clampPoint(position.current, destination.current);
     }
-    const next = stepCharacterNavigation(state.current, {
-      now: performance.now(), characterPosition: currentPosition, targetPosition: destination.current,
+    const now = performance.now();
+    // Simultaneous runners share the live ball. Stay in navigation while another
+    // Character finishes a strike, so any ball movement triggers a new approach.
+    const waitingForBall = inKickStance && canStartKick?.(state.current.targetMarkerId) === false;
+    const route = waitingForBall ? { ...state.current, progressAt: now } : state.current;
+    const next = stepCharacterNavigation(route, {
+      now, characterPosition: currentPosition, targetPosition: destination.current,
       controlled, available, manualInput, taskActive: taskLocked.current,
       stoppingDistance, maxVerticalGap: 1.5,
-      readyToArrive: !kickingFoot.current || (inKickStance && settledSeconds.current >= KICK_SETTLE_SECONDS),
+      readyToArrive: !kickingFoot.current || (inKickStance && !waitingForBall && settledSeconds.current >= KICK_SETTLE_SECONDS),
     });
     const phaseChanged = next.state.phase !== state.current.phase;
     state.current = next.state;
@@ -151,7 +177,7 @@ export function useCharacterNavigation({ controller, gait, markerId, targetMarke
     }
     if (inKickStance) return null;
     // Brake through Ecctrl's ordinary walk speed for the final metre; never write a body transform.
-    return next.state.phase === 'walking' && next.direction ? { ...next.direction,
+    return next.state.phase === 'walking' && next.direction ? { ...next.direction, ...intercept,
       run: running.current && Math.hypot(destination.current.x - currentPosition.x, destination.current.z - currentPosition.z) > stoppingDistance + 1,
     } : null;
   };

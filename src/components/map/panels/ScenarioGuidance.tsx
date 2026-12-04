@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { ScenarioRunSlot } from './ScenarioRunSlot';
 import { BookOpen, CheckCircle2, Circle, Goal, LayoutTemplate, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,11 +18,12 @@ function Observation({ marker, projectId }: { marker: RuntimeMarker; projectId: 
   return <p className="rounded-md bg-sky-500/10 px-2.5 py-2 text-xs" role="status">{marker.name}: {error ? 'Observation unavailable' : state ? state.condition : loading ? 'Reading observation…' : 'No observation available'}.</p>;
 }
 
-export function ScenarioGuidance({ markers, projectId, loadedScenario, editingDraft, guide, onGuideChange, onChooseTemplate, onOpenDraft, onClearLoaded, onStartScenario }: {
+export function ScenarioGuidance({ markers, projectId, loadedScenario, editingDraft, guide, onGuideChange, onChooseTemplate, onOpenDraft, onClearLoaded, onStartScenario, duplicateAction }: {
   markers: RuntimeMarker[];
   projectId: string;
   loadedScenario: ProjectScenarioSelection | null;
   editingDraft: boolean;
+  duplicateAction?: ReactNode;
   guide: ProjectScenarioGuideState;
   onGuideChange: (guide: ProjectScenarioGuideState) => void;
   onChooseTemplate: () => void;
@@ -49,6 +51,7 @@ export function ScenarioGuidance({ markers, projectId, loadedScenario, editingDr
       </h3>
       <div className="flex flex-wrap items-center gap-1">
         <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={onChooseTemplate}><LayoutTemplate aria-hidden="true" className="h-3.5 w-3.5" />{loadedScenario || editingDraft ? 'Change Scenario' : 'Choose Scenario'}</Button>
+        {duplicateAction}
         {!editingDraft && <Button type="button" size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={onOpenDraft}><Plus aria-hidden="true" className="h-3.5 w-3.5" />New Scenario</Button>}
         {(loadedScenario || editingDraft) && <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label={editingDraft ? 'Leave unsaved Scenario' : 'Clear selected Scenario'} onClick={onClearLoaded}><X aria-hidden="true" className="h-3.5 w-3.5" /></Button>}
       </div>
