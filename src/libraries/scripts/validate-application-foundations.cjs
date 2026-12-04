@@ -46,12 +46,15 @@ function checkInstalled(record, name, lock) {
     `Installed version differs from lock: ${name} at ${record.location}`);
 }
 
-function checkPeers(owner, { lock, resolve, active }, enforceSingletons) {
+function checkPeers(owner, { lock, resolve, active, overrides }, enforceSingletons) {
   for (const [name, range] of Object.entries(owner.manifest.peerDependencies || {})) {
     const peer = resolve(owner, name);
     if (!peer && owner.manifest.peerDependenciesMeta?.[name]?.optional === true) continue;
     checkInstalled(peer, name, lock);
-    checkRange(peer.manifest.version, range, `${owner.manifest.name} peer ${name}`);
+    const ownerKey = owner.manifest.name + '@' + owner.manifest.version;
+    const override = overrides?.[ownerKey]?.[name];
+    if (override !== undefined) assert.equal(semver.valid(override), override, 'Peer exceptions must pin an exact version');
+    checkRange(peer.manifest.version, override ?? range, `${owner.manifest.name} peer ${name}`);
     if (enforceSingletons && singletons.has(name) && active.has(name)) {
       assert.equal(peer.location, active.get(name).location,
         `${owner.manifest.name} resolves a duplicate active ${name}: ${peer.location}`);
@@ -71,7 +74,7 @@ function checkFoundation({ manifest, lock, resolve, entries }) {
     active.set(name, installed);
   }
 
-  const context = { lock, resolve, active };
+  const context = { lock, resolve, active, overrides: manifest.overrides };
   const checkedHelpers = new Set();
   for (const owner of active.values()) {
     checkPeers(owner, context, true);
@@ -227,6 +230,6 @@ checkInstalled(physics, '@dimforge/rapier3d-compat', lock);
 checkRange(physics.manifest.version, rapierOwner.manifest.dependencies['@dimforge/rapier3d-compat'], 'Scene Rapier runtime');
 
 console.log('PASS: root/lock metadata and installed active-stack versions agree.');
-console.log('PASS: active entry points and their direct helpers satisfy declared peers; active singletons share resolution.');
+console.log('PASS: active entry points and their direct helpers satisfy effective peer ranges; active singletons share resolution.');
 console.log('PASS: metadata/peer/duplicate-resolution regressions fail; optional peers and independently owned helper versions are handled.');
 console.log(`PASS: Scene Rapier resolves from its owner to ${physics.location} (${physics.manifest.version}).`);

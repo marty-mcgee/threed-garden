@@ -68,6 +68,7 @@ function harness() {
   const results = [];
   let cursor = 0;
   let cleanup;
+  let dependencies;
   let loadCount = 0;
   let assignmentWait;
   let failCompletion = false;
@@ -82,7 +83,20 @@ function harness() {
       if (states.length <= index) states[index] = initial;
       return [states[index], value => { states[index] = value; }];
     },
-    useEffect(run) { cleanup = run(); },
+    useMemo: compute => compute(),
+    useEffectEvent: callback => callback,
+    useEffect(run, next) {
+      if (dependencies && next.every((value, i) => Object.is(value, dependencies[i]))) return;
+      cleanup?.();
+      dependencies = next;
+      cleanup = run();
+    },
+    FBXLoader: class {
+      async loadAsync() {
+        loadCount++;
+        return loadQueue.shift();
+      }
+    },
     loadModelAttachments: async () => [],
     modelLoadCompletion: () => async () => {
       if (failCompletion) throw new Error('Resource completion failed');
@@ -144,12 +158,27 @@ function harness() {
       cursor = 0;
       context.runHook({ id: 0, modelName: 'Preview', modelType: 'glb', filePath: url, scale: 1, ...modelOptions }, undefined, true, transientResources);
     },
-    close() { cleanup?.(); },
+    close() { cleanup?.(); cleanup = undefined; dependencies = undefined; },
     async flush() { for (let turn = 0; turn < 8; turn++) await new Promise(resolve => setTimeout(resolve, 0)); },
   };
 }
 
 (async () => {
+  const garage = harness();
+  garage.loadQueue.push(loadedFixture().root);
+  const options = { modelType: 'fbx', modelName: 'Garage', materialAssignments: [{ targetKey: 'roof' }] };
+  garage.run('garage.fbx', false, options);
+  await garage.flush();
+  const original = garage.states[0];
+  const assignment = garage.results[0];
+  garage.run('garage.fbx', false, { ...JSON.parse(JSON.stringify(options)), metadata: { placementRevision: 2 } });
+  await garage.flush();
+  assert.equal(garage.states[0], original, 'Project Save retains the mounted FBX');
+  assert.equal(assignment.releases, 0, 'Project Save retains its assigned textures');
+  garage.run('garage.fbx', false, { ...options, modelLightBoost: 0.5 });
+  await garage.flush();
+  assert.notEqual(garage.states[0], original, 'A changed rendering setting updates the FBX');
+  garage.close();
   const normal = harness();
   const cached = loadedFixture();
   normal.loadQueue.push(cached.root);

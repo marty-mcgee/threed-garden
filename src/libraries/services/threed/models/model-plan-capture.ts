@@ -8,11 +8,15 @@ import {
   Vector3,
   Vector4,
   WebGLRenderTarget,
+  WebGPUCoordinateSystem,
   type Object3D,
   type WebGLRenderer,
 } from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { measureModelLocalBounds } from './model-local-bounds';
+
+type PlanRenderer = WebGLRenderer | WebGPURenderer;
 
 export interface ModelPlanCapture {
   url: string;
@@ -22,9 +26,21 @@ export interface ModelPlanCapture {
   };
 }
 
+function rememberTarget<T>(renderer: {
+  getRenderTarget(): T;
+  getActiveCubeFace(): number;
+  getActiveMipmapLevel(): number;
+  setRenderTarget(target: T, face: number, mip: number): void;
+}) {
+  const target = renderer.getRenderTarget();
+  const face = renderer.getActiveCubeFace();
+  const mip = renderer.getActiveMipmapLevel();
+  return () => renderer.setRenderTarget(target, face, mip);
+}
+
 /** One read-only image, using the existing renderer and already-loaded resources. */
-export function captureModelPlanImage(renderer: WebGLRenderer, root: Object3D, body: Object3D): ModelPlanCapture | null {
-  if (renderer.getContext().isContextLost()) return null;
+export async function captureModelPlanImage(renderer: PlanRenderer, root: Object3D, body: Object3D): Promise<ModelPlanCapture | null> {
+  if ('readRenderTargetPixels' in renderer && renderer.getContext().isContextLost()) return null;
   const box = measureModelLocalBounds(root, body);
   const size = box.getSize(new Vector3());
   const center = box.getCenter(new Vector3());
@@ -54,10 +70,9 @@ export function captureModelPlanImage(renderer: WebGLRenderer, root: Object3D, b
   camera.position.set(center.x, box.max.y + distance, center.z);
   camera.lookAt(center);
   camera.updateMatrixWorld(true);
+  const legacyShadows = 'readRenderTargetPixels' in renderer ? renderer.shadowMap : null;
+  const restoreTarget = 'readRenderTargetPixels' in renderer ? rememberTarget(renderer) : rememberTarget(renderer);
   const previous = {
-    target: renderer.getRenderTarget(),
-    cubeFace: renderer.getActiveCubeFace(),
-    mipLevel: renderer.getActiveMipmapLevel(),
     viewport: renderer.getViewport(new Vector4()),
     scissor: renderer.getScissor(new Vector4()),
     scissorTest: renderer.getScissorTest(),
@@ -65,19 +80,38 @@ export function captureModelPlanImage(renderer: WebGLRenderer, root: Object3D, b
     clearAlpha: renderer.getClearAlpha(),
     autoClear: renderer.autoClear,
     xr: renderer.xr.enabled,
-    shadowAutoUpdate: renderer.shadowMap.autoUpdate,
+    shadowAutoUpdate: legacyShadows?.autoUpdate ?? true,
   };
   try {
-    renderer.xr.enabled = false;
-    renderer.shadowMap.autoUpdate = false;
-    renderer.autoClear = true;
-    renderer.setRenderTarget(target);
-    renderer.setViewport(0, 0, pixelWidth, pixelHeight);
-    renderer.setScissorTest(false);
-    renderer.setClearColor(0x000000, 0);
-    renderer.render(scene, camera);
-    const pixels = new Uint8Array(pixelWidth * pixelHeight * 4);
-    renderer.readRenderTargetPixels(target, 0, 0, pixelWidth, pixelHeight, pixels);
+    let readback: Promise<ArrayBufferView> | Uint8Array;
+    try {
+      renderer.xr.enabled = false;
+      if (legacyShadows) legacyShadows.autoUpdate = false;
+      renderer.autoClear = true;
+      renderer.setRenderTarget(target);
+      renderer.setViewport(0, 0, pixelWidth, pixelHeight);
+      renderer.setScissorTest(false);
+      renderer.setClearColor(0x000000, 0);
+      renderer.render(scene, camera);
+      if ('readRenderTargetPixels' in renderer) {
+        const buffer = new Uint8Array(pixelWidth * pixelHeight * 4);
+        renderer.readRenderTargetPixels(target, 0, 0, pixelWidth, pixelHeight, buffer);
+        readback = buffer;
+      } else {
+        readback = renderer.readRenderTargetPixelsAsync(target, 0, 0, pixelWidth, pixelHeight);
+      }
+    } finally {
+      restoreTarget();
+      renderer.setViewport(previous.viewport);
+      renderer.setScissor(previous.scissor);
+      renderer.setScissorTest(previous.scissorTest);
+      renderer.setClearColor(previous.clearColor, previous.clearAlpha);
+      renderer.autoClear = previous.autoClear;
+      renderer.xr.enabled = previous.xr;
+      if (legacyShadows) legacyShadows.autoUpdate = previous.shadowAutoUpdate;
+    }
+    const bytes = await readback;
+    const pixels = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const canvas = document.createElement('canvas');
     canvas.width = pixelWidth;
     canvas.height = pixelHeight;
@@ -86,7 +120,8 @@ export function captureModelPlanImage(renderer: WebGLRenderer, root: Object3D, b
     const image = context.createImageData(pixelWidth, pixelHeight);
     const stride = pixelWidth * 4;
     for (let y = 0; y < pixelHeight; y++) {
-      image.data.set(pixels.subarray((pixelHeight - 1 - y) * stride, (pixelHeight - y) * stride), y * stride);
+      const row = renderer.coordinateSystem === WebGPUCoordinateSystem ? y : pixelHeight - 1 - y;
+      image.data.set(pixels.subarray(row * stride, (row + 1) * stride), y * stride);
     }
     context.putImageData(image, 0, 0);
     return {
@@ -97,14 +132,6 @@ export function captureModelPlanImage(renderer: WebGLRenderer, root: Object3D, b
       },
     };
   } finally {
-    renderer.setRenderTarget(previous.target, previous.cubeFace, previous.mipLevel);
-    renderer.setViewport(previous.viewport);
-    renderer.setScissor(previous.scissor);
-    renderer.setScissorTest(previous.scissorTest);
-    renderer.setClearColor(previous.clearColor, previous.clearAlpha);
-    renderer.autoClear = previous.autoClear;
-    renderer.xr.enabled = previous.xr;
-    renderer.shadowMap.autoUpdate = previous.shadowAutoUpdate;
     target.dispose();
     // Geometry, materials and textures belong to the loaded Model. Only cloned
     // skeleton textures and the temporary render target are capture-owned.
@@ -116,6 +143,7 @@ export function captureModelPlanImage(renderer: WebGLRenderer, root: Object3D, b
 }
 
 interface CaptureJob {
+  cancelled: boolean;
   root: Object3D;
   body: Object3D;
   done: (image: ModelPlanCapture | null) => void;
@@ -123,45 +151,51 @@ interface CaptureJob {
 interface CaptureQueue {
   jobs: Set<CaptureJob>;
   frame: number | null;
+  busy: boolean;
 }
-const queues = new WeakMap<WebGLRenderer, CaptureQueue>();
+const queues = new WeakMap<PlanRenderer, CaptureQueue>();
 
 /** Bound GPU readback to one Model per animation frame; cancellation releases queued references. */
-export function queueModelPlanCapture(renderer: WebGLRenderer, root: Object3D, body: Object3D, done: CaptureJob['done']): () => void {
+export function queueModelPlanCapture(renderer: PlanRenderer, root: Object3D, body: Object3D, done: CaptureJob['done']): () => void {
   let queue = queues.get(renderer);
   if (!queue) {
     queue = {
       jobs: new Set(),
       frame: null,
+      busy: false,
     };
     queues.set(renderer, queue);
   }
   const current = queue;
   const job = {
+    cancelled: false,
     root,
     body,
     done,
   };
   current.jobs.add(job);
   const schedule = () => {
-    if (current.frame !== null || !current.jobs.size) return;
-    current.frame = requestAnimationFrame(() => {
+    if (current.busy || current.frame !== null || !current.jobs.size) return;
+    current.frame = requestAnimationFrame(async () => {
       current.frame = null;
       const next = current.jobs.values().next().value;
       if (!next) return;
       current.jobs.delete(next);
+      current.busy = true;
       let image: ModelPlanCapture | null = null;
       try {
-        if (next.root.parent === next.body) image = captureModelPlanImage(renderer, next.root, next.body);
+        if (next.root.parent === next.body) image = await captureModelPlanImage(renderer, next.root, next.body);
       } catch {
         // Keep the selectable bounds fallback; never retry a failed renderer.
       }
-      next.done(image);
+      current.busy = false;
+      if (!next.cancelled && next.root.parent === next.body) next.done(image);
       schedule();
     });
   };
   schedule();
   return () => {
+    job.cancelled = true;
     current.jobs.delete(job);
     if (!current.jobs.size && current.frame !== null) {
       cancelAnimationFrame(current.frame);

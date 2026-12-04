@@ -3,7 +3,9 @@
 
 import { useRef } from 'react';
 import { SafeCanvas as Canvas } from '@/components/threed/shared/SafeCanvas';
-import { OrbitControls, Environment, Html, Plane, Grid } from '@react-three/drei';
+import { Environment } from '@react-three/fiber/legacy';
+import { OrbitControls, Html, Plane } from '@react-three/drei';
+import { Grid } from '@react-three/drei/legacy';
 import * as THREE from 'three';
 
 // Import layers
@@ -35,8 +37,7 @@ export function ThreeDGarden({
     <div style={{ height, width: '100%' }}>
       <Canvas
         camera={{ position: [0, 8, 10], fov: 45 }}
-        gl={{ antialias: true, alpha: false }}
-        shadows
+        gl={{ antialias: true, alpha: false, shadows: true }}
       >
         {/* Lighting */}
         <ambientLight intensity={0.5} />

@@ -2,7 +2,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { SafeCanvas as Canvas } from '@/components/threed/shared/SafeCanvas';
-import { Grid, OrbitControls } from '@react-three/drei';
+import { OrbitControls } from '@react-three/drei';
+import { Grid } from '@react-three/drei/legacy';
 import { Box3, Group, Object3D, Vector3, type PerspectiveCamera } from 'three';
 import { Button } from '@/components/ui/button';
 import { entityElevation, levelDocument, visibleLevelsDocument, pruneNodes, roofProfile, stairFootprint, type DesignDocument } from '@/libraries/services/threed/design/document';

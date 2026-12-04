@@ -1,12 +1,14 @@
 # ThreeD Garden release history
 
-[v0.40.4 - ThreeD Scene Lighting and Character Ground Contact](v0.40.4.md) is the current candidate. Marty confirmed v0.40.3 in production.
+[v0.40.4 - ThreeD Scene Lighting and Character Ground Contact](v0.40.4.md) is in production at commit f4fbe050.
 
 Version-specific scope, checks, acceptance and production confirmations live in the corresponding release file. Preparation is not deployment; follow the evidence recorded in each file. [Current version/status](../../CONTEXT.md) is maintained separately from this index.
 
 [Preserved entry-point history](history/2026-10-17/README.md) retains former README, AGENTS, CONTEXT and documentation-hub narration, including superseded statuses and unique acceptance evidence. [Repository maintenance record](../plans/repository-maintenance-2026-10-17.md).
 
 ## Release records
+
+- [v0.41.0 - ThreeD Scene Rendering and Stable Model Previews (release candidate)](v0.41.0.md)
 
 - [v0.40.3 - ThreeD Soccer Run + Kick Reliability](v0.40.3.md)
 

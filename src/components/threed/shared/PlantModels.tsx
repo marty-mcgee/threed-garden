@@ -3,7 +3,7 @@
 
 import { useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Text, Html } from '@react-three/drei';
+import { Html } from '@react-three/drei';
 import { Group } from 'three';
 
 // Import your custom model loader if you have one

@@ -2,7 +2,8 @@
 'use client';
 
 import { SafeCanvas as Canvas } from '@/components/threed/shared/SafeCanvas';
-import { OrbitControls, useGLTF, Environment } from '@react-three/drei';
+import { OrbitControls, useGLTF } from '@react-three/drei';
+import { Environment } from '@react-three/fiber/legacy';
 import { Suspense } from 'react';
 
 interface ModelViewerProps {

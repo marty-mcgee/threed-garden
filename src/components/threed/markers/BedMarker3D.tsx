@@ -4,7 +4,7 @@
 import { useSceneHoverTitle } from '@/components/threed/shared/SceneHoverTitleContext';
 
 import { useState } from 'react';
-import { Box, Html, Billboard, Text } from '@react-three/drei';
+import { Box, Html, Billboard } from '@react-three/drei';
 
 interface BedData {
   id: number | string;

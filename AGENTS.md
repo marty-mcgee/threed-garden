@@ -74,3 +74,11 @@ Use Node 24 and declared npm 11.6.2. Clean installs use `npm ci`; deliberate dep
 - Credential-free `npm run db:generate` is local SQL generation; `npm run db:push` is a live operation, never a validation step. See [database workflow](docs/developers/LOCAL_DEVELOPMENT.md#database-schema-commands).
 
 Future release scope, checks, acceptance and deployment confirmations have one home: the matching file in [docs/releases](docs/releases/README.md). Update the concise current state in CONTEXT.md; do not prepend release diaries to README, AGENTS or documentation hubs. Specialized contracts are linked from [docs/agents](docs/agents/README.md). Prior narration and evidence are preserved in [documentation history](docs/releases/history/2026-10-17/README.md).
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

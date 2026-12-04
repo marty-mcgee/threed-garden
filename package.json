@@ -1,6 +1,6 @@
 {
   "name": "threed-garden",
-  "version": "0.40.4",
+  "version": "0.41.0",
   "private": true,
   "packageManager": "npm@11.6.2",
   "scripts": {
@@ -34,9 +34,9 @@
     "@aws-sdk/client-s3": "^3.470.0",
     "@aws-sdk/s3-request-presigner": "^3.470.0",
     "@neondatabase/serverless": "^1.1.0",
-    "@react-three/drei": "^10.7.9",
-    "@react-three/fiber": "9.8.2",
-    "@react-three/rapier": "^2.2.0",
+    "@react-three/drei": "^11.0.0-alpha.8",
+    "@react-three/fiber": "10.0.0-alpha.6",
+    "@react-three/rapier": "2.2.0",
     "@vercel/blob": "^2.4.0",
     "@vercel/functions": "^3.3.3",
     "cheerio": "^1.2.0",
@@ -44,12 +44,12 @@
     "clsx": "^2.1.1",
     "dotenv": "^17.4.2",
     "drizzle-orm": "^0.45.2",
-    "ecctrl": "^2.0.2",
+    "ecctrl": "2.0.2",
     "leaflet": "^1.9.4",
     "leaflet.markercluster": "^1.5.3",
     "lucide-react": "^0.564.0",
     "mqtt": "^5.15.2",
-    "next": "^16.4.6",
+    "next": "^16.5.0",
     "next-auth": "5.0.0-beta.32",
     "node-cron": "^4.2.1",
     "pg": "^8.23.1",
@@ -94,5 +94,14 @@
   },
   "bugs": {
     "url": "https://github.com/marty-mcgee/threed-garden/issues"
+  },
+  "overrides": {
+    "@react-three/rapier@2.2.0": {
+      "@react-three/fiber": "10.0.0-alpha.6"
+    },
+    "ecctrl@2.0.2": {
+      "@react-three/fiber": "10.0.0-alpha.6",
+      "@react-three/drei": "11.0.0-alpha.8"
+    }
   }
 }

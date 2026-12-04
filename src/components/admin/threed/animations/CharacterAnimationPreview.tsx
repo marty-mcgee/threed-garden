@@ -10,7 +10,7 @@ import { inspectSceneAnimations } from './inspectSceneAnimations';
 import type { PlaybackMode } from '@/libraries/utils/sceneAnimationClips';
 import type { CharacterAnimationMapping } from '@/libraries/utils/assignedCharacterAnimations';
 import { Vector3 } from 'three';
-import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import type { ComponentRef } from 'react';
 import { positiveId } from '@/libraries/services/threed/animations/contracts';
 import { readModelSource } from '@/libraries/services/threed/models/model-source-core';
 import { Button } from '@/components/ui/button';
@@ -39,7 +39,7 @@ function PreviewCamera({ ready, characterId, target, tools, report }: {
 }) {
   const bounds = useBounds();
   const { camera, invalidate } = useThree();
-  const controls = useRef<OrbitControlsImpl>(null);
+  const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
   useEffect(() => {
     if (!ready || !controls.current) return;
     const orbit = controls.current;

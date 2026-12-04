@@ -116,11 +116,11 @@ export function SceneContextPointer({ enabled, keyboardTarget, onOpen }: {
   keyboardTarget: SceneContextTarget | null;
   onOpen: (request: SceneContextRequest) => void;
 }) {
-  const { camera, gl, scene } = useThree();
+  const { camera, renderer, scene } = useThree();
   const state = useRef({ enabled, keyboardTarget, onOpen });
   state.current = { enabled, keyboardTarget, onOpen };
   useEffect(() => {
-    const canvas = gl.domElement;
+    const canvas = renderer.domElement;
     const raycaster = new Raycaster();
     const pointer = new Vector2();
     return bindSceneContextPointer(canvas, () => state.current.enabled, (x, y, keyboard) => {
@@ -130,7 +130,7 @@ export function SceneContextPointer({ enabled, keyboardTarget, onOpen }: {
       const target = keyboard ? state.current.keyboardTarget : pickSceneContextTarget(scene, camera, pointer, raycaster);
       state.current.onOpen({ x, y, target, restoreFocus: () => canvas.focus({ preventScroll: true }) });
     });
-  }, [camera, gl, scene]);
+  }, [camera, renderer, scene]);
   return null;
 }
 

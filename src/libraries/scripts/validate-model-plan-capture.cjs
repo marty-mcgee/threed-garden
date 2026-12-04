@@ -110,37 +110,55 @@ function restored() {
   assert.deepEqual(root.matrixWorld.toArray(), sourceMatrix);
   assert.equal(geometryDisposed, false);
 }
-const image = capture.captureModelPlanImage(renderer, root, body);
-assert(Math.abs(image.bounds.halfExtents[0] - 2) < 1e-8);
-assert(Math.abs(image.bounds.halfExtents[2] - 3) < 1e-8);
-assert.equal(encodedPixels[0], 2, 'GPU rows must flip to negative-Z-up image rows');
-assert.equal(disposed, 1);
-restored();
-fail = true;
-assert.throws(() => capture.captureModelPlanImage(renderer, root, body));
-assert.equal(disposed, 2);
-restored();
-fail = false;
-const replies = [];
-capture.queueModelPlanCapture(renderer, root, body, value => replies.push(value));
-const cancel = capture.queueModelPlanCapture(renderer, root, body, () => assert.fail('Cancelled capture published'));
-assert.equal(frames.size, 1);
-function tick() {
-  const [id, callback] = frames.entries().next().value;
-  frames.delete(id);
-  callback();
+async function validate() {
+  const image = await capture.captureModelPlanImage(renderer, root, body);
+  assert(Math.abs(image.bounds.halfExtents[0] - 2) < 1e-8);
+  assert(Math.abs(image.bounds.halfExtents[2] - 3) < 1e-8);
+  assert.equal(encodedPixels[0], 2, 'GPU rows must flip to negative-Z-up image rows');
+  assert.equal(disposed, 1);
+  restored();
+  fail = true;
+  await assert.rejects(() => capture.captureModelPlanImage(renderer, root, body));
+  assert.equal(disposed, 2);
+  restored();
+  fail = false;
+  const gpu = { ...renderer, coordinateSystem: THREE.WebGPUCoordinateSystem };
+  delete gpu.readRenderTargetPixels;
+  let finishRead;
+  gpu.readRenderTargetPixelsAsync = (_target, _x, _y, width, height) => new Promise(resolve => {
+    finishRead = () => {
+      const pixels = new Uint8Array(width * height * 4);
+      pixels[0] = 7;
+      resolve(pixels);
+    };
+  });
+  const pending = capture.captureModelPlanImage(gpu, root, body);
+  restored();
+  finishRead();
+  await pending;
+  assert.equal(encodedPixels[0], 7, 'WebGPU top row stays at the top');
+  const replies = [];
+  capture.queueModelPlanCapture(renderer, root, body, value => replies.push(value));
+  const cancel = capture.queueModelPlanCapture(renderer, root, body, () => assert.fail('Cancelled capture published'));
+  assert.equal(frames.size, 1);
+  function tick() {
+    const [id, callback] = frames.entries().next().value;
+    frames.delete(id);
+    return callback();
+  }
+  const before = rendered;
+  await tick();
+  assert.equal(rendered, before + 1, 'Only one Model may capture in a frame');
+  assert.equal(replies.length, 1);
+  cancel();
+  assert.equal(frames.size, 0);
+  capture.queueModelPlanCapture(renderer, root, body, value => replies.push(value));
+  body.remove(root);
+  await tick();
+  assert.equal(replies.length, 1, 'A detached Model cannot publish a stale image');
+  assert.equal(rendered, before + 1);
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+  console.log('PASS: local capture bounds/orientation, shared resources, complete renderer restoration after success/failure, bounded queue, cancellation and detached-owner rejection. Renderer/DOM are mocked.');
 }
-const before = rendered;
-tick();
-assert.equal(rendered, before + 1, 'Only one Model may capture in a frame');
-assert.equal(replies.length, 1);
-cancel();
-assert.equal(frames.size, 0);
-capture.queueModelPlanCapture(renderer, root, body, value => replies.push(value));
-body.remove(root);
-tick();
-assert.equal(replies.at(-1), null, 'A detached Model cannot publish a stale image');
-assert.equal(rendered, before + 1);
-mesh.geometry.dispose();
-mesh.material.dispose();
-console.log('PASS: local capture bounds/orientation, shared resources, complete renderer restoration after success/failure, bounded queue, cancellation and detached-owner rejection. Renderer/DOM are mocked.');
+validate().catch(error => { console.error(error); process.exitCode = 1; });

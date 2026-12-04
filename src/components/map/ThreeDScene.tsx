@@ -63,12 +63,10 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useFrame, useThree } from '@react-three/fiber';
-import { SafeCanvas as Canvas, StoppedViewport, useRenderFailure } from '@/components/threed/shared/SafeCanvas';
-import { 
-  OrbitControls, Environment, Html, Grid,
-  GizmoHelper, GizmoViewcube, GizmoViewport,
-  Text, Sphere, Cylinder, Cone, Ring,
-} from '@react-three/drei';
+import { SceneCanvas as Canvas, StoppedViewport, useRenderFailure } from '@/components/threed/shared/SafeCanvas';
+import { Environment } from '@react-three/fiber';
+import { OrbitControls, Html, GizmoHelper, GizmoViewcube, GizmoViewport, Sphere, Cylinder, Cone, Ring } from '@react-three/drei';
+import { Grid } from '@react-three/drei/webgpu';
 import {
   CuboidCollider,
   BallCollider,
@@ -165,6 +163,8 @@ import {
 import { useFarmBotLiveState } from './hooks/useFarmBotLiveState';
 import { createThreeDRuntimeMarkerKey, normalizeThreeDRuntimeMarkerModuleType, type ThreeDRuntimeMarkerIdentity } from '@/libraries/services/threed/markers/runtime-marker-core';
 
+import { groundPhotoColor } from './presentation/ground-photo-color';
+
 interface ProjectGroundMapAsset {
   id: number; name: string; fileName: string; filePath: string;
   width: number; height: number; sourceProvider: string | null; attribution: string | null;
@@ -183,6 +183,7 @@ function GroundMapImagePlane({ asset, transform }: { asset: ProjectGroundMapAsse
     new THREE.TextureLoader().load(asset.filePath, value => {
       clearTimeout(timer);
       if (cancelled) { value.dispose(); return; }
+      value.colorSpace = THREE.SRGBColorSpace;
       loaded = value;
       setResource({ path: asset.filePath, texture: value, error: false });
     }, undefined, () => {
@@ -191,21 +192,26 @@ function GroundMapImagePlane({ asset, transform }: { asset: ProjectGroundMapAsse
     });
     return () => { cancelled = true; clearTimeout(timer); loaded?.dispose(); };
   }, [asset.filePath, reportIssue]);
-  const { gl } = useThree();
+  const { renderer } = useThree();
   useEffect(() => {
     if (!texture) return;
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
+    texture.anisotropy = Math.min(8, renderer.getMaxAnisotropy());
     texture.needsUpdate = true;
-  }, [gl, texture]);
+  }, [renderer, texture]);
+  const exposure = renderer.toneMappingExposure;
+  const photoColor = useMemo(() => texture ? groundPhotoColor(texture, exposure) : null, [texture, exposure]);
   if (!texture) return <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
     <planeGeometry args={[transform.width, transform.length]} />
     <meshStandardMaterial key="ground-map-fallback" color="#527b38" roughness={0.9} />
   </mesh>;
   return <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
     <planeGeometry args={[transform.width, transform.length]} />
-    {/* A loaded map needs a fresh shader after the untextured fallback. */}
-    <meshStandardMaterial key="ground-map-image" map={texture} transparent opacity={transform.opacity} roughness={0.95} metalness={0} />
+    <meshBasicNodeMaterial key="ground-map-image" map={texture} colorNode={photoColor} fog={false} toneMapped={false}
+      transparent opacity={transform.opacity} />
+    <mesh receiveShadow renderOrder={1} raycast={() => {}}>
+      <planeGeometry args={[transform.width, transform.length]} />
+      <shadowMaterial transparent opacity={0.35 * transform.opacity} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
+    </mesh>
   </mesh>;
 }
 
@@ -683,14 +689,14 @@ function SceneHoverTitlePosition({ markerId, point, labelRef }: {
   point: [number, number, number] | undefined;
   labelRef: React.RefObject<HTMLDivElement | null>;
 }) {
-  const { scene, camera, gl } = useThree();
+  const { scene, camera, renderer } = useThree();
   const anchor = useRef<{ object: THREE.Object3D; local: THREE.Vector3 } | null>(null);
   const obstacleCache = useRef<{ time: number; rectangles: Array<{ x: number; y: number; width: number; height: number }> }>({ time: -Infinity, rectangles: [] });
   useEffect(() => { anchor.current = null; obstacleCache.current.time = -Infinity; }, [markerId, point]);
-  useFrame(({ clock }) => {
+  useFrame(({ elapsed }) => {
     const label = labelRef.current;
     if (!label || !markerId) return;
-    const viewport = gl.domElement.getBoundingClientRect();
+    const viewport = renderer.domElement.getBoundingClientRect();
     if (!anchor.current) {
       const object = scene.getObjectByName(`threed-marker-${markerId}`);
       if (!object) return;
@@ -708,8 +714,8 @@ function SceneHoverTitlePosition({ markerId, point, labelRef }: {
     }
     const projected = anchor.current.object.localToWorld(anchor.current.local.clone()).project(camera);
     label.style.visibility = projected.z < -1 || projected.z > 1 ? 'hidden' : 'visible';
-    if (clock.elapsedTime - obstacleCache.current.time > 0.15) {
-      obstacleCache.current.time = clock.elapsedTime;
+    if (elapsed - obstacleCache.current.time > 0.15) {
+      obstacleCache.current.time = elapsed;
       obstacleCache.current.rectangles = Array.from(document.querySelectorAll<HTMLElement>('.threed-workspace-panel, [data-scene-hover-obstacle], [class*="z-40"]'))
         .filter(element => element !== label && element.getClientRects().length > 0)
         .map(element => { const r = element.getBoundingClientRect(); return { x: r.left - viewport.left, y: r.top - viewport.top, width: r.width, height: r.height }; });
@@ -1251,15 +1257,18 @@ function ProjectModelMarkerBody({
   const handleCollisionBoundsChange = useCallback((bounds: ModelCollisionBounds | null) => {
     setCollisionBounds(bounds);
   }, []);
+  useEffect(() => () => {
+    if (projectId) onModelPlanImage?.(projectId, String(marker.id), null);
+  }, [projectId, marker.id, onModelPlanImage]);
   useEffect(() => {
     if (!projectId || !onModelPlanImage) return;
     const url = marker.data?.imageTopViewUrl;
     const planBounds = modelPlanCapture?.bounds ?? collisionBounds;
-    if (!planBounds || !isLayerEnabled) {
+    if (!isLayerEnabled) {
       onModelPlanImage(projectId, String(marker.id), null); return;
     }
+    if (!planBounds) return;
     onModelPlanImage(projectId, String(marker.id), modelPlanImage(String(marker.id), url, planBounds, position, rotation, marker.name, modelPlanCapture?.url));
-    return () => onModelPlanImage(projectId, String(marker.id), null);
   }, [collisionBounds, modelPlanCapture, marker.id, marker.name, marker.data?.imageTopViewUrl, projectId, onModelPlanImage, isLayerEnabled, position[0], position[1], position[2], rotation[0], rotation[1], rotation[2]]);
   const handleModelVisualSettled = useCallback(() => setModelVisualSettled(true), []);
   const handleModelRuntimeError = useCallback((message: string | null) => {
@@ -2095,10 +2104,10 @@ function SceneModelDropTarget({
   terrain?: ProjectTerrainSurface | null;
   metersPerSceneUnit: number;
 }) {
-  const { camera, gl } = useThree();
+  const { camera, renderer } = useThree();
 
   useEffect(() => {
-    const canvas = gl.domElement;
+    const canvas = renderer.domElement;
     if (!active || !onDrop) return;
 
     const raycaster = new THREE.Raycaster();
@@ -2168,7 +2177,7 @@ function SceneModelDropTarget({
       canvas.removeEventListener('dragleave', handleDragLeave);
       canvas.removeEventListener('drop', handleDrop);
     };
-  }, [active, camera, centerX, centerZ, expectedModelId, gl, metersPerSceneUnit, onDrop, size, terrain]);
+  }, [active, camera, centerX, centerZ, expectedModelId, renderer, metersPerSceneUnit, onDrop, size, terrain]);
 
   return null;
 }
@@ -3017,6 +3026,8 @@ export function ThreeDScene({
   const bounds = calculateBounds(allPositions);
   const centerX = isFinite(bounds.centerX) ? bounds.centerX : 0;
   const centerZ = isFinite(bounds.centerZ) ? bounds.centerZ : 0;
+  const shadowLayout = useMemo(() => ({ resourceStates, architecture, activeLayers, visibleMarkerIds, markers }),
+    [resourceStates, architecture, activeLayers, visibleMarkerIds, markers]);
   const maxDimension = Math.min(Math.max(bounds.width, bounds.height), 500);
   const cameraDistance = Math.min(Math.max(maxDimension * 1.5, 20), 750);
   // Bounds changes from marker edits must not overwrite the user's current view.
@@ -3880,8 +3891,7 @@ export function ThreeDScene({
           fov: 45,
           far: maxOrbitDistance * 4,
         }}
-        gl={{ antialias: true, alpha: false, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
-        shadows={{ type: THREE.PCFShadowMap }}
+        renderer={{ antialias: true, alpha: false, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.35, shadows: { type: THREE.PCFShadowMap } }}
       >
         <SceneContextPointer enabled={sceneContextEnabled}
           keyboardTarget={keyboardMarker ? { kind: 'marker', id: String(keyboardMarker.id) } : null}
@@ -3898,7 +3908,7 @@ export function ThreeDScene({
         <Environment
           preset={environmentPreset.lightingPreset as any}
           background={!environmentPreset.backgroundUrl && !environmentPreset.proceduralSky}
-          blur={0}
+          backgroundBlurriness={0}
         />
         {environmentPreset.proceduralSky && (
           <ProceduralDaylightBackground />
@@ -3907,10 +3917,10 @@ export function ThreeDScene({
           <HighResolutionEnvironmentBackground url={environmentPreset.backgroundUrl} />
         )}
 
-        <ambientLight intensity={0.42} />
-        <ShadowLight centerX={centerX} centerZ={centerZ} azimuth={sunlight.azimuth} elevation={sunlight.elevation} />
+        <ambientLight intensity={1.0} />
+        <ShadowLight layout={shadowLayout} centerX={centerX} centerZ={centerZ} azimuth={sunlight.azimuth} elevation={sunlight.elevation} />
         <directionalLight position={[-5, 5, -5]} intensity={0.22} />
-        <hemisphereLight args={['#87CEEB', '#2d5a27', 0.4]} />
+        <hemisphereLight args={['#87CEEB', '#c1bba7', 0.4]} />
 
         <OrbitControls
           ref={controlsRef}
@@ -4176,7 +4186,12 @@ export function ThreeDScene({
               <group
                 key={`threed-marker-${marker.id ?? `${marker.type}-${idx}`}`}
                 name={`threed-marker-${marker.id}`}
-                userData={{ sceneContextMarkerId: String(marker.id) }}
+                userData={{
+                  sceneContextMarkerId: String(marker.id),
+                  shadowLayoutAnchor: normalizeSceneLayerType(marker.type) === 'characters' || isProjectModelMovableBall(marker.metadata)
+                    ? [Number(marker.position.x) || 0, Math.max(0, Number(marker.position.y) || 0), Number(marker.position.z) || 0]
+                    : undefined,
+                }}
                 onPointerOver={(event) => {
                   if (!markerMatchesPresentationFilter
                     || !activeLayers.has(normalizeSceneLayerType(marker.type))

@@ -23,7 +23,7 @@ export function WeatherEffects({ weather }: WeatherEffectsProps) {
     return positions;
   }, [count]);
 
-  useFrame(({ clock }) => {
+  useFrame(() => {
     if (pointsRef.current) {
       // Animate particles (falling effect)
       const positions = pointsRef.current.geometry.attributes.position.array as Float32Array;

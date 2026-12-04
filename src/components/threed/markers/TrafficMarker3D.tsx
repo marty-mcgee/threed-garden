@@ -44,9 +44,9 @@ export function TrafficMarker3D({ incident, position }: TrafficMarker3DProps) {
   const [hovered, setHovered] = useState(false);
   const { color, icon } = Object.hasOwn(sourceStyles, incident.type) ? sourceStyles[incident.type] : sourceStyles.default;
 
-  useFrame(({ clock }) => {
+  useFrame(({ elapsed }) => {
     if (meshRef.current) {
-      const floatY = Math.sin(clock.elapsedTime * 1.5 + incident.id.length) * 0.15;
+      const floatY = Math.sin(elapsed * 1.5 + incident.id.length) * 0.15;
       const scale = hovered ? 1.3 : 1;
       meshRef.current.position.y = 0.4 + floatY;
       meshRef.current.scale.set(scale, scale, scale);

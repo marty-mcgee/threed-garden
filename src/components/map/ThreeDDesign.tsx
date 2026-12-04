@@ -43,12 +43,10 @@ import {
   Suspense,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { 
-  OrbitControls, Environment, Html, Plane, Grid, useTexture,
-  GizmoHelper, GizmoViewcube, GizmoViewport,
-  Text, Sphere, Cylinder, Cone, Ring,
-} from '@react-three/drei';
+import { Canvas, useFrame, useThree } from '@react-three/fiber/legacy';
+import { Environment } from '@react-three/fiber/legacy';
+import { OrbitControls, Html, Plane, useTexture, GizmoHelper, GizmoViewcube, GizmoViewport, Sphere, Cylinder, Cone, Ring } from '@react-three/drei';
+import { Grid } from '@react-three/drei/legacy';
 import {
   CuboidCollider,
   BallCollider,
@@ -161,6 +159,7 @@ function GroundMapImagePlane({ asset, transform }: { asset: ProjectGroundMapAsse
     new THREE.TextureLoader().load(asset.filePath, value => {
       clearTimeout(timer);
       if (cancelled) { value.dispose(); return; }
+      value.colorSpace = THREE.SRGBColorSpace;
       loaded = value;
       setResource({ path: asset.filePath, texture: value, error: false });
     }, undefined, () => {
@@ -169,17 +168,21 @@ function GroundMapImagePlane({ asset, transform }: { asset: ProjectGroundMapAsse
     });
     return () => { cancelled = true; clearTimeout(timer); loaded?.dispose(); };
   }, [asset.filePath, reportIssue]);
-  const { gl } = useThree();
+  const { renderer } = useThree();
   useEffect(() => {
     if (!texture) return;
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
+    texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     texture.needsUpdate = true;
-  }, [gl, texture]);
+  }, [renderer, texture]);
   if (!texture) return null;
   return <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
     <planeGeometry args={[transform.width, transform.length]} />
-    <meshStandardMaterial map={texture} transparent opacity={transform.opacity} roughness={0.95} metalness={0} />
+    <meshBasicMaterial key="ground-map-image" map={texture} fog={false} toneMapped={false}
+      transparent opacity={transform.opacity} />
+    <mesh receiveShadow renderOrder={1} raycast={() => {}}>
+      <planeGeometry args={[transform.width, transform.length]} />
+      <shadowMaterial transparent opacity={0.35 * transform.opacity} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
+    </mesh>
   </mesh>;
 }
 
@@ -644,14 +647,14 @@ function SceneHoverTitlePosition({ markerId, point, labelRef }: {
   point: [number, number, number] | undefined;
   labelRef: React.RefObject<HTMLDivElement | null>;
 }) {
-  const { scene, camera, gl } = useThree();
+  const { scene, camera, renderer } = useThree();
   const anchor = useRef<{ object: THREE.Object3D; local: THREE.Vector3 } | null>(null);
   const obstacleCache = useRef<{ time: number; rectangles: Array<{ x: number; y: number; width: number; height: number }> }>({ time: -Infinity, rectangles: [] });
   useEffect(() => { anchor.current = null; obstacleCache.current.time = -Infinity; }, [markerId, point]);
-  useFrame(({ clock }) => {
+  useFrame(({ elapsed }) => {
     const label = labelRef.current;
     if (!label || !markerId) return;
-    const viewport = gl.domElement.getBoundingClientRect();
+    const viewport = renderer.domElement.getBoundingClientRect();
     if (!anchor.current) {
       const object = scene.getObjectByName(`threed-marker-${markerId}`);
       if (!object) return;
@@ -669,8 +672,8 @@ function SceneHoverTitlePosition({ markerId, point, labelRef }: {
     }
     const projected = anchor.current.object.localToWorld(anchor.current.local.clone()).project(camera);
     label.style.visibility = projected.z < -1 || projected.z > 1 ? 'hidden' : 'visible';
-    if (clock.elapsedTime - obstacleCache.current.time > 0.15) {
-      obstacleCache.current.time = clock.elapsedTime;
+    if (elapsed - obstacleCache.current.time > 0.15) {
+      obstacleCache.current.time = elapsed;
       obstacleCache.current.rectangles = Array.from(document.querySelectorAll<HTMLElement>('.threed-workspace-panel, [data-scene-hover-obstacle], [class*="z-40"]'))
         .filter(element => element !== label && element.getClientRects().length > 0)
         .map(element => { const r = element.getBoundingClientRect(); return { x: r.left - viewport.left, y: r.top - viewport.top, width: r.width, height: r.height }; });
@@ -2232,10 +2235,10 @@ function SceneModelDropTarget({
   centerZ: number;
   onDrop?: (position: { x: number; y: number; z: number }) => void;
 }) {
-  const { camera, gl } = useThree();
+  const { camera, renderer } = useThree();
 
   useEffect(() => {
-    const canvas = gl.domElement;
+    const canvas = renderer.domElement;
     if (!active || !onDrop) return;
 
     const raycaster = new THREE.Raycaster();
@@ -2294,7 +2297,7 @@ function SceneModelDropTarget({
       canvas.removeEventListener('dragleave', handleDragLeave);
       canvas.removeEventListener('drop', handleDrop);
     };
-  }, [active, camera, centerX, centerZ, expectedModelId, gl, onDrop, size]);
+  }, [active, camera, centerX, centerZ, expectedModelId, renderer, onDrop, size]);
 
   return null;
 }
@@ -3865,8 +3868,7 @@ export function ThreeDDesign({
           fov: 45,
           far: maxOrbitDistance * 4,
         }}
-        gl={{ antialias: true, alpha: false, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
-        shadows={{ type: THREE.PCFShadowMap }}
+        gl={{ antialias: true, alpha: false, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0, shadows: { type: THREE.PCFShadowMap } }}
       >
         {projectId && architecture && <DesignSceneObjects document={architecture} projectId={projectId} metersPerSceneUnit={metersPerSceneUnit} selected={selectedArchitectureId} onSelect={onArchitectureSelect} visibleLevelId={architectureLevelId} showRoofs={architectureShowRoofs} visible={activeLayers.has('designs')} />}
         <SceneHoverTitlePosition markerId={hoveredSceneMarker ? String(hoveredSceneMarker.id) : undefined} point={hoveredSceneMarkerIdentity?.point} labelRef={hoverTitleRef} />
@@ -3877,7 +3879,7 @@ export function ThreeDDesign({
         <Environment
           preset={environmentPreset.lightingPreset as any}
           background={!environmentPreset.backgroundUrl && !environmentPreset.proceduralSky}
-          blur={0}
+          backgroundBlurriness={0}
         />
         {environmentPreset.proceduralSky && (
           <ProceduralDaylightBackground />

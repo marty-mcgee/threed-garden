@@ -2,7 +2,8 @@
 
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { Bounds, Grid, OrbitControls, TransformControls, useBounds } from '@react-three/drei';
+import { Bounds, OrbitControls, TransformControls, useBounds } from '@react-three/drei';
+import { Grid } from '@react-three/drei/legacy';
 import { Box3, Box3Helper, Color, Group, MathUtils } from 'three';
 import { Expand, Focus, Move3D, Rotate3D, Scaling } from 'lucide-react';
 import { SafeCanvas } from '@/components/threed/shared/SafeCanvas';

@@ -17,7 +17,7 @@ export function PulseRing({
 
   useFrame((state) => {
     if (!ringRef.current) return;
-    const time = state.clock.elapsedTime;
+    const time = state.elapsed;
     const scale = 1 + Math.sin(time * 3) * 0.25;
     ringRef.current.scale.set(scale, scale, scale);
     const material = ringRef.current.material as THREE.MeshBasicMaterial;

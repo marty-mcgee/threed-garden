@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const ts = require('typescript');
 const React = require('react');
 const THREE = require('three');
-const { applyProps } = require('@react-three/fiber');
+
 const file = 'src/components/map/ThreeDScene.tsx';
 const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const declaration = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'GroundMapImagePlane');
@@ -13,8 +13,10 @@ assert(declaration);
 let state = null;
 let load;
 let effects;
-const gl = { capabilities: { getMaxAnisotropy: () => 16 } };
+const renderer = { getMaxAnisotropy: () => 16 };
 const context = {
+  groundPhotoColor: texture => ({ texture }),
+  useMemo: fn => fn(),
   React,
   THREE: {
     ...THREE,
@@ -22,7 +24,7 @@ const context = {
   },
   useState: () => [state, value => { state = value; }],
   useEffect: fn => effects.push(fn),
-  useThree: () => ({ gl }),
+  useThree: () => ({ renderer }),
   useSceneResourceIssueReporter: () => undefined,
   useSceneResourceStatus: () => {},
   setTimeout: () => 1,
@@ -42,7 +44,7 @@ function render() {
   return context.GroundMapImagePlane({ asset, transform });
 }
 function material(tree) {
-  return React.Children.toArray(tree.props.children).find(child => child.type === 'meshStandardMaterial');
+  return React.Children.toArray(tree.props.children).find(child => child.type === 'meshStandardMaterial' || child.type === 'meshBasicNodeMaterial');
 }
 const pending = render();
 const pendingMaterial = material(pending);
@@ -56,18 +58,13 @@ effects[1]();
 const loadedMaterial = material(loaded);
 assert.equal(loaded.type, pending.type, 'Ground mesh owner stays stable');
 assert.equal(loaded.key, pending.key, 'Ground mesh is not remounted');
+assert.equal(loadedMaterial.props.colorNode.texture, texture);
+assert.equal(loadedMaterial.props.fog, false);
 assert.equal(loadedMaterial.props.map, texture);
 assert.equal(loadedMaterial.props.opacity, 0.9);
 assert.equal(texture.colorSpace, THREE.SRGBColorSpace);
 assert.equal(texture.anisotropy, 8);
 
-// Reproduce why an unkeyed fallback -> map prop update is insufficient:
-// Fiber sets the map, but does not advance the compiled material's version.
-const reused = new THREE.MeshStandardMaterial();
-applyProps(reused, pendingMaterial.props);
-const compiledVersion = reused.version;
-applyProps(reused, loadedMaterial.props);
-assert.equal(reused.version, compiledVersion);
 assert.notEqual(loadedMaterial.key, pendingMaterial.key,
   'Loaded image must get a fresh material instead of retaining the fallback shader');
 

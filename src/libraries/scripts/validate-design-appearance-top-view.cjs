@@ -196,10 +196,12 @@ assert.equal(P.modelPlanImage('unsafe', null, generatedBounds, [0, 0, 0], [0, 0,
 // Execute the actual Scene report effect: optional images must not gate bounds,
 // while layer suspension, transform changes and unmount retain their cleanup.
 const sceneAst = ts.createSourceFile('scene.tsx', fs.readFileSync('src/components/map/ThreeDScene.tsx', 'utf8'), ts.ScriptTarget.Latest, true);
-let reportEffect;
+let reportEffect, removalEffect;
 function findReport(node) {
   if (ts.isCallExpression(node) && node.expression.getText(sceneAst) === 'useEffect'
     && node.arguments[0]?.getText(sceneAst).includes('onModelPlanImage(projectId')) reportEffect = node.getText(sceneAst);
+  if (ts.isCallExpression(node) && node.expression.getText(sceneAst) === 'useEffect'
+    && node.arguments[0]?.getText(sceneAst).includes('onModelPlanImage?.(projectId')) removalEffect = node.getText(sceneAst);
   ts.forEachChild(node, findReport);
 }
 findReport(sceneAst);
@@ -218,13 +220,14 @@ const scope = {
   useEffect: callback => { scope.cleanup = callback(); },
 };
 vm.createContext(scope);
-const report = () => vm.runInContext(ts.transpileModule(reportEffect, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, scope);
+const report = (effect = reportEffect) => vm.runInContext(ts.transpileModule(effect, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, scope);
 report();
 assert.equal(reports.at(-1)[0], 15);
 assert.equal(reports.at(-1)[2].id, 'models-field');
 assert.equal(reports.at(-1)[2].name, 'Soccer Field');
-scope.cleanup();
-assert.equal(reports.at(-1)[2], null);
+assert.equal(scope.cleanup, undefined);
+report(removalEffect);
+const unmount = scope.cleanup;
 scope.modelPlanCapture = { bounds: generatedBounds, url: generatedPng };
 report();
 assert.equal(reports.at(-1)[2].url, generatedPng, 'The actual Model body forwards its generated capture through the existing Project callback');
@@ -237,7 +240,10 @@ report();
 assert.equal(reports.at(-1)[2], null);
 scope.isLayerEnabled = true;
 scope.collisionBounds = null;
+const count = reports.length;
 report();
+assert.equal(reports.length, count, "Pending bounds preserve the last report");
+unmount();
 assert.equal(reports.at(-1)[2], null);
 const assets=load('src/libraries/services/threed/models/model-snapshot-assets.ts');assert.equal(assets.refreshModelMarkerData({imageTopViewUrl:'https://stale.invalid'},15,{imageTopViewUrl:'https://current.invalid'}).imageTopViewUrl,'https://current.invalid');assert.equal(assets.refreshModelMarkerData({imageTopViewUrl:'https://stale.invalid'},15,undefined).imageTopViewUrl,null);
 let authorized=true,owned=true,fail=false,uploads=0,deletes=0,inserts=[];

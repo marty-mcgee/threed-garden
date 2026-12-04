@@ -4,11 +4,12 @@ import { TerrainMaterial } from '@/components/threed/terrains/TerrainMaterial';
 import { TerrainDisplay } from '@/components/threed/terrains/TerrainDisplay';
 
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { Grid, Line, OrbitControls } from '@react-three/drei';
+import { OrbitControls } from '@react-three/drei';
+import { Grid, Line } from '@react-three/drei/legacy';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Eye, Grid2X2, Mountain, Pickaxe, PenLine, Redo2, Ruler, Save, Undo2 } from 'lucide-react';
 import * as THREE from 'three';
-import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import type { ComponentRef } from 'react';
 import { SafeCanvas } from '@/components/threed/shared/SafeCanvas';
 import { Button } from '@/components/ui/button';
 import { buildTerrainGeometry } from '@/components/map/presentation/ProjectTerrainGround';
@@ -37,7 +38,7 @@ function TerrainCameraControls({ restoredCamera, onCameraChange, enabled, extent
   peak: number;
 }) {
   const camera = useThree(state => state.camera);
-  const controls = useRef<OrbitControlsImpl>(null);
+  const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
   const tracking = useRef(false);
   useEffect(() => {
     tracking.current = false;
@@ -229,7 +230,7 @@ export function TerrainCanvas({ restoredCamera, onCameraChange, definition, fill
   const verticalExtent = Math.max(Math.abs(lowest), peak);
   const gridY = lowest - 0.1;
   return <div className="relative h-full min-h-0 w-full overflow-hidden rounded-lg border bg-[#08182a]" aria-label="3D Terrain editor">
-    <SafeCanvas shadows camera={{ position: [extent * 0.75, Math.max(extent * 0.55, peak * 2 + 8), extent * 0.75], fov: 48, near: 0.1, far: Math.max(1000, extent * 8, verticalExtent * 8) }}>
+    <SafeCanvas gl={{ shadows: true }} camera={{ position: [extent * 0.75, Math.max(extent * 0.55, peak * 2 + 8), extent * 0.75], fov: 48, near: 0.1, far: Math.max(1000, extent * 8, verticalExtent * 8) }}>
       <TerrainPreviewClipping radius={Math.hypot(extent * 0.75, extent * 0.75, verticalExtent + 0.1)} />
       <color attach="background" args={[definition.appearance.style?.background ?? '#08182a']} />
       {definition.appearance.style?.lighting === 'warm' ? <>

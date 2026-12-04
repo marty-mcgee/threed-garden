@@ -2,7 +2,8 @@
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { SafeCanvas as Canvas } from '@/components/threed/shared/SafeCanvas';
-import { Bounds, Grid, OrbitControls, useBounds } from '@react-three/drei';
+import { Bounds, OrbitControls, useBounds } from '@react-three/drei';
+import { Grid } from '@react-three/drei/legacy';
 import { AlertTriangle, Loader2, RotateCcw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';

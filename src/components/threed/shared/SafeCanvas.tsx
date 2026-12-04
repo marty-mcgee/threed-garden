@@ -1,6 +1,7 @@
 'use client';
 
-import { Canvas, useThree, type CanvasProps } from '@react-three/fiber';
+import { Canvas, useThree, type CanvasProps } from '@react-three/fiber/legacy';
+import { Canvas as GPUCanvas, useThree as useGPUThree, type CanvasProps as GPUCanvasProps } from '@react-three/fiber';
 import { Component, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { isRecursionFailure, renderFailsafe } from './render-failsafe';
 
@@ -24,7 +25,7 @@ class RenderBoundary extends Component<{ children: ReactNode }, { failed: boolea
 }
 
 function RenderGuard() {
-  const gl = useThree(state => state.gl);
+  const renderer = useThree(state => state.renderer);
   const setFrameloop = useThree(state => state.setFrameloop);
   useEffect(() => {
     const unregister = renderFailsafe.register(() => setFrameloop('never'));
@@ -32,12 +33,12 @@ function RenderGuard() {
       event.preventDefault();
       renderFailsafe.trip('webgl-context-lost');
     };
-    gl.domElement.addEventListener('webglcontextlost', lost);
+    renderer.domElement.addEventListener('webglcontextlost', lost);
     return () => {
       unregister();
-      gl.domElement.removeEventListener('webglcontextlost', lost);
+      renderer.domElement.removeEventListener('webglcontextlost', lost);
     };
-  }, [gl, setFrameloop]);
+  }, [renderer, setFrameloop]);
   return null;
 }
 
@@ -48,7 +49,7 @@ export function useRenderFailure() {
 }
 
 /** Retains the caller's Canvas children, context and callbacks during normal use. */
-export function SafeCanvas({ children, gl, ...props }: CanvasProps) {
+function CanvasBoundary({ children }: { children: ReactNode }) {
   const failure = useRenderFailure();
   useEffect(() => {
     const error = (event: ErrorEvent) => {
@@ -65,8 +66,42 @@ export function SafeCanvas({ children, gl, ...props }: CanvasProps) {
     };
   }, []);
   if (failure) return <StoppedViewport />;
-  return <RenderBoundary><Canvas {...props} gl={gl}>
-    <RenderGuard />
-    {children}
-  </Canvas></RenderBoundary>;
+  return <RenderBoundary>{children}</RenderBoundary>;
+}
+
+export function SafeCanvas({ children, ...props }: CanvasProps) {
+  return <CanvasBoundary><Canvas {...props}><RenderGuard />{children}</Canvas></CanvasBoundary>;
+}
+
+function SceneRenderGuard() {
+  const renderer = useGPUThree(state => state.renderer);
+  const setFrameloop = useGPUThree(state => state.setFrameloop);
+  useEffect(() => {
+    const canvas = renderer.domElement;
+    const context = renderer.getContext();
+    const nativeGPU = context != null && context === canvas.getContext('webgpu');
+    canvas.dataset.graphicsContext = nativeGPU ? 'webgpu' : 'webgl2';
+    const unregister = renderFailsafe.register(() => setFrameloop('never'));
+    const onLost = (event: Event) => {
+      event.preventDefault();
+      renderFailsafe.trip('webgl-context-lost');
+    };
+    const previousDeviceLost = renderer.onDeviceLost;
+    renderer.onDeviceLost = info => {
+      renderFailsafe.trip('graphics-device-lost');
+      previousDeviceLost.call(renderer, info);
+    };
+    canvas.addEventListener('webglcontextlost', onLost);
+    return () => {
+      unregister();
+      canvas.removeEventListener('webglcontextlost', onLost);
+      renderer.onDeviceLost = previousDeviceLost;
+      delete canvas.dataset.graphicsContext;
+    };
+  }, [renderer, setFrameloop]);
+  return null;
+}
+
+export function SceneCanvas({ children, ...props }: GPUCanvasProps) {
+  return <CanvasBoundary><GPUCanvas {...props}><SceneRenderGuard />{children}</GPUCanvas></CanvasBoundary>;
 }

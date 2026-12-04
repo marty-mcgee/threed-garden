@@ -4,7 +4,7 @@
 import { useSceneHoverTitle } from '@/components/threed/shared/SceneHoverTitleContext';
 
 import { useState } from 'react';
-import { Sphere, Cylinder, Html, Billboard, Text } from '@react-three/drei';
+import { Sphere, Cylinder, Html, Billboard } from '@react-three/drei';
 
 interface PlantData {
   id?: number | string;

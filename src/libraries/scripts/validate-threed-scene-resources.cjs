@@ -51,6 +51,7 @@ function effect(setup, deps, phase) {
   if (!previous || !sameDeps(previous.deps, deps)) active.changed.push(index);
 }
 const context = vm.createContext({
+  groundTextureTint: '#c6c6c6',
   THREE: { ...THREE, CanvasTexture: ObservedCanvasTexture },
   document: { createElement(type) { assert.equal(type, 'canvas'); return canvas(); } },
   React: { createElement(type, props, ...children) { return { type, props: { ...props, children } }; } },
@@ -192,13 +193,15 @@ assert.equal(scene.background, shared, 'A usable shared previous background is r
 assert.equal(sharedDisposals, 0);
 assert.equal(sharedObservers.size, 0, 'Background cleanup removes its previous-texture listener');
 
-// Drei updates/restores its environment in layout effects. Exercise its actual
+// Fiber updates/restores its environment in layout effects. Exercise its actual
 // helper: departing layout cleanup must finish before the successor captures
 // the previous background; passive cleanup would run too late.
-const environmentFile = path.join(path.dirname(require.resolve('@react-three/drei/package.json')), 'core/Environment.js');
+const fiberShared = path.join(path.dirname(require.resolve('@react-three/fiber')), 'shared');
+const environmentFile = fs.readdirSync(fiberShared).filter(file => file.endsWith('.mjs')).map(file => path.join(fiberShared, file)).find(file => fs.readFileSync(file, 'utf8').includes('function setEnvProps('));
+assert(environmentFile, 'Installed Fiber environment helper must exist');
 const environmentSource = ts.createSourceFile(environmentFile, fs.readFileSync(environmentFile, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
 const setEnvPropsNode = environmentSource.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'setEnvProps');
-assert(setEnvPropsNode, 'Installed Drei environment ownership helper must exist');
+assert(setEnvPropsNode, 'Installed Fiber environment ownership helper must exist');
 const setEnvironment = vm.runInNewContext(`(${setEnvPropsNode.getText(environmentSource)})`, {
   resolveScene: value => value,
   applyProps: require('@react-three/fiber').applyProps,
@@ -219,13 +222,13 @@ for (let index = 0; index < 4; index += 1) {
   owner.cleanupEffects('passive');
   owner.unmount();
   released(sky);
-  assert.equal(environmentScene.background, presetTexture, 'Drei preset remains active after outgoing cleanup');
+  assert.equal(environmentScene.background, presetTexture, 'Fiber preset remains active after outgoing cleanup');
   releaseEnvironment();
-  assert.equal(environmentScene.background, shared, 'Drei cleanup must never restore the disposed procedural sky');
+  assert.equal(environmentScene.background, shared, 'Fiber cleanup must never restore the disposed procedural sky');
   releaseEnvironment = setEnvironment(false, undefined, environmentScene, presetTexture);
 }
 releaseEnvironment();
-assert.equal(presetDisposals, 0, 'The procedural owner must not dispose the Drei environment texture');
+assert.equal(presetDisposals, 0, 'The procedural owner must not dispose the Fiber environment texture');
 
 // Cleanup must not overwrite/dispose a newer owner, or later restore an old
 // procedural background that was disposed while its successor was active.
@@ -300,7 +303,7 @@ assert.equal(firstGrass.anisotropy, 8);
 assert.deepEqual(firstGrass.repeat.toArray(), [10, 10]);
 assert.deepEqual(firstGrass.image.commands[0], ['fillStyle', '#426b32']);
 assert.equal(firstGrass.image.commands.filter(command => command[0] === 'stroke').length, 4200);
-assert.equal(material.color.getHexString(), 'ffffff');
+assert.equal(material.color.getHexString(), context.groundTextureTint.slice(1));
 assert.equal(material.roughness, 0.85);
 assert.equal(material.metalness, 0);
 ground.render({ size: 40, centerX: 4, centerZ: 8 });
@@ -368,4 +371,4 @@ assert.equal(sharedDisposals, 0, 'Shared backgrounds/maps never belong to the pr
 assert.equal(sharedObservers.size, 0, 'Rapid changes leave no previous-texture listeners');
 console.log('PASS: actual Scene procedural resources cover abandoned render, replay, unchanged render, replacement, hidden ground and unmount');
 console.log('PASS: predecessor/successor background and map safety, unchanged texture presentation, rapid changes and shared-resource non-disposal');
-console.log('PASS: actual installed Drei environment transitions cannot capture and restore a disposed procedural background');
+console.log('PASS: actual installed Fiber environment transitions cannot capture and restore a disposed procedural background');

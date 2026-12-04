@@ -1,9 +1,12 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useThree } from '@react-three/fiber';
 import { Plane, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
+
+// Neutral diffuse tint compensates for the Project light rig on ground textures.
+export const groundTextureTint = '#c6c6c6';
 
 type GroundPoint = { x: number; y: number; z: number };
 interface InteractiveGroundProps {
@@ -163,30 +166,34 @@ export function ProceduralDaylightBackground() {
 }
 
 // Cover the loaded shadow casters, including Environment Models and Architecture.
-export function ShadowLight({ centerX, centerZ, azimuth, elevation }: { centerX: number; centerZ: number; azimuth: number; elevation: number }) {
+export function ShadowLight({ centerX, centerZ, azimuth, elevation, layout }: { layout: object; centerX: number; centerZ: number; azimuth: number; elevation: number }) {
   const lightRef = useRef<THREE.DirectionalLight>(null);
   const { scene } = useThree();
-  const nextFit = useRef(0);
-  useLayoutEffect(() => { nextFit.current = 0; }, [centerX, centerZ, azimuth, elevation]);
-
-  useFrame(({ clock }) => {
+  // Refit when the Project layout changes. Moving casters still draw into
+  // the same shadow map on each frame.
+  useLayoutEffect(() => {
     const light = lightRef.current;
-    if (!light || clock.elapsedTime < nextFit.current) return;
-    nextFit.current = clock.elapsedTime + 1;
+    if (!light) return;
     const bounds = new THREE.Box3();
     const box = new THREE.Box3();
-    scene.traverseVisible(object => {
-      if (!(object instanceof THREE.Mesh) || !object.castShadow) return;
-      object.updateWorldMatrix(true, false);
-      if (object instanceof THREE.SkinnedMesh) {
-        // Animated limbs are covered by the padding around their moving root.
-        bounds.expandByPoint(object.getWorldPosition(new THREE.Vector3()));
+    function includeCaster(object: THREE.Object3D) {
+      if (!object.visible) return;
+      const anchor = object.userData.shadowLayoutAnchor;
+      if (anchor) {
+        // Moving meshes cast normally, but their runtime poses (including falls
+        // outside the field) must never reposition the entire Project's shadows.
+        bounds.expandByPoint(new THREE.Vector3().fromArray(anchor));
         return;
       }
-      const source = object instanceof THREE.InstancedMesh ? object : object.geometry;
-      if (!source.boundingBox) source.computeBoundingBox();
-      if (source.boundingBox) bounds.union(box.copy(source.boundingBox).applyMatrix4(object.matrixWorld));
-    });
+      if (object instanceof THREE.Mesh && object.castShadow) {
+        object.updateWorldMatrix(true, false);
+        const source = object instanceof THREE.InstancedMesh ? object : object.geometry;
+        if (!source.boundingBox) source.computeBoundingBox();
+        if (source.boundingBox) bounds.union(box.copy(source.boundingBox).applyMatrix4(object.matrixWorld));
+      }
+      object.children.forEach(includeCaster);
+    }
+    includeCaster(scene);
     if (bounds.isEmpty()) bounds.setFromCenterAndSize(new THREE.Vector3(centerX, 0, centerZ), new THREE.Vector3(60, 10, 60));
     // Include the ground below elevated casters. Round to stable increments
     // so Character motion doesn't continuously rescale the shadow map.
@@ -194,17 +201,19 @@ export function ShadowLight({ centerX, centerZ, azimuth, elevation }: { centerX:
     const center = bounds.getCenter(new THREE.Vector3()).round();
     const radius = Math.max(32, Math.ceil((bounds.getSize(new THREE.Vector3()).length() / 2 + 8) / 8) * 8);
     const angle = THREE.MathUtils.degToRad(azimuth), height = THREE.MathUtils.degToRad(elevation);
+    const camera = light.shadow.camera;
+    const position = new THREE.Vector3(Math.cos(height) * Math.sin(angle), Math.sin(height), Math.cos(height) * Math.cos(angle))
+      .multiplyScalar(radius * 2).add(center);
+    if (camera.right === radius && light.position.equals(position) && light.target.position.equals(center)) return;
     light.target.position.copy(center);
     light.target.updateMatrixWorld();
-    light.position.set(Math.cos(height) * Math.sin(angle), Math.sin(height), Math.cos(height) * Math.cos(angle))
-      .multiplyScalar(radius * 2).add(center);
-    const camera = light.shadow.camera;
+    light.position.copy(position);
     camera.left = camera.bottom = -radius;
     camera.right = camera.top = radius;
     camera.near = 0.5;
     camera.far = radius * 4;
     camera.updateProjectionMatrix();
-  });
+  }, [scene, layout, centerX, centerZ, azimuth, elevation]);
   return <directionalLight ref={lightRef} intensity={1.2} castShadow shadow-mapSize-width={4096} shadow-mapSize-height={4096} />;
 }
 
@@ -257,7 +266,7 @@ export function InteractiveGround({
           ref={grassMaterialRef}
           roughness={0.85}
           metalness={0}
-          color="#ffffff"
+          color={groundTextureTint}
         />
       </Plane>}
 

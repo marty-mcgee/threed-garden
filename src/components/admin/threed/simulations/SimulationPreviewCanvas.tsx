@@ -3,9 +3,10 @@
 import { Component, Suspense, useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { SafeCanvas as Canvas } from '@/components/threed/shared/SafeCanvas';
-import { Bounds, Grid, Html, Line, OrbitControls, useBounds } from '@react-three/drei';
+import { Bounds, Html, OrbitControls, useBounds } from '@react-three/drei';
+import { Grid, Line } from '@react-three/drei/legacy';
 import { Box3, Group, Vector3 } from 'three';
-import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import type { ComponentRef } from 'react';
 import { GardenCharacter } from '@/components/threed/shared/GardenCharacter';
 import { ModelMarker3D } from '@/components/threed/markers/ModelMarker3D';
 import { readModelSource } from '@/libraries/services/threed/models/model-source-core';
@@ -18,7 +19,7 @@ type PreviewOwner = { body: Group; visual: Group; velocity: Vector3; remaining: 
 
 export type SimulationPreviewCameraTools = { fit: () => void; reset: () => void };
 export function SimulationPreviewCamera({ tools, framingKey }: { tools: RefObject<SimulationPreviewCameraTools | null>; framingKey: string }) {
-  const bounds = useBounds(), { camera, invalidate } = useThree(), controls = useRef<OrbitControlsImpl>(null);
+  const bounds = useBounds(), { camera, invalidate } = useThree(), controls = useRef<ComponentRef<typeof OrbitControls>>(null);
   const initialized = useRef('');
   useEffect(() => {
     const reset = () => {

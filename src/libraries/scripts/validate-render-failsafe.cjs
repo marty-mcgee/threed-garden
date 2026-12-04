@@ -41,15 +41,16 @@ const cleanups = [];
 const canvas = new EventTarget();
 const windowMock = new EventTarget();
 const modes = [];
-const state = { gl: { domElement: canvas }, setFrameloop: mode => modes.push(mode) };
+const state = { renderer: { domElement: canvas }, setFrameloop: mode => modes.push(mode) };
 class Component { constructor(props) { this.props = props; } }
 const jsx = (type, props) => ({ type, props });
 const components = load('src/components/threed/shared/SafeCanvas.tsx', {
- '@react-three/fiber': { Canvas: 'Canvas', useThree: fn => fn(state) },
+ '@react-three/fiber': { Canvas: 'GPUCanvas', useThree: fn => fn(state) },
+ '@react-three/fiber/legacy': { Canvas: 'Canvas', useThree: fn => fn(state) },
  react: { Component, useEffect: fn => { const cleanup = fn(); if (cleanup) cleanups.push(cleanup); }, useSyncExternalStore: (_, get) => get() },
  'react/jsx-runtime': { jsx, jsxs: jsx },
  './render-failsafe': { ...policy, renderFailsafe: circuit },
-}, '\nexports.Guard = RenderGuard;', { window: windowMock });
+}, '\nexports.Guard = RenderGuard; exports.Boundary = CanvasBoundary;', { window: windowMock });
 const ready = components.SafeCanvas({ dpr: [1, 2], gl: { alpha: true, antialias: true }, children: 'scene' });
 assert.deepEqual(ready.props.children.props.dpr, [1, 2]);
 assert.equal(ready.props.children.props.gl.antialias, true);
@@ -62,7 +63,7 @@ assert.deepEqual(modes, ['never']);
 assert.equal(tasks.length, 1);
 tasks.shift()();
 const stopped = components.SafeCanvas({ children: 'scene' });
-assert.notEqual(stopped.type, ready.type, 'fallback replaces the Canvas boundary');
+assert.equal(components.Boundary(stopped.props).type, components.StoppedViewport, 'fallback replaces the Canvas boundary');
 for (const cleanup of cleanups) cleanup();
 canvas.dispatchEvent(new Event('webglcontextlost'));
 assert.deepEqual(modes, ['never'], 'cleanup removes context listener');

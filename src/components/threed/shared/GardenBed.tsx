@@ -3,7 +3,8 @@
 
 import { useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Box, Text, Html } from '@react-three/drei';
+import { Box, Html } from '@react-three/drei';
+import { Text } from '@react-three/drei/legacy';
 import * as THREE from 'three';
 
 interface GardenBedProps {

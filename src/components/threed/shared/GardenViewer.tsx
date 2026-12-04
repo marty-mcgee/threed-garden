@@ -4,17 +4,8 @@
 import React, { Suspense, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { SafeCanvas as Canvas } from '@/components/threed/shared/SafeCanvas';
-import { 
-  OrbitControls, 
-  PerspectiveCamera, 
-  Box, 
-  Plane, 
-  Text, 
-  Html,
-  Sphere,
-  Cylinder,
-  Grid as ThreeGrid
-} from '@react-three/drei';
+import { OrbitControls, PerspectiveCamera, Box, Plane, Html, Sphere, Cylinder } from '@react-three/drei';
+import { Text, Grid as ThreeGrid } from '@react-three/drei/legacy';
 import * as THREE from 'three';
 
 interface GardenBed {
@@ -208,7 +199,7 @@ export default function GardenViewer({ beds, plantings, onBedClick, onPlantClick
   
   return (
     <div className="w-full h-full bg-gradient-to-b from-sky-100 to-emerald-100 dark:from-sky-950 dark:to-emerald-950 rounded-xl overflow-hidden">
-      <Canvas shadows dpr={[1, 2]}>
+      <Canvas gl={{ shadows: true }} dpr={[1, 2]}>
         {/* Camera */}
         <PerspectiveCamera makeDefault position={[15, 12, 15]} fov={45} />
         

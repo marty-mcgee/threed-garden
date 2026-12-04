@@ -2,7 +2,11 @@
 
 ## Current checkpoint
 
-[v0.40.4 - ThreeD Scene Lighting and Character Ground Contact](docs/releases/v0.40.4.md) is the local candidate with React Three Fiber 9.8.2. Marty confirmed v0.40.3 in production. The [v0.41.x plan](docs/plans/v0.41.x.md) covers Scene and physics reliability.
+The [v0.41.0 release candidate](docs/releases/v0.41.0.md) retains React Three Rapier 2.2.0. Scoped peer overrides passed clean installation. The candidate passed 115 offline CI tasks. Both six-Character Project 21 replays completed on the isolated production build. The release record tracks the manual handoff.
+
+The local 2D Design plan retains Model previews while placement bounds update. Models without a saved top view can generate one with the active WebGPU or WebGL renderer. Project Save also retains loaded FBX geometry and assigned textures when the rendering inputs are unchanged.
+
+[v0.40.4 - ThreeD Scene Lighting and Character Ground Contact](docs/releases/v0.40.4.md) is in production with React Three Fiber 9.8.2 at commit f4fbe050. The [v0.41.x plan](docs/plans/v0.41.x.md) covers Scene and physics reliability.
 
 Marty confirmed [v0.40.2 - ThreeD Dashboard Project Featured Images](docs/releases/v0.40.2.md#production-status) reached Production. GitHub verified the successful deployment of `486f30a6` on December 3, 2026. The Dashboard includes fresh captures of all six public Projects.
 

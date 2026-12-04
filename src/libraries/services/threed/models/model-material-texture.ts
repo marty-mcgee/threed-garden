@@ -42,6 +42,41 @@ export function bindThreeDModelMaterialTexture(
   return texture;
 }
 
+function applyFbxPaletteColors(root: THREE.Object3D) {
+  // Farm buildings, vehicles and Characters use a diffuse palette atlas.
+  const originals = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  const copies = new Map<THREE.MeshLambertMaterial, THREE.MeshLambertMaterial>();
+  function paletteMaterial(material: THREE.Material): THREE.Material {
+    if (!(material instanceof THREE.MeshLambertMaterial) || !/^(?:lambert[12]|Farm(?:_Mat|\d*)?)$/i.test(material.name)
+      || material.transparent || !material.map || material.color.getHex() !== 0xcccccc) return material;
+    let copy = copies.get(material);
+    if (!copy) {
+      copy = material.clone();
+      copy.color.setHex(0xffffff);
+      copies.set(material, copy);
+    }
+    return copy;
+  }
+  root.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const original = object.material;
+    if (Array.isArray(original)) {
+      const mapped = original.map(paletteMaterial);
+      if (mapped.every((material, index) => material === original[index])) return;
+      object.material = mapped;
+    } else {
+      const mapped = paletteMaterial(original);
+      if (mapped === original) return;
+      object.material = mapped;
+    }
+    originals.set(object, original);
+  });
+  return () => {
+    for (const [mesh, original] of originals) mesh.material = original;
+    for (const material of copies.values()) material.dispose();
+  };
+}
+
 /** Apply to an instance clone only; cached/imported materials and image sources stay untouched. */
 export async function applyThreeDModelMaterialAssignments(
   root: THREE.Object3D,
@@ -82,6 +117,11 @@ export async function applyThreeDModelMaterialAssignments(
       }
       views.push(bindThreeDModelMaterialTexture(material, image, assignment.channel, modelType));
     }
-    return dispose;
+    if (modelType.toLowerCase() !== 'fbx') return dispose;
+    const releasePalette = applyFbxPaletteColors(root);
+    return () => {
+      releasePalette();
+      dispose();
+    };
   } catch (error) { dispose(); throw error; }
 }

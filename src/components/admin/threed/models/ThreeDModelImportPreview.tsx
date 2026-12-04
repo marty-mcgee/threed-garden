@@ -2,7 +2,8 @@
 
 import { Component, useEffect, useState, type ReactNode } from 'react';
 import { SafeCanvas as Canvas } from '@/components/threed/shared/SafeCanvas';
-import { Bounds, Grid, OrbitControls } from '@react-three/drei';
+import { Bounds, OrbitControls } from '@react-three/drei';
+import { Grid } from '@react-three/drei/legacy';
 import * as THREE from 'three';
 import { Box, Loader2, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';

@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { SafeCanvas as Canvas } from '@/components/threed/shared/SafeCanvas';
-import { Line, OrbitControls } from '@react-three/drei';
+import { OrbitControls } from '@react-three/drei';
+import { Line } from '@react-three/drei/legacy';
 import { Vector3 } from 'three';
 
 type Props = { active: boolean; reducedMotion: boolean; reset: number; onReady: () => void; onFailure: () => void };
@@ -77,13 +78,13 @@ function CameraRig({ active, reducedMotion, reset }: Pick<Props, 'active' | 'red
 }
 
 function ContextGuard({ onFailure }: Pick<Props, 'onFailure'>) {
-  const { gl } = useThree();
+  const { renderer } = useThree();
   useEffect(() => {
-    const canvas = gl.domElement;
+    const canvas = renderer.domElement;
     const lost = () => onFailure();
     canvas.addEventListener('webglcontextlost', lost);
     return () => canvas.removeEventListener('webglcontextlost', lost);
-  }, [gl, onFailure]);
+  }, [renderer, onFailure]);
   return null;
 }
 
@@ -92,7 +93,7 @@ export default function GardenHeroCanvas(props: Props) {
   const depthLabel = useRef<HTMLSpanElement>(null);
   const labelClass = 'pointer-events-none absolute left-0 top-0 whitespace-nowrap rounded bg-green-950/85 px-2 py-1 text-[10px] text-emerald-100';
   return <div className="absolute inset-0">
-  <Canvas style={{ position: 'absolute', inset: 0 }} shadows dpr={[1, 1.5]} frameloop={props.active ? 'demand' : 'never'} camera={{ position: [4.7, 4, 5.2], fov: 42 }} gl={{ alpha: true, antialias: true }} onCreated={props.onReady} fallback={<span>Interactive 3D requires a browser with canvas support.</span>}>
+  <Canvas style={{ position: 'absolute', inset: 0 }} dpr={[1, 1.5]} frameloop={props.active ? 'demand' : 'never'} camera={{ position: [4.7, 4, 5.2], fov: 42 }} gl={{ alpha: true, antialias: true, shadows: true }} onCreated={props.onReady} fallback={<span>Interactive 3D requires a browser with canvas support.</span>}>
     <ambientLight intensity={.7} />
     <hemisphereLight args={['#e4f3da', '#254531', 1.4]} />
     <directionalLight position={[3, 6, 2]} intensity={2.5} castShadow shadow-mapSize={[1024, 1024]} shadow-camera-left={-4} shadow-camera-right={4} shadow-camera-top={4} shadow-camera-bottom={-4} shadow-normalBias={.04} />

@@ -10,7 +10,7 @@ import { queueModelPlanCapture, type ModelPlanCapture } from '@/libraries/servic
 import { reportModelLoadFailure } from '@/libraries/services/threed/models/model-load-failures';
 import { modelFallbackCollisionBounds, readModelFallbackShape, type ModelFallbackShape } from '@/libraries/services/threed/models/model-fallback-core';
 import { withSavedFbxTextures } from '@/libraries/services/threed/models/model-saved-texture-fallback';
-import { useRef, useState, useEffect, useMemo, type ReactNode } from 'react';
+import { useRef, useState, useEffect, useEffectEvent, useMemo, type ReactNode } from 'react';
 import { resolveActiveModelGeometry } from '@/libraries/services/threed/models/model-source-core';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -197,11 +197,28 @@ function useModelLoad(
   const [loadedModel, setLoadedModel] = useState<THREE.Group | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Saving a Project reconstructs its marker records. Track the values the
+  // loader consumes so an equivalent record keeps the mounted mesh and textures.
+  const loadKey = useMemo(() => JSON.stringify([
+    model.id,
+    model.modelId,
+    model.filePath,
+    model.modelType,
+    Boolean(model.renderingAssetsResolved),
+    model.files?.map(file => [file.id, file.fileName, file.relativePath, file.filePath, file.fileType]) ?? [],
+    model.textureFallbacks?.map(file => [file.fileName, file.filePath, file.isActive]) ?? [],
+    mergeThreeDModelMaterialAssignments(model.metadata, model.materialAssignments),
+    model.modelLightBoost ?? readModelLightBoost(model.metadata),
+    applyStoredScale ? Number(model.scale ?? 1) : 1,
+    ...[model.rotationY, model.offsetX, model.offsetY, model.offsetZ].map(value => parseFloat(String(value || '0'))),
+  ]), [model, applyStoredScale]);
+  const getLoadModel = useEffectEvent(() => model);
   const fitWidth = fitBounds?.width;
   const fitHeight = fitBounds?.height;
   const fitDepth = fitBounds?.depth;
 
   useEffect(() => {
+    const model = getLoadModel();
     if (!model.filePath) {
       setLoadedModel(null);
       setLoading(false);
@@ -359,9 +376,9 @@ function useModelLoad(
       // its finally path release resources once it settles after cancellation.
       if (!transientResources || !loadingResources) releaseResources();
     };
-  }, [applyStoredScale, fitDepth, fitHeight, fitWidth, model, reportResourceIssue, transientResources]);
+  }, [applyStoredScale, fitDepth, fitHeight, fitWidth, loadKey, reportResourceIssue, transientResources]);
 
-  return { loadedModel, loading, error };
+  return { loadedModel, loading, error, loadKey };
 }
 
 // ============================================
@@ -394,7 +411,7 @@ export function ModelMarker3D({ model: savedModel, position, name, scale = 1, an
   const model = useMemo(() => resolveActiveModelGeometry(savedModel), [savedModel]);
   const [labelHovered, setLabelHovered] = useState(false);
   const [labelPosition, setLabelPosition] = useState<[number, number, number]>([0, 1.5, 0]);
-  const { loadedModel, loading, error } = useModelLoad(model, fitBounds, applyStoredScale, transientResources);
+  const { loadedModel, loading, error, loadKey } = useModelLoad(model, fitBounds, applyStoredScale, transientResources);
   const hasModelFile = Boolean(model.filePath?.trim());
   const fallbackShape = readModelFallbackShape(model.fallbackShape === undefined ? model.metadata : { fallbackShape: model.fallbackShape });
   useSceneResourceStatus(loading, error);
@@ -408,7 +425,14 @@ export function ModelMarker3D({ model: savedModel, position, name, scale = 1, an
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const visualGroupRef = useRef<THREE.Group | null>(null);
   const fallbackGroupRef = useRef<THREE.Group | null>(null);
+  // Marker records are rebuilt on Project Save. Only changes to the rendered
+  // asset or its local bounds require another GPU readback.
+  const planAssetKey = useMemo(() => onPlanImageChange && JSON.stringify([
+    loadKey, model.defaultAnimation, model.animations,
+    fallbackShape, scale, fitBounds?.width, fitBounds?.height, fitBounds?.depth, position[0], position[1], position[2],
+  ]), [onPlanImageChange, loadKey, model.defaultAnimation, model.animations, fallbackShape, scale, fitBounds?.width, fitBounds?.height, fitBounds?.depth, position[0], position[1], position[2]]);
   const planCaptureRef = useRef({
+    completedKey: undefined as string | undefined,
     frames: 0,
     queued: false,
     cancel: null as (() => void) | null,
@@ -416,21 +440,22 @@ export function ModelMarker3D({ model: savedModel, position, name, scale = 1, an
   useEffect(() => {
     const capture = planCaptureRef.current;
     capture.frames = 0;
-    capture.queued = false;
-    onPlanImageChange?.(null);
+    capture.queued = Boolean(planAssetKey && capture.completedKey === planAssetKey);
     return () => {
       capture.cancel?.();
       capture.cancel = null;
-      onPlanImageChange?.(null);
     };
-  }, [loadedModel, loading, error, scale, position[0], position[1], position[2], fallbackShape, onPlanImageChange]);
-  useFrame(({ gl }) => {
+  }, [loadedModel, loading, error, scale, position[0], position[1], position[2], fallbackShape, onPlanImageChange, planAssetKey]);
+  useFrame(({ renderer }) => {
     const capture = planCaptureRef.current;
     if (!onPlanImageChange || capture.queued || loading || error) return;
     const root = loadedModel ? visualGroupRef.current : !hasModelFile && !fallback ? fallbackGroupRef.current : null;
     if (!root?.parent || ++capture.frames < 2) return;
     capture.queued = true;
-    capture.cancel = queueModelPlanCapture(gl, root, root.parent, onPlanImageChange);
+    capture.cancel = queueModelPlanCapture(renderer, root, root.parent, image => {
+      capture.completedKey = image ? planAssetKey : undefined;
+      onPlanImageChange(image);
+    });
   });
   const collisionMeasurementRef = useRef({
     model: null as THREE.Group | null,

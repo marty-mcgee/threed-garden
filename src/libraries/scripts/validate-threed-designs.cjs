@@ -983,7 +983,7 @@ async function run(){
    'react/jsx-runtime': { jsx, jsxs: jsx },
    '@react-three/fiber': {},
    '@/components/threed/shared/SafeCanvas': { SafeCanvas: 'Canvas' },
-   '@react-three/drei': { Grid: 'Grid', OrbitControls: 'OrbitControls' },
+   '@react-three/drei': { OrbitControls: 'OrbitControls' }, '@react-three/drei/legacy': { Grid: 'Grid' },
    three: THREE,
    '@/components/ui/button': { Button: 'button' },
    '@/libraries/services/threed/design/document': document,

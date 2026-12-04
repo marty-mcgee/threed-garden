@@ -5,9 +5,10 @@ import { createPortal } from 'react-dom';
 import { ModelFieldHelp } from './ModelFieldHelp';
 import { modelPreviewEvents } from './model-preview-events';
 import { Vector3, type Box3, type OrthographicCamera, type Group } from 'three';
-import { useThree, type RootState } from '@react-three/fiber';
+import { useThree, type RootState } from '@react-three/fiber/legacy';
 import { SafeCanvas as Canvas } from '@/components/threed/shared/SafeCanvas';
-import { Bounds, Grid, OrbitControls, useBounds } from '@react-three/drei';
+import { Bounds, OrbitControls, useBounds } from '@react-three/drei';
+import { Grid } from '@react-three/drei/legacy';
 import { Box, Check, ImageOff, Loader2, RotateCcw, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -412,13 +413,13 @@ export function ThreeDModelAssetPreview({
     setCaptureError(null);
     try {
       // Copy immediately after rendering; no persistent WebGL drawing buffer required.
-      state.gl.render(state.scene, state.camera);
+      state.renderer.render(state.scene, state.camera);
       const output = document.createElement('canvas');
       output.width = outputSize.width;
       output.height = outputSize.height;
       const context = output.getContext('2d');
       if (!context) throw new Error('Image capture is unavailable in this browser.');
-      context.drawImage(state.gl.domElement, 0, 0, output.width, output.height);
+      context.drawImage(state.renderer.domElement, 0, 0, output.width, output.height);
       const blob = await new Promise<Blob>((resolve, reject) => output.toBlob(
         value => value ? resolve(value) : reject(new Error('Could not encode the preview image.')), 'image/png',
       ));
@@ -510,7 +511,7 @@ export function ThreeDModelAssetPreview({
             Select a Model to preview its available assets.
           </div>
         ) : (
-          <Canvas orthographic={topViewCapture} events={modelPreviewEvents} onCreated={state => { rendererRef.current = state; if (onCaptureImage) state.gl.setClearColor(0x000000, 0); }} gl={{ alpha: true }} key={modelKey} camera={topViewCapture ? { position: [0, 1, 0], up: [0, 0, -1], manual: true } : { position: captureCamera, fov: 45 }} dpr={[1, 1.5]}>
+          <Canvas orthographic={topViewCapture} events={modelPreviewEvents} onCreated={state => { rendererRef.current = state; if (onCaptureImage) state.renderer.setClearColor(0x000000, 0); }} gl={{ alpha: true }} key={modelKey} camera={topViewCapture ? { position: [0, 1, 0], up: [0, 0, -1], manual: true } : { position: captureCamera, fov: 45 }} dpr={[1, 1.5]}>
             {!onCaptureImage && <color attach="background" args={['#071426']} />}
             <ambientLight intensity={1.4} />
             <directionalLight position={[5, 8, 5]} intensity={2.4} />
