@@ -10,7 +10,7 @@ import { queueModelPlanCapture, type ModelPlanCapture } from '@/libraries/servic
 import { reportModelLoadFailure } from '@/libraries/services/threed/models/model-load-failures';
 import { modelFallbackCollisionBounds, readModelFallbackShape, type ModelFallbackShape } from '@/libraries/services/threed/models/model-fallback-core';
 import { withSavedFbxTextures } from '@/libraries/services/threed/models/model-saved-texture-fallback';
-import { useRef, useState, useEffect, useEffectEvent, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useState, useEffect, useEffectEvent, useMemo, type ReactNode } from 'react';
 import { resolveActiveModelGeometry } from '@/libraries/services/threed/models/model-source-core';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -105,6 +105,8 @@ export interface ModelGeometryAudit extends ThreeDEnvironmentGeometryAuditAssess
   invalidMeshCount: number;
   meshInventory: ThreeDEnvironmentMeshInventory;
 }
+
+export const SceneGrassRoughness = createContext<number | undefined>(undefined);
 
 interface ModelMarker3DProps {
   model: ModelData;
@@ -226,12 +228,14 @@ function useModelLoad(
       return;
     }
     let cancelled = false;
+    const fieldMaterials: THREE.Material[] = [];
     let releaseMaterialAssignments: (() => void) | undefined;
     let transientOwner: ReturnType<typeof ownTransientModelResources> | undefined;
     let loadingResources = true;
     const releaseResources = () => {
       releaseMaterialAssignments?.();
       releaseMaterialAssignments = undefined;
+      for (const material of fieldMaterials.splice(0)) material.dispose();
       transientOwner?.dispose();
     };
 
@@ -296,6 +300,28 @@ function useModelLoad(
         const materialsBeforeLighting = transientResources ? modelMaterials(m) : undefined;
         applyModelLightBoost(m, model.modelLightBoost ?? readModelLightBoost(model.metadata));
         if (materialsBeforeLighting) transientOwner?.retainNewMaterials(materialsBeforeLighting);
+
+        // The Soccer Field can bind one turf image to both base color and emission.
+        // Inspect the resolved texture bindings and keep the correction instance-local.
+        m.traverse(mesh => {
+          if (!(mesh instanceof THREE.Mesh) || mesh.name !== 'SoccerField_Footballfield_0') return;
+          const source = mesh.material;
+          if (!(source instanceof THREE.MeshStandardMaterial) || source.name !== 'Footballfield'
+            || !source.map || source.map.source !== source.emissiveMap?.source) return;
+          // Grass has a weak specular response even when its blades are smooth.
+          const turf = new THREE.MeshPhysicalMaterial();
+          THREE.MeshStandardMaterial.prototype.copy.call(turf, source);
+          turf.defines = { STANDARD: '', PHYSICAL: '' };
+          turf.specularIntensity = 0.08;
+          // Keep the pitch visible from both sides, but omit its sun-facing
+          // surface from the shadow map to prevent self-shadow bands.
+          turf.shadowSide = THREE.BackSide;
+          turf.emissiveIntensity = 0;
+          turf.metalness = 0;
+          turf.userData.sceneGrass = true;
+          fieldMaterials.push(turf);
+          mesh.material = turf;
+        });
 
         // Apply model config transforms
         const storedModelScale = Number(model.scale ?? 1);
@@ -412,6 +438,14 @@ export function ModelMarker3D({ model: savedModel, position, name, scale = 1, an
   const [labelHovered, setLabelHovered] = useState(false);
   const [labelPosition, setLabelPosition] = useState<[number, number, number]>([0, 1.5, 0]);
   const { loadedModel, loading, error, loadKey } = useModelLoad(model, fitBounds, applyStoredScale, transientResources);
+  const grassRoughness = useContext(SceneGrassRoughness);
+  useEffect(() => {
+    if (!loadedModel || grassRoughness === undefined) return;
+    const field = loadedModel.getObjectByName('SoccerField_Footballfield_0');
+    if (field instanceof THREE.Mesh && field.material.userData?.sceneGrass) {
+      field.material.roughness = grassRoughness;
+    }
+  }, [loadedModel, grassRoughness]);
   const hasModelFile = Boolean(model.filePath?.trim());
   const fallbackShape = readModelFallbackShape(model.fallbackShape === undefined ? model.metadata : { fallbackShape: model.fallbackShape });
   useSceneResourceStatus(loading, error);

@@ -110,6 +110,7 @@ import {
 import { FarmBotMarker3D } from '@/components/threed/markers/FarmBotMarker3D';
 import {
   ModelMarker3D,
+  SceneGrassRoughness,
   type ModelCollisionBounds,
   type ModelGeometryAudit,
 } from '@/components/threed/markers/ModelMarker3D';
@@ -139,6 +140,8 @@ import {
 } from '@/libraries/services/threed/environment-presets';
 import {
   resolveRestoredThreeDActiveLayers,
+  sceneVisualControls,
+  type SceneVisualSettings,
   type ProjectThreeDViewState,
 } from '@/libraries/services/threed/markers/project-view-state-core';
 import {
@@ -2706,6 +2709,10 @@ export function ThreeDScene({
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
   const [envPreset, setEnvPreset] = useState<string>(DEFAULT_THREE_D_ENVIRONMENT_PRESET_KEY);
   const [showIncidents, setShowIncidents] = useState(false);
+  const [visualSettings, setVisualSettings] = useState<SceneVisualSettings>({});
+  useEffect(() => setVisualSettings(initialViewState?.visualSettings ?? {}), [projectId, initialViewState?.visualSettings]);
+  const visualValue = (key: keyof SceneVisualSettings) => visualSettings[key] ?? sceneVisualControls[key].initial;
+  const [cameraAngle, setCameraAngle] = useState(45);
   const [sunlight, setSunlight] = useState({ azimuth: 0, elevation: 45 });
   const [groundSizeError, setGroundSizeError] = useState('');
   const [extraGround, setExtraGround] = useState({ enabled: false, size: 200, height: -0.1 });
@@ -3094,6 +3101,7 @@ export function ThreeDScene({
 
   const updateGeographicCompass = useCallback(() => {
     const controls = controlsRef.current;
+    if (controls?.object?.isPerspectiveCamera) setCameraAngle(controls.object.fov);
     const needle = compassNeedleRef.current;
     if (!controls?.object || !controls?.target || !needle) return;
     // Controls may have changed the initial pose before the first rendered frame.
@@ -3142,6 +3150,7 @@ export function ThreeDScene({
         availableLayers,
         environment: envPreset,
         sunlight,
+        visualSettings,
         ground: extraGround,
         groundMap,
         autoRotate: Boolean(autoRotate),
@@ -3173,7 +3182,7 @@ export function ThreeDScene({
       };
     });
     return () => onViewStateProviderChange(null);
-  }, [sunlight, extraGround, groundMap, activeLayers, activeScenario, autoRotate, availableLayers, controlsReady, envPreset, onViewStateProviderChange, physicsDebug, projectId, scenarioInstructionVisible, showControls, showGizmoCube, showGrid, showSensors, showSimulations, designTransparency, designTransparencyValue, viewPresets]);
+  }, [visualSettings, sunlight, extraGround, groundMap, activeLayers, activeScenario, autoRotate, availableLayers, controlsReady, envPreset, onViewStateProviderChange, physicsDebug, projectId, scenarioInstructionVisible, showControls, showGizmoCube, showGrid, showSensors, showSimulations, designTransparency, designTransparencyValue, viewPresets]);
 
   useEffect(() => {
     if (!controlsReady || !controlsRef.current) return;
@@ -3597,6 +3606,29 @@ export function ThreeDScene({
                 <input className="w-full" type="range" min="5" max="90" value={sunlight.elevation} onChange={e => setSunlight(v => ({...v, elevation: Number(e.target.value)}))} />
               </label>
     </section>
+    <section className="space-y-2"><h3 className="font-semibold">Scene appearance</h3>
+      {(Object.keys(sceneVisualControls) as (keyof SceneVisualSettings)[]).map(key => {
+        const control = sceneVisualControls[key];
+        return <label key={key} className="block">{control.label} {visualValue(key)}
+          <input type="range" className="w-full" min={control.min} max={control.max} step={0.05}
+            value={visualValue(key)} onChange={event => {
+              const amount = event.currentTarget.valueAsNumber;
+              setVisualSettings(current => ({ ...current, [key]: amount }));
+            }} />
+        </label>;
+      })}
+      <Button type="button" size="sm" variant="outline" onClick={() => setVisualSettings({})}>Reset appearance</Button>
+    </section>
+    <section><label className="block">Camera field of view ? {Math.round(cameraAngle)}?
+      <input type="range" className="w-full" min={1} max={179} value={cameraAngle}
+        onChange={event => {
+          const camera = controlsRef.current?.object;
+          if (!camera?.isPerspectiveCamera) return;
+          camera.fov = event.currentTarget.valueAsNumber;
+          camera.updateProjectionMatrix();
+          setCameraAngle(camera.fov);
+        }} />
+    </label></section>
     <section className="space-y-2"><h3 className="font-semibold">Environment Model</h3>
       {environmentModelName && <p>{environmentModelName}</p>}
       <Button type="button" size="sm" variant="outline" disabled={!onOpenEnvironmentDetails} onClick={() => onOpenEnvironmentDetails?.()}>
@@ -3900,6 +3932,7 @@ export function ThreeDScene({
             setSceneContext(request);
           }} />
         {projectId && architecture && <DesignSceneObjects transparencyValue={designTransparencyValue} transparent={designTransparency} document={architecture} projectId={projectId} metersPerSceneUnit={metersPerSceneUnit} selected={selectedArchitectureId} onSelect={onArchitectureSelect} visibleLevelId={architectureLevelId} showRoofs={architectureShowRoofs} visible={activeLayers.has('designs')} />}
+        <SceneGrassRoughness.Provider value={visualValue('roughness')}>
         <SceneHoverTitlePosition markerId={hoveredSceneMarker ? String(hoveredSceneMarker.id) : undefined} point={hoveredSceneMarkerIdentity?.point} labelRef={hoverTitleRef} />
         <SceneFrameReadyNotifier
           key={presentationKey}
@@ -3908,6 +3941,7 @@ export function ThreeDScene({
         <Environment
           preset={environmentPreset.lightingPreset as any}
           background={!environmentPreset.backgroundUrl && !environmentPreset.proceduralSky}
+          environmentIntensity={visualValue('reflections')}
           backgroundBlurriness={0}
         />
         {environmentPreset.proceduralSky && (
@@ -3917,8 +3951,8 @@ export function ThreeDScene({
           <HighResolutionEnvironmentBackground url={environmentPreset.backgroundUrl} />
         )}
 
-        <ambientLight intensity={1.0} />
-        <ShadowLight layout={shadowLayout} centerX={centerX} centerZ={centerZ} azimuth={sunlight.azimuth} elevation={sunlight.elevation} />
+        <ambientLight intensity={visualValue('ambient')} />
+        <ShadowLight intensity={visualValue('sun')} strength={visualValue('shadow')} layout={shadowLayout} centerX={centerX} centerZ={centerZ} azimuth={sunlight.azimuth} elevation={sunlight.elevation} />
         <directionalLight position={[-5, 5, -5]} intensity={0.22} />
         <hemisphereLight args={['#87CEEB', '#c1bba7', 0.4]} />
 
@@ -4064,26 +4098,13 @@ export function ThreeDScene({
               </Suspense>
             </group>
           </RigidBody>}
-          {!terrain && !hasMatchingGroundMapImage && extraGround.enabled && <RigidBody type="fixed" colliders={false} position={[centerX, extraGround.height, centerZ]}>
-            <CuboidCollider args={[extraGround.size / 2, 0.1, extraGround.size / 2]} position={[0, -0.1, 0]} />
-            <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow
-              onPointerMove={event => { if (placementLabel) setPlacementPreviewPosition({x: event.point.x, y: event.point.y, z: event.point.z}); }}
-              onPointerLeave={() => setPlacementPreviewPosition(null)}
-              onClick={event => {
-                if (!placementLabel) return;
-                event.stopPropagation();
-                const place = placementPhysicsSensor ? onPhysicsSensorPlacement : movingModelName ? onModelReposition : placementCharacterName ? onCharacterPlacement : placementFarmBotName ? onFarmBotPlacement : placementPlantingName ? onPlantingPlacement : placementBedName ? onBedPlacement : onModelPlacement;
-                place?.({x: event.point.x, y: event.point.y, z: event.point.z});
-              }}>
-              <planeGeometry args={[extraGround.size, extraGround.size]} />
-              <meshStandardMaterial color="#527b38" roughness={0.9} visible={effectiveGroundVisualMode === 'procedural'} />
-            </mesh>
-          </RigidBody>}
-          {/* Only the visible ground surface supports bodies. Shadow and pointer meshes have no colliders. */}
-          {!terrain && !hasMatchingGroundMapImage && !extraGround.enabled && <RigidBody type="fixed" colliders={false} position={[groundCenterX, -0.1, groundCenterZ]}>
-            <CuboidCollider args={[groundSize / 2, 0.1, groundSize / 2]} position={[0, -0.1, 0]} />
+          {!terrain && !hasMatchingGroundMapImage && <RigidBody type="fixed" colliders={false}
+            position={extraGround.enabled ? [centerX, extraGround.height, centerZ] : [groundCenterX, -0.1, groundCenterZ]}>
+            <CuboidCollider args={[side / 2, 0.1, side / 2]} position={[0, -0.1, 0]} />
             <InteractiveGround
-              size={groundSize}
+              tileSize={visualValue('grassScale') / metersPerSceneUnit}
+              roughness={visualValue('roughness')}
+              size={side}
               placementActive={Boolean(placementLabel)}
               onPlacementHover={setPlacementPreviewPosition}
               onPlacementLeave={() => setPlacementPreviewPosition(null)}
@@ -4253,6 +4274,7 @@ export function ThreeDScene({
           })}
         </Physics>
 
+        </SceneGrassRoughness.Provider>
       </Canvas>
       </div>
       )}

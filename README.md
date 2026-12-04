@@ -18,6 +18,14 @@ Design a space in 2D, explore it in 3D and put its Characters in motion. In [Thr
 
 ## Latest features
 
+### Scene rendering in v0.41.x
+
+**Shipped in v0.41.0.** The 3D Scene and Model previews use React Three Fiber 10.0.0-alpha.6 and Drei 11.0.0-alpha.8. Ground Map images retain their photographic colors, and shadows update when needed. Saving a Project keeps loaded FBX geometry and textures in place when their inputs are unchanged. In the 2D Design plan, a Model keeps its last valid top view while its bounds update. Models without a saved top view can generate one with WebGPU or WebGL. [Release details](docs/releases/v0.41.0.md)
+
+**Physics.** Rapier remains the Scene physics engine, with React Three Rapier 2.2.0 and Ecctrl 2.0.2. In release testing, all six Characters in Project 21 reached and kicked the ball both at normal render cadence and with 115 ms between rendered frames. The team evaluated Jolt in isolation and chose to continue with Rapier. [Jolt evaluation](docs/plans/v0.41.1-jolt.md)
+
+**Planned for v0.41.x.** The next integration target is a published Fiber 10 beta. Qualification includes a clean install with compatible companion libraries, replaying the six-character Scenario, and checking ground contact on raised fields and at edges. The roadmap also covers Project switching, object removal, and dragging while geometry updates. [v0.41.x roadmap](docs/plans/v0.41.x.md)
+
 ### Replay a Scenario in one click
 
 Project 21’s **Soccer Run + Kick** plays six Simulations in order. Each Character uses **Run to target** to approach **Soccer Ball: Generic 1k** at its current position, then attempts **Kick ball (foot contact)**.

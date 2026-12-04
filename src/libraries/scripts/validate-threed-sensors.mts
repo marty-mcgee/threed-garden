@@ -146,7 +146,7 @@ const sensorRef = { current: goalState };
 const capture = vm.runInNewContext(ts.transpileModule(`const capture = ${provider.getText(sceneSource)}; capture;`,
   { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, {
   controlsRef: { current: null }, activeLayers: new Set(['models']), availableLayers: ['models'], envPreset: 'default-daylight',
-  sunlight: undefined, extraGround: undefined, groundMap: undefined, autoRotate: false,
+  sunlight: undefined, visualSettings: {}, extraGround: undefined, groundMap: undefined, autoRotate: false,
   showGrid: false, showSimulations: false, designTransparency: true, designTransparencyValue: 37, showGizmoCube: true, showControls: false, physicsDebug: false,
   projectId: 15, sensorCounterStateRef: sensorRef, activeScenario: null,
   scenarioInstructionVisible: false, showSensors: true, viewPresetsRef: { current: [] },

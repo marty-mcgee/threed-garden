@@ -56,7 +56,32 @@ export interface ProjectScenarioRuntimeState {
   sensorsVisible: boolean;
 }
 
+export const sceneVisualControls = {
+  sun: { label: 'Sun intensity', min: 0, max: 4, initial: 1.2 },
+  ambient: { label: 'Ambient light', min: 0, max: 3, initial: 1 },
+  reflections: { label: 'Environment lighting on materials', min: 0, max: 3, initial: 1 },
+  shadow: { label: 'Sun shadow strength', min: 0, max: 1, initial: 1 },
+  grassScale: { label: 'Procedural grass tile size (m)', min: 1, max: 16, initial: 4 },
+  roughness: { label: 'Grass material roughness', min: 0, max: 1, initial: 0.85 },
+} as const;
+
+export type SceneVisualSettings = Partial<Record<keyof typeof sceneVisualControls, number>>;
+
+function parseSceneVisualSettings(value: unknown): SceneVisualSettings {
+  const values = record(value);
+  if (!values) throw new ProjectViewStateError();
+  const settings: SceneVisualSettings = {};
+  for (const [name, amount] of Object.entries(values)) {
+    if (!Object.hasOwn(sceneVisualControls, name) || typeof amount !== 'number') throw new ProjectViewStateError();
+    const key = name as keyof typeof sceneVisualControls;
+    const { min, max } = sceneVisualControls[key];
+    settings[key] = finite(amount, min, max);
+  }
+  return settings;
+}
+
 export interface ProjectThreeDViewState {
+  visualSettings?: SceneVisualSettings;
   cameraZoom?: number;
   cameraFov?: number;
   cameraPosition: ProjectVector3;
@@ -457,6 +482,7 @@ export function parseThreeDProjectViewState(value: unknown): ThreeDProjectViewSt
     }
     result.threeD = {
       ...(threeD.cameraZoom !== undefined ? { cameraZoom: finite(threeD.cameraZoom, .001, 1000) } : {}),
+      ...(threeD.visualSettings === undefined ? {} : { visualSettings: parseSceneVisualSettings(threeD.visualSettings) }),
       ...(threeD.cameraFov !== undefined ? { cameraFov: finite(threeD.cameraFov, 1, 179) } : {}),
       cameraPosition: vector(threeD.cameraPosition),
       cameraTarget: vector(threeD.cameraTarget),

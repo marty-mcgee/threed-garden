@@ -40,7 +40,7 @@ for (const name of ['ThreeDScene', 'ThreeDDesign']) {
     controlsRef: { current: { object: { position: pose, zoom: 1, fov: 45 }, target: { x: 0, y: 0, z: 0 } } },
     newPresetName: 'Field', activeLayers: new Set(['models', 'designs']), availableLayers: ['models', 'designs'],
     projectId: 15, sensorCounterStateRef: { current: { counts: {}, occupied: [] } },
-    envPreset: 'sunset', sunlight: {}, extraGround: {}, groundMap: {}, autoRotate: false,
+    envPreset: 'sunset', sunlight: {}, visualSettings: {}, extraGround: {}, groundMap: {}, autoRotate: false,
     showGrid: false, showSimulations: true, designTransparency: false, designTransparencyValue: 37, showGizmoCube: true, showControls: false,
     physicsDebug: false, activeScenario: null, scenarioInstructionVisible: false, showSensors: false,
     setViewPresets(value) { context.pendingRender = value; },

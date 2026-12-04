@@ -10,6 +10,8 @@ export const groundTextureTint = '#c6c6c6';
 
 type GroundPoint = { x: number; y: number; z: number };
 interface InteractiveGroundProps {
+  tileSize?: number;
+  roughness?: number;
   size: number;
   onClick?: () => void;
   placementActive?: boolean;
@@ -166,7 +168,7 @@ export function ProceduralDaylightBackground() {
 }
 
 // Cover the loaded shadow casters, including Environment Models and Architecture.
-export function ShadowLight({ centerX, centerZ, azimuth, elevation, layout }: { layout: object; centerX: number; centerZ: number; azimuth: number; elevation: number }) {
+export function ShadowLight({ centerX, centerZ, azimuth, elevation, layout, intensity, strength }: { intensity: number; strength: number; layout: object; centerX: number; centerZ: number; azimuth: number; elevation: number }) {
   const lightRef = useRef<THREE.DirectionalLight>(null);
   const { scene } = useThree();
   // Refit when the Project layout changes. Moving casters still draw into
@@ -214,12 +216,14 @@ export function ShadowLight({ centerX, centerZ, azimuth, elevation, layout }: { 
     camera.far = radius * 4;
     camera.updateProjectionMatrix();
   }, [scene, layout, centerX, centerZ, azimuth, elevation]);
-  return <directionalLight ref={lightRef} intensity={1.2} castShadow shadow-mapSize-width={4096} shadow-mapSize-height={4096} />;
+  return <directionalLight ref={lightRef} intensity={intensity} shadow-intensity={strength} shadow-normalBias={0.02} shadow-bias={-0.00005} castShadow={strength > 0} shadow-mapSize-width={4096} shadow-mapSize-height={4096} />;
 }
 
 // Interactive Ground with shadow catching + left-click deselect
 export function InteractiveGround({
   size,
+  roughness = 0.85,
+  tileSize = 4,
   onClick,
   placementActive,
   onPlacementHover,
@@ -232,8 +236,6 @@ export function InteractiveGround({
     const material = grassMaterialRef.current;
     if (!material) return;
     const texture = createGrassTexture();
-    const repeat = Math.max(size / 4, 1);
-    texture.repeat.set(repeat, repeat);
     material.map = texture;
     material.needsUpdate = true;
     return () => {
@@ -244,6 +246,10 @@ export function InteractiveGround({
       texture.dispose();
     };
   }, [size, showVisualGround]);
+  useLayoutEffect(() => {
+    const repeat = Math.max(size / tileSize, 1);
+    grassMaterialRef.current?.map?.repeat.set(repeat, repeat);
+  }, [size, tileSize, showVisualGround]);
 
   return (
     <group>
@@ -264,7 +270,7 @@ export function InteractiveGround({
       >
         <meshStandardMaterial
           ref={grassMaterialRef}
-          roughness={0.85}
+          roughness={roughness}
           metalness={0}
           color={groundTextureTint}
         />
