@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   try {
     exactLearnQuery(new URL(request.url).searchParams, []);
     return learnResponse({ success: true, data: await service.list(session.user.id) });
-  } catch (error) { return learnFailure(error, 'Category'); }
+  } catch (error) { return learnFailure(error, 'Category', true); }
 }
 
 export async function POST(request: Request) {
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   try {
     exactLearnQuery(new URL(request.url).searchParams, []);
     return learnResponse({ success: true, data: await service.create(session.user.id, await readLearnBody(request)) }, 201);
-  } catch (error) { return learnFailure(error, 'Category'); }
+  } catch (error) { return learnFailure(error, 'Category', true); }
 }
 
 export async function PUT(request: Request) {
@@ -31,7 +31,7 @@ export async function PUT(request: Request) {
   try {
     exactLearnQuery(new URL(request.url).searchParams, []);
     return learnResponse({ success: true, data: await service.update(session.user.id, await readLearnBody(request)) });
-  } catch (error) { return learnFailure(error, 'Category'); }
+  } catch (error) { return learnFailure(error, 'Category', true); }
 }
 
 export async function DELETE(request: Request) {
@@ -43,5 +43,5 @@ export async function DELETE(request: Request) {
     exactLearnQuery(params, ['id', 'revision']);
     const data = await service.remove(session.user.id, learnId(params.get('id'), 'Category'), learnRevision(params.get('revision')));
     return learnResponse({ success: true, data });
-  } catch (error) { return learnFailure(error, 'Category'); }
+  } catch (error) { return learnFailure(error, 'Category', true); }
 }

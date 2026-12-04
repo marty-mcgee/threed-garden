@@ -12,6 +12,8 @@ import { simulationMarkerPreview } from '@/libraries/services/threed/simulations
 import { isMultimediaAction } from '@/libraries/services/threed/multimedia/scene-multimedia-contract';
 import { readSceneMultimedia } from '@/libraries/services/threed/multimedia/scene-multimedia-read';
 
+import { readSoccerGoalSensors } from '../physics/soccer-goal-target';
+
 type Client = Pick<typeof db, 'select'>;
 export async function simulationReferenceChoices(client: Client, userId: string, projectId: number, threedId: number) {
   const [assigned] = await client.select({ metadata: project.metadata }).from(projectThreed)
@@ -35,7 +37,9 @@ export async function simulationReferenceChoices(client: Client, userId: string,
     return [...readPhysicsSensorCuboids(metadata), ...(volume ? [volume] : [])].map(sensor => ({ ownerMarkerId: row.id, id: sensor.id,
       name: sensor.name, ownerName: row.name, groupId: sensor.groupId, behavior: sensor.behavior }));
   });
-  return { markers, groups, sensors };
+  const goalSensors = markerRows.flatMap(row => row.isVisible === false ? [] : readSoccerGoalSensors(row.markerType, row.metadata)
+    .map(sensor => ({ ownerMarkerId: row.id, id: sensor.id, name: sensor.name, ownerName: row.name, groupId: sensor.groupId })));
+  return { markers, groups, sensors, goalSensors };
 }
 export async function validateSimulationReferences(tx: Transaction, options: NonNullable<Awaited<ReturnType<typeof simulationReferenceChoices>>>, definition: SimulationDefinition, projectId: number, userId: string) {
   const multimedia = definition.steps.some(step => isMultimediaAction(step.action));
@@ -43,6 +47,9 @@ export async function validateSimulationReferences(tx: Transaction, options: Non
     if (!options.markers.some(row => row.markerId === step.actorMarkerId && row.markerType === 'characters')) throw new SimulationInputError('Choose an active Character marker from this Project module.');
     const target = options.markers.find(row => row.markerId === step.targetMarkerId);
     if (!target || (THREED_PLANTING_TARGET_ACTIONS.includes(step.action as typeof THREED_PLANTING_TARGET_ACTIONS[number]) && target.markerType !== 'plantings')) throw new SimulationInputError('Choose a compatible active target from this Project module.');
+    if (step.goalSensor && !options.goalSensors.some(goal => goal.ownerMarkerId === step.goalSensor?.ownerMarkerId && goal.id === step.goalSensor?.id)) {
+      throw new SimulationInputError('Choose an available Goal Sensor from this Project module.');
+    }
     if (isMultimediaAction(step.action) || (multimedia && step.action === 'runToTarget')) {
       if (!options.markers.some(row => row.markerId === step.actorMarkerId && row.movableCharacter)) throw new SimulationInputError('Multimedia Actions require a saved movable Character.');
     } else if (step.action === 'runToTarget' || step.action === 'kickBall') {

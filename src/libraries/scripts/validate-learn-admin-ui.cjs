@@ -229,7 +229,11 @@ function fixture(kind = 'list', id) {
   button(tree, 'Save Changes').props.onClick(); const incomplete = guide(); delete incomplete.content;
   tree = await edit.reply({ success: true, data: incomplete });
   assert.equal(field(tree, 'Guide Markdown content').props.value, '# Draft kept'); assert(text(tree).includes('save could not be confirmed'));
-  button(tree, 'Save Changes').props.onClick(); tree = await edit.reply({ success: false, error: 'A newer version exists' }, 409);
+  button(tree, 'Save Changes').props.onClick();
+  tree = await edit.reply({ success: false, error: 'Slug already exists', code: 'LEARN_SLUG_CONFLICT' }, 409);
+  assert.equal(!!button(tree, 'Save Changes').props.disabled, false, 'A duplicate slug lets the editor correct and retry the draft');
+  button(tree, 'Save Changes').props.onClick();
+  tree = await edit.reply({ success: false, error: 'A newer version exists', code: 'LEARN_REVISION_CONFLICT' }, 409);
   assert(button(tree, 'Save Changes').props.disabled); assert.equal(field(tree, 'Guide Markdown content').props.value, '# Draft kept');
   button(tree, 'Reload').props.onClick(); assert.equal(edit.requests.length, 0, 'Declining reload preserves draft');
   edit.confirm(true); button(tree, 'Reload').props.onClick(); edit.render();

@@ -149,7 +149,7 @@ function LearnGuideForm({ id }: { id?: number }) {
       setError(error instanceof Error ? error.message : 'The guide could not be saved.');
       if (error instanceof LearnAdminError) {
         if (error.status === 401 || error.status === 403) setDenied(true);
-        if (error.status === 409 && id) setConflict(true);
+        if (error.code === 'LEARN_REVISION_CONFLICT' || (error.status === 409 && !error.code && id)) setConflict(true);
       }
     } finally { if (mutation.current === controller) mutation.current = null; if (mounted.current) setBusy(false); }
   }

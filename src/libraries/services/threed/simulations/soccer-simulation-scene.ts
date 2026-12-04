@@ -1,5 +1,6 @@
 import type { RuntimeMarker, ThreeDActionTarget } from '@/libraries/types/map';
 import { isProjectModelMovableBall } from '../models/project-model-instance-core';
+import { findSceneSoccerGoal } from '../physics/soccer-goal-target';
 import { soccerKickInRange } from '../physics/soccer-kick-core';
 import type { ThreeDActionCollisionPointId } from '../physics/action-collision-core';
 import type { SensorMember } from '../physics/sensor-counter-core';
@@ -36,6 +37,8 @@ export function soccerSimulationReadiness(simulation: SoccerSimulation, scene: S
   if (![scene.position(actor.id), scene.position(ball.id)].every(position => position && Object.values(position).every(Number.isFinite))) return 'Waiting for live Character and ball positions.';
   if (actor.data?.model?.metadata?.activeSource === 'shape' && simulation.definition.steps.some(step => step.action === 'kickBall')) return 'Restore the Character’s rig Model before running a foot kick.';
   if (simulation.definition.steps.some(step => step.action === 'kickBall') && (!kick || !kick.points.length)) return 'Assign an active foot-kick Action and wait for its rig animation to load.';
+  if (simulation.definition.steps.some(step => step.goalSensor
+    && !findSceneSoccerGoal(step.goalSensor, scene.markers, scene.layers, scene.visibleMarkerIds))) return 'A saved Goal Sensor is unavailable. Show its Model or select a different Sensor.';
   if (simulation.definition.observations.some(source => !scene.groups.some(group => group.id === source.sensorGroupId)
     || source.sensors?.some(sensor => !scene.sensorMembers.some(member => member.ownerMarkerId === sensor.ownerMarkerId && member.id === sensor.id && member.groupId === source.sensorGroupId)))) return 'A saved observation Sensor or group is unavailable.';
   return null;

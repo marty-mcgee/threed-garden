@@ -2,6 +2,8 @@
 
 A **Scenario** can group a Project’s saved Simulations in execution order. Each Simulation keeps its own Actions, participants, target and Results. A Scenario can also include a Soccer or Farming setup guide. See the [Simulation guide](threed-simulations.md).
 
+For a worked example, follow [How to set up Soccer Scenarios and Simulations](soccer-scenarios-and-simulations.md).
+
 ## Run an unsaved Scenario
 
 In the Project Scene, open **Tools → Scenarios → New Scenario**. You can also select **New Scenario** in the Scenario chooser.

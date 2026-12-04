@@ -14,6 +14,8 @@ import { IMPORTED_SENSOR_GROUP } from '@/libraries/services/threed/physics/senso
 import { defaultKickCollisionPoints } from '@/libraries/services/threed/physics/action-collision-core';
 import { isProjectModelMovableBall } from '@/libraries/services/threed/models/project-model-instance-core';
 
+import { readSoccerGoalSensors } from '@/libraries/services/threed/physics/soccer-goal-target';
+
 import { activeSceneMarkerAsset, sceneSupportedSteps } from './read-scope';
 import { simulationPreviewFields, withSceneTargetNames, type PreviewRow } from './target-previews';
 
@@ -55,10 +57,17 @@ export async function GET(request: NextRequest) {
     if (!row) return reply({ success: false, error: 'Simulation not found.' }, 404);
     const simulation = captureSoccerSimulation(row as unknown as Parameters<typeof captureSoccerSimulation>[0],
       { projectId, threedId: Number(row.threedId) });
-    const markers = await db.select({ markerId: projectThreedMarkers.markerId, markerType: projectThreedMarkers.markerType,
+    const markers = await db.select({ id: projectThreedMarkers.id, isVisible: projectThreedMarkers.isVisible, markerId: projectThreedMarkers.markerId, markerType: projectThreedMarkers.markerType,
       sourceAssetId: projectThreedMarkers.sourceAssetId, data: projectThreedMarkers.data, metadata: projectThreedMarkers.metadata, name: projectThreedMarkers.name }).from(projectThreedMarkers)
       .innerJoin(projectAssets, activeSceneMarkerAsset(owner, projectId))
       .where(and(eq(projectThreedMarkers.userId, owner), eq(projectThreedMarkers.projectId, projectId), eq(projectThreedMarkers.threedId, simulation.threedId), eq(projectThreedMarkers.isActive, true)));
+    for (const { goalSensor } of simulation.definition.steps) {
+      if (!goalSensor) continue;
+      const owner = markers.find(marker => marker.id === goalSensor.ownerMarkerId && marker.isVisible !== false);
+      if (!owner || !readSoccerGoalSensors(owner.markerType, owner.metadata).some(sensor => sensor.id === goalSensor.id)) {
+        return reply({ success: false, error: 'A saved Goal Sensor is unavailable.' }, 409);
+      }
+    }
     const first = simulation.definition.steps[0];
     if (isMultimediaSimulation(simulation.definition)) {
       if (!markers.some(marker => marker.markerId === first.actorMarkerId && marker.markerType === 'characters' && (marker.data as { isMovable?: boolean })?.isMovable === true)

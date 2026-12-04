@@ -1,6 +1,8 @@
 import { isProjectModelMovableBall } from '../models/project-model-instance-core';
 import { defaultKickCollisionPoints, type ThreeDActionCollisionPointId, type ThreeDActionCollisionSample } from './action-collision-core';
 
+import { validSoccerGoalReference, type SoccerGoalDirection, type SoccerGoalReference } from './soccer-goal-target';
+
 /** Client-only, Project-instance interaction. No Scenario or score persistence. */
 export const THREED_SOCCER_KICK_REQUEST_EVENT = 'threed-soccer-kick-request';
 export const THREED_SOCCER_KICK_APPLY_EVENT = 'threed-soccer-kick-apply';
@@ -25,6 +27,8 @@ export type SoccerKickRequest = Readonly<{
   ballMarkerId: string;
   action: string;
   timing?: 'contact';
+  goalSensor?: SoccerGoalReference;
+  goalDirection?: SoccerGoalDirection;
   fromKickApproach?: boolean;
   finishInIdle?: boolean;
   pointIds?: readonly ThreeDActionCollisionPointId[];
@@ -40,7 +44,7 @@ export type SoccerKickResult = Readonly<{
   ballMarkerId: string;
   applied: boolean;
   closestGap?: number;
-  reason?: 'animation-rejected' | 'collision-unavailable' | 'miss' | 'timeout' | 'changed';
+  reason?: 'animation-rejected' | 'collision-unavailable' | 'miss' | 'timeout' | 'changed' | 'goal-unavailable';
 }>;
 
 export function isSoccerFootKickSlot(name: string): boolean {
@@ -57,6 +61,8 @@ export function validSoccerKickRequest(value: unknown): value is SoccerKickReque
     && typeof request.characterMarkerId === 'string' && request.characterMarkerId.length > 0
     && typeof request.ballMarkerId === 'string' && request.ballMarkerId.length > 0
     && typeof request.action === 'string' && request.action.length > 0 && request.action.length <= 120
+    && (request.goalSensor === undefined || (request.timing === 'contact' && validSoccerGoalReference(request.goalSensor)))
+    && (request.goalDirection === undefined || (!!request.goalSensor && (request.goalDirection === 'towards' || request.goalDirection === 'away')))
     && (request.fromKickApproach === undefined || typeof request.fromKickApproach === 'boolean')
     && (request.finishInIdle === undefined || typeof request.finishInIdle === 'boolean')
     && (request.timing === undefined || (request.timing === 'contact'
@@ -78,16 +84,22 @@ export function planSoccerKickImpulse(input: {
   ball: SoccerKickPosition;
   velocity: SoccerKickPosition;
   mass: number;
+  goal?: SoccerKickPosition;
+  goalDirection?: SoccerGoalDirection;
 }): SoccerKickPosition | null {
-  const { actor, ball, velocity, mass } = input;
+  const { actor, ball, velocity, mass, goal, goalDirection } = input;
   if (!soccerKickInRange(actor, ball)
     || ![velocity.x, velocity.y, velocity.z, mass].every(Number.isFinite)
     || mass <= 0 || mass > 100) return null;
   const speed = Math.hypot(velocity.x, velocity.z);
   if (speed >= SOCCER_KICK_MAX_SPEED) return null;
-  const distance = Math.hypot(ball.x - actor.x, ball.z - actor.z);
-  const directionX = (ball.x - actor.x) / distance;
-  const directionZ = (ball.z - actor.z) / distance;
+  const sign = goalDirection === 'away' ? -1 : 1;
+  const dx = goal ? (goal.x - ball.x) * sign : ball.x - actor.x;
+  const dz = goal ? (goal.z - ball.z) * sign : ball.z - actor.z;
+  const distance = Math.hypot(dx, dz);
+  if (!Number.isFinite(distance) || distance <= 0.05) return null;
+  const directionX = dx / distance;
+  const directionZ = dz / distance;
   const gain = Math.min(SOCCER_KICK_SPEED_GAIN, SOCCER_KICK_MAX_SPEED - speed);
   return { x: directionX * gain * mass, y: 0, z: directionZ * gain * mass };
 }

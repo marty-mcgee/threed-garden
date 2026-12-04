@@ -25,6 +25,11 @@ const cuboids = load(root + 'physics/sensor-cuboid-core.ts', { './sensor-legacy-
 const modelSource = ts.createSourceFile('model.ts', fs.readFileSync(root + 'models/project-model-instance-core.ts', 'utf8'), ts.ScriptTarget.Latest, true);
 const ballFunctions = modelSource.statements.filter(node => ts.isFunctionDeclaration(node) && ['isProjectModelEnvironment', 'isProjectModelMovableBall'].includes(node.name?.text));
 const ballCore = { exports: {} }; vm.runInNewContext(ts.transpileModule(ballFunctions.map(node => node.getText(modelSource)).join('\n'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, ballCore);
+const goalCore = load(root + 'physics/soccer-goal-target.ts', {
+  '../models/project-model-instance-core': ballCore.exports,
+  './sensor-cuboid-core': cuboids,
+  './sensor-legacy-compat': legacy,
+});
 const step = { id: 'step1', action: 'point', actorMarkerId: 'characters-9', targetMarkerId: 'models-5', timeoutMs: 30000, onFailure: 'stop' };
 const definition = { version: 1, steps: [step], observations: [{ id: 'obs1', kind: 'sensor-group', sensorGroupId: 'group1' }] };
 const valid = { projectId: 15, threedId: 1, name: 'Practice', slug: 'practice', description: 'Plan', isActive: false, definition };
@@ -54,6 +59,7 @@ const deps = {
   '@/libraries/services/threed/simulations/simulation-input': input, '@/libraries/services/threed/orchestration/action-target-core': actions,
   '@/libraries/services/threed/physics/sensor-group-core': sensor, '@/libraries/services/threed/physics/sensor-legacy-compat': { ...legacy, IMPORTED_SENSOR_GROUP: { id: 'imported', name: 'Imported' } },
   '@/libraries/services/threed/physics/sensor-cuboid-core': cuboids,
+  '../physics/soccer-goal-target': goalCore,
   '@/libraries/services/threed/models/project-model-instance-core': ballCore.exports,
   '@/libraries/services/threed/simulations/simulation-preview-contract': load(root + 'simulations/simulation-preview-contract.ts'),
 };
@@ -152,6 +158,18 @@ async function checkBulkDefinitions() {
   const soccerChoices = [choices[0], [{ ...choices[1][0], data: { isMovable: true }, metadata: {} }, { ...choices[1][1], metadata: { physicsMode: 'ball' } }]];
   assert.equal((await run('POST', '', { ...valid, definition: soccerDefinition }, [...soccerChoices, [record]])).status, 201);
   const sensorChoices = [choices[0], [{ ...choices[1][0], id: 101 }, { ...choices[1][1], id: 102, metadata: { physicsVolumeSensor: { id: 'model-volume', name: 'Goal', behavior: 'counter', detection: 'movable-ball', groupId: 'group1' } } }]];
+  const goalSensor = { ownerMarkerId: 102, id: 'model-volume' };
+  const aimedKick = { ...soccerDefinition.steps[1], goalSensor, goalDirection: 'away' };
+  const aimed = { ...valid, definition: { ...soccerDefinition, steps: [soccerDefinition.steps[0], aimedKick] } };
+  const withGoal = [choices[0], [...soccerChoices[1], { ...sensorChoices[1][1], markerId: 'goal' }]];
+  const goalOptions = await run('GET', '?options=1&projectId=15&threedId=1', null, withGoal);
+  assert.equal(goalOptions.data.data.goalSensors[0].id, goalSensor.id);
+  assert.equal((await run('POST', '', aimed, [...withGoal, [record]])).status, 201);
+  assert.equal(queries.at(-1).values[0][0].definition.steps[1].goalDirection, 'away');
+  assert.equal((await run('POST', '', aimed, soccerChoices)).status, 400, 'A goal must belong to the chosen Project module');
+  for (const invalidKick of [{ ...aimedKick, action: 'runToTarget' }, { ...aimedKick, goalSensor: undefined }, { ...aimedKick, goalDirection: 'left' }]) {
+    assert.throws(() => input.parseSimulationDefinition({ ...aimed.definition, steps: [invalidKick] }), input.SimulationInputError);
+  }
   const selectedSensors = { ...valid, definition: { ...definition, observations: [{ ...definition.observations[0], sensors: [{ ownerMarkerId: 102, id: 'model-volume' }] }] } };
   assert.equal((await run('POST', '', selectedSensors, [...sensorChoices, [record]])).status, 201);
   assert.equal((await run('POST', '', { ...selectedSensors, definition: { ...selectedSensors.definition, observations: [{ ...selectedSensors.definition.observations[0], sensors: [{ ownerMarkerId: 999, id: 'model-volume' }] }] } }, sensorChoices)).status, 400, 'Foreign Sensor selection rejected');

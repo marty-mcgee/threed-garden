@@ -185,6 +185,14 @@ const button = (f, name) => f.find(node => node.type === 'Button' && node.props.
   assert.equal(value.steps[0].actorMarkerId, 'kate'); assert.equal(value.steps[0].targetMarkerId, 'ball'); assert.equal(value.steps[1].actorMarkerId, '', 'Other Actions retain independent bindings'); assert.equal(value.steps[2].actorMarkerId, 'other-actor');
   nodes(participants()).find(node => node.type === 'input' && node.props.type === 'checkbox' && node.props.checked).props.onChange({ target: { checked: false } });
   assert.equal(value.observations[0].sensors.length, 0);
+  const goalSensors = ['left', 'right'].map(id => ({ ownerMarkerId: 101, id, name: id, ownerName: 'Field', groupId: 'goals' }));
+  const dualCounterEditor = definitionModule.SimulationDefinitionEditor({ value, onChange: next => { value = next; },
+    choices: { markers: [], groups: [{ id: 'goals', name: 'Goals' }], goalSensors } });
+  const useBoth = nodes(dualCounterEditor).find(node => node.props?.children === 'Select both goal counters');
+  const unselected = value;
+  useBoth.props.onClick();
+  assert.deepEqual(JSON.parse(JSON.stringify(value.observations[0].sensors)), [{ ownerMarkerId: 101, id: 'left' }, { ownerMarkerId: 101, id: 'right' }]);
+  value = unselected;
   const checks = nodes(participants()).filter(node => node.type === 'input' && node.props.type === 'checkbox');
   checks[1].props.onChange({ target: { checked: true } }); assert.equal(value.observations[0].sensors[0].ownerMarkerId, 101);
   nodes(participants()).find(node => node.props?.id === 'action-run').props.onChange({ target: { value: 'kickBall' } }); assert.equal(value.steps[0].actorMarkerId, 'kate'); assert.equal(value.steps[0].targetMarkerId, 'ball'); assert(nodes(participants()).some(node => node.props?.id === 'actor-run'), 'All Actions retain inline selectors');

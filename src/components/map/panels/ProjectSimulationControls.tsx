@@ -17,6 +17,7 @@ import type { ThreeDPhysicsEventV1 } from '@/libraries/services/threed/physics/p
 import { captureSoccerSimulation, SoccerSimulationRunner, type SoccerSimulation, type SimulationRunState, type SimulationReply } from '@/libraries/services/threed/simulations/soccer-simulation-runner';
 import { soccerSimulationReadiness, soccerSimulationKickReady, simulationSensorSnapshot, type SoccerSceneContext,
   simulationObservesSensor, type SimulationSensorObservation, type SoccerKickMapping } from '@/libraries/services/threed/simulations/soccer-simulation-scene';
+import { findSceneSoccerGoal } from '@/libraries/services/threed/physics/soccer-goal-target';
 import { simulationActionLabel } from '@/libraries/services/threed/simulations/simulation-input';
 import { simulationResultJournal, type SimulationRunStart } from '@/libraries/services/threed/simulations/simulation-result-journal';
 import type { SimulationResultReport } from '@/libraries/services/threed/simulations/simulation-result-input';
@@ -226,7 +227,7 @@ export function SoccerProjectSimulationControls({ context, subscribeSensors, lau
           const reportKick = (reply: SoccerKickResult) => receive({
             requestId: reply.requestId, projectId: reply.projectId, targetMarkerId: reply.ballMarkerId,
             kind: 'kick', success: reply.applied === true, closestGap: reply.closestGap,
-            reason: reply.applied ? undefined : reply.reason === 'miss' ? 'Kick missed' : `Kick ${reply.reason ?? 'not applied'}`,
+            reason: reply.applied ? undefined : reply.reason === 'miss' ? 'Kick missed' : reply.reason === 'goal-unavailable' ? 'The Goal Sensor is missing from the physics Scene.' : `Kick ${reply.reason ?? 'not applied'}`,
           });
           const result = (event: Event) => {
             const reply = (event as CustomEvent<SoccerKickResult>).detail;
@@ -277,6 +278,7 @@ export function SoccerProjectSimulationControls({ context, subscribeSensors, lau
             } }));
           } else if (kick) window.dispatchEvent(new CustomEvent(THREED_SOCCER_KICK_REQUEST_EVENT, { detail: { version: 1, requestId, projectId: binding.projectId,
             characterId, characterMarkerId: actor, ballMarkerId: ball, action: kick.action, timing: 'contact', pointIds: kick.points,
+            goalSensor: step.goalSensor, goalDirection: step.goalDirection,
             finishInIdle: true, fromKickApproach: steps[index - 1]?.action === 'runToTarget' } }));
           else throw new Error('Foot-kick mapping unavailable.');
         },
@@ -332,7 +334,9 @@ export function SoccerProjectSimulationControls({ context, subscribeSensors, lau
       {!launch && !rows.length && !loading && !error && <p className="text-muted-foreground">No active Simulations in this Project. <Link className="underline" href={`/admin/threed/simulations/new?${draftParams}`}>Prepare Simulation</Link></p>}
 
       {simulation && <><p className="text-[11px] text-muted-foreground">Character: {selectedActor?.name ?? 'Unavailable'} · Ball: {context.markers.find(marker => marker.id === simulation.definition.steps[0].targetMarkerId)?.name ?? 'Unavailable'} · Revision {simulation.revision}</p>
-        <ol className="list-inside list-decimal text-xs">{simulation.definition.steps.map((step, index) => <li key={step.id} className={running && state.stepIndex === index ? 'text-cyan-500' : ''}>{simulationActionLabel(step.action)}</li>)}</ol>
+        <ol className="list-inside list-decimal text-xs">{simulation.definition.steps.map((step, index) => <li key={step.id} className={running && state.stepIndex === index ? 'text-cyan-500' : ''}>{simulationActionLabel(step.action)}{step.goalSensor && (
+          <> {'\u00b7'} {step.goalDirection === 'away' ? 'Away From' : 'Towards'} {findSceneSoccerGoal(step.goalSensor, context.markers, context.layers, context.visibleMarkerIds)?.name ?? 'unavailable Goal Sensor'}</>
+        )}</li>)}</ol>
         {readiness && !running && <p role="status" className="text-xs text-amber-600 dark:text-amber-300">{readiness}</p>}
       </>}
       {!launch && <div className="flex items-center gap-2"><Button className="h-7 bg-emerald-600 text-xs text-white hover:bg-emerald-500" disabled={!simulation || !!readiness || running || checking || loading} onClick={run}><Play className="h-3 w-3" />{checking ? 'Checking…' : 'Run'}</Button>

@@ -1,24 +1,24 @@
 /** ThreeD Module Learn: shared App guides, edited only by active Super Admins. */
-export interface LearnGuideInput {
-  title: string;
-  slug: string;
-  summary: string;
-  content: string;
-  sortOrder: number;
-  isActive: boolean;
-  isPublished: boolean;
+import type { LearnGuideRecord } from '@/libraries/schema/learn';
+
+type GuideFields = Pick<LearnGuideRecord,
+  'title' | 'slug' | 'summary' | 'content' | 'sortOrder' | 'isActive' | 'isPublished' | 'isPublic'
+>;
+
+export type LearnGuideInput = Omit<GuideFields, 'isPublic'> & {
   isPublic?: boolean;
   categoryIds?: number[];
-}
+};
 
-export interface LearnGuide extends LearnGuideInput {
-  isPublic: boolean;
+export type LearnGuideUpdate = Pick<LearnGuideRecord, 'id' | 'revision'>
+  & Pick<GuideFields, 'title' | 'slug'>
+  & Partial<Omit<LearnGuideInput, 'title' | 'slug'>>;
+
+export type LearnGuide = GuideFields & Pick<LearnGuideRecord, 'id' | 'revision'> & {
   categoryIds: number[];
-  id: number;
-  revision: string;
   createdAt: string;
   updatedAt: string;
-}
+};
 
 export type LearnGuideRow = Omit<LearnGuide, 'content' | 'categoryIds'> & {
   categories: Pick<LearnCategory, 'id' | 'name' | 'isActive'>[];

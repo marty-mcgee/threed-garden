@@ -87,7 +87,7 @@ Choose **Reorder** after searching or sorting by another heading to return to th
 
 ## Manage Learn guides
 
-For shared learning content, open **Learn > All Guides**. **Import Starter Guides** adds the fourteen existing ThreeD Learn guides as editable records, skipping any matching slugs already present. **Add Guide** starts an unpublished draft. Edit the Markdown, review its preview, then Save; a guide appears publicly only when both Active and Published are enabled. The [Learn setup and authoring guide](../developers/THREED_LEARN.md) covers the database prerequisite and full workflow.
+For shared learning content, open **Learn > All Guides**. **Import Starter Guides** adds the fourteen existing ThreeD Learn guides as editable records, skipping any matching slugs already present. **Add Guide** starts an unpublished draft. Edit the Markdown, review its preview, then Save; a guide appears publicly only when Active, Published and Public are enabled. If a slug is already in use, choose a different slug and save again. If another editor saved a newer revision, reload the current Guide and reconcile your draft. The [Learn setup and authoring guide](../developers/THREED_LEARN.md) covers the database prerequisite and full workflow.
 
 ## Create and configure a Project
 
@@ -170,6 +170,18 @@ Open **ThreeD > FarmBots**, then choose **FarmBot Connection** or **MQTT Activit
 Stored credentials are encrypted and never displayed again. The current integration observes allowlisted status; it does not send movement, Water, pin or other physical commands. Connection readiness does not authorize device control. See [FarmBot integration](../developers/FARMBOT_INTEGRATION.md) for deployment prerequisites and boundaries.
 
 Earlier prototype instructions and their historical scope are preserved in the [user-guide archive](../releases/history/2026-10-27/README.md).
+
+### Aim a Kick ball Action
+
+On a goal or field Model in the Project Scene, configure a Physics Sensor to count movable-ball entries. Save the Model's settings. In **Admin > ThreeD > Simulations**, edit **Kick ball (foot contact)**, reload the Project choices, and select the **Goal Sensor**. Choose **Towards** or **Away From** under **Kick direction**, then save the Simulation.
+
+Run the Simulation on its own or in a Scenario. The Character approaches the ball, and foot contact sends the ball in the selected direction relative to the live Sensor. Check the Scene's **Physics Sensors** counter to see whether the ball enters the goal. With **Use approach direction**, the kick follows the Character's approach.
+
+### Assign two Goal Sensors to each Character
+
+In the selected Soccer Scenario, expand **Field and goal tracking** and choose the Sensor Group that contains the two goal counters. Each counter must count movable-ball entries on an active goal or field Model. The same counter pair can be used by multiple Characters.
+
+Under **Character Goal Sensors**, open each Character's **Edit Simulation** link. In **Target Sensors**, add an observation for the Scenario's Sensor Group. Use **Select both goal counters** when the group has exactly two eligible counters. For a larger group, clear **All Sensors in this group** and select exactly two goal counters. Save each Simulation and select **Refresh assignments** in the Scenario. The field guide opens when the field checks and all Character assignments are ready.
 
 ### Run Simulations together in a Scenario
 

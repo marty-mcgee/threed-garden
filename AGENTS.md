@@ -63,6 +63,8 @@ Before changing any ThreeD Garden Admin page, shared Admin UI component, or API 
 
 ## Commands and documentation
 
+For saved Learn Guide creation, updates, or link verification, use [Manage ThreeD Learn Guides](.agents/skills/manage-threed-learn-guides/SKILL.md). Verify the saved record and its reader before sharing a URL.
+
 For a requested version release, use [Prepare ThreeD App: New Version v0.x.x](docs/agents/skills/prepare-threed-app-version/SKILL.md).
 
 Use Node 24 and declared npm 11.6.2. Clean installs use `npm ci`; deliberate dependency changes use the matching npm version to reconcile package/lock together. Retain lockfile integrity checks. Inspect scripts before running them.

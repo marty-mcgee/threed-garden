@@ -5,6 +5,7 @@ import type { db as appDatabase } from '@/libraries/db/client';
 import { User } from '@/libraries/schema/auth';
 import { learnCategories as categories, learnGuideCategoryAssignments as assignments, learnGuides as guides } from '@/libraries/schema/learn';
 import { starterLearnGuides } from '@/libraries/data/learn/starter-guides';
+import { databaseFailure } from './database-failure';
 import type { LearnGuide, LearnGuidePage, LearnGuideRow, PublicLearnGuide, PublicLearnGuideRow } from './contracts';
 import { LearnError, parseLearnGuideInput, parseLearnGuideUpdate, learnId, learnRevision, parseLearnSlug, type LearnGuideQuery } from './input';
 
@@ -145,11 +146,30 @@ export function learnGuideService(database: typeof appDatabase) {
   }
   async function create(actorId: string, value: unknown): Promise<LearnGuide> {
     const { categoryIds, ...input } = parseLearnGuideInput(value);
+    let operation = 'begin transaction';
     return database.transaction(async tx => {
+      operation = 'check editor';
       await requireLearnEditor(tx, actorId, true);
       const now = new Date();
+      operation = 'insert guide';
       const [row] = await tx.insert(guides).values({ ...input, revision: randomUUID(), userId: actorId, createdBy: actorId, updatedBy: actorId, createdAt: now, updatedAt: now }).returning(guideFields);
-      return { ...editorialDates(row), categoryIds: await syncGuideCategories(tx, row.id, categoryIds) };
+      operation = 'assign categories';
+      const savedCategories = categoryIds?.length ? await syncGuideCategories(tx, row.id, categoryIds) : [];
+      operation = 'serialize guide';
+      const guide = { ...editorialDates(row), categoryIds: savedCategories };
+      operation = 'commit transaction';
+      return guide;
+    }).catch((error: unknown) => {
+      const failure = databaseFailure(error);
+      if (!(error instanceof LearnError) && failure?.constraint !== 'learn_guides_slug_unique') {
+        // Driver errors can contain the complete private Guide in their query parameters.
+        console.error('Learn Guide create failed', {
+          operation,
+          sqlState: failure?.code ?? null,
+          primaryKeyConflict: failure?.code === '23505' && failure.constraint === 'learn_guides_pkey',
+        });
+      }
+      throw error;
     });
   }
   async function update(actorId: string, value: unknown): Promise<LearnGuide> {
@@ -158,10 +178,10 @@ export function learnGuideService(database: typeof appDatabase) {
       await requireLearnEditor(tx, actorId, true);
       const [existing] = await tx.select({ id: guides.id, revision: guides.revision }).from(guides).where(eq(guides.id, id)).limit(1).for('update');
       if (!existing) throw new LearnError(404, 'Learn guide not found.');
-      if (existing.revision !== revision) throw new LearnError(409, 'This Learn guide changed. Reload before saving your changes.');
+      if (existing.revision !== revision) throw new LearnError(409, 'This Learn guide changed. Reload before saving your changes.', 'LEARN_REVISION_CONFLICT');
       const [row] = await tx.update(guides).set({ ...input, revision: randomUUID(), updatedBy: actorId, updatedAt: new Date() })
         .where(and(eq(guides.id, id), eq(guides.revision, revision))).returning(guideFields);
-      if (!row) throw new LearnError(409, 'This Learn guide changed. Reload before saving your changes.');
+      if (!row) throw new LearnError(409, 'This Learn guide changed. Reload before saving your changes.', 'LEARN_REVISION_CONFLICT');
       return { ...editorialDates(row), categoryIds: await syncGuideCategories(tx, id, categoryIds) };
     });
   }
@@ -171,9 +191,9 @@ export function learnGuideService(database: typeof appDatabase) {
       await requireLearnEditor(tx, actorId, true);
       const [existing] = await tx.select({ id: guides.id, revision: guides.revision }).from(guides).where(eq(guides.id, id)).limit(1).for('update');
       if (!existing) throw new LearnError(404, 'Learn guide not found.');
-      if (existing.revision !== revision) throw new LearnError(409, 'This Learn guide changed. Reload before deleting it.');
+      if (existing.revision !== revision) throw new LearnError(409, 'This Learn guide changed. Reload before deleting it.', 'LEARN_REVISION_CONFLICT');
       const [removed] = await tx.delete(guides).where(and(eq(guides.id, id), eq(guides.revision, revision))).returning({ id: guides.id });
-      if (!removed) throw new LearnError(409, 'This Learn guide changed. Reload before deleting it.');
+      if (!removed) throw new LearnError(409, 'This Learn guide changed. Reload before deleting it.', 'LEARN_REVISION_CONFLICT');
       return removed;
     });
   }

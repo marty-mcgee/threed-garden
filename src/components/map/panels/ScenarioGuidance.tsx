@@ -1,14 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ScenarioRunSlot } from './ScenarioRunSlot';
 import { BookOpen, CheckCircle2, Circle, Goal, LayoutTemplate, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { isProjectModelMovableBall } from '@/libraries/services/threed/models/project-model-instance-core';
 import type { RuntimeMarker } from '@/libraries/types/map';
 import { evaluateScenario, type ScenarioKind, type ScenarioStart } from '@/libraries/services/threed/scenario-core';
-import { readPhysicsSensorCuboids } from '@/libraries/services/threed/physics/sensor-cuboid-core';
+import { readSoccerGoalSensors } from '@/libraries/services/threed/physics/soccer-goal-target';
+import { checkScenarioGoalAssignments, type ScenarioGoalAssignment } from '@/libraries/services/threed/scenarios/scenario-goal-requirements';
 import { useSensorGroups } from '@/components/threed/physics/SensorGroupsWorkspace';
 import { useFarmBotLiveState } from '@/components/map/hooks/useFarmBotLiveState';
 import type { ProjectScenarioGuideState, ProjectScenarioSelection } from '@/libraries/services/threed/markers/project-view-state-core';
@@ -32,12 +33,54 @@ export function ScenarioGuidance({ markers, projectId, loadedScenario, editingDr
   onStartScenario: (scenario: ScenarioStart) => void;
 }) {
   const { kind, environmentId, groupId, farmbotId } = guide;
+  const soccerScenario = kind === 'soccer' && loadedScenario?.setup?.kind === 'soccer' ? loadedScenario.id : null;
+  const hasGroup = !!groupId;
+  const [refresh, setRefresh] = useState(0);
+  const [savedAssignments, setSavedAssignments] = useState<{ key: string; rows: ScenarioGoalAssignment[]; error?: string } | null>(null);
+  const assignmentKey = [projectId, soccerScenario, refresh].join(':');
+  useEffect(() => {
+    if (!soccerScenario || !hasGroup) return;
+    const request = new AbortController();
+    const query = new URLSearchParams({ projectId, scenarioId: String(soccerScenario) });
+    void fetch('/api/project/simulation-sequences?' + query, { signal: request.signal, cache: 'no-store' }).then(async response => {
+      const result = await response.json();
+      if (!response.ok || !result.success || !Array.isArray(result.data)) throw Error('Could not check Character Goal Sensors.');
+      const scenario = result.data.find((item: { id: number }) => item.id === soccerScenario);
+      if (scenario && !Array.isArray(scenario.goalAssignments)) throw Error('Character Goal Sensors are unavailable.');
+      if (!request.signal.aborted) setSavedAssignments({ key: assignmentKey, rows: scenario?.goalAssignments ?? [] });
+    }).catch(error => {
+      if (!request.signal.aborted) setSavedAssignments({ key: assignmentKey, rows: [], error: error instanceof Error ? error.message : 'Goal Sensors unavailable.' });
+    });
+    return () => request.abort();
+  }, [projectId, soccerScenario, assignmentKey, hasGroup]);
+
   const workspace = useSensorGroups();
   const groups = workspace && !workspace.loading && !workspace.error ? workspace.groups : [];
   const active = markers.filter(marker => marker.isActive);
   const checks = evaluateScenario({ kind, environmentId, groupId, groupIds: groups.map(group => group.id),
-    assets: markers.map(marker => ({ id: marker.id, type: marker.type, active: marker.isActive,
-      ball: isProjectModelMovableBall(marker.metadata), sensors: readPhysicsSensorCuboids(marker.metadata) })) });
+    assets: markers.map(marker => ({ id: marker.id, type: marker.type, active: marker.isActive && (kind !== 'soccer' || marker.isVisible !== false),
+      ball: isProjectModelMovableBall(marker.metadata), sensors: readSoccerGoalSensors(marker.type, marker.metadata) })) });
+  const counterChoices = active.filter(marker => marker.isVisible !== false).flatMap(marker => {
+    const ownerMarkerId = Number(marker.data?.projectMarkerId ?? marker.data?.id);
+    if (!Number.isSafeInteger(ownerMarkerId) || ownerMarkerId < 1) return [];
+    return readSoccerGoalSensors(marker.type, marker.metadata).map(sensor => ({
+      ownerMarkerId,
+      id: sensor.id,
+      name: sensor.name,
+      groupId: sensor.groupId,
+    }));
+  });
+  const currentAssignments = savedAssignments?.key === assignmentKey ? savedAssignments : null;
+  const assignmentChecks = checkScenarioGoalAssignments(currentAssignments?.rows ?? [], groupId, counterChoices).map(row => {
+    const actor = active.find(marker => marker.id === row.actorMarkerId && marker.type === 'characters' && marker.isVisible !== false);
+    return { ...row, actor, complete: row.complete && !!actor };
+  });
+  const needsAssignments = !!soccerScenario && (!currentAssignments || !!currentAssignments.error || !!assignmentChecks.length);
+  if (needsAssignments) checks.push({
+    id: 'character-goals',
+    label: 'Select two distinct goal counters for each Character',
+    complete: !!groupId && !!currentAssignments && !currentAssignments.error && assignmentChecks.every(row => row.complete),
+  });
   const observed = active.find(marker => marker.type === 'farmbots' && marker.id === farmbotId);
   const completed = checks.filter(check => check.complete).length;
   const inputClass = 'mt-1.5 w-full rounded-md border border-foreground/15 bg-background/50 px-2.5 py-2 text-xs text-foreground';
@@ -91,6 +134,26 @@ export function ScenarioGuidance({ markers, projectId, loadedScenario, editingDr
               <p className="mt-1">Choose a Sensor Group here. In Project Assets, select the stationary Soccer Field. Under Sensor Tools, add a sensor or edit an existing box. Set Count Entries, Detect → Movable balls and the same Sensor Group. Position and size the box across one goal mouth, then choose Save Sensor. Repeat for the other goal. Test each by rolling the ball into the box and checking its count.</p>
             </details>}</div></li>)}</ul>
         </div>
+        {needsAssignments && <section aria-label="Character Goal Sensors" className="rounded-lg border border-foreground/10 p-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="font-semibold">Character Goal Sensors</h4>
+            {groupId && currentAssignments && <Button type="button" variant="outline" size="sm" className="h-7" onClick={() => setRefresh(value => value + 1)}>Refresh assignments</Button>}
+          </div>
+          {!groupId ? <p className="mt-1 text-muted-foreground">Choose the Sensor Group to check each Character.</p>
+            : !currentAssignments ? <p role="status" className="mt-1 text-muted-foreground">Checking saved assignments...</p>
+              : currentAssignments.error ? <p role="alert" className="mt-1 text-amber-700 dark:text-amber-300">{currentAssignments.error}</p>
+                : <ul className="mt-1 divide-y divide-foreground/10">{assignmentChecks.map(row => {
+                  return <li key={row.simulationId} className="flex flex-wrap items-baseline justify-between gap-x-2 py-1.5">
+                    <div>
+                      <span className="font-medium">{row.actor?.name ?? row.simulationName ?? ('Simulation #' + row.simulationId)}</span>
+                      <p className={row.complete ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-300'}>{row.complete
+                        ? row.counters.map(counter => counter.name).join(' / ')
+                        : row.actor ? 'Select exactly two counters from this group.' : 'The saved Character is unavailable.'}</p>
+                    </div>
+                    {row.simulationName && <Link className="underline" href={'/admin/threed/simulations/' + row.simulationId}>Edit Simulation<span className="sr-only"> {row.simulationName}</span></Link>}
+                  </li>;
+                })}</ul>}
+        </section>}
         {completed !== checks.length && <p role="status" className="text-xs text-muted-foreground">Complete the remaining guide checks to open the {guideLabel}.</p>}
         <div className="flex items-center">
           <Button type="button" size="sm" className="h-7 gap-1.5 bg-emerald-600 text-xs text-white hover:bg-emerald-500" disabled={completed !== checks.length}

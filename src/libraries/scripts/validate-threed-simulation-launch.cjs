@@ -126,12 +126,21 @@ function scenarioGuideFixture() {
   const rt = runtime(), starts = [], selected = [], guides = [], closed = [];
   let selection = null, guide = {kind: 'soccer', environmentId: '', groupId: '', farmbotId: ''};
   const props = () => nodes(panelRt.tree).find(node => node.type === 'ScenarioGuidance').props;
+  let goalSensors = [];
   const ui = load('src/components/map/panels/ScenarioGuidance.tsx', {
     react: rt.react, 'react/jsx-runtime': {jsx, jsxs: jsx}, 'lucide-react': proxy, 'next/link': {default: 'Link'}, '@/components/ui/button': proxy, '@/components/admin/threed/models/ModelFieldHelp': proxy,
     '@/components/threed/physics/SensorGroupsWorkspace': {useSensorGroups: () => ({groups: [{id: 'goals', name: 'Goals'}]})},
     '@/components/map/useFarmBotLiveState': {useFarmBotLiveState: () => ({})},
-    '@/libraries/services/threed/physics/sensor-cuboid-core': {readPhysicsSensorCuboids: metadata => metadata?.testSensors ?? []},
-  });
+    '@/libraries/services/threed/physics/soccer-goal-target': {readSoccerGoalSensors: (type, metadata) => type === 'models' ? metadata?.testSensors ?? [] : []},
+  }, { fetch: async url => {
+    const query = new URL(url, 'http://fixture').searchParams;
+    assert.equal(query.get('projectId'), '16');
+    const id = Number(query.get('scenarioId'));
+    return { ok: true, json: async () => ({ success: true, data: [{ id, goalAssignments: [{
+      simulationId: 26, simulationName: simulation.name, actorMarkerId: 'kate',
+      observations: [{ id: 'goals', kind: 'sensor-group', sensorGroupId: 'goals', sensors: goalSensors }],
+    }] }] }) };
+  } });
   const panelRt = runtime();
   let copy;
   const panel = load('src/components/map/panels/ProjectScenariosPanel.tsx', {
@@ -164,6 +173,7 @@ function scenarioGuideFixture() {
       await props().duplicateAction.props.onOpenCopy(copy.id);
       render();
     },
+    goals(value) { goalSensors = value; },
     sensors(value) {markers[2].metadata = {testSensors: value}; rt.render();} };
 }
 async function verifyUnsavedScenario() {
@@ -484,6 +494,12 @@ async function verifyScenarioReplay() {
   assert(!nodes(disclosure).some(node => node.type === 'ScenarioRunSlot'), 'Optional guide checks cannot hide replay');
   assert.equal(loadButton().props.disabled, true); assert(textOf(disclosure).includes('remaining guide checks'));
   guided.sensors([{id: 'left', behavior: 'counter', detection: 'movable-ball', groupId: 'goals'}, {id: 'right', behavior: 'counter', detection: 'movable-ball', groupId: 'goals'}]);
+  await guided.rt.flush();
+  assert.equal(loadButton().props.disabled, true, 'Two counters in the group cannot substitute for two explicit selections');
+  assert(guided.find(node => node.props?.href === '/admin/threed/simulations/26'), 'Missing assignment links to the member Simulation');
+  guided.goals([{ ownerMarkerId: 55, id: 'left' }, { ownerMarkerId: 55, id: 'right' }]);
+  guided.find(node => node.type === 'Button' && node.props.children === 'Refresh assignments').props.onClick();
+  await guided.rt.flush();
   assert.equal(loadButton().props.disabled, false); loadButton().props.onClick(); assert.equal(guided.starts.length, 1);
   assert.equal(guided.starts[0].scenarioId, 7); assert.equal(guided.starts[0].environmentMarkerId, 'field'); assert.equal(guided.starts[0].groupId, 'goals');
   guided.props().onChooseTemplate(); guided.render();

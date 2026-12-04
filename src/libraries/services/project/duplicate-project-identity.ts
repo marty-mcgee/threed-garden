@@ -11,6 +11,10 @@ export function copiedId(mapping: ReadonlyMap<number, number>, original: number 
 export function copySimulationDefinition(definition: SimulationDefinition, markerIds: ReadonlyMap<number, number>): SimulationDefinition {
   return {
     ...definition,
+    steps: definition.steps.map(step => step.goalSensor ? {
+      ...step,
+      goalSensor: { ...step.goalSensor, ownerMarkerId: copiedId(markerIds, step.goalSensor.ownerMarkerId, 'Simulation Goal Sensor owner') },
+    } : step),
     observations: definition.observations.map(observation => ({
       ...observation,
       ...(observation.sensors && {

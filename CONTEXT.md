@@ -2,9 +2,9 @@
 
 ## Current checkpoint
 
-[v0.41.2](docs/releases/v0.41.2.md) adds simultaneous Simulation groups, Scenario duplication and faster Character handoffs. The isolated candidate passed the offline CI suite and the production build.
+[v0.41.3](docs/releases/v0.41.3.md) adds directional kicks, per-Character Goal Sensor checks, and Learn Guide save diagnostics. The shared database has the Guide ownership migration. The Project 21 walkthrough is saved as private Learn Guide #19.
 
-GitHub verified [v0.41.1](docs/releases/v0.41.1.md#production-status) in Production at commit `dd38d5f3` on December 4, 2026.
+GitHub verified [v0.41.2](docs/releases/v0.41.2.md#production-status) in Production at commit `972ab90f` on December 4, 2026.
 
 Marty confirmed v0.41.0 in production. The [v0.41.1 Jolt evaluation](docs/plans/v0.41.1-jolt.md) is complete. ThreeD Garden will continue using Rapier.
 

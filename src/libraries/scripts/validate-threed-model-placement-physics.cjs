@@ -38,17 +38,7 @@ vm.runInNewContext(compile(fs.readFileSync('src/libraries/services/threed/physic
     return collisionCore.exports;
   },
 });
-const core = { exports: {} };
-vm.runInNewContext(compile(fs.readFileSync('src/libraries/services/threed/physics/soccer-kick-core.ts', 'utf8')), {
-  exports: core.exports,
-  require(name) {
-    if (name === './action-collision-core') return collisionCore.exports;
-    assert.equal(name, '../models/project-model-instance-core');
-    // Participant eligibility is covered by threed-soccer-kick; this fixture
-    // invokes only the actual numeric impulse planner, which has no imports.
-    return {};
-  },
-});
+const kickCore = require('tsx/cjs/api').require('../services/threed/physics/soccer-kick-core.ts', __filename);
 const ref = current => ({ current });
 const kick = { version: 1, requestId: 'placement-kick-1', projectId: 15, ballMarkerId: 'models-placement-1', characterId: 9, characterMarkerId: 'characters-9', action: 'leftFootSoccer' };
 const destination = { x: 1, y: 0.5, z: 0 };
@@ -70,13 +60,13 @@ function harness(body, overrides = {}) {
     pendingTransformRef: ref(null), liveInterpolationRef: ref(null),
     soccerKickTarget: { projectId: 15, markerId: kick.ballMarkerId },
     soccerKickActorPosition: () => ({ x: -1, y: 0.5, z: 0 }),
-    planSoccerKickImpulse: core.exports.planSoccerKickImpulse,
-    validSoccerKickRequest: core.exports.validSoccerKickRequest,
+    planSoccerKickImpulse: kickCore.planSoccerKickImpulse,
+    validSoccerKickRequest: kickCore.validSoccerKickRequest,
     validThreeDActionCollisionSample: collisionCore.exports.validThreeDActionCollisionSample,
     kickFootBallGap: posedFoot.exports.kickFootBallGap,
-    THREED_SOCCER_KICK_APPLY_EVENT: core.exports.THREED_SOCCER_KICK_APPLY_EVENT,
-    THREED_SOCCER_KICK_RESULT_EVENT: core.exports.THREED_SOCCER_KICK_RESULT_EVENT,
-    THREED_SOCCER_KICK_CANCEL_EVENT: core.exports.THREED_SOCCER_KICK_CANCEL_EVENT,
+    THREED_SOCCER_KICK_APPLY_EVENT: kickCore.THREED_SOCCER_KICK_APPLY_EVENT,
+    THREED_SOCCER_KICK_RESULT_EVENT: kickCore.THREED_SOCCER_KICK_RESULT_EVENT,
+    THREED_SOCCER_KICK_CANCEL_EVENT: kickCore.THREED_SOCCER_KICK_CANCEL_EVENT,
     CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
     window: {
       dispatchEvent(event) { events.push(event); listeners.get(event.type)?.(event); },
@@ -89,8 +79,8 @@ function harness(body, overrides = {}) {
   vm.runInContext(compile(`var beforeStep = ${callback};`), context);
   vm.runInContext(compile(`var mountKick = ${kickEffect}; var cleanupKick = mountKick();`), context);
   return { context, events, step: () => context.beforeStep(),
-    receive: request => listeners.get(core.exports.THREED_SOCCER_KICK_APPLY_EVENT)({ detail: request }),
-    cancel: request => listeners.get(core.exports.THREED_SOCCER_KICK_CANCEL_EVENT)({ detail: request }),
+    receive: request => listeners.get(kickCore.THREED_SOCCER_KICK_APPLY_EVENT)({ detail: request }),
+    cancel: request => listeners.get(kickCore.THREED_SOCCER_KICK_CANCEL_EVENT)({ detail: request }),
     cleanup: () => context.cleanupKick(),
   };
 }
@@ -181,7 +171,7 @@ function harness(body, overrides = {}) {
     assert.equal(contactRuntime.events.length, 1, 'Swept foot contact applies once despite duplicate samples in one physics step');
     assert.equal(contactRuntime.events[0].detail.applied, true);
     assert(contactBody.linvel().x > 0, 'A sweep crossing the offset physical sphere gives it a bounded impulse');
-    assert(contactBody.linvel().x <= core.exports.SOCCER_KICK_MAX_SPEED);
+    assert(contactBody.linvel().x <= kickCore.SOCCER_KICK_MAX_SPEED);
     const kickedVelocity = { ...contactBody.linvel() };
     contactRuntime.receive(contactKick);
     contactRuntime.step();

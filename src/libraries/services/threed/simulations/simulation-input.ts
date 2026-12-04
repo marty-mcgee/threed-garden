@@ -2,6 +2,8 @@ import { tryParseInput } from '@/libraries/utils/input-validation';
 import { THREED_GENERIC_TARGET_ACTIONS, THREED_PLANTING_TARGET_ACTIONS } from '../orchestration/action-target-core';
 import { multimediaActions, isMultimediaAction, multimediaActionLabels, parseMultimediaSelection, type MultimediaSelection } from '../multimedia/scene-multimedia-contract';
 
+import type { SoccerGoalDirection, SoccerGoalReference } from '../physics/soccer-goal-target';
+
 export class SimulationInputError extends Error {}
 export const SOCCER_SIMULATION_ACTIONS = ['runToTarget', 'kickBall'] as const;
 export const SIMULATION_ACTIONS = [...SOCCER_SIMULATION_ACTIONS, ...multimediaActions, ...THREED_GENERIC_TARGET_ACTIONS, ...THREED_PLANTING_TARGET_ACTIONS] as const;
@@ -11,7 +13,7 @@ export const MAX_SIMULATION_STEPS = 50;
 export const MAX_SIMULATION_OBSERVATIONS = 32;
 export const MAX_SIMULATION_BYTES = 65_536;
 export type SimulationAction = typeof SIMULATION_ACTIONS[number];
-export type SimulationStep = { id: string; action: SimulationAction; actorMarkerId: string; targetMarkerId: string; timeoutMs: number; onFailure: 'stop' | 'continue'; multimedia?: MultimediaSelection };
+export type SimulationStep = { id: string; action: SimulationAction; actorMarkerId: string; targetMarkerId: string; timeoutMs: number; onFailure: 'stop' | 'continue'; multimedia?: MultimediaSelection; goalSensor?: SoccerGoalReference; goalDirection?: SoccerGoalDirection };
 export type SimulationSensorReference = { ownerMarkerId: number; id: string };
 export type SimulationObservation = { id: string; kind: 'sensor-group'; sensorGroupId: string; sensors?: SimulationSensorReference[] };
 export type SimulationDefinition = { version: 1; steps: SimulationStep[]; observations: SimulationObservation[] };
@@ -37,7 +39,7 @@ export function parseSimulationDefinition(value: unknown): SimulationDefinition 
   const stepIds = new Set<string>(), observationIds = new Set<string>(), groups = new Set<string>();
   let sensorCount = 0;
   const steps = d.steps.map((value): SimulationStep => {
-    const s = object(value, ['id', 'action', 'actorMarkerId', 'targetMarkerId', 'timeoutMs', 'onFailure', 'multimedia']);
+    const s = object(value, ['id', 'action', 'actorMarkerId', 'targetMarkerId', 'timeoutMs', 'onFailure', 'multimedia', 'goalSensor', 'goalDirection']);
     const id = token(s.id, 'Action ID', 64);
     if (stepIds.has(id)) throw new SimulationInputError('Action IDs must be unique.'); stepIds.add(id);
     if (!SIMULATION_ACTIONS.includes(s.action as SimulationAction)) throw new SimulationInputError('Choose a supported targeted Action.');
@@ -47,8 +49,21 @@ export function parseSimulationDefinition(value: unknown): SimulationDefinition 
     if (media && !media.success) throw new SimulationInputError('Choose a related Project Album for the Multimedia Action.');
     if (!media && s.multimedia !== undefined) throw new SimulationInputError('Multimedia fields belong only to Multimedia Actions.');
     if (media?.success && s.action !== 'playMultimedia' && media.data.trackId !== undefined) throw new SimulationInputError('Select a Track only for Play Multimedia.');
+    let goalSensor: SoccerGoalReference | undefined;
+    if (s.goalSensor !== undefined) {
+      if (s.action !== 'kickBall') throw new SimulationInputError('A Goal Sensor can only aim a Kick ball Action.');
+      const goal = object(s.goalSensor, ['ownerMarkerId', 'id']);
+      goalSensor = {
+        ownerMarkerId: simulationId(goal.ownerMarkerId, 'Goal Sensor owner'),
+        id: token(goal.id, 'Goal Sensor ID', 64),
+      };
+    }
+    if (s.goalDirection !== undefined && (!goalSensor || (s.goalDirection !== 'towards' && s.goalDirection !== 'away'))) {
+      throw new SimulationInputError('Choose Towards or Away From and an available Goal Sensor.');
+    }
+    const goalDirection: SoccerGoalDirection = s.goalDirection === 'away' ? 'away' : 'towards';
     return { id, action: s.action as SimulationAction, actorMarkerId: token(s.actorMarkerId, 'Character marker'), targetMarkerId: token(s.targetMarkerId, 'target marker'), timeoutMs: s.timeoutMs as number, onFailure: s.onFailure,
-      ...(media?.success ? { multimedia: media.data } : {}) };
+      ...(media?.success ? { multimedia: media.data } : {}), ...(goalSensor ? { goalSensor, goalDirection } : {}) };
   });
   const observations = d.observations.map(value => {
     const s = object(value, ['id', 'kind', 'sensorGroupId', 'sensors']);

@@ -72,9 +72,14 @@ const projectReadMocks = {
   '../simulations/read-scope': readScope,
   '@/libraries/services/threed/scenarios/scenario-input': input,
 };
+const goalRequirements = load('src/libraries/services/threed/scenarios/scenario-goal-requirements.ts', {
+  '../physics/sensor-counter-core': { sensorMemberKey: ({ ownerMarkerId, id }) => ownerMarkerId + ':' + id },
+});
 const sequenceList = load('src/app/api/project/simulation-sequences/route.ts', {
   ...projectReadMocks,
   '../simulations/target-previews': targetPreviews,
+  '@/libraries/services/threed/simulations/simulation-input': { parseSimulationDefinition: value => value },
+  '@/libraries/services/threed/scenarios/scenario-goal-requirements': goalRequirements,
 });
 const catalog = load('src/app/api/project/simulations/route.ts', {
   ...projectReadMocks,
@@ -89,6 +94,7 @@ const catalog = load('src/app/api/project/simulations/route.ts', {
   '@/libraries/services/threed/physics/sensor-group-core': { SensorGroupInputError: class extends Error {} },
   '@/libraries/services/threed/physics/sensor-legacy-compat': {},
   '@/libraries/services/threed/physics/action-collision-core': {},
+  '@/libraries/services/threed/physics/soccer-goal-target': {},
   '@/libraries/services/threed/models/project-model-instance-core': {},
 });
 const request = (query = '') => ({ url: `http://localhost/api/threed/scenarios${query}`, json: async () => ({ ...valid, projectId: 15, threedId: 1, id: 9 }) });
@@ -174,7 +180,7 @@ async function run(method, query, responses) { queue = [...responses]; queries =
   ]);
   assert.deepEqual(data[1].members, [{ id: 12, name: 'Other kick', targetMarkerId: 'ball', targetName: 'Other ball' }]);
   assert.deepEqual(Object.keys(data[0]).sort(), ['id', 'members', 'name', 'parallelWithPrevious', 'simulationIds']);
-  assert.deepEqual(Object.keys(queries[1].args[0]).sort(), ['id', 'name', 'targetMarkerId', 'threedId']);
+  assert.deepEqual(Object.keys(queries[1].args[0]).sort(), ['definition', 'id', 'name', 'targetMarkerId', 'threedId']);
   assert.match(queries[1].args[0].targetMarkerId.strings.join(''), /'steps'->0->>'targetMarkerId'/);
   assert.deepEqual(Object.keys(queries[2].args[0]).sort(), ['id', 'name', 'threedId']);
   assert.equal(queries[2].innerJoin[0][0], schema.projectAssets);
@@ -188,6 +194,21 @@ async function run(method, query, responses) { queue = [...responses]; queries =
     ['threedScenarios.projectId', 21], ['threedScenarios.userId', 'owner'], ['threedScenarios.isActive', true],
     ['projectThreed.userId', 'owner'], ['projectThreed.isActive', true], ['threed.userId', 'owner'], ['threed.isActive', true],
   ]);
+  const observations = [{ id: 'goals', kind: 'sensor-group', sensorGroupId: 'group_1',
+    sensors: [{ ownerMarkerId: 31, id: 'home' }, { ownerMarkerId: 32, id: 'away' }] }];
+  const targeted = { id: 8, threedId: 1, name: 'First kick', targetMarkerId: 'ball',
+    definition: { steps: [{ action: 'kickBall', actorMarkerId: 'character' }], observations } };
+  queue = [[{ ...summary, simulationIds: [8, 8] }], [targeted], [{ id: 'ball', threedId: 1, name: 'Ball' }]];
+  queries = [];
+  const inspected = await sequenceList.GET(request('?projectId=21&scenarioId=9'));
+  const projected = JSON.parse(JSON.stringify(inspected.body.data[0]));
+  assert.deepEqual(projected.goalAssignments, [{ simulationId: 8, simulationName: 'First kick', actorMarkerId: 'character', observations }]);
+  assert(!Object.hasOwn(projected.members[0], 'definition'), 'Goal checks expose only needed observation references');
+  assert(queries[0].where[0][0].args.some(predicate => predicate.name === 'eq' && predicate.args[0] === 'threedScenarios.id' && predicate.args[1] === 9));
+  const checks = goalRequirements.checkScenarioGoalAssignments(projected.goalAssignments, 'group_1',
+    observations[0].sensors.map(sensor => ({ ...sensor, groupId: 'group_1', name: sensor.id })));
+  assert.equal(checks[0].complete, true);
+  assert.equal(goalRequirements.checkScenarioGoalAssignments(projected.goalAssignments, 'different_group', [])[0].complete, false);
   const catalogRequest = request('?projectId=21&includeTargets=1&threedId=1&offset=25');
   queue = [[
     { id: 7, name: 'Missing target', threedId: 1, targetMarkerId: 'missing-ball' },

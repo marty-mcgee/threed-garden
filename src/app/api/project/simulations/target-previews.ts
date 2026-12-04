@@ -13,7 +13,7 @@ export const simulationPreviewFields = {
 
 export type PreviewRow = { id: number; name: string; threedId: number; targetMarkerId: string };
 
-export async function withSceneTargetNames(rows: PreviewRow[], owner: string, projectId: number) {
+export async function withSceneTargetNames<Row extends PreviewRow>(rows: Row[], owner: string, projectId: number) {
   const targetIds = [...new Set(rows.map(simulation => simulation.targetMarkerId))];
   const modules = [...new Set(rows.map(simulation => simulation.threedId))];
   const markers = targetIds.length ? await db.select({

@@ -44,6 +44,8 @@ While the ownership migration is pending, the library and individual Guide reads
 
 ### Guide setup
 
+On December 4, 2026, the shared App database returned PostgreSQL `42703` for the missing `learn_guides.user_id` column during insert planning. The approved ownership migration assigned all 18 existing Guides to their recorded creators. The Learn service then saved the Soccer walkthrough as active, unpublished, private Guide #19. Its owner-scoped reader returned the full saved Markdown and the guest API returned 404. The migration is complete on this database. [v0.41.3 release record](../releases/v0.41.3.md)
+
 1. Review and manually apply [learn-guides.sql](sql/learn-guides.sql) once, before using the new API. It creates only the Learn table, constraints and indexes. Do not use a full `db:push` or rerun earlier Users scripts. If the table already exists, inspect its actual definition before taking further schema action.
 2. Install the declared dependencies with Node 24 and npm 11.6.2 using `npm ci`. The Developer controls the running App and any server restart.
 3. Sign in as an active Super Admin and open **Admin > Learn > All Guides** (`/admin/learn`). Choose **Import Starter Guides** and confirm the import.
@@ -116,7 +118,11 @@ The list applies search, publication/active filters and sorting before bounded p
 | Admin list/editor | `src/components/admin/learn`, mounted at `/admin/learn`, `/new`, `/[id]` |
 | Public reading and shared Markdown | `src/components/learn`, mounted under `/learn` |
 
-Editorial authorization reads the current User row; session role claims alone are insufficient. Mutations recheck authority inside their transaction, validate inputs and same-origin requests, and require a matching revision for existing-record writes. Slugs are unique. Errors do not expose database details.
+A Guide’s numeric ID identifies the editorial record. Its unique slug identifies the reader URL. The Guide DTOs derive their field types from the Drizzle record. Writes accept editorial fields and Category IDs. The service supplies the owner, creator, editor, timestamps and revision.
+
+Editorial authorization reads the current User row. Mutations recheck authority in their transaction, validate same-origin requests and require a matching revision for updates and deletes. An update requires `id`, `revision`, `title` and `slug`. Omitted optional fields retain their saved values. An explicit empty `categoryIds` array removes all assignments. Guide edits and Category assignments commit together.
+
+Editorial errors distinguish an occupied slug, a stale revision, a missing Learn schema prerequisite and general service unavailability. Known missing prerequisites can name their checked-in SQL file. Responses omit raw queries, database parameters and credentials.
 
 Public list responses contain summaries, not full bodies. Public detail responses omit editorial identifiers, revisions, attribution and flags. Publication filtering happens on the server, and responses use no-store caching. Markdown uses `react-markdown` with `remark-gfm`; raw HTML is disabled and unsafe URL protocols are rejected. Do not add raw HTML execution to support a guide.
 

@@ -1,20 +1,46 @@
 import { InputValidationError } from '@/libraries/utils/input-validation';
+import { databaseFailure } from './database-failure';
 import { LearnError } from './input';
 
 export const learnResponse = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
 export const learnUnauthorized = () => learnResponse({ success: false, error: 'Sign in required.' }, 401);
-function duplicateSlug(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  if ('code' in error && error.code === '23505') return true;
-  return 'cause' in error && error.cause !== error && duplicateSlug(error.cause);
+
+function schemaPrerequisite(failure: NonNullable<ReturnType<typeof databaseFailure>>) {
+  const message = typeof failure.message === 'string' ? failure.message : '';
+  if (failure.code === '42P01') {
+    if (/^relation "(?:public\.)?learn_guide_category_assignments" does not exist$/.test(message)) return 'learn-guide-category-assignments.sql';
+    if (/^relation "(?:public\.)?learn_categories" does not exist$/.test(message)) return 'learn-categories.sql';
+    if (/^relation "(?:public\.)?learn_guides" does not exist$/.test(message)) return 'learn-guides.sql';
+  }
+  if (failure.code === '42703') {
+    if (/^column "(?:user_id|is_public)" of relation "learn_guides" does not exist$/.test(message) ||
+        /^column "?learn_guides"?\."?(?:user_id|is_public)"? does not exist$/.test(message)) {
+      return message.includes('user_id') ? 'learn-guides-owner.sql' : 'learn-guides-is-public.sql';
+    }
+  }
 }
-export function learnFailure(error: unknown, record: 'guide' | 'Category' = 'guide') {
-  if (error instanceof LearnError) return learnResponse({ success: false, error: error.message }, error.status);
+
+export function learnFailure(error: unknown, record: 'guide' | 'Category' = 'guide', editorial = false) {
+  if (error instanceof LearnError) {
+    return learnResponse({ success: false, error: error.message, ...(error.code ? { code: error.code } : {}) }, error.status);
+  }
   if (error instanceof InputValidationError || error instanceof SyntaxError) return learnResponse({ success: false, error: `Invalid Learn ${record} request.` }, 400);
-  if (duplicateSlug(error)) return learnResponse({ success: false, error: `A Learn ${record} already uses this slug.` }, 409);
+  const failure = databaseFailure(error);
+  const slugConstraint = record === 'guide' ? 'learn_guides_slug_unique' : 'learn_categories_slug_unique';
+  if (failure?.code === '23505' && failure.constraint === slugConstraint) {
+    return learnResponse({ success: false, error: `A Learn ${record} already uses this slug.`, code: 'LEARN_SLUG_CONFLICT' }, 409);
+  }
   const records = record === 'Category' ? 'Categories' : 'guides';
-  return learnResponse({ success: false, error: `Learn ${records} are unavailable. Check the Learn schema prerequisite, then retry.` }, 503);
+  if (editorial && (failure?.code === '42P01' || failure?.code === '42703')) {
+    const prerequisite = schemaPrerequisite(failure);
+    const error = prerequisite
+      ? `Learn ${records} require the ${prerequisite} schema prerequisite on this database.`
+      : `The database schema required by Learn ${records} is incomplete. Check the approved Learn schema for this environment.`;
+    return learnResponse({ success: false, error, code: 'LEARN_SCHEMA_INCOMPLETE' }, 503);
+  }
+  return learnResponse({ success: false, error: `Learn ${records} are temporarily unavailable. Please retry.`, code: 'LEARN_UNAVAILABLE' }, 503);
 }
+
 export function requireLearnOrigin(request: Request) {
   if (request.headers.get('origin') !== new URL(request.url).origin) throw new LearnError(403, 'Invalid request origin.');
 }

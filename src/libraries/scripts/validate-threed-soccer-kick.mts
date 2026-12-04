@@ -54,6 +54,11 @@ for (const invalid of [
 
 const actor = { x: -2, y: 0.5, z: 0 };
 const ballPosition = { x: 0, y: 0.5, z: 0 };
+const aim = { actor, ball: ballPosition, velocity: { x: 0, y: 0, z: 0 }, mass: 1, goal: { x: 0, y: 2, z: 4 } };
+assert.deepEqual(planSoccerKickImpulse({ ...aim, goalDirection: 'towards' }), { x: 0, y: 0, z: 10 });
+const away = planSoccerKickImpulse({ ...aim, goalDirection: 'away' });
+assert(away?.z === -10 && away.x === 0 && away.y === 0);
+assert.equal(planSoccerKickImpulse({ ...aim, goal: ballPosition }), null, 'An overlapping Sensor has no planar direction');
 assert(soccerKickInRange(actor, ballPosition));
 assert(!soccerKickInRange({ x: -5, y: 0.5, z: 0 }, ballPosition));
 assert(!soccerKickInRange({ x: -2, y: 3, z: 0 }, ballPosition));

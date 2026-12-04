@@ -2,6 +2,8 @@
 
 A **Simulation** runs its saved Actions and records their outcomes. Use **Run Simulation** for a single definition. To play several Simulations in order, choose **New Scenario** in the Scene or open a saved Scenario, then use **Run Scenario**. See the [Scenario guide](threed-scenarios.md#run-an-unsaved-scenario).
 
+For a worked example, follow [How to set up Soccer Scenarios and Simulations](soccer-scenarios-and-simulations.md).
+
 ## Prepare a definition
 
 ![A saved Scenario plays its Simulations in order. Each Simulation runs Actions and produces a Result.](../../public/learn/illustrations/scenarios-simulations.svg)

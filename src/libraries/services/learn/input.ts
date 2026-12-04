@@ -1,8 +1,8 @@
 import { InputValidationError, readArray, readBoolean, readGuid, readInteger, readStrictObject, readString } from '@/libraries/utils/input-validation';
-import { LEARN_CATEGORY_DESCRIPTION_LIMIT, LEARN_CATEGORY_NAME_LIMIT, LEARN_CONTENT_LIMIT, LEARN_GUIDE_CATEGORY_LIMIT, LEARN_SEARCH_LIMIT, LEARN_SLUG_LIMIT, LEARN_SUMMARY_LIMIT, LEARN_TITLE_LIMIT, learnGuideSorts, type LearnCategoryInput, type LearnGuideInput, type LearnGuideSort } from './contracts';
+import { LEARN_CATEGORY_DESCRIPTION_LIMIT, LEARN_CATEGORY_NAME_LIMIT, LEARN_CONTENT_LIMIT, LEARN_GUIDE_CATEGORY_LIMIT, LEARN_SEARCH_LIMIT, LEARN_SLUG_LIMIT, LEARN_SUMMARY_LIMIT, LEARN_TITLE_LIMIT, learnGuideSorts, type LearnCategoryInput, type LearnGuideInput, type LearnGuideSort, type LearnGuideUpdate } from './contracts';
 
 export class LearnError extends Error {
-  constructor(public readonly status: number, message: string) { super(message); }
+  constructor(public readonly status: number, message: string, public readonly code?: string) { super(message); }
 }
 
 const guideFields = [
@@ -29,28 +29,34 @@ export function parseLearnSlug(value: unknown): string {
   return slug;
 }
 
-function guideInput(input: Record<string, unknown>): LearnGuideInput {
+function guideInput(input: Record<string, unknown>): Omit<LearnGuideUpdate, 'id' | 'revision'> {
   return {
     title: readString(input.title, 1, LEARN_TITLE_LIMIT, true),
     slug: parseLearnSlug(input.slug),
-    summary: input.summary === undefined ? '' : readString(input.summary, 0, LEARN_SUMMARY_LIMIT, true),
-    content: input.content === undefined ? '' : readString(input.content, 0, LEARN_CONTENT_LIMIT),
-    sortOrder: input.sortOrder === undefined ? 0 : readInteger(input.sortOrder, -10000, 10000),
-    isActive: input.isActive === undefined ? true : readBoolean(input.isActive),
-    isPublished: input.isPublished === undefined ? false : readBoolean(input.isPublished),
+    ...(input.summary === undefined ? {} : { summary: readString(input.summary, 0, LEARN_SUMMARY_LIMIT, true) }),
+    ...(input.content === undefined ? {} : { content: readString(input.content, 0, LEARN_CONTENT_LIMIT) }),
+    ...(input.sortOrder === undefined ? {} : { sortOrder: readInteger(input.sortOrder, -10000, 10000) }),
+    ...(input.isActive === undefined ? {} : { isActive: readBoolean(input.isActive) }),
+    ...(input.isPublished === undefined ? {} : { isPublished: readBoolean(input.isPublished) }),
     ...(input.isPublic === undefined ? {} : { isPublic: readBoolean(input.isPublic) }),
     ...(input.categoryIds === undefined ? {} : { categoryIds: parseLearnCategoryIds(input.categoryIds) }),
   };
 }
 
 export function parseLearnGuideInput(value: unknown): LearnGuideInput {
-  return { isPublic: true, ...guideInput(readStrictObject(value, guideFields)) };
+  const fields = guideInput(readStrictObject(value, guideFields));
+  return {
+    summary: '',
+    content: '',
+    sortOrder: 0,
+    isActive: true,
+    isPublished: false,
+    isPublic: true,
+    ...fields,
+  };
 }
 
-export function parseLearnGuideUpdate(value: unknown): LearnGuideInput & {
-  id: number;
-  revision: string;
-} {
+export function parseLearnGuideUpdate(value: unknown): LearnGuideUpdate {
   const input = readStrictObject(value, [
     ...guideFields,
     'id',

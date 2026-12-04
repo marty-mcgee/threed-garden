@@ -157,6 +157,7 @@ import { SensorContactTracker } from '@/libraries/services/threed/physics/sensor
 import { restoreProjectSensorState } from '@/libraries/services/threed/physics/sensor-snapshot-core';
 import { reduceSensorCounterEvent, reconcileSensorCounters, resetSensorCounts, sensorMemberKey, type SensorMember } from '@/libraries/services/threed/physics/sensor-counter-core';
 import { readModelVolumeSensor } from '@/libraries/services/threed/physics/sensor-legacy-compat';
+import { findSceneSoccerGoal, soccerGoalColliderName } from '@/libraries/services/threed/physics/soccer-goal-target';
 import { readPhysicsSensorCuboids, type PhysicsSensorCuboid } from '@/libraries/services/threed/physics/sensor-cuboid-core';
 import { useSensorGroups } from '@/components/threed/physics/SensorGroupsWorkspace';
 import {
@@ -938,9 +939,18 @@ function SceneMarkerRigidBody({
           }
         }
       }
+      let goal: { x: number; y: number; z: number } | undefined;
+      if (kick.goalSensor) {
+        const name = soccerGoalColliderName(kick.goalSensor);
+        for (const { object, collider } of colliderStates.values()) {
+          if (object.name !== name || !collider.isEnabled() || !collider.isSensor()) continue;
+          goal = collider.translation();
+          break;
+        }
+      }
       const impulse = sceneEnabled && soccerKickTarget?.markerId === kick.ballMarkerId
         && soccerKickTarget.projectId === kick.projectId
-        && body?.isDynamic() && body.isEnabled() && kickSphere
+        && body?.isDynamic() && body.isEnabled() && kickSphere && (!kick.goalSensor || goal)
         // Explicit placement takes precedence over an impulse queued for the
         // previous position, including placement consumed earlier this step.
         && !placement && !pendingTransformRef.current && actorPosition
@@ -949,11 +959,15 @@ function SceneMarkerRigidBody({
           ball: kickSphere.translation(),
           velocity: body.linvel(),
           mass: body.mass(),
+          goal,
+          goalDirection: kick.goalDirection,
         }) : null;
       if (impulse && body) body.applyImpulse(impulse, true);
       window.dispatchEvent(new CustomEvent<SoccerKickResult>(THREED_SOCCER_KICK_RESULT_EVENT, {
         detail: { requestId: kick.requestId, projectId: kick.projectId,
-          ballMarkerId: kick.ballMarkerId, applied: Boolean(impulse), ...(kick.collision ? { closestGap: 0 } : {}) },
+          ballMarkerId: kick.ballMarkerId, applied: Boolean(impulse),
+          ...(kick.goalSensor && !goal && { reason: 'goal-unavailable' }),
+          ...(kick.collision ? { closestGap: 0 } : {}) },
       }));
     }
     const pending = pendingTransformRef.current;
@@ -2860,6 +2874,7 @@ export function ThreeDScene({
     const actor = context.groupActors?.find(item => item.markerId === request.characterMarkerId);
     if (request.timing === 'contact') {
       if (!pendingSoccerKickRef.current.has(request.requestId)) return null;
+      if (request.goalSensor && !findSceneSoccerGoal(request.goalSensor, context.sceneMarkers, context.activeLayers, context.visibleMarkerIds)) return null;
       return findSoccerKickParticipants({ request, projectId: context.projectId,
         controlledCharacterId: actor?.characterId ?? (context.groupActors?.length ? null : context.controlledCharacterId),
         target: actor?.target ?? context.actionTarget,

@@ -107,4 +107,22 @@ const observation = copySimulationDefinition(definition, new Map([[27, 103]])).o
 assert.deepEqual(observation.sensors, [{ ownerMarkerId: 103, id: 'goal' }]);
 assert.equal(definition.observations[0].sensors?.[0].ownerMarkerId, 27);
 assert.throws(() => copySimulationDefinition(definition, new Map()), /Simulation Sensor owner/);
+const aimed: SimulationDefinition = {
+  ...definition,
+  steps: [{
+    id: 'kick',
+    action: 'kickBall',
+    actorMarkerId: 'character',
+    targetMarkerId: 'ball',
+    timeoutMs: 30000,
+    onFailure: 'stop',
+    goalSensor: { ownerMarkerId: 27, id: 'goal' },
+    goalDirection: 'away',
+  }],
+};
+const copiedKick = copySimulationDefinition(aimed, new Map([[27, 103]])).steps[0];
+assert.deepEqual(copiedKick.goalSensor, { ownerMarkerId: 103, id: 'goal' });
+assert.equal(copiedKick.goalDirection, 'away');
+assert.equal(aimed.steps[0].goalSensor?.ownerMarkerId, 27);
+assert.throws(() => copySimulationDefinition(aimed, new Map()), /Simulation Goal Sensor owner/);
 console.log('PASS: Project copy preserves stable IDs and remaps Scenario, Module, Ground Map, Sensor and workspace references.');

@@ -13,5 +13,5 @@ export async function POST(request: Request) {
     exactLearnQuery(new URL(request.url).searchParams, []);
     parseLearnImport(await readLearnBody(request));
     return learnResponse({ success: true, data: await service.importStarters(session.user.id) });
-  } catch (error) { return learnFailure(error); }
+  } catch (error) { return learnFailure(error, 'guide', true); }
 }

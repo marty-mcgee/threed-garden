@@ -10,18 +10,19 @@ const pg = require('drizzle-orm/pg-core');
 const { drizzle } = require('drizzle-orm/pg-proxy');
 const { generateDrizzleJson, generateMigration } = require('drizzle-kit/api');
 
-function load(file, modules = {}) {
+function load(file, modules = {}, globals = {}) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: {
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
-  } }).outputText, { exports, Buffer, URL, URLSearchParams, Request, Response, TextEncoder,
+  } }).outputText, { exports, Buffer, URL, URLSearchParams, Request, Response, TextEncoder, ...globals,
     require: name => name === '@/libraries/utils/input-validation' ? require('../utils/input-validation.ts') : name in modules ? modules[name] : require(name) });
   return exports;
 }
 const plain = value => JSON.parse(JSON.stringify(value));
 const contracts = load('src/libraries/services/learn/contracts.ts');
 const input = load('src/libraries/services/learn/input.ts', { './contracts': contracts });
-const http = load('src/libraries/services/learn/http.ts', { './input': input });
+const diagnostics = load('src/libraries/services/learn/database-failure.ts');
+const http = load('src/libraries/services/learn/http.ts', { './input': input, './database-failure': diagnostics });
 const User = pg.pgTable('user', { id: pg.text('id').primaryKey(), role: pg.text('role'), isActive: pg.boolean('is_active'), isDeleted: pg.boolean('is_deleted') });
 const schema = load('src/libraries/schema/learn/index.ts', { '../auth': { User } });
 const table = schema.learnGuides;
@@ -208,7 +209,13 @@ const connection = drizzle(async (sql, params) => {
     if (failAssignmentWrite && /^insert into "learn_guide_category_assignments"/i.test(sql)) throw new Error('assignment write failed');
     return { rows };
   } catch (error) {
-    if (/UNIQUE constraint failed/.test(error.message)) throw Object.assign(new Error('private duplicate details'), { code: '23505' });
+    if (/UNIQUE constraint failed/.test(error.message)) {
+      const constraint = {
+        'learn_guides.slug': 'learn_guides_slug_unique',
+        'learn_categories.slug': 'learn_categories_slug_unique',
+      }[error.message.split(': ')[1]];
+      throw Object.assign(new Error('private duplicate details'), { code: '23505', constraint });
+    }
     if (error.message === 'no such column: learn_guides.user_id') {
       throw Object.assign(new Error('column learn_guides.user_id does not exist'), { code: '42703' });
     }
@@ -227,10 +234,11 @@ const database = {
     transactionQueue = run.catch(() => {}); return run;
   },
 };
+const createDiagnostics = [];
 const serviceModule = load('src/libraries/services/learn/service.ts', {
   'server-only': {}, '@/libraries/schema/auth': { User }, '@/libraries/schema/learn': schema,
-  '@/libraries/data/learn/starter-guides': starters, './input': input,
-});
+  '@/libraries/data/learn/starter-guides': starters, './input': input, './database-failure': diagnostics,
+}, { console: { error: (...args) => createDiagnostics.push(plain(args)) } });
 const service = serviceModule.learnGuideService(database);
 const categoryModule = load('src/libraries/services/learn/categories.ts', {
   'server-only': {}, '@/libraries/schema/learn': schema, './input': input, './service': serviceModule,
@@ -343,7 +351,28 @@ const statusError = status => error => error instanceof input.LearnError && erro
   await assert.rejects(() => service.remove('editor-a', first.id, second.revision), statusError(409));
   assert.deepEqual(plain(allRows()), snapshot);
   response = await editorial.POST(request('POST', '', { ...draft, slug: first.slug })); assert.equal(response.status, 409);
-  assert(!JSON.stringify(await response.json()).includes('private duplicate'));
+  const slugConflict = await response.json();
+  assert.equal(slugConflict.code, 'LEARN_SLUG_CONFLICT');
+  assert(!JSON.stringify(slugConflict).includes('private duplicate'));
+  assert.deepEqual(createDiagnostics, [], 'Expected access errors and occupied slugs do not log private drafts');
+  failAfterWrite = true;
+  const failedCreate = await editorial.POST(request('POST', '', { ...draft, slug: 'rolled-back-insert' }));
+  failAfterWrite = false;
+  assert.equal(failedCreate.status, 503);
+  assert.deepEqual(createDiagnostics.pop(), ['Learn Guide create failed', {
+    operation: 'insert guide', sqlState: null, primaryKeyConflict: false,
+  }]);
+  assert.deepEqual(plain(allRows()), snapshot);
+  const primaryKeyConflict = http.learnFailure({ code: '23505', constraint: 'learn_guides_pkey' }, 'guide', true);
+  assert.equal(primaryKeyConflict.status, 503);
+  assert.equal((await primaryKeyConflict.json()).code, 'LEARN_UNAVAILABLE');
+  const missingOwner = { cause: { code: '42703', message: 'column "user_id" of relation "learn_guides" does not exist' } };
+  const missingOwnerResponse = await http.learnFailure(missingOwner, 'guide', true).json();
+  assert.equal(missingOwnerResponse.code, 'LEARN_SCHEMA_INCOMPLETE');
+  assert.match(missingOwnerResponse.error, /learn-guides-owner\.sql/);
+  assert.doesNotMatch((await http.learnFailure(missingOwner).json()).error, /user_id|\.sql/);
+  const missingCategoryLink = { cause: { code: '42P01', message: 'relation "public.learn_guide_category_assignments" does not exist' } };
+  assert.match((await http.learnFailure(missingCategoryLink, 'guide', true).json()).error, /learn-guide-category-assignments\.sql/);
 
   session = null; queries = [];
   response = await publicList.GET(request('GET', 'limit=1&sort=sortOrder'));
@@ -511,5 +540,24 @@ const statusError = status => error => error instanceof input.LearnError && erro
   assert.equal((await categoryPage('desc', 1)).data[0].id, firstByCategory.id);
   assert.equal((await categoryPage('asc', 2)).data[0].categories.length, 0);
   assert.equal((await categoryPage('desc', 2)).data[0].categories.length, 0, 'Guides with no assigned Categories sort last in either direction');
+
+  const partialDraft = await service.create('editor-a', {
+    title: 'Keep omitted fields', slug: 'keep-omitted-fields', summary: 'Summary', content: 'Existing Markdown',
+    sortOrder: 17, isActive: false, isPublished: true, isPublic: false, categoryIds: [parent.id],
+  });
+  const editTitle = request('PUT', '', {
+    id: partialDraft.id, revision: partialDraft.revision, title: 'Renamed guide', slug: partialDraft.slug,
+  });
+  response = await editorial.PUT(editTitle);
+  assert.equal(response.status, 200);
+  const edited = (await response.json()).data;
+  assert.notEqual(edited.revision, partialDraft.revision);
+  assert.deepEqual(edited, { ...plain(partialDraft), title: 'Renamed guide', revision: edited.revision, updatedAt: edited.updatedAt });
+  assert.deepEqual((await (await editorial.GET(request('GET', `id=${edited.id}`))).json()).data, edited);
+  const staleDelete = await editorial.DELETE(request('DELETE', `id=${edited.id}&revision=${partialDraft.revision}`));
+  assert.equal(staleDelete.status, 409);
+  assert.equal((await staleDelete.json()).code, 'LEARN_REVISION_CONFLICT');
+  assert.equal((await editorial.DELETE(request('DELETE', `id=${edited.id}&revision=${edited.revision}`))).status, 200);
+  assert.equal((await editorial.GET(request('GET', `id=${edited.id}`))).status, 404);
   console.log('PASS Learn backend: Guide visibility migration and public access, Category sorting across pages, revisions, assignments, cascades and atomic rollback (offline persistence).');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => memory.close());

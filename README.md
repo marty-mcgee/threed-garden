@@ -335,6 +335,8 @@ A **Scenario** groups saved Simulations in playback order. Each **Simulation** d
 
 **Goal tracking is optional.** A kick registers on foot contact. To count goals, select the stationary Soccer Field in **Project Assets** and place a Sensor across each goal mouth. On both Sensors, choose **Count Entries**, **Detect → Movable balls** and the same Sensor Group, then **Save Sensor**. Select the group under **Field and goal tracking** and open the field guide. Roll the ball into each goal to test its counter.
 
+To aim a kick, select a **Goal Sensor** on the Simulation’s **Kick ball** Action and choose **Towards** or **Away From**. To track both goals, assign two ball-entry counters to each Character’s Simulation. The Scenario’s **Character Goal Sensors** list shows which assignments still need attention. [Project 21 walkthrough](docs/help/soccer-scenarios-and-simulations.md)
+
 [Scenario setup and replay](docs/help/threed-scenarios.md) · [Supported Actions and Results](docs/help/threed-simulations.md)
 
 **Developer references** · [Simulation execution](docs/developers/THREED_SIMULATIONS.md) · [Physics and Sensors](docs/developers/THREED_PHYSICS_SENSORS.md)
