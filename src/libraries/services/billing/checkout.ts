@@ -1,0 +1,81 @@
+import 'server-only';
+import Stripe from 'stripe';
+import { and, eq } from 'drizzle-orm';
+import { db } from '@/libraries/db/client';
+import { billing, billingStripeCustomers } from '@/libraries/schema/billing';
+import { stripeCustomerConfig } from './stripe-config';
+import { readStripeLiveMode } from './stripe-mode';
+import { ensureOwnCustomer } from './stripe-customers';
+
+export async function checkoutContext() {
+  const config = stripeCustomerConfig(await db.transaction(readStripeLiveMode));
+  if (!config) throw new Error('Billing configuration unavailable');
+  const stripe = new Stripe(config.secretKey, { timeout: 10000, maxNetworkRetries: 1 });
+  if ((await stripe.accounts.retrieve(null)).id !== config.scope.accountId) throw new Error('Billing account mismatch');
+  return { stripe, scope: config.scope };
+}
+
+type Context = Awaited<ReturnType<typeof checkoutContext>>;
+
+function offer(price: Stripe.Price) {
+  const product = price.product;
+  if (!price.active || !price.recurring || price.recurring.usage_type !== 'licensed' ||
+      price.billing_scheme !== 'per_unit' || price.transform_quantity || price.currency !== 'usd' ||
+      price.unit_amount === null || typeof product === 'string' || product.deleted || !product.active) return null;
+  return { id: price.id, name: product.name, description: product.description, amount: price.unit_amount,
+    interval: price.recurring.interval, count: price.recurring.interval_count };
+}
+
+export async function currentOffers({ stripe }: Context) {
+  const offers = [];
+  for await (const price of stripe.prices.list({ active: true, type: 'recurring', limit: 100, expand: ['data.product'] })) {
+    const row = offer(price);
+    if (row) offers.push(row);
+  }
+  return offers.sort((a,b) => a.name.localeCompare(b.name) || a.amount - b.amount);
+}
+
+export async function ownCustomer({ scope }: Context, userId: string) {
+  const [row] = await db.select({ customer: billingStripeCustomers.customerId }).from(billing)
+    .innerJoin(billingStripeCustomers, eq(billingStripeCustomers.billingId, billing.id))
+    .where(and(eq(billing.userId, userId), eq(billingStripeCustomers.stripeAccountId, scope.accountId),
+      eq(billingStripeCustomers.liveMode, scope.liveMode)));
+  return row?.customer ?? null;
+}
+
+export async function currentSubscription(stripe: Stripe, customer: string) {
+  for await (const sub of stripe.subscriptions.list({ customer, status: 'all', limit: 100, expand: ['data.items.data.price.product'] })) {
+    if (sub.status !== 'canceled' && sub.status !== 'incomplete_expired') {
+      const product = sub.items.data[0]?.price.product;
+      return { status: sub.status, name: product && typeof product !== 'string' && !product.deleted ? product.name : 'Subscription' };
+    }
+  }
+  return null;
+}
+
+export async function checkoutURL(userId: string, priceId: string, environment: string) {
+  const { stripe, scope } = await checkoutContext();
+  if (environment !== (scope.liveMode ? 'live' : 'test')) return '/plans?notice=changed';
+  const price = await stripe.prices.retrieve(priceId, { expand: ['product'] });
+  if (!offer(price)) return '/plans?notice=changed';
+  const origin = process.env.STRIPE_CHECKOUT_RETURN_ORIGIN ||
+    (process.env.VERCEL_ENV === 'production' ? 'https://threedgarden.com' : process.env.AUTH_URL || process.env.NEXTAUTH_URL);
+  const base = new URL(origin || '').origin;
+  if (scope.liveMode && !base.startsWith('https://')) throw new Error('HTTPS return URL required');
+  const { customerId } = await ensureOwnCustomer(userId, scope);
+  if (await currentSubscription(stripe, customerId)) return '/plans';
+  let previousSession = 'first';
+  for await (const session of stripe.checkout.sessions.list({ customer: customerId, limit: 100 })) {
+    if (session.mode !== 'subscription' || session.client_reference_id !== userId) continue;
+    if (session.status !== 'open') { previousSession = session.id; break; }
+    if (session.metadata?.price === priceId && session.url) return session.url;
+    return '/plans?notice=open';
+  }
+  const session = await stripe.checkout.sessions.create({
+    mode: 'subscription', customer: customerId, client_reference_id: userId, metadata: { price: priceId },
+    line_items: [{ price: priceId, quantity: 1 }],
+    success_url: base + '/plans?session_id={CHECKOUT_SESSION_ID}', cancel_url: base + '/plans?notice=cancelled',
+  }, { idempotencyKey: 'threed-checkout-' + customerId + '-' + previousSession });
+  if (!session.url) throw new Error('Checkout unavailable');
+  return session.url;
+}

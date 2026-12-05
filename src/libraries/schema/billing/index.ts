@@ -48,3 +48,11 @@ export const billingScenarioRuns = pgTable('billing_scenario_runs', {
   check('billing_scenario_runs_lifecycle', sql`(${table.status} = 'open' and ${table.endedAt} is null) or (${table.status} in ('completed','failed','cancelled') and ${table.endedAt} is not null)`),
 ]);
 
+
+export const billingCheckoutReceipts = pgTable('billing_checkout_receipts', {
+  sessionId: text('session_id').primaryKey(),
+  customerLink: uuid('customer_link').notNull().references(() => billingStripeCustomers.requestId, { onDelete: 'cascade' }),
+  subscriptionId: text('subscription_id').notNull(),
+  paymentStatus: text('payment_status').notNull(),
+  eventCreated: integer('event_created').notNull(),
+});

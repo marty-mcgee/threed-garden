@@ -17,18 +17,35 @@ export async function createBillingCustomer(actorId: string, body: unknown) {
   const id = readInteger(input.id, 1, 2147483647);
   const ownerId = readString(input.userId, 1, 256);
 
+  return linkCustomer(ownerId, id, input, actorId);
+}
+
+export async function ensureOwnCustomer(ownerId: string, scope: { accountId: string; liveMode: boolean }) {
+  return linkCustomer(ownerId, undefined, scope);
+}
+
+async function linkCustomer(ownerId: string, billingId: number | undefined, input: { accountId?: unknown; liveMode?: unknown }, actorId?: string) {
   // Freeze the request before contacting Stripe so double-clicks, profile edits and retries use the same parameters.
   const { link, config } = await db.transaction(async tx => {
-    await lockUsersAdmin(tx, actorId);
+    if (actorId) await lockUsersAdmin(tx, actorId);
     const liveMode = await readStripeLiveMode(tx);
     if (liveMode !== input.liveMode) throw new UserAdminError(409, 'The Stripe mode changed. Refresh Billing before creating a Customer.');
     const config = stripeCustomerConfig(liveMode);
     if (!config) throw new UserAdminError(503, 'Configure the server Stripe key and account ID for the selected mode.');
     const { scope } = config;
     if (scope.accountId !== input.accountId) throw new UserAdminError(409, 'The Stripe account changed. Refresh Billing before creating a Customer.');
+    let id = billingId;
+    if (id === undefined) {
+      const [user] = await tx.select({ id: User.id }).from(User)
+        .where(and(eq(User.id, ownerId), eq(User.isActive, true), eq(User.isDeleted, false))).for('update');
+      if (!user) throw new UserAdminError(403, 'An active account is required.');
+      await tx.insert(billing).values({ userId: ownerId }).onConflictDoNothing();
+      const [account] = await tx.select({ id: billing.id }).from(billing).where(eq(billing.userId, ownerId));
+      id = account.id;
+    }
     const [owner] = await tx.select({ name: User.name, email: User.email }).from(billing)
       .innerJoin(User, eq(User.id, billing.userId))
-      .where(and(eq(billing.id, id), eq(billing.userId, ownerId), eq(User.isDeleted, false))).for('share');
+      .where(and(eq(billing.id, id), eq(billing.userId, ownerId), eq(User.isDeleted, false))).for('update');
     if (!owner) throw new UserAdminError(409, 'The Paid Account or its owner changed. Refresh Billing.');
     const where = and(eq(links.billingId, id), eq(links.stripeAccountId, scope.accountId), eq(links.liveMode, scope.liveMode));
     const [existing] = await tx.select().from(links).where(where);
@@ -59,7 +76,7 @@ export async function createBillingCustomer(actorId: string, body: unknown) {
       email: link.ownerEmail,
       ...(link.ownerName ? { name: link.ownerName } : {}),
       metadata: {
-        threed_billing_id: String(id),
+        threed_billing_id: String(link.billingId),
         threed_user_id: ownerId,
         threed_request_id: link.requestId,
       },
@@ -73,7 +90,7 @@ export async function createBillingCustomer(actorId: string, body: unknown) {
     customer = found.data[0];
   }
   if (customer.livemode !== scope.liveMode || customer.metadata.threed_request_id !== link.requestId ||
-      customer.metadata.threed_user_id !== ownerId || customer.metadata.threed_billing_id !== String(id)) {
+      customer.metadata.threed_user_id !== ownerId || customer.metadata.threed_billing_id !== String(link.billingId)) {
     throw new UserAdminError(409, 'Stripe Customer details do not match this Paid Account.');
   }
   const saved = await db.update(links).set({ customerId: customer.id })

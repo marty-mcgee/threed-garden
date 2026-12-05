@@ -31,6 +31,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
           Personal preferences
         </Link>
       </header>
+      <Link href="/plans" className="mr-5 inline-block text-sm font-medium underline">Plans and subscription</Link>
       <Link href="/dashboard/billing" className="inline-block text-sm font-medium underline">Billing reports</Link>
       <section aria-labelledby="saved-work" className="space-y-3">
         <h2 id="saved-work" className="font-semibold">My saved work</h2>

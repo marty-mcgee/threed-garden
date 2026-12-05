@@ -1,6 +1,6 @@
 # ThreeD Garden release history
 
-Marty confirmed [v0.41.3](v0.41.3.md#production-status) in Production on December 4, 2026.
+GitHub confirmed [v0.42.0](v0.42.0.md) in Production on December 5, 2026.
 
 Version-specific scope, checks, acceptance and production confirmations live in the corresponding release file. Preparation is not deployment; follow the evidence recorded in each file. [Current version/status](../../CONTEXT.md) is maintained separately from this index.
 
@@ -8,7 +8,9 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 ## Release records
 
-- [v0.42.0 - User Usage and Account Settings](v0.42.0.md)
+- [v0.42.1 - Public Plans and Stripe Subscription Checkout](v0.42.1.md)
+
+- [v0.42.0 - Billing, Plans, User Usage and Account Settings](v0.42.0.md) — Production confirmed December 5, 2026.
 
 - [v0.41.3 - ThreeD Goal Sensors and Learn Guide Ownership](v0.41.3.md)
 

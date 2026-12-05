@@ -294,6 +294,64 @@ async function verify(pg) {
   assert.equal((await pg.query('SELECT count(*) AS n FROM "user"')).rows[0].n, 59);
   await pg.exec("UPDATE \"user\" SET role='admin' WHERE id='root'");
   await call('DELETE', 403, {selection: [{id: 53, userId: 'a'}]});
+  await pg.exec(fs.readFileSync('docs/developers/sql/billing-checkout-receipts.sql', 'utf8'));
+  await assert.rejects(customerService.ensureOwnCustomer('disabled', scope));
+  const stripe = new Stripe('sk_test_fixture');
+  const checkout = load('src/libraries/services/billing/checkout.ts', {
+    ...mocks, './stripe-customers': sdkService,
+  });
+  const ctx = { stripe, scope };
+  assert.equal(await checkout.ownCustomer(ctx, 'c'), 'cus_transport');
+  assert.notEqual(await checkout.ownCustomer(ctx, 'a'), 'cus_transport');
+  const rate = { id: 'price_month', active: true, currency: 'usd', unit_amount: 1200, billing_scheme: 'per_unit',
+    recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' }, product: { active: true, name: 'Garden' } };
+  let openSession;
+  let subscribed = false;
+  class CheckoutStripe {
+    accounts = { retrieve: async () => ({ id: scope.accountId }) };
+    prices = { retrieve: async () => rate, list: async function*() { yield rate; yield { ...rate, active: false }; } };
+    subscriptions = { list: async function*() { if (subscribed) yield { status: 'active', items: { data: [{ price: rate }] } }; } };
+    checkout = { sessions: {
+      list: async function*() { if (openSession) yield openSession; },
+      create: async (params, opts) => {
+        assert.equal(params.customer, 'cus_transport');
+        assert.equal(params.client_reference_id, 'c');
+        assert.deepEqual(params.line_items, [{ price: 'price_month', quantity: 1 }]);
+        assert.match(params.success_url, /\/plans\?session_id=\{CHECKOUT_SESSION_ID\}$/);
+        assert.match(opts.idempotencyKey, /^threed-checkout-/);
+        openSession = { ...params, status: 'open', url: 'https://checkout.stripe.test/example' };
+        return openSession;
+      },
+    } };
+  }
+  const flow = load('src/libraries/services/billing/checkout.ts', { ...mocks, stripe: CheckoutStripe, './stripe-customers': sdkService });
+  process.env.AUTH_URL = 'https://fixture.example';
+  assert.equal((await flow.currentOffers(await flow.checkoutContext())).length, 1);
+  assert.equal(await flow.checkoutURL('c', rate.id, 'live'), '/plans?notice=changed');
+  assert.equal(await flow.checkoutURL('c', rate.id, 'test'), 'https://checkout.stripe.test/example');
+  assert.equal(await flow.checkoutURL('c', rate.id, 'test'), openSession.url);
+  subscribed = true;
+  assert.equal(await flow.checkoutURL('c', rate.id, 'test'), '/plans');
+  process.env.STRIPE_TEST_WEBHOOK_SECRET = 'whsec_fixture';
+  const webhook = load('src/app/api/billing/webhook/route.ts', {
+    ...mocks, '@/libraries/services/billing/stripe-config': config,
+  });
+  async function notify(owner, type, status, created, secret = 'whsec_fixture') {
+    const payload = JSON.stringify({ id: 'evt_fixture', type, created, livemode: false,
+      data: { object: { id: 'cs_fixture', customer: 'cus_transport', subscription: 'sub_fixture',
+        mode: 'subscription', client_reference_id: owner, payment_status: status } } });
+    const signature = stripe.webhooks.generateTestHeaderString({ payload, secret });
+    return webhook.POST(new Request('http://localhost/api/billing/webhook', {
+      method: 'POST', headers: { 'stripe-signature': signature }, body: payload,
+    }));
+  }
+  assert.equal((await notify('c', 'checkout.session.completed', 'paid', 1, 'wrong')).status, 400);
+  await notify('a', 'checkout.session.completed', 'paid', 1);
+  assert.equal((await pg.query('select * from billing_checkout_receipts')).rows.length, 0);
+  await notify('c', 'checkout.session.completed', 'unpaid', 1);
+  await notify('c', 'checkout.session.async_payment_succeeded', 'paid', 2);
+  await notify('c', 'checkout.session.completed', 'unpaid', 1);
+  assert.deepEqual((await pg.query('select payment_status from billing_checkout_receipts')).rows, [{ payment_status: 'paid' }]);
   console.log('Passed Billing Admin CRUD and Stripe Customer creation, owner checks, concurrent retries, scope isolation and recovery (mock Stripe, isolated PostgreSQL).');
 }
 

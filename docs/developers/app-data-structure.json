@@ -1,12 +1,12 @@
 {
   "generatedAt": "2026-12-05",
   "branch": "main",
-  "head": "27e60b4202c2438ec8309a7686569d3fc1ed1285",
-  "version": "0.42.0",
+  "head": "9100c2b6fd8c9ede7fe6a8fdc0f3732c50750af6",
+  "version": "0.42.1",
   "summary": {
-    "tables": 99,
-    "columns": 1327,
-    "foreignKeys": 189,
+    "tables": 100,
+    "columns": 1332,
+    "foreignKeys": 190,
     "enums": 37,
     "ormRelations": 161,
     "applicationLinks": 52
@@ -120,6 +120,74 @@
       ],
       "primaryKey": [
         "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "billing_checkout_receipts",
+      "name": "billing_checkout_receipts",
+      "exportName": "billingCheckoutReceipts",
+      "domain": "billing",
+      "source": "../../src/libraries/schema/billing/index.ts",
+      "sourcePath": "src/libraries/schema/billing/index.ts",
+      "line": 52,
+      "columns": [
+        {
+          "name": "session_id",
+          "property": "sessionId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "customer_link",
+          "property": "customerLink",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "subscription_id",
+          "property": "subscriptionId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "payment_status",
+          "property": "paymentStatus",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "event_created",
+          "property": "eventCreated",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [],
+      "checks": [],
+      "uniqueConstraints": [],
+      "primaryKey": [
+        "session_id"
       ],
       "notes": []
     },
@@ -21659,6 +21727,22 @@
       "status": "declared"
     },
     {
+      "id": "fk:billing_checkout_receipts:billing_checkout_receipts_customer_link_billing_stripe_customers_request_id_fk",
+      "from": "billing_checkout_receipts",
+      "fromColumns": [
+        "customer_link"
+      ],
+      "to": "billing_stripe_customers",
+      "toColumns": [
+        "request_id"
+      ],
+      "kind": "foreign-key",
+      "label": "billing_checkout_receipts_customer_link_billing_stripe_customers_request_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
       "id": "fk:learn_guides:learn_guides_created_by_user_id_fk",
       "from": "learn_guides",
       "fromColumns": [
@@ -25342,7 +25426,7 @@
     "src/libraries/project-assets/asset-registry.ts": "11186c7b6bde44bbc5b06a3c5c3aaf0cebfc8ee4fc806dfe4b150ad9308c470d",
     "src/libraries/schema/auth/index.ts": "df98d02c496180eea94d986d92634deee72a10a2bb264cdc073775c1b72374b4",
     "src/libraries/schema/auth/user-role-audit.ts": "9e207990b630615acbe5f77622dbf586275f1777b401e83e46f29c518c3220e7",
-    "src/libraries/schema/billing/index.ts": "3f7340f6a5a5db18ff21db0eccd5b19c1ea4c8de1a9f4442cd63d7864d422a20",
+    "src/libraries/schema/billing/index.ts": "051c9e5a3a679875e64a07152d31b3e97c0d064c6227dcdc68e3b1be335d0519",
     "src/libraries/schema/index.ts": "68a1a17d6221f62f6721326c37cd7ec84c22c6a07936fdd0c085b5d0d04dd97f",
     "src/libraries/schema/learn/index.ts": "dd533b5333f11d489963527b0cfd391caefad9c222028df3ece8c4824cce41b8",
     "src/libraries/schema/multimedia/index.ts": "32dc00a422eea666255bc08c0401c7b659659c3383ba16af447f44b2565b3b9d",

@@ -167,6 +167,7 @@ export default function HomePage() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
           <p>ThreeD Garden &copy; 2026 Marty McGee</p>
           <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-1">
+            <Link href="/plans" className="inline-flex min-h-11 items-center hover:text-foreground">Plans and pricing</Link>
             {features.map(feature => <Link key={feature.moduleKey} href={feature.href} className="inline-flex min-h-11 items-center hover:text-foreground">{feature.title}</Link>)}
             <a href="https://github.com/marty-mcgee/threed-garden" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center hover:text-foreground">GitHub</a>
           </nav>

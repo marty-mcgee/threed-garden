@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.42.0](docs/releases/v0.42.0.md) adds personal account settings, a Billing Reports Hub and Super Admin Paid Account management under Admin → Billing, with separate Stripe Test and Live Customer links and recurring Prices under Plans. Marty confirmed the Paid Account, Scenario run and unique-owner migrations were applied. Marty also verified the [Stripe Customer migration](docs/developers/sql/billing-stripe-customers.sql) on the shared database. Signed-in account and Billing acceptance is complete. v0.42.0 is ready for production release. Marty confirmed v0.41.3 in Production on December 4, 2026.
+[v0.42.1 - Public Plans and Stripe Subscription Checkout](docs/releases/v0.42.1.md) is the candidate for production checkout testing. Marty confirmed the receipt migration. Both Stripe endpoints were registered and paused pending rollout.
+
+[v0.42.0](docs/releases/v0.42.0.md) adds personal account settings, a Billing Reports Hub and Super Admin Paid Account management under Admin → Billing, with separate Stripe Test and Live Customer links and recurring Prices under Plans. Marty confirmed the Paid Account, Scenario run and unique-owner migrations were applied. Marty also verified the [Stripe Customer migration](docs/developers/sql/billing-stripe-customers.sql) on the shared database. Signed-in account and Billing acceptance is complete. Marty confirmed production release of **v0.42.0 - Billing, Plans, User Usage and Account Settings** on December 5, 2026. Marty confirmed v0.41.3 in Production on December 4, 2026.
 
 [v0.41.3](docs/releases/v0.41.3.md) adds directional kicks, per-Character Goal Sensor checks, and Learn Guide save diagnostics. The shared database has the Guide ownership migration. The Project 21 walkthrough is saved as private Learn Guide #19.
 

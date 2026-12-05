@@ -46,16 +46,18 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
 
 
 (async()=>{
+ for (const [search, expected] of [['', '/admin'], ['?from=plans', '/plans'], ['?from=https://example.test', '/admin']]) {
  const h=harness();let calls=[],pending=[],navigation=[];
  const form=load('src/app/auth/sign-in/page.tsx',{
  react:h.react,'react/jsx-runtime':{jsx:element,jsxs:element},'lucide-react':{},'next/navigation':{useRouter:()=>({push:path=>navigation.push(path),refresh(){}})},'next-auth/react':{signIn:(provider,input)=>{calls.push({provider,input});return new Promise(resolve=>pending.push(resolve));}},
  '@/components/ui/card':{Card:'card',CardContent:'content',CardHeader:'header'},'@/components/ui/button':{Button:'button'},'@/components/ui/input':{Input:'input'},'@/components/ui/label':{Label:'label'},'next/link':{default:'link'}
- });
+ }, {window:{location:{search}}, URLSearchParams});
  const render=()=>h.render(()=>form.default());let tree=render();
  for(const [id,value] of Object.entries({email:'me@example.test',password:'secret123'})){find(tree,n=>n.type==='input'&&n.props.id===id).props.onChange({target:{value}});tree=render();}
  find(tree,n=>n.props?.['aria-label']==='Show password').props.onClick();tree=render();assert.equal(find(tree,n=>n.props?.id==='password').props.type,'text');
  const submit=find(tree,n=>n.type==='form').props.onSubmit;const first=submit({preventDefault(){}});await submit({preventDefault(){}});assert.equal(calls.length,1);assert.equal(calls[0].provider,'credentials');assert.equal(calls[0].input.redirect,false);
  pending.shift()({ok:false,error:'CredentialsSignin'});await first;tree=render();assert.equal(navigation.length,0);assert(find(tree,n=>n.props?.role==='alert'));assert.equal(find(tree,n=>n.props?.id==='email').props.value,'me@example.test');
- const retry=find(tree,n=>n.type==='form').props.onSubmit({preventDefault(){}});pending.shift()({ok:true});await retry;assert.deepEqual(navigation,['/admin']);
+ const retry=find(tree,n=>n.type==='form').props.onSubmit({preventDefault(){}});pending.shift()({ok:true});await retry;assert.deepEqual(navigation,[expected]);
+ }
  console.log('PASS sign-in: password visibility, duplicate-submit guard, accessible failure with retry and existing NextAuth/Admin navigation (mock hooks/auth).');
 })().catch(error=>{console.error(error);process.exitCode=1;});
