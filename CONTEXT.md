@@ -2,7 +2,11 @@
 
 ## Current checkpoint
 
-[v0.42.2 - Signed-in Plans Subscription Lookup](docs/releases/v0.42.2.md) is the release candidate. Production runs v0.42.1 at 22b8c73f. Verify the deployed patch commit before signed-in Production acceptance.
+[v0.42.4 - Admin Billing Session Role Fix](docs/releases/v0.42.4.md) restores the database-backed session role required by the Billing sidebar. Verify the deployed commit before Production acceptance.
+
+[Manual v0.42.3 Billing Patch](docs/releases/v0.42.3.md) at 56dfdfa8 failed deployment. The latest verified successful Production commit is v0.42.2 at 0b4960da. The session-role correction passed an isolated build and awaits deployment.
+
+[v0.42.2 - Signed-in Plans Subscription Lookup](docs/releases/v0.42.2.md) reached Production at 0b4960da.
 
 [v0.42.1 - Public Plans and Stripe Subscription Checkout](docs/releases/v0.42.1.md) is the candidate for production checkout testing. Marty confirmed the receipt migration. Both Stripe endpoints were registered and paused pending rollout.
 

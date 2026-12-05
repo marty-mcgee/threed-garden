@@ -1,3 +1,9 @@
+declare module 'next-auth' {
+  interface User {
+    role?: string;
+  }
+}
+
 // lib/auth/index.ts
 import NextAuth from 'next-auth';
 import { DrizzleAdapter } from '@auth/drizzle-adapter';
@@ -91,9 +97,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       // JWT cookies outlive account edits. Recheck the DB on every session read,
       // including flags changed by an external SQL editor. Fail closed on missing rows.
       if (typeof token.id !== 'string') return null;
-      const [account] = await db.select({ isDeleted: User.isDeleted, name: User.name, email: User.email })
+      const [account] = await db.select({ isDeleted: User.isDeleted, isActive: User.isActive, role: User.role, name: User.name, email: User.email })
         .from(User).where(eq(User.id, token.id)).limit(1);
       if (!account || account.isDeleted !== false) return null;
+      token.role = account.isActive ? account.role : undefined;
       token.name = account.name;
       token.email = account.email;
       return token;
@@ -101,6 +108,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async session({ session, token }) {
       if (session.user) {
         session.user.id = token.id as string;
+        session.user.role = typeof token.role === 'string' ? token.role : undefined;
       }
       return session;
     },

@@ -28,6 +28,13 @@ function load(filename){filename=path.resolve(filename);if(cache.has(filename))r
  account=null;assert.equal(await config.callbacks.jwt({token:{id:'a'}}),null);
  account={id:'a',name:'Edited',email:'edited@example.test',isDeleted:false};
  const token=await config.callbacks.jwt({token:{id:'a',name:'Old',email:'old@example.test'}});assert.equal(token.email,account.email);assert.equal(token.name,account.name);
+ for (const [active, role, expected] of [[true, 'super_admin', 'super_admin'], [true, 'admin', 'admin'], [false, 'super_admin', undefined]]) {
+   account.isActive = active;
+   account.role = role;
+   const refreshed = await config.callbacks.jwt({token});
+   const session = await config.callbacks.session({session:{user:{}}, token:refreshed});
+   assert.equal(session.user.role, expected, 'Session reflects the current active account role');
+ }
  account.isDeleted=true;assert.equal(await config.callbacks.jwt({token}),null,'Existing JWT denied after external flag edit');
  const content=load('src/libraries/services/users/content.ts');
  const names=content.userContentTables.map(x=>orm.getTableName(x.table));

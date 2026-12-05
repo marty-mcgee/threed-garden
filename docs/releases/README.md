@@ -1,12 +1,16 @@
 # ThreeD Garden release history
 
-GitHub confirmed [v0.42.1](v0.42.1.md) in Production on December 5, 2026.
+GitHub confirmed [v0.42.2](v0.42.2.md) in Production on December 5, 2026.
 
 Version-specific scope, checks, acceptance and production confirmations live in the corresponding release file. Preparation is not deployment; follow the evidence recorded in each file. [Current version/status](../../CONTEXT.md) is maintained separately from this index.
 
 [Preserved entry-point history](history/2026-10-17/README.md) retains former README, AGENTS, CONTEXT and documentation-hub narration, including superseded statuses and unique acceptance evidence. [Repository maintenance record](../plans/repository-maintenance-2026-10-17.md).
 
 ## Release records
+
+- [v0.42.4 - Admin Billing Session Role Fix](v0.42.4.md)
+
+- [v0.42.3 - Billing Patch](v0.42.3.md) — manual deployment failed.
 
 - [v0.42.2 - Signed-in Plans Subscription Lookup](v0.42.2.md)
 
