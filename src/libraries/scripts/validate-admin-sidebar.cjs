@@ -85,7 +85,7 @@ const react={useState(initial){const i=cursor++;if(!(i in states))states[i]=init
 const preferences={modules:{threed:true,traffic:true,multimedia:true}};
 const {AdminSidebar}=load('src/components/admin/layout/AdminSidebar.tsx',{
   react,'react/jsx-runtime':{jsx,jsxs:jsx},'next/link':{default:'link'},'next/navigation':{usePathname:()=>pathname},
-  'next-auth/react':{useSession:()=>({data:{user:{id:owner}}})},'lucide-react':icons,
+  'next-auth/react':{useSession:()=>({data:{user:{id:owner,role}}})},'lucide-react':icons,
   '@/components/settings/ModuleAppearanceProvider':{ModuleIcon},
   '@/components/ui/button':{Button:'button'},'@/components/settings/WorkspaceSettingsProvider':{useWorkspaceSettings:()=>({preferences})},
   '@/components/auth/SignOutButton':{SignOutButton:'signout'},'@/libraries/utils':{cn:(...values)=>values.filter(Boolean).join(' ')},'./admin-navigation':nav,
@@ -95,7 +95,20 @@ function render(){cursor=0;const tree=AdminSidebar(props);const pending=effectsT
 function all(node,predicate){if(Array.isArray(node))return node.flatMap(n=>all(n,predicate));if(!node||typeof node!=='object')return[];return [...(predicate(node)?[node]:[]),...all(node.props?.children,predicate)];}
 const text=node=>typeof node==='string'?node:Array.isArray(node)?node.map(text).join(''):node&&typeof node==='object'?text(node.props?.children):'';
 function button(tree,label){return all(tree,n=>n.type==='button'&&text(n)===label)[0];}
+let role = 'super_admin';
 let tree=render();
+const originalPath = pathname;
+pathname = '/admin/billing/plans';
+assert(button(render(), 'Billing'));
+assert(all(render(), n => n.props?.href === '/admin/billing/plans').length);
+for (role of ['admin', 'user', undefined]) {
+  const sidebar = render();
+  assert.equal(button(sidebar, 'Billing'), undefined);
+  assert.equal(all(sidebar, n => n.props?.href?.startsWith('/admin/billing')).length, 0);
+}
+pathname = originalPath;
+role = 'super_admin';
+tree = render();
 function renderedIcons(tree) {
   return all(tree,n=>typeof n.type==='function'&&n.type.name==='NavigationModuleIcon').map(node=>{
     const icon=node.type(node.props);

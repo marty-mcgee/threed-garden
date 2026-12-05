@@ -24,6 +24,7 @@ export interface NavItem {
 
 export interface NavSection {
   title: string;
+  superAdminOnly?: boolean;
   module?: WorkspaceModule;
   icon?: LucideIcon;
   moduleKey?: ModuleKey;
@@ -54,6 +55,7 @@ export const navSections: NavSection[] = [
   },
   {
     title: 'Billing',
+    superAdminOnly: true,
     icon: CreditCard,
     items: [
       { title: 'Billing', href: '/admin/billing', icon: CreditCard, exact: true },

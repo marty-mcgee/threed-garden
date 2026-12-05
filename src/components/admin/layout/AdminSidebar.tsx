@@ -34,7 +34,10 @@ export function AdminSidebar({ isCollapsed, onToggle, isMobile = false, isOpen =
   const { preferences } = useWorkspaceSettings();
   const activeHref = activeAdminHref(pathname);
   const collapsed = !isMobile && isCollapsed;
-  const visibleSections = navSections.filter(section => !section.module || preferences.modules[section.module]);
+  const visibleSections = navSections.filter(section =>
+    (!section.superAdminOnly || session?.user?.role === 'super_admin') &&
+    (!section.module || preferences.modules[section.module])
+  );
   const ready = stored !== null && stored.key === storageKey;
   const toggles = ready ? stored.toggles : {};
 
