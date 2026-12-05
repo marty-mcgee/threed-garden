@@ -66,8 +66,8 @@ export function SchemaExplorer({ schema }: { schema: SchemaSnapshot }) {
       <span><strong>{schema.summary.applicationLinks}</strong> application mappings</span>
     </div>
     <section aria-labelledby="schema-modules-title" className="space-y-3">
-      <h2 id="schema-modules-title" className="text-lg font-semibold">Four peer Top Modules</h2>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <h2 id="schema-modules-title" className="text-lg font-semibold">Five peer Top Modules</h2>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {schema.domains.filter(item => item.kind === 'top').map(item => {
           const count = schema.tables.filter(table => table.domain === item.id).length;
           return <Button key={item.id} variant="outline" aria-pressed={domain === item.id} onClick={() => chooseDomain(item.id)} className="h-auto min-w-0 justify-start whitespace-normal border-t-4 p-4 text-left" style={{ borderTopColor: item.color }}>

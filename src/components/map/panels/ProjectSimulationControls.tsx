@@ -178,7 +178,7 @@ export function SoccerProjectSimulationControls({ context, subscribeSensors, lau
       }
       const reason = soccerSimulationReadiness(captured, current.current, currentMapping.current);
       if (reason) throw new Error(reason);
-      capture = { simulationId: captured.id, revision: captured.revision, runId: crypto.randomUUID(), clientStartedAt: Date.now() };
+      capture = { simulationId: captured.id, revision: captured.revision, runId: launch?.scenarioResultRunId ?? crypto.randomUUID(), clientStartedAt: Date.now() };
       initialObservations = simulationSensorSnapshot(captured, current.current);
       if (saveResults) await simulationResultJournal.begin(capture, binding.projectId);
       if (!controller.signal.aborted) await launch?.waitForGroupStart?.();

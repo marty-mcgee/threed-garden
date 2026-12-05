@@ -11,6 +11,7 @@ import type { SimulationRunState } from '@/libraries/services/threed/simulations
 import { simulationResultJournal } from '@/libraries/services/threed/simulations/simulation-result-journal';
 
 type SequenceMember = {
+  scenarioResultRunId?: string;
   threedId?: number;
   id: number;
   name: string | null;
@@ -32,8 +33,30 @@ type Props = {
   onStop: () => void;
   prepareGroup?: (ids: readonly number[], signal: AbortSignal) => void;
   runGroup?: (members: readonly SequenceMember[], signal: AbortSignal) => Promise<ScenarioMemberResult>[];
-  runSimulation: (id: number, signal: AbortSignal, targetMarkerId: string | null) => Promise<ScenarioMemberResult>;
+  runSimulation: (id: number, signal: AbortSignal, targetMarkerId: string | null, scenarioResultRunId?: string) => Promise<ScenarioMemberResult>;
 };
+
+async function recordRun(method: 'POST' | 'PATCH', payload: Record<string, unknown>) {
+  for (let attempt = 0; ; attempt++) {
+    let response: Response;
+    try {
+      response = await fetch('/api/project/scenario-runs', {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true,
+        signal: AbortSignal.timeout(10000),
+      });
+    } catch (error) {
+      if (attempt === 0) continue;
+      throw error;
+    }
+    if (response.status >= 500 && attempt === 0) continue;
+    const body = await response.json();
+    if (!response.ok) throw Error(body.error || 'Could not record Scenario run.');
+    return body;
+  }
+}
 
 async function readSequences(projectId: number, signal: AbortSignal): Promise<Sequence[]> {
   const response = await fetch(`/api/project/simulation-sequences?projectId=${projectId}`, { signal, cache: 'no-store' });
@@ -198,6 +221,8 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
     setResults([]);
     setMessage(`Loading ${choice.name}…`);
     let position = 0;
+    let historyId: string | undefined;
+    let finishStatus: 'completed' | 'failed' = 'failed';
     try {
       let sequence: Sequence | undefined;
       if (choice.id === null) {
@@ -215,6 +240,20 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
       const unavailable = unavailableReason(sequence);
       if (unavailable) throw Error(unavailable);
       if (!sameMembers(sequence, choice)) throw Error('The Simulation order, grouping or target changed. Review the updated sequence and run again.');
+      if (saveResults) {
+        const runId = crypto.randomUUID();
+        const history = await recordRun('POST', {
+          runId,
+          projectId,
+          scenarioId: sequence.id,
+          simulationIds: sequence.simulationIds,
+          parallelWithPrevious: sequence.parallelWithPrevious ?? [],
+        });
+        historyId = runId;
+        sequence = { ...sequence, members: sequence.members.map((member, index) => ({
+          ...member, scenarioResultRunId: history.resultRunIds[index],
+        })) };
+      }
       setRunSequence(sequence);
       let completed = 0;
       const groups = scenarioGroups(sequence.members.map((member, index) => ({ member, index })), sequence.parallelWithPrevious);
@@ -228,7 +267,7 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
           : `${sequence.name} ? Running Simulations ${position}-${indices.at(-1)! + 1} together`);
         if (group.length > 1 && !runGroup) throw Error('Simultaneous groups require the 3D Scene.');
         const runs = group.length > 1 ? runGroup!(group.map(entry => entry.member), abort.signal)
-          : [runSimulation(group[0].member.id, abort.signal, group[0].member.targetMarkerId)];
+          : [runSimulation(group[0].member.id, abort.signal, group[0].member.targetMarkerId, group[0].member.scenarioResultRunId)];
         const following = groups[groupIndex + 1];
         let prefetched = false;
         const outcomes = await Promise.allSettled(runs.map(async (run, offset) => {
@@ -257,13 +296,21 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
         completed += outcomes.filter(result => result.status === 'fulfilled' && result.value).length;
         position = indices.at(-1)! + 1;
       }
+      finishStatus = completed === position ? 'completed' : 'failed';
       setMessage(`${sequence.name} finished · ${completed} of ${position} Simulations completed successfully.`);
     } catch (error) {
       if (mounted.current) setMessage(abort.signal.aborted ? 'Scenario stopped.' : `Scenario stopped${position ? ` at Simulation ${position}` : ''}. ${error instanceof Error ? error.message : 'Could not continue.'}`);
     } finally {
+      const stopped = abort.signal.aborted;
+      let historyError = '';
+      if (historyId) {
+        try { await recordRun('PATCH', { runId: historyId, projectId, status: stopped ? 'cancelled' : finishStatus }); }
+        catch { historyError = ' The Scenario run outcome could not be confirmed in Billing.'; }
+      }
       if (controller.current === abort) controller.current = null;
       if (mounted.current) {
-        if (abort.signal.aborted) setMessage('Scenario stopped.');
+        if (stopped) setMessage('Scenario stopped.' + historyError);
+        else if (historyError) setMessage(previous => previous + historyError);
         onActiveChange(false);
         setActive(false);
       }

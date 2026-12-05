@@ -139,6 +139,29 @@ To remove account access, save or discard pending edits, choose **Delete User**,
 
 Choose **Deleted Users** in the account filter to inspect retained accounts. Their fields are read-only and their email addresses remain reserved. There is no Restore, invitation or password-reset workflow here. Installation prerequisites belong to the [developer account-management guide](../developers/SUPER_ADMIN_BOOTSTRAP.md#users-crud-and-deletion).
 
+### Set up billing for a User
+
+Open **Admin → Billing → Billing** while signed in as an active Super Admin. Each User can own at most one Paid Account. The owner picker lists Users who have no Paid Account.
+
+1. Choose **Add Paid Account**, search for the User by name or email, select the owner and choose **Create Paid Account**. The confirmation shows the new account ID.
+2. Search the header by account ID, owner name or email. Press Enter or click the magnifier to apply the search. **Per page** sits beside the pagination buttons. Choose the owner's name to inspect their User record. Open the row’s **Actions** menu (⋯) and choose **Edit Paid Account** to select a different owner and save.
+3. Reassign one account at a time. The account keeps its ID, and its previous owner becomes eligible again. If another admin assigns the chosen User first, select a different owner.
+4. Choose **Delete Paid Account** or **Delete selected**, review the IDs and owners, then choose **Confirm Delete**. This removes those Paid Accounts. Their Users, Projects and usage history are retained.
+
+The signed-in User can review their Project and Simulation usage under **Billing reports** in the account menu.
+
+Under **Billing settings**, **Stripe Environment** shows **Live** in green or **Test** in orange. Turn the switch on for Live and off for Test. This setting applies to all Paid Accounts. Switching modes shows the Customer links for the selected environment.
+
+**Create Stripe Customer** uses the saved owner's name and email. Check the **Test** or **Live** label above the column before choosing the action. A successful link displays the `cus_…` ID. If the request is interrupted, use **Retry Stripe Customer** on the same Paid Account. Reassigning or deleting a Paid Account removes its local links across Stripe environments. The original Customer and their financial history stay in Stripe. [Server setup](../plans/account-billing-schema.md#stripe-customers)
+
+### Manage subscription Plans
+
+1. Open **Admin → Billing → Plans** as an active Super Admin. Use the header to search or filter by **Active** or **Archived**. **Stripe Environment** opens Billing settings. **Refresh** reloads the current catalog.
+2. Choose **Add Plan**, enter a name, USD amount and monthly or yearly interval, then save. Stripe creates the Product and its default recurring Price together.
+3. Click **Plan name**, **Stripe Product ID**, **Default price**, or **Prices** to sort the whole filtered list. Click the same heading again to reverse the order. **Prices** sorts by the number of recurring rates, including archived rates. **Default price** groups fixed rates by currency and sorts by amount within each currency.
+4. Use the pencil to edit a Plan or the plus in its **Actions** column to add a recurring Price. Expand the chevron beside the Plan name to see its rates and Stripe Price IDs. The star beside an active alternative Price makes it the default for new subscriptions. Existing subscriptions keep their current Price.
+5. Use the archive icon on a Price row to retire that rate, or on a Plan row to retire the whole Product. Open **Archived** to restore a Plan. Hover over an icon to see its action and target.
+
 ## Add and display Lyrics
 
 ![An eligible public Album contains ordered Tracks; independent active Lyrics use their saved assignments and ownership.](../../public/learn/illustrations/multimedia-lyrics.svg)

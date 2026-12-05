@@ -133,7 +133,7 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
     window.addEventListener('threed:design:entered', cancel);
     return () => window.removeEventListener('threed:design:entered', cancel);
   }, []);
-  async function start(id = selectedId, expectedTargetId?: string) {
+  async function start(id = selectedId, expectedTargetId?: string, scenarioResultRunId?: string) {
     if (!id || lock.current || busy || !current.current.ready || current.current.busy || !current.current.allowed) {
       if (expectedTargetId) member.current?.fail('The Scene is unavailable or busy.');
       return;
@@ -142,7 +142,7 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
     try {
       const result = await read(current.current.projectId!, abort.signal, `&id=${id}`);
       if (abort.signal.aborted) return;
-      const next = result.data as SimulationLaunch;
+      const next: SimulationLaunch = { ...result.data, scenarioResultRunId };
       if (next.simulation.id !== Number(id) || next.simulation.projectId !== current.current.projectId) throw new Error('Project Simulation changed.');
       const participants = simulationLaunchParticipants(next, current.current);
       if (expectedTargetId && participants.target.markerId !== expectedTargetId) throw new Error('The Simulation target changed. Review the Scenario before running it again.');
@@ -156,7 +156,7 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
     }
   }
 
-  function runScenarioMember(id: number, signal: AbortSignal, expectedTargetId: string | null): Promise<ScenarioMemberResult> {
+  function runScenarioMember(id: number, signal: AbortSignal, expectedTargetId: string | null, scenarioResultRunId?: string): Promise<ScenarioMemberResult> {
     return new Promise((resolve, reject) => {
       if (signal.aborted) { reject(Error('Scenario stopped.')); return; }
       if (!expectedTargetId) { reject(Error('The saved Simulation target is unavailable.')); return; }
@@ -177,7 +177,7 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
       // A new child starts with no consumed request. Only the readiness check dispatches its first run.
       setSelectedId(String(id)); setLaunch(null); setState(null);
       setRequest(0); setStopRequest(0); setControlsKey(token);
-      void start(String(id), expectedTargetId);
+      void start(String(id), expectedTargetId, scenarioResultRunId);
     });
   }
   function prepareGroup(ids: readonly number[], signal: AbortSignal) {
@@ -200,7 +200,7 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
     });
   }
 
-  function runGroup(members: readonly { id: number; targetMarkerId: string | null }[], signal: AbortSignal) {
+  function runGroup(members: readonly { id: number; targetMarkerId: string | null; scenarioResultRunId?: string }[], signal: AbortSignal) {
     const abort = new AbortController();
     const cancel = () => abort.abort();
     signal.addEventListener('abort', cancel, { once: true });
@@ -247,7 +247,7 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
           startWhenReady();
         },
       };
-      return { launch, actor };
+      return { launch: { ...launch, scenarioResultRunId: member.scenarioResultRunId }, actor };
     }));
     const pendingRuns = launches.then(items => {
       if (abort.signal.aborted) throw Error('Scenario stopped.');

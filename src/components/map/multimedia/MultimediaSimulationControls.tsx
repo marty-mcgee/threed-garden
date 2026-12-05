@@ -133,7 +133,7 @@ export function MultimediaSimulationControls({ context, subscribeSensors, launch
       capture = {
         simulationId: captured.id,
         revision: captured.revision,
-        runId: crypto.randomUUID(),
+        runId: initial.launch.scenarioResultRunId ?? crypto.randomUUID(),
         clientStartedAt: Date.now(),
       };
       observations = simulationSensorSnapshot(captured, current.current.context);

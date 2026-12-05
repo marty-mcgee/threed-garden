@@ -8,15 +8,16 @@ The [October 29 v0.30.0 integration reassessment](../releases/v0.30.0.md#october
 
 ## Established structure
 
-ThreeD App has exactly four **Top Modules**, as peers:
+ThreeD App has five peer **Top Modules**: Design, Multimedia, Traffic, Billing and Learn. In this hierarchy, Design names the existing `threed` domain. A saved Design is one record type within that domain. Billing is also called **ThreeD Billing**.
 
 ```mermaid
 flowchart TB
   App[ThreeD App]
-  App --> ThreeD[ThreeD]
+  App --> Design[Design]
   App --> Multimedia[Multimedia]
   App --> Traffic[Traffic]
   App --> Learn[Learn]
+  App --> Billing[Billing]
 ```
 
 Each Top Module owns its sub-modules and records. Top Modules connect through **many-to-many relationships**. The schema defines those relationships, their identities and ownership before services, APIs, editors or runtime interactions are implemented.
@@ -25,13 +26,13 @@ The implementation order is:
 
 **Module hierarchy → schema identities and relationships → ownership and validation → services/API → Admin controls → front-end and Scene behavior.**
 
-Dashboard and Admin are application surfaces. Navigation placement, appearance keys, routes and record names do not define relationship ownership. The four-Module hierarchy does not by itself choose a universal junction table, authorize every possible Module pair, or require identical persistence and permissions for all four Modules.
+Dashboard and Admin are application surfaces. Navigation placement, appearance keys, routes and record names do not define relationship ownership. Each relationship requires defined endpoints, cardinality and ownership. ThreeD Billing records each tracked Scenario launch under its owner and Project. [Reporting relationships](account-billing-schema.md)
 
 ## Identity and relationship contract
 
 | Level | Meaning |
 | --- | --- |
-| Top Module | One of ThreeD, Multimedia, Traffic or Learn; owns its domain and sub-module types. |
+| Top Module | A peer domain under ThreeD App that owns its sub-module types and records. |
 | Saved Module instance | A persisted configuration or collection within a Top Module, where the schema defines one. Its ID is distinct from a content-record ID. |
 | Sub-module | A type within its owning Top Module, such as Models within ThreeD or Albums within Multimedia. |
 | Record | A particular Model, Album or other typed entity, identified by its actual primary key. |
@@ -48,10 +49,11 @@ The local schema audit found the following structure:
 
 | Top Module | Current Module table | Current Project junction |
 | --- | --- | --- |
-| ThreeD | [threed](../../src/libraries/schema/threed/index.ts) | `project_threed` |
+| Design | [threed](../../src/libraries/schema/threed/index.ts) | `project_threed` |
 | Multimedia | [multimedia](../../src/libraries/schema/multimedia/index.ts) | `project_multimedia` |
 | Traffic | [traffic](../../src/libraries/schema/traffic/index.ts) | `project_traffic` |
 | Learn | [learn_guides](../../src/libraries/schema/learn/index.ts) is the current content table; no comparable saved Module-instance table is declared | None declared |
+| Billing | [billing](../../src/libraries/schema/billing/index.ts) stores Paid Accounts. Each has one User owner. | Scenario runs reference their Project directly. |
 
 The [Project schema](../../src/libraries/schema/project/index.ts) already has Project-to-Module many-to-many junctions. Its `project_assets` table distinguishes `module_type` / `module_id` from `asset_type` / `asset_id`. Models and Albums are reusable catalogs; neither currently has a direct foreign key to its respective root Module table. Scenarios and Simulations have explicit Project/ThreeD references. Follow these existing distinctions rather than replacing them with an assumed uniform hierarchy of foreign keys.
 

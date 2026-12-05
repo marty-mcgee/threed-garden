@@ -6,10 +6,11 @@ import * as project from '@/libraries/schema/project';
 import * as threed from '@/libraries/schema/threed';
 import * as multimedia from '@/libraries/schema/multimedia';
 import * as traffic from '@/libraries/schema/traffic';
+import * as billing from '@/libraries/schema/billing';
 
 // Derive ownership checks from the App's declared Module tables, not a partial
 // hand-maintained list. Auth credentials, preferences and audit history are retained.
-const moduleExports: unknown[] = Object.values({ ...project, ...threed, ...multimedia, ...traffic });
+const moduleExports: unknown[] = Object.values({ ...project, ...threed, ...multimedia, ...traffic, ...billing });
 export const userContentTables = [...new Set(moduleExports
   .filter((value): value is PgTable => is(value, PgTable)))].flatMap(table => {
     const columns = getTableColumns(table);

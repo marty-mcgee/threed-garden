@@ -83,7 +83,7 @@ const schema = loadSchema(path.join(schemaRoot, 'index.ts'));
 const domains = [
   {
     id: 'threed',
-    label: 'ThreeD',
+    label: 'Design',
     kind: 'top',
     color: '#4ade80',
     rootTable: 'threed',
@@ -104,6 +104,14 @@ const domains = [
     color: '#fb923c',
     rootTable: 'traffic',
     description: 'Incidents, closures, cameras and traffic data.',
+  },
+  {
+    id: 'billing',
+    label: 'Billing',
+    kind: 'top',
+    color: '#fbbf24',
+    rootTable: 'billing',
+    description: 'User-owned Paid Accounts, usage reports and tracked Scenario launches.',
   },
   {
     id: 'learn',
@@ -373,7 +381,7 @@ const data = {
   sourceHashes: Object.fromEntries([...sources.entries()].sort(([left], [right]) => left.localeCompare(right))),
   notes: [
     'Current working-tree Drizzle declarations, including unreleased changes. This is not a live database inventory or a proposal for a new architecture.',
-    'Exactly four Top Modules: ThreeD, Multimedia, Traffic and Learn. Projects, Accounts and Settings are shared foundations.',
+    'Five Top Modules: Design, Multimedia, Traffic, Billing and Learn. Projects, Accounts and Settings are shared foundations.',
     'Solid arrows are declared database foreign keys, from referencing table to referenced table. Optional dashed links represent reviewed application mappings; ORM declarations are a separate optional layer.',
     'All declared tables, columns, enums, indexes, checks, primary and unique keys are included. JSON/JSONB columns remain opaque; this is not an inventory of every nested runtime object.',
     'Application links are the reviewed Project Assets, saved-marker and Album registries, not an exhaustive inference from every ID-shaped column. ORM declarations do not guarantee a valid inferred join.',

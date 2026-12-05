@@ -1,11 +1,22 @@
 ---
 name: apply-threed-admin-page-blueprint
-description: Apply or review the ThreeD Admin Page Blueprint for an authorized Admin list, editor, or CRUD workflow in ThreeD, Multimedia, Traffic, or Learn. Use for compact list styling, sorting, drag-and-drop Sort Order, selection, Bulk Edit, CRUD dialogs, or a rollout audit.
+description: Apply or review the ThreeD Admin Page Blueprint for Admin lists, editors and CRUD workflows across Design, Multimedia, Traffic, Billing and Learn. Use for header and toolbar alignment, sortable tables, row actions, pagination, Bulk Edit and saved Sort Order.
 ---
 
 # Apply ThreeD Admin Page Blueprint
 
 For a page review, use the [route inventory](../../../plans/admin-page-blueprint-audit.md#threed-route-inventory) to locate the component and its other callers. The [review prompts](../../../plans/admin-page-blueprint-audit.md#what-the-agent-skill-should-ask) cover who may act on each record, how the page behaves in each host, and what the user sees after a partial or failed save. Recheck the cited source when a route changes.
+
+## Standalone list headers
+
+For header work, open the [Harvests list](../../../../src/components/admin/threed/harvests/ThreeDHarvestsCRUD.tsx) in its `scrollRecords` configuration before editing. Use its rendered toolbar and pagination row as the reference, including when aligning two sibling pages. Use the [Terrains list](../../../../src/components/admin/threed/terrains/TerrainsList.tsx) when its workflow is the closer match.
+
+- **Outer spacing.** The [Admin layout](../../../../src/components/admin/layout/AdminLayout.tsx) supplies the page inset. Start the workspace at that inset and use Harvests’ `gap-2` between rows. Reuse [AdminWorkspaceHeader](../../../../src/components/admin/layout/AdminWorkspaceHeader.tsx) for the title icon, typography, wrapping, bottom border and padding.
+- **First row.** Follow the reference order: title and numeric count badge, expanding search field with inset magnifier, applicable filters or settings, green Add button, outlined Refresh button. Match the reference control classes, icon sizes and content-based button widths. In Billing, keep Stripe Environment immediately before Add. Preserve the page’s search, validation and refresh behavior.
+- **Second row.** Put the result range and supported selection actions on the left. Group Per page, First, Previous, Page N of M, Next and Last on the right. Allow both groups to wrap. For a read-only list or embedded editor, retain the controls and sizing appropriate to that host.
+- **Acceptance.** Render the changed page and the named reference with the App stylesheet at the same desktop width and a narrow width. Compare the title inset, header height, gaps, search and button sizes, action order, pagination placement and overflow. Exercise the controls you moved. Use fixture records where needed. If a rendered comparison is unavailable, report which visual checks remain open.
+
+## Implementation and verification
 
 1. Read [AGENTS.md](../../../../AGENTS.md), [CONTEXT.md](../../../../CONTEXT.md), and the [Blueprint and rollout plan](../../../plans/admin-threed-workspace-blueprint.md). Inspect the current diff. Start with the canonical route, then trace the record, schema, authorization, list query, writes, and any embedded or public callers.
 2. Map the supported actions for the requested page. Use Tasks for sorting and selection, Assembly Groups and Terrains for saved rank and Active, and Waterings and Harvests for CRUD dialogs and scoped bulk updates. Use the common Admin header, controls, help tooltips, status states, and editor styles. Omit the **Multimedia Albums** button from standalone ThreeD Admin page headers. When using `AdminWorkspaceHeader`, set `showModuleAlbums` to false for the standalone host and verify that any existing record-level Album editor is still reachable. Keep existing navigation, typed drafts, and the behavior of embedded callers.

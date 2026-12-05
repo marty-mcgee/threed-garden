@@ -6,7 +6,7 @@ function load(file, mocks = {}, globals = {}, cache = new Map()) {
   file = path.resolve(file); if (cache.has(file)) return cache.get(file);
   const exports = {}; cache.set(file, exports);
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText,
-    { exports, console, URL, URLSearchParams, AbortController, AbortSignal, Error, Date, TextEncoder, ...globals, require(name) {
+    { exports, console, crypto: globalThis.crypto, URL, URLSearchParams, AbortController, AbortSignal, Error, Date, TextEncoder, ...globals, require(name) {
       if (name === '@/libraries/utils/input-validation') return require('../utils/input-validation.ts');
       if (name.endsWith('scene-multimedia-contract')) return load('src/libraries/services/threed/multimedia/scene-multimedia-contract.ts');
       if (name.endsWith('SimulationMultimediaFields')) return { SimulationMultimediaFields: 'SimulationMultimediaFields' };
@@ -196,6 +196,12 @@ async function verifyUnsavedScenario() {
     fetch: async (url, options) => {
       const parsed = new URL(url, 'http://fixture');
       requests.push(parsed.pathname);
+      if (parsed.pathname === '/api/project/scenario-runs') {
+        const body = JSON.parse(options.body);
+        if (options.method === 'PATCH') assert.equal(body.status, 'completed');
+        else { assert.equal(body.scenarioId, null); assert.deepEqual(body.simulationIds, [8, 7, 7]); }
+        return {ok: true, json: async () => ({resultRunIds: ['draft-1', 'draft-2', 'draft-3']})};
+      }
       if (parsed.pathname === '/api/threed/scenarios' && options.method === 'POST') {
         writes.push(JSON.parse(options.body));
         return { ok: true, json: async () => ({ success: true, data: { id: 91 } }) };
@@ -214,10 +220,11 @@ async function verifyUnsavedScenario() {
   rt.mount(() => ui.ProjectScenarioRuns({
     projectId: 21, visible: false, disabled: false, refresh: 0, saveResults: true, controller,
     onActiveChange: () => {}, onStop: () => controller.current.abort(),
-    runSimulation: async (id, signal, targetMarkerId) => {
+    runSimulation: async (id, signal, targetMarkerId, resultRunId) => {
       assert(!signal.aborted);
       launched.push([id, targetMarkerId]);
-      const runId = 'draft-' + launched.length;
+      const runId = resultRunId;
+      assert.equal(runId, 'draft-' + launched.length);
       reports.push({ start: {runId}, status: 'saved', resultId: 100 + launched.length });
       return { name: catalog.find(member => member.id === id).name, state: {runId, simulationId: id, phase: 'completed'} };
     }
@@ -276,17 +283,23 @@ async function verifyScenarioReplay() {
     '@/libraries/services/threed/simulations/simulation-result-journal': { simulationResultJournal: {
       list: () => [...entries.values()], subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); }
     }}
-  }, {fetch: async () => ({ok: true, json: async () => ({success: true, data: rows})})});
+  }, {fetch: async (url, options) => {
+    if (url === '/api/project/scenario-runs') {
+      const body = JSON.parse(options.body);
+      return {ok: true, json: async () => ({resultRunIds: body.simulationIds?.map((_, i) => 'test-' + (launches.length + i + 1))})};
+    }
+    return {ok: true, json: async () => ({success: true, data: rows})};
+  }});
   const controller = {current: null};
   rt.mount(() => ui.ProjectScenarioRuns({
     projectId: 16, visible: true, disabled: !!disabledReason, disabledReason, controller, refresh: 0, saveResults: true,
     onActiveChange: value => active.push(value), onStop: () => controller.current.abort(),
-    runSimulation: async (id, signal, targetMarkerId) => {
+    runSimulation: async (id, signal, targetMarkerId, runId) => {
       assert.equal(targetMarkerId, 'soccer-ball');
       assert(!signal.aborted);
       if (preflightFailure) throw Error('Participant is missing');
       launches.push(id);
-      const runId = 'test-' + launches.length;
+      assert.equal(runId, 'test-' + launches.length);
       const phase = launches.length === 2 ? 'failed' : 'completed';
       entries.set(runId, {start: {runId}, status: 'saving'});
       return {name: 'Member ' + id, state: {simulationId: id, phase, runId}};

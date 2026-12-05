@@ -1,6 +1,6 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
-import { and, asc, count, eq, ilike, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/libraries/db/client';
 import { User } from '@/libraries/schema/auth';
 import { userRoleAudit } from '@/libraries/schema/auth/user-role-audit';
@@ -64,11 +64,11 @@ export async function requireUsersAdmin(actorId: string) {
   const [actor] = await db.select({role:User.role,active:User.isActive,deleted:User.isDeleted}).from(User).where(eq(User.id,actorId));
   if (actor?.role !== 'super_admin' || actor.active !== true || actor.deleted !== false) throw new UserAdminError(403,'An active Super Admin account is required.');
 }
-export async function listAdminUsers(actorId: string, input: unknown) {
+export async function listAdminUsers(actorId: string, input: unknown, scope?: SQL) {
   const query = parseUserListQuery(input);
   await requireUsersAdmin(actorId);
   const search = query.search.replace(/[\\%_]/g, '\\$&');
-  const where = and(query.status === 'all' ? undefined : eq(User.isDeleted, query.status === 'deleted'), query.role === 'all' ? undefined : eq(User.role,query.role), search ? or(ilike(User.name,`%${search}%`),ilike(User.email,`%${search}%`)) : undefined);
+  const where = and(scope, query.status === 'all' ? undefined : eq(User.isDeleted, query.status === 'deleted'), query.role === 'all' ? undefined : eq(User.role,query.role), search ? or(ilike(User.name,`%${search}%`),ilike(User.email,`%${search}%`)) : undefined);
   const rows = await db.select(fields).from(User).where(where).orderBy(asc(User.email),asc(User.id)).limit(25).offset((query.page-1)*25);
   const [total] = await db.select({count:count()}).from(User).where(where);
   return { data:rows.map(serialize), total:total.count, page:query.page };

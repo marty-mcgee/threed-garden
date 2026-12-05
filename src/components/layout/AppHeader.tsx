@@ -103,6 +103,12 @@ export function AppHeader({ surface }: { surface: 'dashboard' | 'admin' }) {
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
+              {mounted && status === 'authenticated' && (
+                <>
+                  <DropdownMenuItem asChild><Link href="/dashboard/account">My account</Link></DropdownMenuItem>
+                  <DropdownMenuItem asChild><Link href="/dashboard/billing">Billing reports</Link></DropdownMenuItem>
+                </>
+              )}
               {mounted && status === 'authenticated' ? (
                 <DropdownMenuItem className="p-0" onSelect={event => event.preventDefault()}>
                   <SignOutButton variant="ghost" className="w-full justify-start text-red-700 dark:text-red-300 hover:bg-red-950/40 hover:text-red-200" />

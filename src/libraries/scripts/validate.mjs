@@ -19,6 +19,7 @@ const ts = (file) => [...nodeTs, `${scripts}/${file}`];
 const reactServerTs = (file) => [...nodeReactServerTs, `${scripts}/${file}`];
 
 const tasks = {
+  'account-usage': [node('validate-account-usage.cjs')],
   'home-introduction': [node('validate-home-introduction.cjs')],
   'threed-terrains': [
     ts('validate-threed-terrains.mjs'),
@@ -270,6 +271,7 @@ const tasks = {
 };
 
 const ci = [
+  'account-usage',
   'home-introduction',
   'project-guest-toolbar',
   'threed-multimedia',

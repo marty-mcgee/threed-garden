@@ -35,6 +35,10 @@ The sections below preserve the original ThreeD rollout and its references. Thei
 
 ## Reference implementation
 
+Billing and Plans follow the standalone Harvests header. The Admin layout supplies the outer inset. The numeric count, expanding search, filters, green Add button and outlined Refresh button share the header. Page size sits beside First, Previous, Next and Last on the range row.
+
+Billing uses the shared workspace header and compact row actions at `/admin/billing` and `/admin/billing/plans`. Paid Accounts support page selection. Plans use a sticky sortable table with one Stripe Product per row. Search and sorting apply to the full catalog for the selected environment and status before pagination. Expand a Plan to manage its recurring Prices. Both levels provide labeled icon buttons for eligible actions.
+
 ### Accepted Simulation reference — October 15, 2026
 
 The Developer accepted the v0.26.4 Simulation list, editor and Results workflow as a reference for Admin pages, API routes, CRUD forms and front-end UX, and authorized applying its conventions where they fit. This extends the existing Models/Characters blueprint; it does not replace module-specific contracts or introduce a generic CRUD framework.
@@ -139,6 +143,12 @@ Validation: TypeScript and `node src/libraries/scripts/validate-threed-task-bulk
 Tasks refinement: Due Date now has its own column. Title, Type, Priority, Status and Due Date headers toggle server ordering before pagination; requests use an allowlist, fixed direction fragments, NULLS LAST and an ID tie-breaker. Existing callers without a sort retain the previous ordering. Selection resets when sorting changes. Priority and Status render colored text without capsule backgrounds. Selection and Actions are controls, not sortable data. TypeScript, the bulk handler fixture and diff checks passed; live SQL/date ordering and browser appearance remain manual review.
 
 Tasks column order now follows the User request: Title, Due Date, Assigned To, Type, Priority, Status, Active, Actions (with page-selection checkbox first). Assigned To and Active use existing schema fields and server sorting; Active uses a green check/gray cross with accessible text. The Task interface now includes the existing nullable isActive field; no schema change. TypeScript and diff checks passed.
+
+## Users Billing
+
+The Stripe Customer action uses the saved owner on the selected row. It shows the current mode, supports retry and displays the confirmed Customer ID after creation. See the [Billing schema and setup](account-billing-schema.md#stripe-customers).
+
+The [Paid Account management workflow](../users/ADMIN_GUIDE.md#set-up-billing-for-a-user) uses server-side search, sorting and paging, page-scoped selection, single-account owner changes and confirmed bulk deletion with stale-selection checks. The owner picker offers Users who have no Paid Account.
 
 ## Scene DetailsCard primary actions
 

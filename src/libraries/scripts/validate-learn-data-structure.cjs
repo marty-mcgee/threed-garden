@@ -31,6 +31,10 @@ const helpers = load('src/components/learn/data-structure/schema-explorer.ts', {
 assert.equal(helpers.tableFromHash('#table=project_assets', schema.tables).name, 'project_assets');
 assert.equal(helpers.tableFromHash('#table=not-a-table', schema.tables), null);
 assert.equal(helpers.tableFromHash('#table=%E0%A4%A', schema.tables), null);
+assert.deepEqual(schema.domains.filter(domain => domain.kind === 'top').map(domain => domain.label), ['Design', 'Multimedia', 'Traffic', 'Billing', 'Learn']);
+assert.equal(schema.domains.find(domain => domain.id === 'billing').rootTable, 'billing');
+assert.equal(schema.tables.find(table => table.id === 'billing')?.domain, 'billing');
+assert.equal(schema.tables.find(table => table.id === 'billing_scenario_runs')?.domain, 'billing');
 const learnTables = ['learn_categories', 'learn_guide_category_assignments', 'learn_guides'];
 assert.deepEqual(Array.from(helpers.filterTables(schema.tables, 'learn', ''), table => table.id).sort(), learnTables);
 const guideAssignments = helpers.visibleRelationships(schema.edges, 'learn_guide_category_assignments', ['foreign-key']);

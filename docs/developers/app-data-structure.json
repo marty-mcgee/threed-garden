@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-04",
+  "generatedAt": "2026-12-05",
   "branch": "main",
-  "head": "972ab90fb7fe7330f2aa418c4de33bce61624fff",
-  "version": "0.41.3",
+  "head": "27e60b4202c2438ec8309a7686569d3fc1ed1285",
+  "version": "0.42.0",
   "summary": {
-    "tables": 96,
-    "columns": 1308,
-    "foreignKeys": 184,
+    "tables": 99,
+    "columns": 1327,
+    "foreignKeys": 189,
     "enums": 37,
     "ormRelations": 161,
     "applicationLinks": 52
@@ -14,7 +14,7 @@
   "domains": [
     {
       "id": "threed",
-      "label": "ThreeD",
+      "label": "Design",
       "kind": "top",
       "color": "#4ade80",
       "rootTable": "threed",
@@ -35,6 +35,14 @@
       "color": "#fb923c",
       "rootTable": "traffic",
       "description": "Incidents, closures, cameras and traffic data."
+    },
+    {
+      "id": "billing",
+      "label": "Billing",
+      "kind": "top",
+      "color": "#fbbf24",
+      "rootTable": "billing",
+      "description": "User-owned Paid Accounts, usage reports and tracked Scenario launches."
     },
     {
       "id": "learn",
@@ -70,6 +78,301 @@
     }
   ],
   "tables": [
+    {
+      "id": "billing",
+      "name": "billing",
+      "exportName": "billing",
+      "domain": "billing",
+      "source": "../../src/libraries/schema/billing/index.ts",
+      "sourcePath": "src/libraries/schema/billing/index.ts",
+      "line": 8,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "serial",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "Implicit generated value"
+        },
+        {
+          "name": "user_id",
+          "property": "userId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": true,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [],
+      "checks": [],
+      "uniqueConstraints": [
+        {
+          "name": "billing_user_id_unique",
+          "columns": [
+            "user_id"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "billing_scenario_runs",
+      "name": "billing_scenario_runs",
+      "exportName": "billingScenarioRuns",
+      "domain": "billing",
+      "source": "../../src/libraries/schema/billing/index.ts",
+      "sourcePath": "src/libraries/schema/billing/index.ts",
+      "line": 34,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "user_id",
+          "property": "userId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "project_id",
+          "property": "projectId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "scenario_id",
+          "property": "scenarioId",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "name",
+          "property": "name",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "steps",
+          "property": "steps",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "status",
+          "property": "status",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "\"open\""
+        },
+        {
+          "name": "started_at",
+          "property": "startedAt",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "now()"
+        },
+        {
+          "name": "ended_at",
+          "property": "endedAt",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "billing_scenario_runs_owner_started",
+          "columns": [
+            "user_id",
+            "started_at"
+          ],
+          "unique": false,
+          "where": null
+        },
+        {
+          "name": "billing_scenario_runs_project",
+          "columns": [
+            "project_id"
+          ],
+          "unique": false,
+          "where": null
+        }
+      ],
+      "checks": [
+        {
+          "name": "billing_scenario_runs_steps",
+          "expression": "jsonb_typeof(\"billing_scenario_runs\".\"steps\") = 'array' and jsonb_array_length(\"billing_scenario_runs\".\"steps\") between 1 and 100"
+        },
+        {
+          "name": "billing_scenario_runs_lifecycle",
+          "expression": "(\"billing_scenario_runs\".\"status\" = 'open' and \"billing_scenario_runs\".\"ended_at\" is null) or (\"billing_scenario_runs\".\"status\" in ('completed','failed','cancelled') and \"billing_scenario_runs\".\"ended_at\" is not null)"
+        }
+      ],
+      "uniqueConstraints": [],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "billing_stripe_customers",
+      "name": "billing_stripe_customers",
+      "exportName": "billingStripeCustomers",
+      "domain": "billing",
+      "source": "../../src/libraries/schema/billing/index.ts",
+      "sourcePath": "src/libraries/schema/billing/index.ts",
+      "line": 13,
+      "columns": [
+        {
+          "name": "request_id",
+          "property": "requestId",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "billing_id",
+          "property": "billingId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "stripe_account_id",
+          "property": "stripeAccountId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "live_mode",
+          "property": "liveMode",
+          "type": "boolean",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "customer_id",
+          "property": "customerId",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "owner_name",
+          "property": "ownerName",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "owner_email",
+          "property": "ownerEmail",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "requested_at",
+          "property": "requestedAt",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "now()"
+        }
+      ],
+      "indexes": [],
+      "checks": [],
+      "uniqueConstraints": [
+        {
+          "name": "billing_stripe_account_scope",
+          "columns": [
+            "billing_id",
+            "stripe_account_id",
+            "live_mode"
+          ]
+        },
+        {
+          "name": "billing_stripe_customer_scope",
+          "columns": [
+            "stripe_account_id",
+            "live_mode",
+            "customer_id"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "request_id"
+      ],
+      "notes": []
+    },
     {
       "id": "learn_categories",
       "name": "learn_categories",
@@ -21276,6 +21579,86 @@
       "status": "declared"
     },
     {
+      "id": "fk:billing:billing_user_id_user_id_fk",
+      "from": "billing",
+      "fromColumns": [
+        "user_id"
+      ],
+      "to": "user",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "billing_user_id_user_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:billing_stripe_customers:billing_stripe_customers_billing_id_billing_id_fk",
+      "from": "billing_stripe_customers",
+      "fromColumns": [
+        "billing_id"
+      ],
+      "to": "billing",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "billing_stripe_customers_billing_id_billing_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:billing_scenario_runs:billing_scenario_runs_user_id_user_id_fk",
+      "from": "billing_scenario_runs",
+      "fromColumns": [
+        "user_id"
+      ],
+      "to": "user",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "billing_scenario_runs_user_id_user_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:billing_scenario_runs:billing_scenario_runs_project_id_project_id_fk",
+      "from": "billing_scenario_runs",
+      "fromColumns": [
+        "project_id"
+      ],
+      "to": "project",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "billing_scenario_runs_project_id_project_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:billing_scenario_runs:billing_scenario_runs_scenario_id_threed_scenarios_id_fk",
+      "from": "billing_scenario_runs",
+      "fromColumns": [
+        "scenario_id"
+      ],
+      "to": "threed_scenarios",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "billing_scenario_runs_scenario_id_threed_scenarios_id_fk",
+      "onDelete": "set null",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
       "id": "fk:learn_guides:learn_guides_created_by_user_id_fk",
       "from": "learn_guides",
       "fromColumns": [
@@ -24959,7 +25342,8 @@
     "src/libraries/project-assets/asset-registry.ts": "11186c7b6bde44bbc5b06a3c5c3aaf0cebfc8ee4fc806dfe4b150ad9308c470d",
     "src/libraries/schema/auth/index.ts": "df98d02c496180eea94d986d92634deee72a10a2bb264cdc073775c1b72374b4",
     "src/libraries/schema/auth/user-role-audit.ts": "9e207990b630615acbe5f77622dbf586275f1777b401e83e46f29c518c3220e7",
-    "src/libraries/schema/index.ts": "c4f17192b423f6c85a8e491d7601c01681cdfeb56fbcc895d2e871af0abecbc7",
+    "src/libraries/schema/billing/index.ts": "3f7340f6a5a5db18ff21db0eccd5b19c1ea4c8de1a9f4442cd63d7864d422a20",
+    "src/libraries/schema/index.ts": "68a1a17d6221f62f6721326c37cd7ec84c22c6a07936fdd0c085b5d0d04dd97f",
     "src/libraries/schema/learn/index.ts": "dd533b5333f11d489963527b0cfd391caefad9c222028df3ece8c4824cce41b8",
     "src/libraries/schema/multimedia/index.ts": "32dc00a422eea666255bc08c0401c7b659659c3383ba16af447f44b2565b3b9d",
     "src/libraries/schema/project/index.ts": "fb6d8204ad22602af23e459e75223ea650203030c90af52d68fa89db6f792942",
@@ -24973,7 +25357,7 @@
   },
   "notes": [
     "Current working-tree Drizzle declarations, including unreleased changes. This is not a live database inventory or a proposal for a new architecture.",
-    "Exactly four Top Modules: ThreeD, Multimedia, Traffic and Learn. Projects, Accounts and Settings are shared foundations.",
+    "Five Top Modules: Design, Multimedia, Traffic, Billing and Learn. Projects, Accounts and Settings are shared foundations.",
     "Solid arrows are declared database foreign keys, from referencing table to referenced table. Optional dashed links represent reviewed application mappings; ORM declarations are a separate optional layer.",
     "All declared tables, columns, enums, indexes, checks, primary and unique keys are included. JSON/JSONB columns remain opaque; this is not an inventory of every nested runtime object.",
     "Application links are the reviewed Project Assets, saved-marker and Album registries, not an exhaustive inference from every ID-shaped column. ORM declarations do not guarantee a valid inferred join.",

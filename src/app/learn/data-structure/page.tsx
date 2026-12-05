@@ -13,7 +13,7 @@ export default function LearnDataStructurePage() {
     <header className="space-y-3">
       <p className="text-sm font-medium text-muted-foreground">Schema-First · Top-Down · Existing App structure</p>
       <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Explore the App’s data structure</h1>
-      <p className="max-w-3xl text-muted-foreground">Follow the four Top Modules, their records and the shared foundations that connect them. This explorer shows schema definitions, not database records.</p>
+      <p className="max-w-3xl text-muted-foreground">Follow the five Top Modules, their records and the shared foundations that connect them. This explorer shows schema definitions, not database records.</p>
     </header>
     <SchemaExplorer schema={snapshot} />
   </main>;

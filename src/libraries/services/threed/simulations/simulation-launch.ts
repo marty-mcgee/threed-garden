@@ -3,7 +3,7 @@ import { captureSoccerSimulation, type SoccerSimulation } from './soccer-simulat
 import { isProjectModelMovableBall } from '../models/project-model-instance-core';
 import { captureMultimediaSimulation, isMultimediaSimulation, multimediaSimulationParticipants } from './multimedia-simulation';
 
-export type SimulationLaunch = { simulation: SoccerSimulation; kickMappings: SoccerKickMapping[] };
+export type SimulationLaunch = { scenarioResultRunId?: string; simulation: SoccerSimulation; kickMappings: SoccerKickMapping[] };
 export type SimulationLaunchSummary = { id: number; name: string };
 
 /** Never substitute another Character or ball for a saved participant. */

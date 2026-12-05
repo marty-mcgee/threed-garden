@@ -1,4 +1,4 @@
-import { FolderTree, LayoutDashboard, Mountain, Star, Plus, Settings } from 'lucide-react';
+import { CreditCard, FolderTree, LayoutDashboard, Mountain, Star, Plus, Settings } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { moduleManagementRoutes, type ModuleKey } from '@/libraries/config/module-appearance';
 import type { WorkspaceModule } from '@/libraries/config/workspace-settings';
@@ -50,6 +50,14 @@ export const navSections: NavSection[] = [
         moduleKey: 'users',
       },
       { title: 'Add User', href: '/admin/users/new', icon: Plus, action: 'create', exact: true },
+    ],
+  },
+  {
+    title: 'Billing',
+    icon: CreditCard,
+    items: [
+      { title: 'Billing', href: '/admin/billing', icon: CreditCard, exact: true },
+      { title: 'Plans', href: '/admin/billing/plans', icon: CreditCard, exact: true },
     ],
   },
   {

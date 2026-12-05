@@ -2,7 +2,7 @@
 
 [Open the interactive schema explorer](app-data-structure.html) · [Structured schema snapshot](app-data-structure.json) · [Established App architecture](../plans/app-module-architecture.md)
 
-Snapshot: 2026-12-04, App 0.41.3, main / 972ab90f plus working-tree changes. Generated from the actual local Drizzle declarations, without a database connection. This visualizes the existing structure; it does not introduce a new architecture.
+Snapshot: 2026-12-05, App 0.42.0, main / 27e60b42 plus working-tree changes. Generated from the actual local Drizzle declarations, without a database connection. This visualizes the existing structure; it does not introduce a new architecture.
 
 ## Explore the structure
 
@@ -12,14 +12,15 @@ Open the HTML file directly in a browser; it needs no server, network or CDN. Se
 
 | Domain | Tables | Columns | Foreign keys |
 | --- | ---: | ---: | ---: |
-| ThreeD | 53 | 723 | 116 |
+| Design | 53 | 723 | 116 |
 | Multimedia | 14 | 138 | 26 |
 | Traffic | 10 | 227 | 10 |
+| Billing | 3 | 19 | 5 |
 | Learn | 3 | 32 | 8 |
 | Projects (shared) | 6 | 87 | 16 |
 | Accounts (shared) | 5 | 48 | 2 |
 | Settings (shared) | 5 | 53 | 6 |
-| **Total** | **96** | **1308** | **184** |
+| **Total** | **99** | **1327** | **189** |
 
 Also includes **37 enums**, **161 ORM relation declarations** and **52 reviewed application mappings**. Counts describe source declarations, not verified live database objects. Auth aliases are deduplicated. Composite foreign keys remain single relationships with all participating columns. JSON/JSONB columns are shown without inventing their nested structures.
 
@@ -45,7 +46,7 @@ The interactive explorer expands polymorphic asset/Module links using the actual
 
 ## Complete table inventory
 
-### ThreeD
+### Design
 
 | Table | Columns | Outgoing FKs |
 | --- | ---: | ---: |
@@ -136,6 +137,14 @@ The interactive explorer expands polymorphic asset/Module links using the actual
 | [`traffic_chp_cad_incidents`](../../src/libraries/schema/traffic/index.ts) | 30 | 1 |
 | [`traffic_chp_cases`](../../src/libraries/schema/traffic/index.ts) | 30 | 1 |
 | [`traffic_chp_centers`](../../src/libraries/schema/traffic/index.ts) | 20 | 1 |
+
+### Billing
+
+| Table | Columns | Outgoing FKs |
+| --- | ---: | ---: |
+| [`billing`](../../src/libraries/schema/billing/index.ts) | 2 | 1 |
+| [`billing_scenario_runs`](../../src/libraries/schema/billing/index.ts) | 9 | 3 |
+| [`billing_stripe_customers`](../../src/libraries/schema/billing/index.ts) | 8 | 1 |
 
 ### Learn
 
