@@ -44,10 +44,11 @@ export async function ownCustomer({ scope }: Context, userId: string) {
 }
 
 export async function currentSubscription(stripe: Stripe, customer: string) {
-  for await (const sub of stripe.subscriptions.list({ customer, status: 'all', limit: 100, expand: ['data.items.data.price.product'] })) {
+  for await (const sub of stripe.subscriptions.list({ customer, status: 'all', limit: 100 })) {
     if (sub.status !== 'canceled' && sub.status !== 'incomplete_expired') {
-      const product = sub.items.data[0]?.price.product;
-      return { status: sub.status, name: product && typeof product !== 'string' && !product.deleted ? product.name : 'Subscription' };
+      const reference = sub.items.data[0]?.price.product;
+      const product = typeof reference === 'string' ? await stripe.products.retrieve(reference) : reference;
+      return { status: sub.status, name: product && !product.deleted ? product.name : 'Subscription' };
     }
   }
   return null;

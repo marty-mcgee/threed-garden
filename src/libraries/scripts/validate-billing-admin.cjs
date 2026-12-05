@@ -310,7 +310,8 @@ async function verify(pg) {
   class CheckoutStripe {
     accounts = { retrieve: async () => ({ id: scope.accountId }) };
     prices = { retrieve: async () => rate, list: async function*() { yield rate; yield { ...rate, active: false }; } };
-    subscriptions = { list: async function*() { if (subscribed) yield { status: 'active', items: { data: [{ price: rate }] } }; } };
+    products = { retrieve: async id => { assert.equal(id, 'prod_garden'); return rate.product; } };
+    subscriptions = { list: async function*(params) { assert.equal(params.expand, undefined); if (subscribed) yield { status: 'active', items: { data: [{ price: { ...rate, product: 'prod_garden' } }] } }; } };
     checkout = { sessions: {
       list: async function*() { if (openSession) yield openSession; },
       create: async (params, opts) => {
@@ -331,6 +332,7 @@ async function verify(pg) {
   assert.equal(await flow.checkoutURL('c', rate.id, 'test'), 'https://checkout.stripe.test/example');
   assert.equal(await flow.checkoutURL('c', rate.id, 'test'), openSession.url);
   subscribed = true;
+  assert.deepEqual(await flow.currentSubscription(new CheckoutStripe(), 'cus_transport'), { name: 'Garden', status: 'active' });
   assert.equal(await flow.checkoutURL('c', rate.id, 'test'), '/plans');
   process.env.STRIPE_TEST_WEBHOOK_SECRET = 'whsec_fixture';
   const webhook = load('src/app/api/billing/webhook/route.ts', {

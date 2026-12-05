@@ -2,6 +2,8 @@
 
 ## Current checkpoint
 
+[v0.42.2 - Signed-in Plans Subscription Lookup](docs/releases/v0.42.2.md) is the release candidate. Production runs v0.42.1 at 22b8c73f. Verify the deployed patch commit before signed-in Production acceptance.
+
 [v0.42.1 - Public Plans and Stripe Subscription Checkout](docs/releases/v0.42.1.md) is the candidate for production checkout testing. Marty confirmed the receipt migration. Both Stripe endpoints were registered and paused pending rollout.
 
 [v0.42.0](docs/releases/v0.42.0.md) adds personal account settings, a Billing Reports Hub and Super Admin Paid Account management under Admin → Billing, with separate Stripe Test and Live Customer links and recurring Prices under Plans. Marty confirmed the Paid Account, Scenario run and unique-owner migrations were applied. Marty also verified the [Stripe Customer migration](docs/developers/sql/billing-stripe-customers.sql) on the shared database. Signed-in account and Billing acceptance is complete. Marty confirmed production release of **v0.42.0 - Billing, Plans, User Usage and Account Settings** on December 5, 2026. Marty confirmed v0.41.3 in Production on December 4, 2026.
