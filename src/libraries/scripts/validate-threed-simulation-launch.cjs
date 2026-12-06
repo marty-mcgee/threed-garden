@@ -16,6 +16,7 @@ function load(file, mocks = {}, globals = {}, cache = new Map()) {
       if (name === './ScenarioRunSlot') return { ScenarioRunSlot: 'ScenarioRunSlot', useScenarioRunSlot: () => mocks.selectedSlot ?? null };
       if (name === 'react-dom') return { createPortal: child => child };
       if (name in mocks) return mocks[name];
+      if (name.endsWith('/project-grants')) return { hasProjectGrant: () => false };
       const target = name.startsWith('@/') ? path.resolve('src', name.slice(2)) : name.startsWith('.') ? path.resolve(path.dirname(file), name) : null;
       assert(target, name); return load(target.endsWith('.ts') ? target : fs.existsSync(target + '.tsx') ? target + '.tsx' : target + '.ts', mocks, globals, cache);
     } }); return exports;
@@ -50,6 +51,7 @@ function value(expr, row) {
   if (expr.op === 'inArray') return expr.args[1].includes(value(expr.args[0], row));
   if (expr.op === 'sql') {
     const text = expr.strings.join(''); if (text.includes('false')) return false;
+    if (text.includes('is not null')) return value(expr.values[0], row) != null;
     if (text.includes('jsonb_array_length')) { const steps = row.threedSimulations.definition.steps;
       return steps.length > 0 && steps.every(step => ['runToTarget', 'kickBall'].includes(step.action)
         && step.actorMarkerId === steps[0].actorMarkerId && step.targetMarkerId === steps[0].targetMarkerId); }

@@ -76,6 +76,7 @@ const route = load('src/app/api/project/route.ts', {
   '@/libraries/auth':{auth:async()=>authenticated?{user:{id:'owner'}}:null},
   '@/libraries/db/client':{db},
   '@/libraries/schema/project':{project:{id:'id',userId:'userId',config:{column:'config'},metadata:{column:'metadata'}},projectThreedMarkers:{}},
+  '@/libraries/services/project/project-grants': { hasProjectGrant: () => false },
   'drizzle-orm':{eq:()=>{},and:()=>{},desc:()=>{},sql:(strings,...values)=>({strings,values})},
 
 });

@@ -121,6 +121,17 @@ export const project = pgTable('project', {
 // MODULE JUNCTION TABLES
 // ============================================
 
+export const projectUserPermissions = pgTable('project_user_permissions', {
+  id: serial('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  projectId: integer('project_id').references(() => project.id, { onDelete: 'cascade' }),
+  role: text('role').$type<'contributor' | 'editor'>().notNull(),
+}, table => [
+  check('project_user_permissions_role', sql`${table.role} in ('contributor', 'editor')`),
+  uniqueIndex('project_user_permissions_specific').on(table.userId, table.projectId).where(sql`${table.projectId} is not null`),
+  uniqueIndex('project_user_permissions_all').on(table.userId).where(sql`${table.projectId} is null`),
+]);
+
 export const projectThreed = pgTable('project_threed', {
   id: serial('id').primaryKey(),
   userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),

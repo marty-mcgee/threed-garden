@@ -2,7 +2,7 @@
 
 [Open the interactive schema explorer](app-data-structure.html) · [Structured schema snapshot](app-data-structure.json) · [Established App architecture](../plans/app-module-architecture.md)
 
-Snapshot: 2026-12-06, App 0.42.5, main / f718e90c plus working-tree changes. Generated from the actual local Drizzle declarations, without a database connection. This visualizes the existing structure; it does not introduce a new architecture.
+Snapshot: 2026-12-06, App 0.42.6, main / 396c3df0 plus working-tree changes. Generated from the actual local Drizzle declarations, without a database connection. This visualizes the existing structure; it does not introduce a new architecture.
 
 ## Explore the structure
 
@@ -17,10 +17,10 @@ Open the HTML file directly in a browser; it needs no server, network or CDN. Se
 | Traffic | 10 | 227 | 10 |
 | Billing | 4 | 24 | 6 |
 | Learn | 3 | 32 | 8 |
-| Projects (shared) | 6 | 87 | 16 |
+| Projects (shared) | 7 | 91 | 18 |
 | Accounts (shared) | 5 | 48 | 2 |
 | Settings (shared) | 5 | 53 | 6 |
-| **Total** | **100** | **1332** | **190** |
+| **Total** | **101** | **1336** | **192** |
 
 Also includes **37 enums**, **161 ORM relation declarations** and **52 reviewed application mappings**. Counts describe source declarations, not verified live database objects. Auth aliases are deduplicated. Composite foreign keys remain single relationships with all participating columns. JSON/JSONB columns are shown without inventing their nested structures.
 
@@ -165,6 +165,7 @@ The interactive explorer expands polymorphic asset/Module links using the actual
 | [`project_threed`](../../src/libraries/schema/project/index.ts) | 8 | 3 |
 | [`project_threed_markers`](../../src/libraries/schema/project/index.ts) | 25 | 3 |
 | [`project_traffic`](../../src/libraries/schema/project/index.ts) | 8 | 3 |
+| [`project_user_permissions`](../../src/libraries/schema/project/index.ts) | 4 | 2 |
 
 ### Accounts
 

@@ -286,7 +286,7 @@ const mapDb={select(selection){let table;const chain={from(value){table=value;re
  })):table===tables.threedModels?[{id:20,userId:'owner',filePath:'saved.glb',positionX:10,positionY:0,positionZ:5,isActive:true}]:[];
  return Promise.resolve(records).then(resolve,reject);}};return chain;}};
 const get=vm.runInNewContext(compile(functionSource(mapRoute,'readGroups')+'\n'+functionSource(mapRoute,'GET')+'\nGET;'),{...scope,...tables,exports:{},db:mapDb,URL,
- or:(...args)=>({args}),desc:value=>value,sql:orm.sql,getTableColumns:table=>table,modelSelection:()=>({}),retryDisconnectedRead:fn=>fn(),
+ hasProjectGrant:()=>orm.eq(1,0),or:(...args)=>({args}),desc:value=>value,sql:orm.sql,getTableColumns:table=>table,modelSelection:()=>({}),retryDisconnectedRead:fn=>fn(),
  readProjectArchitecture:architecture.readProjectArchitecture,
  readProjectMeasurementUnits:measurementUnits.readProjectMeasurementUnits,
  canRenderAssignedModel:()=>true,currentModelAssets:model=>({filePath:model.filePath}),sceneTextureResources:async()=>[],

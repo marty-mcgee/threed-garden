@@ -2,6 +2,8 @@
 
 ## Current checkpoint
 
+[v0.42.6 - Project Contributor and Editor Access](docs/releases/v0.42.6.md) is the candidate. Marty confirmed the Project permissions migration. Collaboration for other content types remains open.
+
 [v0.42.5 - Plans and Billing Dashboard Improvements](docs/releases/v0.42.5.md) is prepared for isolated release validation.
 
 [v0.42.4 - Admin Billing Session Role Fix](docs/releases/v0.42.4.md) restores the database-backed session role required by the Billing sidebar. GitHub verified the [Production deployment](docs/releases/v0.42.4.md#production-status) at commit f718e90c on December 5, 2026.

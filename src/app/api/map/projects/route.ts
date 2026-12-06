@@ -1,3 +1,4 @@
+import { hasProjectGrant } from '@/libraries/services/project/project-grants';
 import { readProjectFeaturedImage } from '@/libraries/services/project/featured-image';
 // app/api/map/projects/route.ts
 
@@ -31,7 +32,7 @@ export async function GET(request: NextRequest) {
     const { results, total } = await readThreeDTasks(userId, 'project', async scope => {
       const visibleAssets = or(ne(projectAssets.assetType, 'threed_tasks'), readableTaskAssignment(projectAssets.assetId, scope));
       const projectScope = and(
-        userId ? eq(project.userId, userId) : eq(project.isPublic, true),
+        userId ? or(eq(project.userId, userId), hasProjectGrant(userId)) : eq(project.isPublic, true),
         includeInactive ? undefined : eq(project.isActive, true),
         // Owners must be able to reopen a new, empty Project and use the
         // Dashboard setup workflow. Anonymous discovery remains limited to

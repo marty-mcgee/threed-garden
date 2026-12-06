@@ -15,7 +15,7 @@ import { registrationEnabled, registrationPausedMessage } from '@/libraries/auth
 
 const selectStyle='h-7 min-w-0 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11';
 const actionStyle='h-7 gap-1.5 px-2 text-xs [@media(pointer:coarse)]:min-h-11';
-const roleLabel=(value:string|null)=>value==='super_admin'?'Super Admin':value==='admin'?'Admin':value==='user'?'Legacy User':value||'Unassigned';
+const roleLabel=(value:string|null)=>value==='super_admin'?'Super Admin':value==='admin'?'Admin':value==='user'?'User':value||'Unassigned';
 export function UsersWorkspace({userId,createNew=false}:{userId?:string;createNew?:boolean}) {
  const editing=!!userId||createNew;
  const {data:session,status}=useSession();
@@ -106,11 +106,12 @@ export function UsersWorkspace({userId,createNew=false}:{userId?:string;createNe
    {!editing&&<>
     <Badge variant="outline" className="text-[10px]">{loading?'...':total}</Badge>
     <Input aria-label="Search Users" className="h-7 w-full text-xs sm:w-60" placeholder="Search name or email..." value={search} maxLength={100} onChange={event=>{setSearch(event.target.value);setPage(1);}} />
-    <select aria-label="Filter by role" className={selectStyle} value={filter} onChange={event=>{setFilter(event.target.value);setPage(1);}}><option value="all">All roles</option><option value="admin">Admin</option><option value="super_admin">Super Admin</option><option value="user">Legacy User</option></select>
+    <select aria-label="Filter by role" className={selectStyle} value={filter} onChange={event=>{setFilter(event.target.value);setPage(1);}}><option value="all">All roles</option><option value="admin">Admin</option><option value="super_admin">Super Admin</option><option value="user">User</option></select>
     <select aria-label="Filter by account" className={selectStyle} value={accountFilter} onChange={event=>{setAccountFilter(event.target.value);setPage(1);}}><option value="current">Current Users</option><option value="deleted">Deleted Users</option><option value="all">All Users</option></select>
     {registrationEnabled&&!loading&&!error&&<Button asChild className={actionStyle} variant="success"><Link href="/admin/users/new"><Plus aria-hidden="true" className="h-3 w-3" />Add User</Link></Button>}
     <Button className={actionStyle+' ml-auto'} variant="outline" disabled={loading} onClick={()=>setRefresh(value=>value+1)}><RefreshCw aria-hidden="true" className="h-3 w-3" />Refresh</Button>
    </>}
+   {record&&!record.isDeleted&&<Button className={actionStyle} variant="outline" asChild><Link href={`/admin/users/${encodeURIComponent(record.id)}/project-access`}>Project access</Link></Button>}
    {editing&&<Button className={actionStyle+' ml-auto'} variant="outline" asChild><Link href="/admin/users">All Users</Link></Button>}
   </AdminWorkspaceHeader>
   {error&&<p role="alert" className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">{error}</p>}

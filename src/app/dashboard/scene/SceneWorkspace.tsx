@@ -235,7 +235,7 @@ export default function UnifiedMapPage() {
 
 function UnifiedMapPageInner() {
   const { data: session } = useSession();
-  const [projectAccess, setProjectAccess] = useState<{ projectId: string; canEdit: boolean } | null>(null);
+  const [projectAccess, setProjectAccess] = useState<{ projectId: string; canEdit: boolean; canEditModelPlacement?: boolean; sharedModelOptions?: { threedId: number; modelId: number; name: string }[] } | null>(null);
   const { showToast, ToastComponent } = useToast();
   const transform = useSceneTransform();
   const groundMapInspector = useGroundMapInspector();
@@ -1647,7 +1647,7 @@ function UnifiedMapPageInner() {
         setProjectTerrain(session.terrain);
         setSavedTerrainPlacement(JSON.stringify(session.terrain?.placement ?? null));
         projectConfigurationRef.current = { projectId: String(selectedProjectId), stamp: session.configurationStamp };
-        setProjectAccess({ projectId: String(selectedProjectId), canEdit: session.canEdit });
+        setProjectAccess({ projectId: String(selectedProjectId), canEdit: session.canEdit, canEditModelPlacement: session.canEditModelPlacement, sharedModelOptions: session.sharedModelOptions });
         const cachedArchitecture = architectureDrafts.current.get(String(selectedProjectId));
         architectureDrafts.current.set(String(selectedProjectId), hydrateArchitectureDraft(cachedArchitecture, session.architecture, { ...(session.savedViewState?.design ?? defaultDesignWorkspace()), measurementUnits: session.measurementUnits ?? 'imperial' }));
         if (session.groups && !(cachedArchitecture && architectureIsDirty(cachedArchitecture))) {
@@ -2092,10 +2092,13 @@ function UnifiedMapPageInner() {
     instanceId: number,
     input: UpdateProjectModelInstanceInput,
   ) => {
-    if (!canEditProject || loading || updatingModelInstanceId != null || deletingModelInstanceId != null) return;
+    if (loading || updatingModelInstanceId != null || deletingModelInstanceId != null) return;
     if (input.transformLocked !== undefined && !window.dispatchEvent(new Event('threed:design:model-selection', { cancelable: true }))) return;
     const saved = data.threed.raw?.projectThreedMarkers?.find((record) => record.id === instanceId);
     if (!saved) return;
+    const canEditShared = projectAccess?.projectId === String(selectedProjectId) &&
+      (projectAccess?.canEditModelPlacement || (projectAccess?.sharedModelOptions && session?.user?.id && saved.userId === session?.user?.id));
+    if (!canEditProject && !canEditShared) return;
     const placementChanged = (['positionX', 'positionY', 'positionZ'] as const)
       .some(key => input[key] !== undefined && Number(saved[key]) !== input[key]);
     setUpdatingModelInstanceId(instanceId);
@@ -2149,7 +2152,7 @@ function UnifiedMapPageInner() {
     } finally {
       setUpdatingModelInstanceId(null);
     }
-  }, [canEditProject, loading, data.threed.raw, deletingModelInstanceId, updatingModelInstanceId, selectedProjectId]);
+  }, [canEditProject, projectAccess, session?.user?.id, loading, data.threed.raw, deletingModelInstanceId, updatingModelInstanceId, selectedProjectId]);
 
   const handleMoveModelInstance = useCallback(async (
     instanceId: number,
@@ -3191,6 +3194,53 @@ function UnifiedMapPageInner() {
     setDuplicateDialogProject(selectedProjectId);
   };
 
+  const sharedModelOptions = !loading && projectAccess?.projectId === String(selectedProjectId)
+    ? projectAccess?.sharedModelOptions : undefined;
+  async function addSharedModel(fields: FormData) {
+    if (!selectedProjectId || placingModelRef.current) return;
+    const option = sharedModelOptions?.find(item => item.threedId + ':' + item.modelId === fields.get('model'));
+    if (!option) return;
+    placingModelRef.current = true;
+    setPlacingModel(true);
+    try {
+      const response = await fetch('/api/project/threed-markers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId: Number(selectedProjectId), threedId: option.threedId, modelId: option.modelId,
+          positionX: Number(fields.get('x')), positionY: Number(fields.get('y')), positionZ: Number(fields.get('z')),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || 'Unable to place the model.');
+      if (planImageProjectRef.current === selectedProjectId) {
+        await loadData();
+        showToastRef.current('Model placement added', 'success');
+      }
+    } catch (error) {
+      showToastRef.current(error instanceof Error ? error.message : 'Unable to place the model.', 'error');
+    } finally {
+      placingModelRef.current = false;
+      setPlacingModel(false);
+    }
+  }
+  const sharedPlacement = !canEditProject && projectAccess?.projectId === String(selectedProjectId) &&
+    !loading && selectedMarker?.type === 'models'
+    ? data.threed.raw?.projectThreedMarkers?.find(marker => marker.id === Number(selectedMarker.id) && marker.markerType === 'models' && (projectAccess?.canEditModelPlacement || (projectAccess?.sharedModelOptions && session?.user?.id && marker.userId === session?.user?.id)))
+    : undefined;
+  const sharedCharacter = !canEditProject && !loading && projectAccess?.projectId === String(selectedProjectId) &&
+    projectAccess?.canEditModelPlacement && selectedMarker?.type === 'characters'
+    ? data.threed.raw?.projectThreedMarkers?.find(marker => marker.id === Number(selectedMarker.id) && marker.markerType === 'characters')
+    : undefined;
+  const sharedTransform = sharedPlacement ? [
+    { name: 'positionX', label: 'X', value: Number(sharedPlacement.positionX ?? 0) },
+    { name: 'positionY', label: 'Y', value: Number(sharedPlacement.positionY ?? 0) },
+    { name: 'positionZ', label: 'Z', value: Number(sharedPlacement.positionZ ?? 0) },
+    { name: 'rotationX', label: 'Rotate X (°)', value: Number(selectedMarker?.data?.rotationX ?? 0) * 180 / Math.PI },
+    { name: 'rotationY', label: 'Rotate Y (°)', value: Number(selectedMarker?.data?.rotationYInstance ?? 0) * 180 / Math.PI },
+    { name: 'rotationZ', label: 'Rotate Z (°)', value: Number(selectedMarker?.data?.rotationZ ?? 0) * 180 / Math.PI },
+    { name: 'scaleMultiplier', label: 'Scale', value: Number(selectedMarker?.data?.scaleMultiplier ?? 1), min: 0.0001, max: 10000 },
+  ] as const : [];
   return (
     <ProjectPresentationBoundary projectId={selectedProjectId} mapOnly={viewMode === '2d'}>
     <SceneMultimediaProvider projectId={selectedProjectId} initialWorkspace={savedMultimediaWorkspace} workspaceSavedAt={savedMultimediaWorkspace ? initialProjectViewState?.savedAt : undefined} onRegisterWorkspace={registerMultimediaWorkspace} onOpenProjectPreview={() => { setWeatherProjectId(null); setMultimediaProjectId(selectedProjectId); }}>
@@ -3198,6 +3248,86 @@ function UnifiedMapPageInner() {
     <ProjectDetailsSections.Provider value={canEditProject ? { sections: designWorkspace.sections, change: (key, open) => changeArchitecture(draft => { const workspace = draft.workspace ?? defaultDesignWorkspace(); return { ...draft, workspace: { ...workspace, sections: { ...workspace.sections, [key]: open } } }; }) } : null}>
     <ProjectOverlayLayoutContext.Provider value={{ positions: overlayPositions, move: (id, position) => setOverlayPositions(current => ({ ...current, [id]: position })) }}>
       {ToastComponent}
+      {!!sharedModelOptions?.length && (
+        <details className="border-b bg-card px-3 py-2 text-xs">
+          <summary className="cursor-pointer font-medium">Place an assigned model</summary>
+          <form action={addSharedModel} className="mt-2 flex flex-wrap items-end gap-2">
+            <label className="grid gap-1">Model
+              <select name="model" className="h-8 rounded-md border bg-background px-2">
+                {sharedModelOptions.map(item => (
+                  <option key={item.threedId + ':' + item.modelId} value={item.threedId + ':' + item.modelId}>
+                    {item.name} · {projectThreeDModules.find(module => module.id === item.threedId)?.name ?? item.threedId}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {['x', 'y', 'z'].map(axis => (
+              <label key={axis} className="grid gap-1 uppercase">{axis}
+                <input type="number" name={axis} defaultValue={0} step="any" required className="h-8 w-24 rounded-md border bg-background px-2" />
+              </label>
+            ))}
+            <button type="submit" disabled={placingModel} className="h-8 rounded-md border px-3 disabled:opacity-50">Add placement</button>
+          </form>
+        </details>
+      )}
+      {sharedPlacement?.id !== undefined && !isProjectModelCanvasLocked(sharedPlacement.metadata) && (
+        <form key={sharedPlacement.id + ':' + sharedTransform.map(field => field.value).join(',')}
+          className="flex flex-wrap items-end gap-2 border-b bg-card p-2 text-xs"
+          onSubmit={event => {
+            event.preventDefault();
+            const fields = new FormData(event.currentTarget);
+            void handleUpdateModelInstance(Number(sharedPlacement.id), {
+              positionX: Number(fields.get('positionX')),
+              positionY: Number(fields.get('positionY')),
+              positionZ: Number(fields.get('positionZ')),
+              rotationX: Number(fields.get('rotationX')) * Math.PI / 180,
+              rotationY: Number(fields.get('rotationY')) * Math.PI / 180,
+              rotationZ: Number(fields.get('rotationZ')) * Math.PI / 180,
+              scaleMultiplier: Number(fields.get('scaleMultiplier')),
+            });
+          }}>
+          <span className="self-center font-medium">Model placement · {sharedPlacement.name}</span>
+          {sharedTransform.map(field => (
+            <label key={field.name} className="grid gap-1">{field.label}
+              <input name={field.name} type="number" step="any" required defaultValue={field.value}
+                min={'min' in field ? field.min : undefined} max={'max' in field ? field.max : undefined}
+                className="h-8 w-24 rounded-md border bg-background px-2" />
+            </label>
+          ))}
+          <button type="submit" disabled={updatingModelInstanceId != null} className="h-8 rounded-md border px-3 disabled:opacity-50">Save placement</button>
+          <button type="button" disabled={updatingModelInstanceId != null || deletingModelInstanceId != null}
+            className="h-8 rounded-md border px-3 text-destructive disabled:opacity-50"
+            onClick={() => {
+              if (window.confirm('Remove this model placement from the Project?')) {
+                void handleDeleteModelInstance(Number(sharedPlacement.id), sharedPlacement.name || 'Model placement');
+              }
+            }}>Remove placement</button>
+        </form>
+      )}
+
+      {sharedCharacter?.id !== undefined && (
+        <form key={sharedCharacter.id + ':' + [sharedCharacter.positionX, sharedCharacter.positionY, sharedCharacter.positionZ].join(',')}
+          className="flex flex-wrap items-end gap-2 border-b bg-card p-2 text-xs"
+          onSubmit={event => {
+            event.preventDefault();
+            const fields = new FormData(event.currentTarget);
+            void handleUpdateCharacterPosition(Number(sharedCharacter.id), {
+              positionX: Number(fields.get('positionX')),
+              positionY: Number(fields.get('positionY')),
+              positionZ: Number(fields.get('positionZ')),
+            });
+          }}>
+          <span className="self-center font-medium">Character position · {sharedCharacter.name}</span>
+          {(['positionX', 'positionY', 'positionZ'] as const).map(axis => (
+            <label key={axis} className="grid gap-1">{axis.slice(-1)}
+              <input name={axis} type="number" step="any" required defaultValue={Number(sharedCharacter[axis])}
+                className="h-8 w-24 rounded-md border bg-background px-2" />
+            </label>
+          ))}
+          <button type="submit" disabled={updatingCharacterMarkerId != null || controlledCharacterId != null}
+            className="h-8 rounded-md border px-3 disabled:opacity-50">Save position</button>
+        </form>
+      )}
 
       {/* Project Selector Dialog */}
       <ProjectSelectorDialog

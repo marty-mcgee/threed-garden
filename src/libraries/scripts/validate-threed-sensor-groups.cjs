@@ -26,7 +26,7 @@ const db = {
   update(table) { const write = { table }; return { set(values) { write.values = values; return { where(condition) { write.condition = condition; writes.push(write); return Promise.resolve(); } }; } }; },
 };
 const policy = load('src/libraries/services/project/scene-read-policy.ts', {});
-const access = load('src/libraries/services/project/read-access.ts', { './scene-read-policy': policy, '@/libraries/db/client': { db }, '@/libraries/schema/project': schema, 'drizzle-orm': orm });
+const access = load('src/libraries/services/project/read-access.ts', { './project-grants': { hasProjectGrant: () => orm.sql`false` }, './scene-read-policy': policy, '@/libraries/db/client': { db }, '@/libraries/schema/project': schema, 'drizzle-orm': orm });
 const api = load('src/app/api/project/sensor-groups/route.ts', {
   '@/libraries/services/project/read-access': access,
   'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } },

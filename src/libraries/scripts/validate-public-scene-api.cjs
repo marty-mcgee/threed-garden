@@ -16,6 +16,7 @@ orm.sql = (strings, ...values) => ({ op: 'sql', strings, values });
 function test(expr, row) {
   const value = x => x && typeof x === 'object' && x.table ? row[x.key] : x;
   if (!expr) return true;
+  if (expr.op === 'grant') return row.grants?.[expr.userId] === 'editor' || (!expr.editorOnly && row.grants?.[expr.userId] === 'contributor');
   if (expr.op === 'and') return expr.args.every(x => test(x, row));
   if (expr.op === 'or') return expr.args.some(x => test(x, row));
   if (expr.op === 'eq') return value(expr.args[0]) === value(expr.args[1]);
@@ -43,6 +44,7 @@ const animationMappings = load('src/libraries/services/project/scene-character-a
 });
 const api = load('src/app/api/map/threed/route.ts', {
   '@/libraries/schema/threed/groups': schema,
+  '@/libraries/services/project/project-grants': { hasProjectGrant: (userId, editorOnly) => ({ op: 'grant', userId, editorOnly }) },
   '@/libraries/services/project/measurement-units': load('src/libraries/services/project/measurement-units.ts', {
     '../threed/scene-units': load('src/libraries/services/threed/scene-units.ts', {}),
   }),
@@ -68,7 +70,7 @@ const api = load('src/app/api/map/threed/route.ts', {
   }),
 });
 const access = load('src/libraries/services/project/read-access.ts', {
-  './scene-read-policy': policy, 'drizzle-orm': orm, '@/libraries/db/client': { db }, '@/libraries/schema/project': schema,
+  './project-grants': { hasProjectGrant: (userId, editorOnly) => ({ op: 'grant', userId, editorOnly }) }, './scene-read-policy': policy, 'drizzle-orm': orm, '@/libraries/db/client': { db }, '@/libraries/schema/project': schema,
 });
 const ground = load('src/app/api/threed/ground-maps/route.ts', {
   '@/libraries/services/threed/ground-maps/project-ground-map-storage': {},
@@ -176,5 +178,19 @@ async function run(extra = '') { return api.GET({ url: `http://localhost/api/map
   assert.equal((await ground.POST(request)).status, 401);
   assert.equal((await ground.DELETE(request)).status, 401);
   console.log('PASS: actual Ground Map read with mocked DB — public/private access, owner-filtered file, minimal response, anonymous mutations denied');
+  fixture();
+  records.project[0].isPublic = false;
+  records.project[0].grants = { contributor: 'contributor', editor: 'editor' };
+  for (viewer of ['contributor', 'editor']) {
+    records.project[0].editor = viewer === 'editor';
+    const shared = await run();
+    assert.equal(shared.status, 200);
+    assert.equal(shared.body.projectContext.canEdit, false);
+    assert.equal(shared.body.projectContext.canEditModelPlacement, viewer === 'editor');
+    assert.equal(shared.body.projectContext.sharedModelOptions[0].modelId, 7);
+  }
+  viewer = 'stranger';
+  assert.equal((await run()).status, 404);
+  console.log('PASS shared private Scene grants, assigned Model choices and scoped Editor capability');
   console.log('PASS: actual Project bootstrap with mocked DB — public/private reads, owner capability, assigned-only resources, cross-owner denial, inactive denial, current snapshot authority');
 })().catch(error => { console.error(error); process.exitCode = 1; });

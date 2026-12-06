@@ -78,6 +78,7 @@ const libraries = {
   '@/libraries/auth': { auth: async () => ({ user: { id: actor } }) },
   '@vercel/blob': { del: async uri => { removedImages.push(uri); }, put: async () => ({ url: replacement }) },
   'next/server': { NextResponse: { json: (data, init = {}) => ({ status: init.status ?? 200, data }) } },
+  '@/libraries/services/project/project-grants': { hasProjectGrant: () => false },
   'drizzle-orm': {
     eq: (column, value) => row => row[column] === value,
     and: (...checks) => row => checks.every(check => check(row)),

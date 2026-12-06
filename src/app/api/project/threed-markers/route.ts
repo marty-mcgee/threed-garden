@@ -1,3 +1,4 @@
+import { canManageProjectModelPlacement, hasProjectGrant } from '@/libraries/services/project/project-grants';
 import { BedHasProjectPlantings, removeProjectGardenPlacement } from '@/libraries/services/threed/beds/remove-project-garden-placement';
 import { threedGroups, threedGroupDesignMembers, threedGroupModelMembers } from '@/libraries/schema/threed/groups';
 import { parseThreeDGroups } from '@/libraries/services/threed/design/groups';
@@ -1097,23 +1098,29 @@ export async function POST(request: NextRequest) {
 
     const input = parseCreateProjectModelInstance(body);
     const userId = session.user.id;
-    const ownedProject = await retryDisconnectedRead(() => requireOwnedProject(userId, input.projectId));
+    const ownerProject = await retryDisconnectedRead(() => requireOwnedProject(userId, input.projectId));
+    const [sharedProject] = ownerProject ? [] : await db.select({ owner: project.userId }).from(project)
+      .where(and(eq(project.id, input.projectId), hasProjectGrant(userId))).limit(1);
+    const projectOwner = sharedProject?.owner ?? userId;
+    const shared = projectOwner !== userId;
+    if (shared && (request.headers.get('origin') !== new URL(request.url).origin ||
+        input.copyFromMarkerId !== undefined || input.placementRole === 'environment')) {
+      return NextResponse.json({ success: false, error: 'Shared Projects support new object placements only.' }, { status: 403 });
+    }
+    const ownedProject = ownerProject ?? (shared ? await retryDisconnectedRead(() => requireOwnedProject(projectOwner, input.projectId)) : null);
     if (!ownedProject) {
       return NextResponse.json({ success: false, error: 'Project not found' }, { status: 404 });
     }
-    const assignment = await retryDisconnectedRead(() => requireActiveThreeDAssignment(userId, input.projectId, input.threedId));
+    const assignment = await retryDisconnectedRead(() => requireActiveThreeDAssignment(projectOwner, input.projectId, input.threedId));
     if (!assignment) {
-      return NextResponse.json(
-        { success: false, error: 'Active ThreeD Project assignment not found' },
-        { status: 404 },
-      );
+      return NextResponse.json({ success: false, error: 'Active ThreeD Project assignment not found' }, { status: 404 });
     }
     const geographic = getMarkerGeographicValues({
       x: input.positionX,
       y: input.positionY,
       z: input.positionZ,
     }, ownedProject);
-    const model = await retryDisconnectedRead(() => readEligibleModel(userId, input.modelId));
+    const model = await retryDisconnectedRead(() => readEligibleModel(projectOwner, input.modelId));
     if (!model) {
       return NextResponse.json(
         { success: false, error: 'Model is not eligible for direct Scene placement' },
@@ -1137,7 +1144,16 @@ export async function POST(request: NextRequest) {
       if (input.copyFromMarkerId !== undefined && !copySource) return null;
       const copySettings = copySource ? readProjectModelCopySettings(copySource) : null;
 
-      await tx.insert(projectAssets).values({
+      if (shared) {
+        const [existing] = await tx.select({ id: projectAssets.id }).from(projectAssets)
+          .innerJoin(project, eq(project.id, projectAssets.projectId))
+          .where(and(eq(project.id, input.projectId), eq(project.userId, projectOwner),
+            eq(projectAssets.userId, projectOwner), eq(projectAssets.moduleType, 'threed'),
+            eq(projectAssets.moduleId, input.threedId), eq(projectAssets.assetType, 'threed_models'),
+            eq(projectAssets.assetId, input.modelId), eq(projectAssets.isActive, true),
+            hasProjectGrant(userId))).limit(1).for('share');
+        if (!existing) return null;
+      } else await tx.insert(projectAssets).values({
           userId,
           projectId: input.projectId,
           moduleId: input.threedId,
@@ -1192,7 +1208,7 @@ export async function POST(request: NextRequest) {
           }),
         },
         metadata: {
-          ...(copySettings?.metadata ?? input.metadata),
+          ...(shared ? {} : copySettings?.metadata ?? input.metadata),
           source: 'project-marker',
           placementRole: copySettings?.placementRole ?? input.placementRole,
         },
@@ -1200,7 +1216,7 @@ export async function POST(request: NextRequest) {
       return created;
     });
 
-    if (!marker) return NextResponse.json({ success: false, error: 'Source Model placement not found' }, { status: 404 });
+    if (!marker) return NextResponse.json({ success: false, error: shared ? 'Choose a model already assigned to this Project.' : 'Source Model placement not found' }, { status: 404 });
     return NextResponse.json({ success: true, data: marker }, { status: 201 });
   } catch (error) {
     if (
@@ -1245,11 +1261,32 @@ async function updateProjectMarker(request: NextRequest, id: number) {
   if (!session?.user?.id) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
   }
-  const ownerId = session.user.id;
+  const actorId = session.user.id;
 
   try {
     const body = await readJsonBody(request);
-    const marker = await readOwnedProjectMarker(ownerId, id);
+    let ownerId = actorId;
+    let marker = await readOwnedProjectMarker(actorId, id);
+    const fields = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : [];
+    const characterPlacement = fields.length > 0 && 'markerType' in (body as object) &&
+      (body as { markerType?: unknown }).markerType === 'characters' &&
+      fields.every(key => ['markerType', 'positionX', 'positionY', 'positionZ', 'rotation', 'scaleMultiplier'].includes(key));
+    const modelPlacement = fields.length > 0 &&
+      fields.every(key => ['positionX', 'positionY', 'positionZ', 'rotationX', 'rotationY', 'rotationZ', 'scaleMultiplier'].includes(key));
+    if (!marker && (modelPlacement || characterPlacement)) {
+      if (request.headers.get('origin') !== new URL(request.url).origin) {
+        return NextResponse.json({ success: false, error: 'Invalid request origin.' }, { status: 403 });
+      }
+      const [shared] = await db.select({ marker: projectThreedMarkers, owner: project.userId })
+        .from(projectThreedMarkers).innerJoin(project, eq(project.id, projectThreedMarkers.projectId))
+        .where(and(eq(projectThreedMarkers.id, id), characterPlacement
+          ? and(eq(projectThreedMarkers.markerType, 'characters'), eq(projectThreedMarkers.userId, project.userId), hasProjectGrant(actorId, true))
+          : canManageProjectModelPlacement(actorId))).limit(1);
+      if (shared?.owner) {
+        ownerId = shared.owner;
+        marker = shared.marker;
+      }
+    }
     if (!marker) {
       return NextResponse.json({ success: false, error: 'Project marker not found' }, { status: 404 });
     }
@@ -1328,6 +1365,11 @@ async function updateProjectMarker(request: NextRequest, id: number) {
         await tx.execute(
           sql`select pg_advisory_xact_lock(hashtext(${`project-threed-characters:${marker.projectId}`}))`,
         );
+        if (ownerId !== actorId) {
+          const [allowed] = await tx.select({ id: project.id }).from(project)
+            .where(and(eq(project.id, marker.projectId), eq(project.userId, ownerId), hasProjectGrant(actorId, true))).limit(1);
+          if (!allowed) throw new ProjectCharacterPlacementInputError('Character placement access changed. Reload the Project.');
+        }
         const occupiedSpawns = await tx.select({
           id: projectThreedMarkers.id,
           markerId: projectThreedMarkers.markerId,
@@ -1563,15 +1605,22 @@ async function updateProjectMarker(request: NextRequest, id: number) {
     }
 
     const update = parseUpdateProjectModelInstance(body);
+    const placementOwner = marker.userId;
+    if (!placementOwner) return NextResponse.json({ success: false, error: 'Project marker not found' }, { status: 404 });
     const updated = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`project-threed-markers:${marker.projectId}`}))`);
       const [current] = await tx.select().from(projectThreedMarkers).where(and(
         eq(projectThreedMarkers.id, id),
         eq(projectThreedMarkers.projectId, marker.projectId),
-        eq(projectThreedMarkers.userId, ownerId),
+        eq(projectThreedMarkers.userId, placementOwner),
         eq(projectThreedMarkers.markerType, 'models'),
       )).limit(1).for('update');
       if (!current) throw new ProjectModelInstanceInputError('Project Model is no longer available');
+      if (ownerId !== actorId) {
+        const [allowed] = await tx.select({ id: project.id }).from(project)
+          .where(and(eq(project.id, marker.projectId), eq(project.userId, ownerId), hasProjectGrant(actorId, placementOwner !== actorId))).limit(1);
+        if (!allowed) return null;
+      }
       assertProjectModelTransformUpdate(current, update);
       const currentData = current.data && typeof current.data === 'object' && !Array.isArray(current.data)
         ? current.data as Record<string, unknown> : {};
@@ -1623,11 +1672,12 @@ async function updateProjectMarker(request: NextRequest, id: number) {
 
       const [saved] = await tx.update(projectThreedMarkers).set(values).where(and(
         eq(projectThreedMarkers.id, id),
-        eq(projectThreedMarkers.userId, ownerId),
+        eq(projectThreedMarkers.userId, placementOwner),
         eq(projectThreedMarkers.markerType, 'models'),
       )).returning();
       return saved;
     });
+    if (!updated && ownerId !== actorId) return NextResponse.json({ success: false, error: 'Project marker not found' }, { status: 404 });
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
     if (error instanceof ProjectModelTransformLockedError) return NextResponse.json({ success: false, error: error.message }, { status: 409 });
@@ -1685,6 +1735,19 @@ export async function DELETE(request: NextRequest) {
       eq(projectThreedMarkers.userId, userId),
     )).returning({ id: projectThreedMarkers.id });
     return NextResponse.json({ success: true, data: deleted });
+  }
+  if (!marker && request.headers.get('origin') === new URL(request.url).origin) {
+    const [deleted] = await db.delete(projectThreedMarkers).where(and(
+      eq(projectThreedMarkers.id, id),
+      eq(projectThreedMarkers.markerType, 'models'),
+      sql`exists (
+        select 1 from ${project}
+        where ${project.id} = "project_threed_markers"."project_id"
+          and ${project.userId} is not null
+          and ${canManageProjectModelPlacement(userId)}
+      )`,
+    )).returning({ id: projectThreedMarkers.id });
+    if (deleted) return NextResponse.json({ success: true, data: deleted });
   }
   if (!marker || !['models', 'plantings', 'beds', 'characters', 'farmbots'].includes(marker.markerType)) {
     return NextResponse.json({ success: false, error: 'Project marker not found' }, { status: 404 });

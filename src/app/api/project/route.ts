@@ -1,3 +1,4 @@
+import { hasProjectGrant } from '@/libraries/services/project/project-grants';
 import { parseProjectFeaturedImage, ProjectFeaturedImageError } from '@/libraries/services/project/featured-image';
 import { parseMeasurementUnits, MeasurementUnitsError } from '@/libraries/services/project/measurement-units';
 import { projectConfigurationPatch, ProjectConfigurationError, ProjectConfigurationConflict } from '@/libraries/services/project/configuration';
@@ -124,7 +125,7 @@ export async function GET(request: NextRequest) {
         .where(
           and(
             eq(project.id, parseInt(id)),
-            eq(project.userId, userId)
+            sql`(${eq(project.userId, userId)} or (${hasProjectGrant(userId)}))`
           )
         )
         .limit(1);
@@ -258,6 +259,18 @@ export async function PATCH(request: NextRequest) {
     }
 
     const userId = session.user.id;
+
+    // Editors can update shared descriptive fields. Lifecycle and configuration remain owner-controlled.
+    if ((typeof name === 'string' || typeof description === 'string') &&
+        Object.keys(body).every(key => ['name', 'description'].includes(key)) &&
+        (name === undefined || typeof name === 'string') &&
+        (description === undefined || typeof description === 'string')) {
+      const [edited] = await db.update(project)
+        .set({ ...(name ? { name } : {}), ...(description !== undefined ? { description } : {}), updatedAt: new Date() })
+        .where(and(eq(project.id, parseInt(id)), hasProjectGrant(userId, true), sql`${project.userId} <> ${userId}`))
+        .returning();
+      if (edited) return NextResponse.json({ success: true, data: projectDetails(edited) });
+    }
 
     // ✅ Verify project exists and belongs to user
     const [existing] = await db

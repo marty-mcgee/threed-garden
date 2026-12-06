@@ -64,6 +64,7 @@ export interface RuntimeMarker {
 
 /** Database row shape returned for an explicitly saved ThreeD Project marker. */
 export interface ProjectThreeDMarkerRecord {
+  userId?: string | null;
   id?: number;
   threedId?: number;
   markerType: string;

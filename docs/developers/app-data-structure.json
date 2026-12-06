@@ -1,12 +1,12 @@
 {
   "generatedAt": "2026-12-06",
   "branch": "main",
-  "head": "f718e90ca86014f376c348e497df18c76b7c46a7",
-  "version": "0.42.5",
+  "head": "396c3df078d7ee425ee22e9c54f903d3ba97ba1b",
+  "version": "0.42.6",
   "summary": {
-    "tables": 100,
-    "columns": 1332,
-    "foreignKeys": 190,
+    "tables": 101,
+    "columns": 1336,
+    "foreignKeys": 192,
     "enums": 37,
     "ormRelations": 161,
     "applicationLinks": 52
@@ -3279,7 +3279,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 173,
+      "line": 184,
       "columns": [
         {
           "name": "id",
@@ -3483,7 +3483,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 154,
+      "line": 165,
       "columns": [
         {
           "name": "id",
@@ -3758,7 +3758,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 124,
+      "line": 135,
       "columns": [
         {
           "name": "id",
@@ -3882,7 +3882,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 205,
+      "line": 216,
       "columns": [
         {
           "name": "id",
@@ -4208,7 +4208,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 139,
+      "line": 150,
       "columns": [
         {
           "name": "id",
@@ -4319,6 +4319,87 @@
         }
       ],
       "checks": [],
+      "uniqueConstraints": [],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "project_user_permissions",
+      "name": "project_user_permissions",
+      "exportName": "projectUserPermissions",
+      "domain": "project",
+      "source": "../../src/libraries/schema/project/index.ts",
+      "sourcePath": "src/libraries/schema/project/index.ts",
+      "line": 124,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "serial",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "Implicit generated value"
+        },
+        {
+          "name": "user_id",
+          "property": "userId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "project_id",
+          "property": "projectId",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "role",
+          "property": "role",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "project_user_permissions_specific",
+          "columns": [
+            "user_id",
+            "project_id"
+          ],
+          "unique": true,
+          "where": "\"project_user_permissions\".\"project_id\" is not null"
+        },
+        {
+          "name": "project_user_permissions_all",
+          "columns": [
+            "user_id"
+          ],
+          "unique": true,
+          "where": "\"project_user_permissions\".\"project_id\" is null"
+        }
+      ],
+      "checks": [
+        {
+          "name": "project_user_permissions_role",
+          "expression": "\"project_user_permissions\".\"role\" in ('contributor', 'editor')"
+        }
+      ],
       "uniqueConstraints": [],
       "primaryKey": [
         "id"
@@ -19047,6 +19128,38 @@
       "status": "declared"
     },
     {
+      "id": "fk:project_user_permissions:project_user_permissions_user_id_user_id_fk",
+      "from": "project_user_permissions",
+      "fromColumns": [
+        "user_id"
+      ],
+      "to": "user",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_user_permissions_user_id_user_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:project_user_permissions:project_user_permissions_project_id_project_id_fk",
+      "from": "project_user_permissions",
+      "fromColumns": [
+        "project_id"
+      ],
+      "to": "project",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_user_permissions_project_id_project_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
       "id": "fk:project_threed:project_threed_user_id_user_id_fk",
       "from": "project_threed",
       "fromColumns": [
@@ -25430,7 +25543,7 @@
     "src/libraries/schema/index.ts": "68a1a17d6221f62f6721326c37cd7ec84c22c6a07936fdd0c085b5d0d04dd97f",
     "src/libraries/schema/learn/index.ts": "dd533b5333f11d489963527b0cfd391caefad9c222028df3ece8c4824cce41b8",
     "src/libraries/schema/multimedia/index.ts": "32dc00a422eea666255bc08c0401c7b659659c3383ba16af447f44b2565b3b9d",
-    "src/libraries/schema/project/index.ts": "fb6d8204ad22602af23e459e75223ea650203030c90af52d68fa89db6f792942",
+    "src/libraries/schema/project/index.ts": "1e4f5baa2199d7f005304056b1c0f2b115a38c39af71393f5e721b504a274348",
     "src/libraries/schema/settings/index.ts": "36c9ce83d70c4517b44952899574a47c68798551b3c1a63992819e89063ced55",
     "src/libraries/schema/threed/album-associations.ts": "f1dfc1d4701a484c1d0b8cd8582768aa61b9585b19a6d3c693ab9c2cc619dff8",
     "src/libraries/schema/threed/groups.ts": "c74c0789eb35c6d2894b5d935d84680b75d50549bc785515afbca6bb46e505f7",

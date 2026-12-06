@@ -1,3 +1,4 @@
+import { hasProjectGrant } from '@/libraries/services/project/project-grants';
 import { threedGroups, threedGroupDesignMembers, threedGroupModelMembers } from '@/libraries/schema/threed/groups';
 import { readProjectMeasurementUnits } from '@/libraries/services/project/measurement-units';
 import { readProjectArchitecture } from '@/libraries/services/threed/design/project-architecture';
@@ -99,7 +100,7 @@ export async function GET(request: NextRequest) {
       .where(
         and(
           eq(project.id, parsedProjectId),
-          or(eq(project.isPublic, true), userId ? eq(project.userId, userId) : sql`false`)
+          or(eq(project.isPublic, true), userId ? or(eq(project.userId, userId), hasProjectGrant(userId)) : sql`false`)
         )
       )
       .limit(1);
@@ -112,6 +113,11 @@ export async function GET(request: NextRequest) {
     }
 
     const canEdit = userId === projectData.userId;
+    const sharedGrant = !canEdit && userId
+      ? await db.select({ editor: hasProjectGrant(userId, true) }).from(project)
+        .where(and(eq(project.id, parsedProjectId), hasProjectGrant(userId))).limit(1)
+      : [];
+    const canEditModelPlacement = canEdit || sharedGrant[0]?.editor === true;
     includeInactive = canEdit && includeInactive;
     // ✅ Get ThreeD module IDs
     const projectThreeDModules = await db
@@ -396,7 +402,7 @@ export async function GET(request: NextRequest) {
         .from(projectThreedMarkers)
         .where(and(
           eq(projectThreedMarkers.projectId, parsedProjectId),
-          eq(projectThreedMarkers.userId, projectData.userId!),
+          or(eq(projectThreedMarkers.userId, projectData.userId!), eq(projectThreedMarkers.markerType, 'models')),
           inArray(projectThreedMarkers.threedId, threeDModuleIds),
         ));
 
@@ -551,6 +557,12 @@ export async function GET(request: NextRequest) {
         metersPerSceneUnit: Number(projectData.metersPerSceneUnit),
         projectId: projectData.id,
         canEdit,
+        canEditModelPlacement,
+        sharedModelOptions: sharedGrant.length ? threeDModuleIds.flatMap(threedId =>
+          threedData.models.filter((model: { id: number }) => activeThreeDMarkerAssignments.has(
+            `${threedId}:threed_models:${model.id}`,
+          )).map((model: { id: number; modelName: string }) => ({ threedId, modelId: model.id, name: model.modelName })),
+        ) : undefined,
         projectName: projectData.name,
         projectSetup: readProjectSetup(projectData.config),
         viewState: readThreeDProjectViewStateFromConfig(projectData.config),

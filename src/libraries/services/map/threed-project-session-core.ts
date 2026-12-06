@@ -15,6 +15,8 @@ export interface ThreeDProjectSessionData {
   data: UnifiedMapData;
   projectName: string;
   canEdit: boolean;
+  canEditModelPlacement?: boolean;
+  sharedModelOptions?: { threedId: number; modelId: number; name: string }[];
   hasData: boolean;
   threedModules: ThreeDProjectModuleSummary[];
   geographicOrigin: ThreeDGeographicOrigin | null;
@@ -159,6 +161,8 @@ export function buildThreeDProjectSession(
         },
       },
       canEdit: result.projectContext?.canEdit === true,
+      canEditModelPlacement: result.projectContext?.canEditModelPlacement === true,
+      sharedModelOptions: result.projectContext?.sharedModelOptions,
       projectName: result.projectContext?.projectName || `Project #${projectId}`,
       hasData: result.total > 0,
       threedModules,
