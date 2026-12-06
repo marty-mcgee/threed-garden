@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.42.4 - Admin Billing Session Role Fix](docs/releases/v0.42.4.md) restores the database-backed session role required by the Billing sidebar. Verify the deployed commit before Production acceptance.
+[v0.42.5 - Plans and Billing Dashboard Improvements](docs/releases/v0.42.5.md) is prepared for isolated release validation.
+
+[v0.42.4 - Admin Billing Session Role Fix](docs/releases/v0.42.4.md) restores the database-backed session role required by the Billing sidebar. GitHub verified the [Production deployment](docs/releases/v0.42.4.md#production-status) at commit f718e90c on December 5, 2026.
 
 [Manual v0.42.3 Billing Patch](docs/releases/v0.42.3.md) at 56dfdfa8 failed deployment. The latest verified successful Production commit is v0.42.2 at 0b4960da. The session-role correction passed an isolated build and awaits deployment.
 

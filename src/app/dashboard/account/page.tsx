@@ -6,6 +6,14 @@ import { accountCollections, readAccountUsage, type AccountCollection } from '@/
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'My account | ThreeD Garden' };
 
+const collectionColors = [
+  'border-emerald-500/35 from-emerald-100/90 dark:from-emerald-950/70',
+  'border-sky-500/35 from-sky-100/90 dark:from-sky-950/70',
+  'border-violet-500/35 from-violet-100/90 dark:from-violet-950/70',
+  'border-amber-500/40 from-amber-100/90 dark:from-amber-950/70',
+  'border-rose-500/35 from-rose-100/90 dark:from-rose-950/70',
+];
+
 type SearchParams = Promise<{ collection?: string | string[]; before?: string | string[] }>;
 
 export default async function AccountPage({ searchParams }: { searchParams: SearchParams }) {
@@ -21,31 +29,33 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
   const listUrl = `/dashboard/account?collection=${selected}`;
 
   return (
-    <main className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-8">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+    <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-8">
+      <header className="threed-presentation-surface threed-presentation-featured flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5 sm:p-7">
         <div>
-          <h1 className="text-2xl font-semibold">My account</h1>
+          <h1 className="text-3xl font-bold tracking-tight">My account</h1>
           <p className="mt-1 text-sm text-muted-foreground">{session.user.email}</p>
         </div>
-        <Link className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-muted" href="/admin/settings#workspace-theme">
+        <Link className="rounded-xl border bg-card px-4 py-2 text-sm font-medium hover:bg-muted" href="/admin/settings#workspace-theme">
           Personal preferences
         </Link>
       </header>
-      <Link href="/plans" className="mr-5 inline-block text-sm font-medium underline">Plans and subscription</Link>
-      <Link href="/dashboard/billing" className="inline-block text-sm font-medium underline">Billing reports</Link>
+      <nav aria-label="Account actions" className="flex flex-wrap gap-3">
+        <Link href="/plans" className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">Plans and subscription</Link>
+        <Link href="/dashboard/billing" className="rounded-xl border bg-card px-4 py-2 text-sm font-medium hover:bg-muted">Billing reports</Link>
+      </nav>
       <section aria-labelledby="saved-work" className="space-y-3">
         <h2 id="saved-work" className="font-semibold">My saved work</h2>
-        <nav aria-label="Saved work collections" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {Object.entries(accountCollections).map(([key, label]) => (
+        <nav aria-label="Saved work collections" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {Object.entries(accountCollections).map(([key, label], index) => (
             <Link key={key} href={`/dashboard/account?collection=${key}`} aria-current={selected === key ? 'page' : undefined}
-              className="rounded-lg border p-3 hover:bg-muted aria-[current=page]:border-primary aria-[current=page]:bg-muted">
+              className={`flex min-w-0 flex-col gap-2 rounded-xl border border-t-4 bg-card bg-gradient-to-b to-card p-4 transition-shadow hover:shadow-md aria-[current=page]:ring-2 aria-[current=page]:ring-primary ${collectionColors[index % collectionColors.length]}`}>
               <span className="block text-sm">{label}</span>
-              <strong className="text-2xl tabular-nums">{usage.totals[key as AccountCollection]}</strong>
+              <strong className="text-3xl font-bold tabular-nums">{usage.totals[key as AccountCollection]}</strong>
             </Link>
           ))}
         </nav>
       </section>
-      <section aria-labelledby="collection" className="rounded-lg border bg-card">
+      <section aria-labelledby="collection" className="rounded-2xl border bg-card">
         <h2 id="collection" className="border-b px-4 py-3 font-semibold">{accountCollections[selected]}</h2>
         {usage.rows.length ? (
           <ul className="divide-y">

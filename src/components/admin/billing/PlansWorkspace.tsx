@@ -41,9 +41,16 @@ function priceLabel(price: BillingPlan['prices'][number]) {
 type SortColumn = 'name' | 'id' | 'defaultPrice' | 'prices';
 const compareText = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare;
 
-function RowAction({ label, icon: Icon, onClick }: { label: string; icon: LucideIcon; onClick: () => void }) {
+const actionColors = {
+  edit: 'text-sky-700 dark:text-sky-300',
+  add: 'text-emerald-700 dark:text-emerald-300',
+  archive: 'text-rose-700 dark:text-rose-300',
+  restore: 'text-emerald-700 dark:text-emerald-300',
+};
+
+function RowAction({ label, icon: Icon, tone, onClick }: { label: string; icon: LucideIcon; tone: keyof typeof actionColors; onClick: () => void }) {
   return <Button type="button" variant="ghost" size="icon-sm" className="size-7" title={label} aria-label={label} onClick={onClick}>
-    <Icon className="size-3.5" aria-hidden="true" />
+    <Icon className={`size-3.5 ${actionColors[tone]}`} aria-hidden="true" />
   </Button>;
 }
 
@@ -122,6 +129,7 @@ export function PlansWorkspace({ rows, scope, archived, after }: Props) {
       const result = await saveBillingPlan(form);
       if (result.error) setError(result.error);
       else {
+        if (draft.action === 'addPrice' && draft.plan) setExpanded(draft.plan.id);
         setDraft(null);
         setNotice(`Saved in Stripe (${mode}).`);
       }
@@ -195,13 +203,18 @@ export function PlansWorkspace({ rows, scope, archived, after }: Props) {
                 </TableCell>
                 <TableCell className="font-mono text-muted-foreground">{plan.id}</TableCell>
                 <TableCell className="tabular-nums">{rate ? priceLabel(rate) : '—'}</TableCell>
-                <TableCell className="tabular-nums">{plan.prices.length}</TableCell>
+                <TableCell className="tabular-nums">
+                  <Button type="button" variant="outline" size="sm" aria-expanded={showing}
+                    onClick={() => setExpanded(showing ? null : plan.id)}>
+                    {showing ? 'Hide prices' : 'Manage prices'} ({plan.prices.length})
+                  </Button>
+                </TableCell>
                 <TableCell><div className="flex justify-end gap-0.5">
                   {plan.active && <>
-                    <RowAction label={`Edit Plan · ${plan.name}`} icon={Pencil} onClick={() => open('edit', plan)} />
-                    <RowAction label={`Add Price · ${plan.name}`} icon={Plus} onClick={() => open('addPrice', plan)} />
+                    <RowAction label={`Edit Plan · ${plan.name}`} icon={Pencil} tone="edit" onClick={() => open('edit', plan)} />
+                    <RowAction label={`Add Price · ${plan.name}`} icon={Plus} tone="add" onClick={() => open('addPrice', plan)} />
                   </>}
-                  <RowAction label={`${plan.active ? labels.archive : labels.restore} · ${plan.name}`} icon={plan.active ? Archive : ArchiveRestore}
+                  <RowAction label={`${plan.active ? labels.archive : labels.restore} · ${plan.name}`} icon={plan.active ? Archive : ArchiveRestore} tone={plan.active ? 'archive' : 'restore'}
                     onClick={() => open(plan.active ? 'archive' : 'restore', plan)} />
                 </div></TableCell>
               </TableRow>
@@ -213,11 +226,22 @@ export function PlansWorkspace({ rows, scope, archived, after }: Props) {
                     <TableBody>{plan.prices.map(price => <TableRow key={price.id}>
                       <TableCell className="tabular-nums">{priceLabel(price)}</TableCell>
                       <TableCell className="font-mono text-muted-foreground">{price.id}</TableCell>
-                      <TableCell>{!price.active ? 'Archived' : 'Active'} {price.id === plan.defaultPrice && <Badge variant="secondary">Default</Badge>}</TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1.5">
+                          <Badge variant="outline" className={price.active
+                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-muted text-muted-foreground'}>
+                            {price.active ? 'Active' : 'Archived'}
+                          </Badge>
+                          {price.id === plan.defaultPrice && (
+                            <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300">Default</Badge>
+                          )}
+                        </div>
+                      </TableCell>
                       <TableCell>{plan.active && price.id !== plan.defaultPrice && <div className="flex justify-end gap-0.5">
-                        {price.active && <RowAction label={`Make default · ${price.id}`} icon={Star} onClick={() => open('defaultPrice', plan, price)} />}
+                        {price.active && <Button type="button" size="sm" variant="outline" onClick={() => open('defaultPrice', plan, price)}><Star className="text-amber-700 dark:text-amber-300" aria-hidden="true" />Make default</Button>}
                         <RowAction label={`${price.active ? labels.archivePrice : labels.restorePrice} · ${price.id}`}
-                          icon={price.active ? Archive : ArchiveRestore} onClick={() => open(price.active ? 'archivePrice' : 'restorePrice', plan, price)} />
+                          icon={price.active ? Archive : ArchiveRestore} tone={price.active ? 'archive' : 'restore'} onClick={() => open(price.active ? 'archivePrice' : 'restorePrice', plan, price)} />
                       </div>}</TableCell>
                     </TableRow>)}</TableBody>
                   </Table>
