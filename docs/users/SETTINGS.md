@@ -1,8 +1,8 @@
 # App Settings: global and personal
 
-From the Dashboard or Admin header, open your avatar menu and select **My account**. The account page opens on your Projects. Choose **Scenarios**, **Simulations**, **Simulation Results** or **Learn Guides** to browse that collection. Each total counts records owned by your account, including private work. Select a name to reopen it. Lists show up to 20 records at a time, newest first.
+From the Dashboard or Admin header, open your avatar menu and select **My Account**. The account page opens on your Projects. Choose **Scenarios**, **Simulations**, **Simulation Results** or **Learn Guides** to browse that collection. Each total counts records owned by your account, including private work. Select a name to reopen it. Lists show up to 20 records at a time, newest first.
 
-Choose **Personal preferences** for the existing account theme and navigation settings. Select **Save Changes** to apply your choices.
+Choose **Personal Preferences** for the existing account theme and navigation settings. Select **Save Changes** to apply your choices.
 
 Open **Admin > Settings > App Settings** (`/admin/settings`). Global Module appearance is shared across users; personal controls retain their account/browser scope.
 

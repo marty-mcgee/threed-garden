@@ -58,12 +58,15 @@ const messages: Record<string,string> = {
   cancelled: 'Checkout cancelled. You can resume checkout by choosing the same rate.',
   open: 'Another rate already has an open checkout. Resume that rate or wait for checkout to expire.',
   changed: 'Pricing has changed. Review the available rates before continuing.',
-  unavailable: 'Checkout is temporarily unavailable. Please try again.',
+  unavailable: 'Payment Options are temporarily unavailable. We will turn these features on soon.',
 };
 
 export default async function Plans({ searchParams }: { searchParams: Promise<{ notice?: string; session_id?: string; billing?: string }> }) {
   const user = (await auth())?.user;
   const query = await searchParams;
+  const notice = query.notice && Object.hasOwn(messages, query.notice) ? (
+    <p role="status" className="mx-auto w-fit max-w-full rounded-lg border px-4 py-2 text-center text-sm text-red-700 dark:text-red-300">{messages[query.notice]}</p>
+  ) : null;
   let content;
   try {
     const ctx = await checkoutContext();
@@ -81,7 +84,6 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
         receipt = 'Checkout complete. Payment status: ' + session.payment_status.replaceAll('_', ' ') + '.';
     }
     content = <>
-      {receipt && <p role="status">{receipt}</p>}
       {intervals.length > 1 && (
         <nav aria-label="Billing interval" className="mx-auto flex w-fit flex-wrap justify-center gap-1 rounded-xl border bg-muted p-1">
           {intervals.map(interval => (
@@ -95,6 +97,8 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
           ))}
         </nav>
       )}
+      {notice}
+      {receipt && <p role="status">{receipt}</p>}
       {!ctx.scope.liveMode && <p className="text-center text-sm text-amber-600">Test mode · No real charges</p>}
       {!offers.length && <p>There are no plans available for signup.</p>}
       <div className="grid justify-center gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),22rem))]">{visibleOffers.map((rate, index) => { const highlights = highlightsForPlan(rate.name); const isCurrent = subscription && subscription.priceIds.includes(rate.id); return <article key={rate.id} className={`flex min-w-0 flex-col gap-4 rounded-2xl border border-t-4 bg-card bg-gradient-to-b to-card p-6 shadow-sm ${planCardColors[index % planCardColors.length]}`}>
@@ -116,7 +120,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
       </article>; })}</div>
     </>;
   } catch {
-    content = <p role="alert">Plan details are temporarily unavailable. Please try again.</p>;
+    content = <>{notice}<p role="alert">Plan details are temporarily unavailable. Please try again.</p></>;
   }
   return (
     <div className="threed-presentation flex min-h-dvh flex-col">
@@ -127,7 +131,6 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
             <h1 id="rates-title" className="text-4xl font-bold tracking-tight sm:text-6xl">Plans + Pricing</h1>
           </div>
           {!user?.id && <p className="mx-auto max-w-lg text-center text-muted-foreground">Bring your garden or home design from a 2D plan into an interactive 3D Scene. Choose a subscription to get started.</p>}
-          {query.notice && Object.hasOwn(messages, query.notice) && <p role="status" className="rounded-lg border p-3">{messages[query.notice]}</p>}
           {content}
         </section>
         <section aria-labelledby="checkout-questions" className="mx-auto max-w-3xl space-y-4 px-6 pb-12">

@@ -20,7 +20,7 @@ Design a space in 2D, explore it in 3D and put its Characters in motion. In [Thr
 
 ### Account usage and Billing in v0.42.0
 
-Open **My account** from the avatar menu to browse your Projects, Scenarios, Simulations, Results and Learn Guides, or choose **Personal preferences** to change your theme and navigation. **Billing reports** summarizes Project usage, Simulation outcomes, tracked Scenario runs and recorded Model File sizes. Older Simulation Results retain their original history.
+Open **My Account** from the avatar menu to browse your Projects, Scenarios, Simulations, Results and Learn Guides, or choose **Personal Preferences** to change your theme and navigation. **Billing Reports** summarizes Project usage, Simulation outcomes, tracked Scenario runs and recorded Model File sizes. Older Simulation Results retain their original history.
 
 Super Admins use **Admin → Billing** to manage one Paid Account per User and link its owner to a Stripe Customer. Check the **Stripe Environment** switch before making changes: orange means Test and green means Live. Under **Billing → Plans**, manage Stripe subscription offerings, expand a Plan to inspect its recurring Prices, and choose the default rate for new subscriptions. [Billing setup and Plans](docs/users/ADMIN_GUIDE.md#set-up-billing-for-a-user) · [Release notes and migration prerequisites](docs/releases/v0.42.0.md)
 

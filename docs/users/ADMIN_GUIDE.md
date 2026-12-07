@@ -8,7 +8,7 @@ In Model Textures, choose **Duplicate** beside Rename and enter a name. Uploaded
 
 In a standalone Model, Character or Terrain editor, choose **Duplicate saved Model**, **Duplicate saved Character** or **Duplicate saved Terrain**. Give the copy a name, choose **Create copy**, then open its editor in a new tab. Save any edits you want included before duplicating. A Terrain copy begins at revision 1 using its latest saved surface.
 
-Use Admin at `/admin` to manage your Projects and reusable content. Existing users can sign in at `/auth/sign-in` during the temporary registration pause. An active, non-deleted Super Admin can also manage Users and global Module appearance. That role does not grant ownership of another User's private content.
+Use Admin at `/admin` to manage your Projects and reusable content. Users can sign in at `/auth/sign-in` or register at `/auth/sign-up`. New accounts start with the **User** role, including public signups and accounts created by a Super Admin through **Add User**. An active, non-deleted Super Admin can also manage Users and global Module appearance. That role does not grant ownership of another User's private content.
 
 ## Find your workspace
 
@@ -148,7 +148,7 @@ Open **Admin → Billing → Billing** while signed in as an active Super Admin.
 3. Reassign one account at a time. The account keeps its ID, and its previous owner becomes eligible again. If another admin assigns the chosen User first, select a different owner.
 4. Choose **Delete Paid Account** or **Delete selected**, review the IDs and owners, then choose **Confirm Delete**. This removes those Paid Accounts. Their Users, Projects and usage history are retained.
 
-The signed-in User can review their Project and Simulation usage under **Billing reports** in the account menu.
+The signed-in User can review their Project and Simulation usage under **Billing Reports** from the **My Account** page.
 
 Under **Billing settings**, **Stripe Environment** shows **Live** in green or **Test** in orange. Turn the switch on for Live and off for Test. This setting applies to all Paid Accounts. Switching modes shows the Customer links for the selected environment.
 

@@ -7,13 +7,13 @@ export const parseAppRole = (value: unknown): AppRole => readChoice(value, [
   'admin',
   'super_admin',
 ]);
-export const defaultAccountRole: AppRole = 'admin';
+export const defaultAccountRole = 'user';
 export const appRoleLabels: Record<AppRole, string> = {
   admin: 'Admin',
   super_admin: 'Super Admin',
 };
 
-// Historical audit rows retain their original role, including legacy "user".
+// Audit rows can include public signup and administrator roles.
 export const parseAuditedRole = (value: unknown): 'user' | AppRole => readChoice(value, [
   'user',
   'admin',

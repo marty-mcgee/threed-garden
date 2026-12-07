@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
+import { AuthBrand } from '@/components/auth/AuthBrand';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
@@ -45,7 +46,7 @@ export default function SignOutPage() {
   // Show loading state while checking session
   if (status === 'loading') {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-muted/30">
+      <div className="flex min-h-svh items-center justify-center bg-gradient-to-br from-emerald-500/10 via-background to-blue-500/10 p-4 text-foreground">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
       </div>
     );
@@ -54,10 +55,11 @@ export default function SignOutPage() {
   // If signed out, show confirmation
   if (signedOut || status === 'unauthenticated') {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-muted/30">
+      <div className="flex min-h-svh items-center justify-center bg-gradient-to-br from-emerald-500/10 via-background to-blue-500/10 p-4 text-foreground">
         {ToastComponent}
-        <Card className="w-full max-w-md">
-          <CardHeader>
+        <Card className="w-full max-w-md rounded-2xl border-border/60 border-t-emerald-500/50 bg-card/95 py-7 shadow-xl shadow-black/5 sm:py-8">
+          <CardHeader className="items-center gap-3">
+            <AuthBrand />
             <CardTitle className="text-2xl text-center">Signed Out</CardTitle>
           </CardHeader>
           <CardContent className="text-center">
@@ -67,7 +69,7 @@ export default function SignOutPage() {
             <p className="text-muted-foreground mb-4">
               You have been successfully signed out.
             </p>
-            <Button asChild className="w-full">
+            <Button asChild className="h-12 w-full rounded-lg bg-emerald-700 font-medium text-white hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700">
               <Link href="/auth/sign-in">Sign In Again</Link>
             </Button>
           </CardContent>
@@ -77,10 +79,11 @@ export default function SignOutPage() {
   }
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-muted/30">
+    <div className="flex min-h-svh items-center justify-center bg-gradient-to-br from-emerald-500/10 via-background to-blue-500/10 p-4 text-foreground">
       {ToastComponent}
-      <Card className="w-full max-w-md">
-        <CardHeader>
+      <Card className="w-full max-w-md rounded-2xl border-border/60 border-t-emerald-500/50 bg-card/95 py-7 shadow-xl shadow-black/5 sm:py-8">
+        <CardHeader className="items-center gap-3">
+          <AuthBrand />
           <CardTitle className="text-2xl text-center">Sign Out</CardTitle>
           <p className="text-sm text-muted-foreground text-center">
             Are you sure you want to sign out?
@@ -106,7 +109,7 @@ export default function SignOutPage() {
           <div className="flex gap-3">
             <Button
               variant="destructive"
-              className="flex-1"
+              className="min-h-11 flex-1 rounded-lg"
               onClick={handleSignOut}
               disabled={loading}
             >
@@ -124,7 +127,7 @@ export default function SignOutPage() {
             </Button>
             <Button
               variant="outline"
-              className="flex-1"
+              className="min-h-11 flex-1 rounded-lg"
               onClick={() => router.back()}
               disabled={loading}
             >

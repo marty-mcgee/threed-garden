@@ -65,6 +65,7 @@ const request=(body,method='PATCH',origin='https://example.test')=>new Request('
  reset();assert.equal((await route.GET(null,ctx('b'))).status,401);
  session={user:{id:'c'}};assert.equal((await route.GET(null,ctx('b'))).status,403);
  assert.equal((await list.POST(request({name:'New',email:'new@example.test',password:'password1'},'POST'))).status,403);
+ rows[2].role='user';assert.equal((await list.POST(request({name:'New',email:'new@example.test',password:'password1'},'POST'))).status,403);
  rows[2].role='super_admin';rows[2].isActive=false;assert.equal((await route.GET(null,ctx('b'))).status,403);
  rows[2].isActive=true;rows[2].isDeleted=true;assert.equal((await route.GET(null,ctx('b'))).status,403);reset();session={user:{id:'a'}};
  let response=await route.GET(null,ctx('b')),target=await response.json();assert.equal(response.status,200);assert.deepEqual(Object.keys(target).sort(),['email','id','isActive','isDeleted','name','revision','role']);
@@ -79,7 +80,7 @@ const request=(body,method='PATCH',origin='https://example.test')=>new Request('
  reset();const input={name:'New',email:'NEW@example.test',password:'password1'};
  for(const extra of [{role:'super_admin'},{isDeleted:false},{id:'chosen'}])assert.equal((await list.POST(request({...input,...extra},'POST'))).status,400);
  failAccount=true;assert.equal((await list.POST(request(input,'POST'))).status,503);assert.equal(rows.length,3);failAccount=false;
- const created=await list.POST(request(input,'POST'));assert.equal(created.status,201);const newUser=await created.json();assert.equal(newUser.role,'admin');assert.equal(newUser.isDeleted,false);assert.equal(accounts[0].password,'hash:password1');assert(!JSON.stringify(newUser).includes('password'));
+ const created=await list.POST(request(input,'POST'));assert.equal(created.status,201);const newUser=await created.json();assert.equal(newUser.role,'user');assert.equal(newUser.isDeleted,false);assert.equal(accounts[0].password,'hash:password1');assert(!JSON.stringify(newUser).includes('password'));
  assert.equal((await list.POST(request(input,'POST'))).status,409);
  let edit={name:'Changed',email:'changed@example.test',role:'super_admin',revision:newUser.revision};
  failAudit=true;assert.equal((await route.PATCH(request(edit),ctx(newUser.id))).status,503);assert.equal(rows[3].name,'New');failAudit=false;

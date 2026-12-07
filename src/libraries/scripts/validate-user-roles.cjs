@@ -23,16 +23,16 @@ const registrationPolicy = {
   assertRegistrationEnabled() {},
 };
 const roles=load('src/libraries/config/user-roles.ts',{});
-assert.equal(roles.defaultAccountRole,'admin');
+assert.equal(roles.defaultAccountRole,'user');
 const authSchema=load('src/libraries/schema/auth/index.ts',{});
 assert.equal(authSchema.User.role.default,'user'); // Existing DB declaration is not migrated.
 const defaults=load('src/libraries/auth/account-defaults.ts',{'@/libraries/config/user-roles':roles});
 let inserted;const source={createUser:value=>{inserted=value;return value;},getUser:()=>null};
 const wrapped=defaults.withAccountDefaults(source);
 wrapped.createUser({email:'example@test.invalid',role:'super_admin'});
-assert.equal(inserted.role,'admin');
+assert.equal(inserted.role,'user');
 assert.equal(wrapped.getUser,source.getUser);
-wrapped.createUser({email:'example@test.invalid'});assert.equal(inserted.role,'admin');
+wrapped.createUser({email:'example@test.invalid'});assert.equal(inserted.role,'user');
 assert(tryParseInput(roles.parseAppRole, 'admin').success);
 assert(tryParseInput(roles.parseAppRole, 'super_admin').success);
 for(const role of ['user','Admin','superadmin','super_admin ',null,undefined])assert(!tryParseInput(roles.parseAppRole, role).success);
@@ -40,7 +40,7 @@ assert(tryParseInput(roles.parseAuditedRole, 'user').success);
 for(const role of ['user','admin','super_admin',null,'unknown'])for(const isActive of [true,false,null])assert.equal(roles.isActiveSuperAdmin({role,isActive,isDeleted:false}),role==='super_admin'&&isActive===true);
 assert.equal(roles.isActiveSuperAdmin(null),false);
 assert.equal(roles.isActiveSuperAdmin(undefined),false);
-console.log('PASS staged role contract: exact roles, ordinary Admin default, historical audit compatibility and active Super Admin predicate.');
+console.log('PASS staged role contract: exact roles, User default for new accounts, historical audit compatibility and active Super Admin predicate.');
 
 assert.equal(roles.isActiveSuperAdmin({role:'super_admin',isActive:true,isDeleted:true}),false);
 assert.equal(inserted.isDeleted,false);

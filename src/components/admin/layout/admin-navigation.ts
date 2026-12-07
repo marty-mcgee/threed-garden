@@ -24,7 +24,7 @@ export interface NavItem {
 
 export interface NavSection {
   title: string;
-  superAdminOnly?: boolean;
+  allowedRoles?: readonly ('admin' | 'super_admin')[];
   module?: WorkspaceModule;
   icon?: LucideIcon;
   moduleKey?: ModuleKey;
@@ -43,6 +43,7 @@ export const navSections: NavSection[] = [
   },
   {
     title: 'Users',
+    allowedRoles: ['admin', 'super_admin'],
     moduleKey: 'users',
     items: [
       {
@@ -55,7 +56,7 @@ export const navSections: NavSection[] = [
   },
   {
     title: 'Billing',
-    superAdminOnly: true,
+    allowedRoles: ['super_admin'],
     icon: CreditCard,
     items: [
       { title: 'Billing', href: '/admin/billing', icon: CreditCard, exact: true },

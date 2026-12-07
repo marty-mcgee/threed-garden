@@ -4,7 +4,7 @@ import { auth } from '@/libraries/auth';
 import { accountCollections, readAccountUsage, type AccountCollection } from '@/libraries/services/account/usage';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'My account | ThreeD Garden' };
+export const metadata = { title: 'My Account | ThreeD Garden' };
 
 const collectionColors = [
   'border-emerald-500/35 from-emerald-100/90 dark:from-emerald-950/70',
@@ -32,19 +32,19 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
     <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-8">
       <header className="threed-presentation-surface threed-presentation-featured flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5 sm:p-7">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">My account</h1>
+          <h1 className="text-3xl font-bold tracking-tight">My Account</h1>
           <p className="mt-1 text-sm text-muted-foreground">{session.user.email}</p>
         </div>
         <Link className="rounded-xl border bg-card px-4 py-2 text-sm font-medium hover:bg-muted" href="/admin/settings#workspace-theme">
-          Personal preferences
+          Personal Preferences
         </Link>
       </header>
       <nav aria-label="Account actions" className="flex flex-wrap gap-3">
-        <Link href="/plans" className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">Plans and subscription</Link>
-        <Link href="/dashboard/billing" className="rounded-xl border bg-card px-4 py-2 text-sm font-medium hover:bg-muted">Billing reports</Link>
+        <Link href="/plans" className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">Plans and Subscription</Link>
+        <Link href="/dashboard/billing" className="rounded-xl border bg-card px-4 py-2 text-sm font-medium hover:bg-muted">Billing Reports</Link>
       </nav>
       <section aria-labelledby="saved-work" className="space-y-3">
-        <h2 id="saved-work" className="font-semibold">My saved work</h2>
+        <h2 id="saved-work" className="font-semibold">My Saved Work</h2>
         <nav aria-label="Saved work collections" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {Object.entries(accountCollections).map(([key, label], index) => (
             <Link key={key} href={`/dashboard/account?collection=${key}`} aria-current={selected === key ? 'page' : undefined}
@@ -64,8 +64,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
         ) : <p className="p-4 text-sm text-muted-foreground">{before ? 'No older records.' : `You have no saved ${accountCollections[selected]}.`}</p>}
         {(before || usage.next) && (
           <nav aria-label="Record pages" className="flex gap-5 border-t px-4 py-3 text-sm underline">
-            {before && <Link href={listUrl}>Newest records</Link>}
-            {usage.next && <Link href={`${listUrl}&before=${usage.next}`}>Older records</Link>}
+            {before && <Link href={listUrl}>Newest Records</Link>}
+            {usage.next && <Link href={`${listUrl}&before=${usage.next}`}>Older Records</Link>}
           </nav>
         )}
       </section>

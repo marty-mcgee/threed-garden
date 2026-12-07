@@ -50,9 +50,11 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  const h=harness();let calls=[],pending=[],navigation=[];
  const form=load('src/app/auth/sign-in/page.tsx',{
  react:h.react,'react/jsx-runtime':{jsx:element,jsxs:element},'lucide-react':{},'next/navigation':{useRouter:()=>({push:path=>navigation.push(path),refresh(){}})},'next-auth/react':{signIn:(provider,input)=>{calls.push({provider,input});return new Promise(resolve=>pending.push(resolve));}},
+ '@/components/auth/AuthBrand':{AuthBrand:'auth-brand'},
  '@/components/ui/card':{Card:'card',CardContent:'content',CardHeader:'header'},'@/components/ui/button':{Button:'button'},'@/components/ui/input':{Input:'input'},'@/components/ui/label':{Label:'label'},'next/link':{default:'link'}
  }, {window:{location:{search}}, URLSearchParams});
  const render=()=>h.render(()=>form.default());let tree=render();
+ assert(find(tree,n=>n.type==='auth-brand'));
  for(const [id,value] of Object.entries({email:'me@example.test',password:'secret123'})){find(tree,n=>n.type==='input'&&n.props.id===id).props.onChange({target:{value}});tree=render();}
  find(tree,n=>n.props?.['aria-label']==='Show password').props.onClick();tree=render();assert.equal(find(tree,n=>n.props?.id==='password').props.type,'text');
  const submit=find(tree,n=>n.type==='form').props.onSubmit;const first=submit({preventDefault(){}});await submit({preventDefault(){}});assert.equal(calls.length,1);assert.equal(calls[0].provider,'credentials');assert.equal(calls[0].input.redirect,false);

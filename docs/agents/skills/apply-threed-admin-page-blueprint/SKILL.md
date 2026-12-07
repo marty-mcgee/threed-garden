@@ -7,6 +7,10 @@ description: Apply or review the ThreeD Admin Page Blueprint for Admin lists, ed
 
 For a page review, use the [route inventory](../../../plans/admin-page-blueprint-audit.md#threed-route-inventory) to locate the component and its other callers. The [review prompts](../../../plans/admin-page-blueprint-audit.md#what-the-agent-skill-should-ask) cover who may act on each record, how the page behaves in each host, and what the user sees after a partial or failed save. Recheck the cited source when a route changes.
 
+## User Account Card menu
+
+Use Title Case for action labels in the shared User Account Card menu, such as **My Account**, **Sign In**, and **Sign Out**. Apply the same labels wherever the shared header is rendered.
+
 ## Standalone list headers
 
 For header work, open the [Harvests list](../../../../src/components/admin/threed/harvests/ThreeDHarvestsCRUD.tsx) in its `scrollRecords` configuration before editing. Use its rendered toolbar and pagination row as the reference, including when aligning two sibling pages. Use the [Terrains list](../../../../src/components/admin/threed/terrains/TerrainsList.tsx) when its workflow is the closer match.

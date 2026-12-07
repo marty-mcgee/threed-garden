@@ -100,7 +100,9 @@ async function render(params = {}) {
     const html = await render({ collection, userId: 'b' });
     assert.ok(html.includes('href="' + href + '"'));
     assert.doesNotMatch(html, /Private project B|Unowned project|B scenario|B simulation|b-run|b-guide/);
-    assert.match(html, /Personal preferences/);
+    assert.match(html, /Personal Preferences/);
+    assert.match(html, /My Account/);
+    assert.match(html, /Billing Reports/);
   }
   session.user.id = 'b';
   assert.match(await render(), /Private project B/);

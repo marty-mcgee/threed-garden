@@ -5,7 +5,7 @@ import { auth } from '@/libraries/auth';
 import { readBillingReports } from '@/libraries/services/billing/reports';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Billing reports | ThreeD Garden' };
+export const metadata = { title: 'Billing Reports | ThreeD Garden' };
 
 function ReportTable({ headers, children }: { headers: string[]; children: ReactNode }) {
   return <div className="overflow-x-auto rounded-lg border"><table className="w-full text-left text-sm [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2">
@@ -31,13 +31,13 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const summaries = [
     { id: 'projects', label: 'Projects', value: report.projects.length, color: 'border-emerald-500/35 from-emerald-100/90 dark:from-emerald-950/70' },
     { id: 'results', label: 'Simulation Results', value: total(report.outcomes), color: 'border-sky-500/35 from-sky-100/90 dark:from-sky-950/70' },
-    { id: 'runs', label: 'Tracked Scenario runs', value: total(report.runTotals), color: 'border-violet-500/35 from-violet-100/90 dark:from-violet-950/70' },
+    { id: 'runs', label: 'Tracked Scenario Runs', value: total(report.runTotals), color: 'border-violet-500/35 from-violet-100/90 dark:from-violet-950/70' },
     { id: 'files', label: 'Model Files', value: total(report.fileTypes), color: 'border-amber-500/40 from-amber-100/90 dark:from-amber-950/70' },
   ];
 
   return <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-8 [&_section]:scroll-mt-20 [&_section]:space-y-3 [&_section]:rounded-2xl [&_section]:border [&_section]:bg-card [&_section]:p-4 sm:[&_section]:p-6 [&_h2]:text-lg [&_h2]:font-semibold">
-    <header className="threed-presentation-surface threed-presentation-featured rounded-2xl border p-5 sm:p-7"><Link className="text-sm underline underline-offset-4" href="/dashboard/account">My account</Link>
-      <h1 className="mt-2 text-3xl font-bold tracking-tight">Billing reports</h1>
+    <header className="threed-presentation-surface threed-presentation-featured rounded-2xl border p-5 sm:p-7"><Link className="text-sm underline underline-offset-4" href="/dashboard/account">My Account</Link>
+      <h1 className="mt-2 text-3xl font-bold tracking-tight">Billing Reports</h1>
       <p className="text-sm text-muted-foreground">Lifetime usage for your account</p></header>
     <nav aria-label="Usage report sections" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {summaries.map(({ id, label, value, color }) => (
@@ -48,18 +48,18 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       ))}
     </nav>
     <section id="projects"><h2>Projects ({report.projects.length})</h2>
-      {report.projects.length ? <ReportTable headers={['Project','Saved Simulations','Saved Scenarios','Simulation Results','Tracked Scenario runs']}>
+      {report.projects.length ? <ReportTable headers={['Project','Saved Simulations','Saved Scenarios','Simulation Results','Tracked Scenario Runs']}>
         {report.projects.map(p => <tr key={p.id}><td><Link className="underline" href={`/dashboard/scene?projectId=${p.id}`}>{p.name}</Link></td>
           <td>{p.simulations}</td><td>{p.scenarios}</td><td>{p.results}</td><td>{p.runs}</td></tr>)}
       </ReportTable> : <p>No owned Projects.</p>}</section>
     <section id="results"><h2>Simulation Results ({total(report.outcomes)})</h2>
       {report.outcomes.length ? <ul>{report.outcomes.map(row => <li key={row.status}>{formatStatus(row.status)} · {row.total}</li>)}</ul> : <p>No saved Results.</p>}</section>
-    <section><h2>Scenario member history</h2><p className="text-sm text-muted-foreground">All saved Results for Simulations in each current Scenario definition, including standalone attempts. A shared Simulation can contribute to several Scenarios.</p>
-      {report.memberOutcomes.length ? <ReportTable headers={['Scenario','Project','Member outcome','Simulation Results']}>
+    <section><h2>Scenario Member History</h2><p className="text-sm text-muted-foreground">All saved Results for Simulations in each current Scenario definition, including standalone attempts. A shared Simulation can contribute to several Scenarios.</p>
+      {report.memberOutcomes.length ? <ReportTable headers={['Scenario','Project','Member Outcome','Simulation Results']}>
         {report.memberOutcomes.map(row => <tr key={row.id + '/' + row.status}><td>{row.name}</td><td>{projectNames.get(row.projectId)}</td>
           <td>{row.status ? formatStatus(row.status) : 'No Results'}</td><td>{row.total}</td></tr>)}
       </ReportTable> : <p>No saved Scenarios.</p>}</section>
-    <section id="runs"><h2>Tracked Scenario runs ({total(report.runTotals)})</h2>
+    <section id="runs"><h2>Tracked Scenario Runs ({total(report.runTotals)})</h2>
       <p className="text-sm text-muted-foreground">Launch history begins when tracking is enabled. Expand a run to see its ordered steps and saved Results.</p>
       <p>{report.runTotals.map(row => formatStatus(row.status) + ' · ' + row.total).join(' / ')}</p>
       {report.history.length ? report.history.map(run => <details key={run.id} className="rounded-lg border p-3">
@@ -69,12 +69,12 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
             ? <Link className="underline" href={`/admin/threed/simulation-results/${step.resultRunId}`}>Result #{step.result.id} · {formatStatus(step.result.status)}</Link>
             : 'No saved Result'}</li>)}</ol></details>) : <p>No tracked runs on this page.</p>}
       <nav aria-label="Scenario run history" className="flex gap-4 text-sm underline">
-        {page > 1 && <Link href={`?page=${page - 1}`}>Newer runs</Link>}
-        {report.hasOlder && <Link href={`?page=${page + 1}`}>Older runs</Link>}
+        {page > 1 && <Link href={`?page=${page - 1}`}>Newer Runs</Link>}
+        {report.hasOlder && <Link href={`?page=${page + 1}`}>Older Runs</Link>}
       </nav></section>
     <section id="files"><h2>Model Files ({total(report.fileTypes)})</h2>
       <p className="text-sm text-muted-foreground">Each owned File record counts once. Total recorded size is {knownBytes.toLocaleString('en-US')} bytes.</p>
-      {report.fileTypes.length ? <ReportTable headers={['File type','Files','Known bytes','Files with unknown size']}>
+      {report.fileTypes.length ? <ReportTable headers={['File Type','Files','Known Bytes','Files with Unknown Size']}>
         {report.fileTypes.map(row => <tr key={row.type}><td>{row.type}</td><td>{row.total}</td><td>{BigInt(row.knownBytes).toLocaleString('en-US')}</td><td>{row.unknownSizes}</td></tr>)}
       </ReportTable> : <p>No owned Model Files.</p>}</section>
   </main>;

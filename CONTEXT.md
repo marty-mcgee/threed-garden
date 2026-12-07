@@ -2,7 +2,11 @@
 
 ## Current checkpoint
 
-[v0.42.7 - Plans + Pricing and Subscription Changes](docs/releases/v0.42.7.md) passed isolated release validation and awaits manual release. GitHub verified v0.42.6 in Production at commit `6ddb9927`.
+[v0.42.9 - ThreeD Account and Authorization Polish](docs/releases/v0.42.9.md) passed isolated release validation and awaits manual release.
+
+[v0.42.8 - User Registration and Admin Sidebar Access](docs/releases/v0.42.8.md) passed isolated release validation and is included in v0.42.9.
+
+[v0.42.7 - Plans + Pricing and Subscription Changes](docs/releases/v0.42.7.md) is verified in Production at commit `b10f5ed8`.
 
 [v0.42.6 - Project Contributor and Editor Access](docs/releases/v0.42.6.md) is the candidate. Marty confirmed the Project permissions migration. Collaboration for other content types remains open.
 
@@ -182,7 +186,7 @@ Assembly Group page-title follow-up: the HTML title now uses the editor's loaded
 
 Post-release follow-up: Assembly Groups now sits directly below Textures and above Animations in the Admin sidebar. Existing offline sidebar checks pass; browser acceptance and deployment of this unstaged reorder remain pending. See the [v0.35.0 follow-up](docs/releases/v0.35.0.md#post-release-admin-sidebar-follow-up).
 
-November 17: [v0.35.0 - ThreeD App Updates, Project Menus and Registration Pause](docs/releases/v0.35.0.md#production-confirmation) is Developer-confirmed production. The confirmation follow-up found clean main at b542c7910d14a98967a8c68851c2eb2d815934ef, with package/root lock 0.35.0. Includes Next.js 16.4.6, Radix UI 1.8.1, Three.js/types 0.187.0, tsx 4.23.15, accepted Project menu fixes and the temporary App-wide new-User registration pause. Existing accounts, login and roles remain unchanged; suspicious existing accounts were not reviewed or revoked. Preparation passed fresh TypeScript, focused signup/User checks, 110 offline CI tasks and the isolated 168-page build. The Developer accepted the pause checkpoint generally; exact deployed commit and individual post-deployment browser/device results remain unverified. This follow-up changes documentation only. Keep registration paused until explicitly authorized otherwise; continue with the next Developer-selected task. Earlier entries below are historical.
+November 17: [v0.35.0 - ThreeD App Updates, Project Menus and Registration Pause](docs/releases/v0.35.0.md#production-confirmation) is Developer-confirmed production. The confirmation follow-up found clean main at b542c7910d14a98967a8c68851c2eb2d815934ef, with package/root lock 0.35.0. Includes Next.js 16.4.6, Radix UI 1.8.1, Three.js/types 0.187.0, tsx 4.23.15, accepted Project menu fixes and the temporary App-wide new-User registration pause. Existing accounts, login and roles remain unchanged; suspicious existing accounts were not reviewed or revoked. Preparation passed fresh TypeScript, focused signup/User checks, 110 offline CI tasks and the isolated 168-page build. The Developer accepted the pause checkpoint generally; exact deployed commit and individual post-deployment browser/device results remain unverified. This follow-up changes documentation only. This historical pause was lifted by the Developer on December 7, 2026. Earlier entries below are historical.
 
 November 17: the Developer confirmed [v0.34.4 - ThreeD Terrain Precision](docs/releases/v0.34.4.md#production-confirmation) released to production. That follow-up began on clean main / 584e0addfcac37844b1ef4a2acd5d6b5ec73f71e with package/root lock 0.34.4. Includes one deterministic generator with immediate numeric preview and Undo/Redo, shared Brush smoothing, sharp height bands, optional square-block/water/display presentation, compact controls/tooltips and synchronized Shore width/Beach boundary. The Developer accepted Sharp Height Bands and continuous Shore behavior. Preparation passed fresh TypeScript, focused Terrain checks, 110 offline CI tasks, six software-WebGL cases, the isolated 168-page build and 1,966-input parity. Exact deployed commit, new post-deployment checks, authenticated Save/reload and Project Scene/device acceptance remain separate. The confirmation follow-up changed documentation only; no agent server, dependency or live-data operation occurred. Earlier entries below are historical.
 

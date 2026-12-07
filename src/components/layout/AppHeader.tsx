@@ -98,23 +98,20 @@ export function AppHeader({ surface }: { surface: 'dashboard' | 'admin' }) {
               <DropdownMenuLabel className="font-normal">
                 <div className="flex flex-col gap-1">
                   <p className="truncate text-sm font-medium leading-none">{userDisplayName || 'Guest'}</p>
-                  <p className="text-xs text-muted-foreground" role="status">{loginStatus}</p>
+                  {status !== 'authenticated' && <p className="text-xs text-muted-foreground" role="status">{loginStatus}</p>}
                   {userEmail && <p className="truncate text-xs leading-none text-muted-foreground">{userEmail}</p>}
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               {mounted && status === 'authenticated' && (
-                <>
-                  <DropdownMenuItem asChild><Link href="/dashboard/account">My account</Link></DropdownMenuItem>
-                  <DropdownMenuItem asChild><Link href="/dashboard/billing">Billing reports</Link></DropdownMenuItem>
-                </>
+                <DropdownMenuItem asChild><Link href="/dashboard/account">My Account</Link></DropdownMenuItem>
               )}
               {mounted && status === 'authenticated' ? (
                 <DropdownMenuItem className="p-0" onSelect={event => event.preventDefault()}>
                   <SignOutButton variant="ghost" className="w-full justify-start text-red-700 dark:text-red-300 hover:bg-red-950/40 hover:text-red-200" />
                 </DropdownMenuItem>
               ) : status === 'unauthenticated' && (
-                <DropdownMenuItem asChild><Link href="/auth/sign-in">Sign in</Link></DropdownMenuItem>
+                <DropdownMenuItem asChild><Link href="/auth/sign-in">Sign In</Link></DropdownMenuItem>
               )}
             </DropdownMenuContent>
           </DropdownMenu>

@@ -54,9 +54,11 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  const h=harness();let posts=[],signins=[],navigated=false;
  const form=load('src/app/auth/sign-up/page.tsx',{
  react:h.react,'react/jsx-runtime':{jsx:element,jsxs:element},'next/navigation':{useRouter:()=>({push(){navigated=true},refresh(){}})},'next-auth/react':{signIn:async(provider,input)=>{signins.push(input);return {error:'failed',ok:false}}},
+ '@/components/auth/AuthBrand':{AuthBrand:'auth-brand'},
  '@/components/ui/card':{Card:'card',CardContent:'content',CardHeader:'header',CardTitle:'title'},'@/components/ui/button':{Button:'button'},'@/components/ui/input':{Input:'input'},'@/components/ui/label':{Label:'label'},'next/link':{default:'link'}
  },{fetch:async(url,init)=>{posts.push({url,init});return {ok:true,json:async()=>({created:true})}}});
  const render=()=>h.render(()=>form.default());let tree=render();
+ assert(find(tree,n=>n.type==='auth-brand'));
  for(const [id,value] of Object.entries({name:'New',email:'NEW@example.test',password:'password123',confirmPassword:'password123'})){find(tree,n=>n.type==='input'&&n.props.id===id).props.onChange({target:{value}});tree=render();}
  await find(tree,n=>n.type==='form').props.onSubmit({preventDefault(){}});tree=render();
  assert.equal(posts.length,1);assert.equal(posts[0].url,'/api/auth/register');assert(!('role' in JSON.parse(posts[0].init.body)));assert.equal(signins.length,1);assert.equal(signins[0].email,'new@example.test');assert(!('action' in signins[0]));assert(!navigated);assert(text(tree).includes('account was created'));assert(find(tree,n=>n.type==='button').props.disabled);

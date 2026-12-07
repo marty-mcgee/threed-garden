@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { signIn } from 'next-auth/react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, BookOpen, Box, Eye, EyeOff, LoaderCircle, LogIn, Music2, Sprout } from 'lucide-react';
+import { AuthBrand } from '@/components/auth/AuthBrand';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -58,7 +59,7 @@ export default function SignInPage() {
 
         <div className="grid flex-1 items-center gap-8 py-10 md:grid-cols-2 md:gap-14 md:py-16">
           <section aria-labelledby="welcome-heading" className="space-y-5">
-            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300"><Box aria-hidden="true" className="h-3.5 w-3.5" />ThreeD App</span>
+            <AuthBrand />
             <h1 id="welcome-heading" className="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">Welcome back.<br /><span className="text-emerald-700 dark:text-emerald-400">Make room for your ideas.</span></h1>
             <p className="max-w-sm text-base leading-relaxed text-muted-foreground">Your Projects, gardens, and Multimedia. All in one place.</p>
             <div className="flex flex-wrap gap-3 text-sm text-muted-foreground">
@@ -69,10 +70,10 @@ export default function SignInPage() {
             <Button asChild variant="outline" className="min-h-11 gap-2 border-emerald-500/20 bg-emerald-500/5"><Link href="/learn"><BookOpen aria-hidden="true" className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />Explore Learn ThreeD<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link></Button>
           </section>
 
-          <Card className="w-full min-w-0 rounded-2xl border-border/60 bg-card/95 py-7 shadow-xl shadow-black/5 sm:py-8">
+          <Card className="w-full min-w-0 rounded-2xl border-border/60 border-t-emerald-500/50 bg-card/95 py-7 shadow-xl shadow-black/5 sm:py-8">
             <CardHeader className="space-y-2">
               <span className="mb-2 flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"><LogIn aria-hidden="true" className="h-5 w-5" /></span>
-              <h2 className="text-2xl font-semibold tracking-tight">Sign in to ThreeD</h2>
+              <h2 className="text-2xl font-semibold tracking-tight">Sign In to ThreeD</h2>
               <p className="text-sm text-muted-foreground">Continue to your workspace.</p>
             </CardHeader>
             <CardContent>
@@ -96,7 +97,7 @@ export default function SignInPage() {
               </form>
               <div className="mt-6 border-t border-border/60 pt-5 text-center text-sm">
                 <p className="mb-3 text-muted-foreground">New to ThreeD?</p>
-                <Button asChild variant="outline" className="min-h-11 w-full rounded-lg"><Link href="/auth/sign-up">Create an account</Link></Button>
+                <Button asChild variant="outline" className="min-h-11 w-full rounded-lg"><Link href="/auth/sign-up">Create an Account</Link></Button>
               </div>
             </CardContent>
           </Card>

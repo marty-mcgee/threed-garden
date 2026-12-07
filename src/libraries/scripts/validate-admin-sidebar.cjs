@@ -106,6 +106,17 @@ for (role of ['admin', 'user', undefined]) {
   assert.equal(button(sidebar, 'Billing'), undefined);
   assert.equal(all(sidebar, n => n.props?.href?.startsWith('/admin/billing')).length, 0);
 }
+pathname = '/admin/users/new';
+for (role of ['admin', 'super_admin']) {
+  const sidebar = render();
+  assert(button(sidebar, 'Users'));
+  assert(all(sidebar, n => n.props?.href === '/admin/users/new').length);
+}
+for (role of ['user', 'unknown', undefined]) {
+  const sidebar = render();
+  assert.equal(button(sidebar, 'Users'), undefined);
+  assert.equal(all(sidebar, n => n.props?.href?.startsWith('/admin/users')).length, 0);
+}
 pathname = originalPath;
 role = 'super_admin';
 tree = render();

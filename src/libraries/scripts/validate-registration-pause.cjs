@@ -49,7 +49,10 @@ function load(filename) {
 
 (async () => {
   const policy = load('src/libraries/auth/registration-policy.ts');
-  assert.equal(policy.registrationEnabled, false, 'The shipped checkpoint must pause registration');
+  assert.equal(policy.registrationEnabled, true, 'The shipped policy must allow registration');
+  assert.doesNotThrow(() => policy.assertRegistrationEnabled());
+  // Exercise the emergency pause through the actual policy export.
+  policy.registrationEnabled = false;
   const registration = load('src/libraries/auth/register.ts');
   const route = load('src/app/api/auth/register/route.ts');
   const users = load('src/libraries/services/users/admin.ts');

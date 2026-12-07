@@ -59,7 +59,7 @@ export function UsersWorkspace({userId,createNew=false}:{userId?:string;createNe
    const value=await response.json();if(!response.ok)throw new Error(value.error||'Users could not be loaded.');
    if(generation!==sequence.current||identity.current!==owner)return;
    setLoadedKey(String(owner)+':'+(createNew?'new':userId??'list'));
-   if(createNew){setRole('admin');}else if(userId){setRecord(value);setRole(value.role??'');setName(value.name??'');setEmail(value.email);}else{setRecords(value.data);setTotal(value.total);}
+   if(createNew){setRole('user');}else if(userId){setRecord(value);setRole(value.role??'');setName(value.name??'');setEmail(value.email);}else{setRecords(value.data);setTotal(value.total);}
   }).catch(reason=>{if(!controller.signal.aborted&&generation===sequence.current)setError(reason.message);})
    .finally(()=>{if(!controller.signal.aborted&&generation===sequence.current)setLoading(false);});},editing?0:200);
   return ()=>{controller.abort();clearTimeout(timer);};
@@ -128,7 +128,7 @@ export function UsersWorkspace({userId,createNew=false}:{userId?:string;createNe
      </section>
      <section className="admin-editor-panel space-y-3 rounded-md border border-border/60 bg-muted/10 p-3 text-xs">
       <h2 className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck aria-hidden="true" className="h-4 w-4 text-violet-500" />Role and access<ModelFieldHelp label="Role and access">An active Super Admin can manage global settings and User roles. The last active Super Admin cannot be demoted. Deleted accounts cannot sign in. Account activity is read-only here.</ModelFieldHelp></h2>
-      {createNew?<p>New Users are created as Admins of their own content. Save first to edit their role.</p>:<label className="flex flex-col gap-1.5">Role<select className={selectStyle+' w-full'} value={role} disabled={saving||record?.isDeleted} onChange={event=>setRole(event.target.value)}>
+      {createNew?<p>New accounts start with the User role. Save the account to change its role.</p>:<label className="flex flex-col gap-1.5">Role<select className={selectStyle+' w-full'} value={role} disabled={saving||record?.isDeleted} onChange={event=>setRole(event.target.value)}>
        {role!=='admin'&&role!=='super_admin'&&<option value={role} disabled>{roleLabel(role)}</option>}
        <option value="admin">Admin</option><option value="super_admin">Super Admin</option>
       </select></label>}
@@ -143,7 +143,7 @@ export function UsersWorkspace({userId,createNew=false}:{userId?:string;createNe
    </div>
    <div className="admin-editor-actions mt-auto rounded-md border border-emerald-500/20 bg-emerald-500/5 p-2">
     <Button variant={!createNew ? "default" : "success"} className={actionStyle} disabled={saving||!dirty||!name.trim()||!email.trim()||!!record?.isDeleted||createNew&&password.length<8} onClick={()=>void save()}>{saving?'Saving...':createNew?'Create User':'Save Changes'}</Button>
-    <Button className={actionStyle} variant="outline" disabled={saving||!dirty} onClick={()=>{setRole(record?.role??'admin');setName(record?.name??'');setEmail(record?.email??'');setPassword('');setError('');}}>Discard</Button>
+    <Button className={actionStyle} variant="outline" disabled={saving||!dirty} onClick={()=>{setRole(createNew?'user':record?.role??'');setName(record?.name??'');setEmail(record?.email??'');setPassword('');setError('');}}>Discard</Button>
     <Button className={actionStyle} variant="outline" disabled={saving} onClick={()=>{if(!dirty||window.confirm('Discard your draft and reload this User?'))setRefresh(value=>value+1);}}>Reload</Button>
     <span className="text-xs text-muted-foreground">{dirty?'Unsaved changes':'No pending changes'}</span>
    </div>

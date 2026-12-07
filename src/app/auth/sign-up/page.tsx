@@ -4,6 +4,7 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { signIn } from 'next-auth/react';
+import { AuthBrand } from '@/components/auth/AuthBrand';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -83,14 +84,15 @@ export default function SignUpPage() {
 
   if (!registrationEnabled) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-muted/30 p-4">
-        <Card className="w-full max-w-md">
-          <CardHeader>
+      <div className="flex min-h-svh items-center justify-center bg-gradient-to-br from-emerald-500/10 via-background to-blue-500/10 p-4 text-foreground">
+        <Card className="w-full max-w-md rounded-2xl border-border/60 border-t-emerald-500/50 bg-card/95 py-7 shadow-xl shadow-black/5 sm:py-8">
+          <CardHeader className="items-center gap-3">
+            <AuthBrand />
             <CardTitle className="text-2xl text-center">Sign Up Temporarily Unavailable</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <p role="status" className="text-center text-sm text-muted-foreground">{registrationPausedMessage}</p>
-            <Button asChild className="w-full"><Link href="/auth/sign-in">Sign in</Link></Button>
+            <Button asChild className="w-full"><Link href="/auth/sign-in">Sign In</Link></Button>
             <div className="text-center text-sm"><Link href="/" className="text-primary hover:underline">Return Home</Link></div>
           </CardContent>
         </Card>
@@ -99,25 +101,27 @@ export default function SignUpPage() {
   }
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-muted/30 p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="text-2xl text-center">Create Account</CardTitle>
+    <div className="flex min-h-svh items-center justify-center bg-gradient-to-br from-emerald-500/10 via-background to-blue-500/10 p-4 text-foreground">
+      <Card className="w-full max-w-md rounded-2xl border-border/60 border-t-emerald-500/50 bg-card/95 py-7 shadow-xl shadow-black/5 sm:py-8">
+        <CardHeader className="items-center gap-3">
+          <AuthBrand />
+          <CardTitle className="text-2xl text-center">Create New User</CardTitle>
         </CardHeader>
         <CardContent>
           {error && (
-            <div role="alert" className="mb-4 p-3 bg-red-100 text-red-700 rounded-md text-sm">
+            <div role="alert" className="mb-4 rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-3 text-sm text-destructive">
               {error}
             </div>
           )}
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4" aria-busy={loading}>
             <div className="space-y-2">
               <Label htmlFor="name">Name</Label>
               <Input
                 id="name"
+                className="h-12 rounded-lg bg-background"
                 maxLength={100}
                 autoComplete="name"
-                placeholder="Your name"
+                placeholder="Your Name"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 required
@@ -128,6 +132,7 @@ export default function SignUpPage() {
               <Label htmlFor="email">Email</Label>
               <Input
                 id="email"
+                className="h-12 rounded-lg bg-background"
                 maxLength={254}
                 autoComplete="email"
                 type="email"
@@ -142,6 +147,7 @@ export default function SignUpPage() {
               <Label htmlFor="password">Password</Label>
               <Input
                 id="password"
+                className="h-12 rounded-lg bg-background"
                 type="password"
                 autoComplete="new-password"
                 placeholder="••••••••"
@@ -156,7 +162,9 @@ export default function SignUpPage() {
               <Label htmlFor="confirmPassword">Confirm Password</Label>
               <Input
                 id="confirmPassword"
+                className="h-12 rounded-lg bg-background"
                 type="password"
+                autoComplete="new-password"
                 placeholder="••••••••"
                 value={formData.confirmPassword}
                 onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
@@ -164,14 +172,14 @@ export default function SignUpPage() {
                 disabled={loading}
               />
             </div>
-            <Button type="submit" className="w-full" disabled={loading || created}>
-              {loading ? 'Creating account...' : 'Sign Up'}
+            <Button type="submit" className="h-12 w-full rounded-lg bg-emerald-700 font-medium text-white hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700" disabled={loading || created}>
+              {loading ? 'Creating account...' : 'Create New User'}
             </Button>
           </form>
           <div className="mt-4 text-center text-sm text-muted-foreground">
             Already have an account?{' '}
             <Link href="/auth/sign-in" className="text-primary hover:underline">
-              Sign in
+              Sign In
             </Link>
           </div>
         </CardContent>
