@@ -311,7 +311,14 @@ async function verify(pg) {
     accounts = { retrieve: async () => ({ id: scope.accountId }) };
     prices = { retrieve: async () => rate, list: async function*() { yield rate; yield { ...rate, active: false }; } };
     products = { retrieve: async id => { assert.equal(id, 'prod_garden'); return rate.product; } };
-    subscriptions = { list: async function*(params) { assert.equal(params.expand, undefined); if (subscribed) yield { status: 'active', items: { data: [{ price: { ...rate, product: 'prod_garden' } }] } }; } };
+    billingPortal = { sessions: { create: async params => {
+      assert.equal(params.customer, 'cus_transport');
+      assert.equal(params.flow_data.type, 'subscription_update_confirm');
+      assert.equal(params.flow_data.subscription_update_confirm.subscription, 'sub_fixture');
+      assert.deepEqual(params.flow_data.subscription_update_confirm.items, [{ id: 'si_fixture', price: rate.id, quantity: 2 }]);
+      return { url: 'https://billing.stripe.test/confirm' };
+    } } };
+    subscriptions = { list: async function*(params) { assert.equal(params.expand, undefined); if (subscribed) yield { id: 'sub_fixture', customer: 'cus_transport', status: 'active', items: { data: [{ id: 'si_fixture', quantity: 2, price: { ...rate, id: 'price_current', product: 'prod_garden' } }] } }; } };
     checkout = { sessions: {
       list: async function*() { if (openSession) yield openSession; },
       create: async (params, opts) => {
@@ -332,7 +339,12 @@ async function verify(pg) {
   assert.equal(await flow.checkoutURL('c', rate.id, 'test'), 'https://checkout.stripe.test/example');
   assert.equal(await flow.checkoutURL('c', rate.id, 'test'), openSession.url);
   subscribed = true;
-  assert.deepEqual(await flow.currentSubscription(new CheckoutStripe(), 'cus_transport'), { name: 'Garden', status: 'active' });
+  const current = await flow.currentSubscription(new CheckoutStripe(), 'cus_transport');
+  assert.equal(current.name, 'Garden');
+  assert.deepEqual(current.priceIds, ['price_current']);
+  assert.equal(await flow.changePlanURL('c', 'price_current', 'test'), '/plans');
+  assert.equal(await flow.changePlanURL('c', rate.id, 'live'), '/plans?notice=changed');
+  assert.equal(await flow.changePlanURL('c', rate.id, 'test'), 'https://billing.stripe.test/confirm');
   assert.equal(await flow.checkoutURL('c', rate.id, 'test'), '/plans');
   process.env.STRIPE_TEST_WEBHOOK_SECRET = 'whsec_fixture';
   const webhook = load('src/app/api/billing/webhook/route.ts', {

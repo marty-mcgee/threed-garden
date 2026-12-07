@@ -2,26 +2,48 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
+import { PublicFooter } from '@/components/layout/PublicFooter';
 import { Button } from '@/components/ui/button';
 import { APP_DEMO_HREF } from '@/libraries/config/app-links';
 import { redirect } from 'next/navigation';
 import { auth } from '@/libraries/auth';
-import { checkoutContext, checkoutURL, currentOffers, currentSubscription, ownCustomer } from '@/libraries/services/billing/checkout';
+import { changePlanURL, checkoutContext, checkoutURL, currentOffers, currentSubscription, ownCustomer } from '@/libraries/services/billing/checkout';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Plans and pricing | ThreeD Garden' };
+export const metadata = { title: 'Plans + Pricing | ThreeD Garden' };
 
 async function choose(form: FormData) {
   'use server';
   const user = (await auth())?.user;
   if (!user?.id) redirect('/auth/sign-in?from=plans');
+  const changing = form.get('intent') === 'change';
   let url: string;
   try {
-    url = await checkoutURL(user.id, String(form.get('price')), String(form.get('environment')));
+    url = await (changing ? changePlanURL : checkoutURL)(user.id, String(form.get('price')), String(form.get('environment')));
   } catch {
-    redirect('/plans?notice=unavailable');
+    redirect(changing ? '/plans?notice=change-unavailable' : '/plans?notice=unavailable');
   }
   redirect(url);
+}
+
+const tierHighlights = {
+  plus: {
+    summary: 'For personal projects and hands-on planning.',
+    features: ['Draw garden layouts and floor plans in 2D', 'Explore your designs in an interactive 3D Scene', 'Save Projects and pick up where you left off'],
+  },
+  pro: {
+    summary: 'For designers developing and presenting detailed spaces.',
+    features: ['Build multi-level architectural designs', 'Furnish Scenes with reusable models and materials', 'Use saved camera views to revisit key viewpoints'],
+  },
+  ultra: {
+    summary: 'For teams exploring complex, interactive Projects.',
+    features: ['Share Projects with Contributors and Editors', 'Stage Characters and physics-enabled objects', 'Build and replay multi-step Scenarios'],
+  },
+};
+
+function highlightsForPlan(name: string) {
+  const tier = /^threed (plus|pro|ultra)(?: (?:monthly|yearly|annual|annually))?$/i.exec(name.trim())?.[1]?.toLowerCase();
+  return tier === 'plus' || tier === 'pro' || tier === 'ultra' ? tierHighlights[tier] : undefined;
 }
 
 const planCardColors = [
@@ -32,6 +54,7 @@ const planCardColors = [
 ];
 
 const messages: Record<string,string> = {
+  'change-unavailable': 'This plan change is unavailable.',
   cancelled: 'Checkout cancelled. You can resume checkout by choosing the same rate.',
   open: 'Another rate already has an open checkout. Resume that rate or wait for checkout to expire.',
   changed: 'Pricing has changed. Review the available rates before continuing.',
@@ -58,41 +81,50 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
         receipt = 'Checkout complete. Payment status: ' + session.payment_status.replaceAll('_', ' ') + '.';
     }
     content = <>
-      {!ctx.scope.liveMode && <p className="text-sm text-amber-600">Test mode · No real charges</p>}
       {receipt && <p role="status">{receipt}</p>}
-      {subscription && <p className="rounded-lg border p-4">Your subscription · {subscription.name} · {subscription.status}</p>}
       {intervals.length > 1 && (
         <nav aria-label="Billing interval" className="mx-auto flex w-fit flex-wrap justify-center gap-1 rounded-xl border bg-muted p-1">
           {intervals.map(interval => (
             <Link key={interval} href={`/plans?billing=${interval}#rates`}
               aria-current={interval === selectedInterval ? 'true' : undefined}
               className="rounded-lg px-4 py-2 text-sm font-medium capitalize aria-[current=true]:bg-background aria-[current=true]:shadow-sm">
-              {interval === 'day' ? 'Daily' : interval === 'semi_year' ? 'Semiannual' : interval + 'ly'}
+              {interval === 'year' ? (
+                <>Yearly <span className="font-semibold text-amber-700 dark:text-amber-300">(Save 25%)</span></>
+              ) : interval === 'day' ? 'Daily' : interval === 'semi_year' ? 'Semiannual' : interval + 'ly'}
             </Link>
           ))}
         </nav>
       )}
+      {!ctx.scope.liveMode && <p className="text-center text-sm text-amber-600">Test mode · No real charges</p>}
       {!offers.length && <p>There are no plans available for signup.</p>}
-      <div className="grid justify-center gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),22rem))]">{visibleOffers.map((rate, index) => <article key={rate.id} className={`flex min-w-0 flex-col gap-4 rounded-2xl border border-t-4 bg-card bg-gradient-to-b to-card p-6 shadow-sm ${planCardColors[index % planCardColors.length]}`}>
-        <h3 className="text-xl font-semibold tracking-tight">{rate.name}</h3>{rate.description && <p className="text-sm leading-relaxed text-muted-foreground">{rate.description}</p>}
+      <div className="grid justify-center gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),22rem))]">{visibleOffers.map((rate, index) => { const highlights = highlightsForPlan(rate.name); const isCurrent = subscription && subscription.priceIds.includes(rate.id); return <article key={rate.id} className={`flex min-w-0 flex-col gap-4 rounded-2xl border border-t-4 bg-card bg-gradient-to-b to-card p-6 shadow-sm ${planCardColors[index % planCardColors.length]}`}>
+        <h3 className="text-xl font-semibold tracking-tight">{rate.name}</h3>{(highlights?.summary || rate.description) && <p className="text-sm leading-relaxed text-muted-foreground">{highlights?.summary || rate.description}</p>}
+        {highlights && <div className="space-y-2 text-sm">
+          <p className="font-medium">Suggested workflows</p>
+          <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
+            {highlights.features.map(feature => <li key={feature}>{feature}</li>)}
+          </ul>
+        </div>}
         <p className="mt-auto border-t pt-4 text-4xl font-bold tabular-nums">{new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(rate.amount / 100)} <span className="text-sm font-normal text-muted-foreground">USD / {rate.count === 1 ? rate.interval : rate.count + ' ' + rate.interval + 's'}</span></p>
-        {user?.id ? !subscription && <form action={choose}>
+        {user?.id ? isCurrent ? (
+          <Button type="button" variant="outline" className="min-h-11 w-full rounded-xl" disabled>Current Plan</Button>
+        ) : <form action={choose}>
+          {subscription && <input type="hidden" name="intent" value="change" />}
           <input type="hidden" name="price" value={rate.id}/><input type="hidden" name="environment" value={ctx.scope.liveMode ? 'live' : 'test'}/>
-          <Button type="submit" variant="success" className="min-h-11 w-full rounded-xl">Choose plan <ArrowRight aria-hidden="true" /></Button>
-        </form> : <Button asChild variant="success" className="min-h-11 w-full rounded-xl"><Link href="/auth/sign-in?from=plans">Sign in to choose a plan <ArrowRight aria-hidden="true" /></Link></Button>}
-      </article>)}</div>
+          <Button type="submit" variant="success" className="min-h-11 w-full rounded-xl" disabled={!!subscription && !subscription.item}>{subscription ? 'Upgrade Plan' : 'Get Started'} <ArrowRight aria-hidden="true" /></Button>
+        </form> : <Button asChild variant="success" className="min-h-11 w-full rounded-xl"><Link href="/auth/sign-in?from=plans">Get Started <ArrowRight aria-hidden="true" /></Link></Button>}
+      </article>; })}</div>
     </>;
   } catch {
     content = <p role="alert">Plan details are temporarily unavailable. Please try again.</p>;
   }
   return (
-    <div className="threed-presentation min-h-screen">
+    <div className="threed-presentation flex min-h-dvh flex-col">
       <AppHeader surface="dashboard" />
-      <main>
+      <main className="flex-1">
         <section id="rates" aria-labelledby="rates-title" className="mx-auto max-w-7xl scroll-mt-20 space-y-6 px-6 py-12 sm:py-16">
           <div className="space-y-3 text-center">
-            <h1 id="rates-title" className="text-4xl font-bold tracking-tight sm:text-6xl">Plans and pricing</h1>
-            {user?.id && <Link href="/dashboard/account" className="text-sm font-medium underline underline-offset-4">My account</Link>}
+            <h1 id="rates-title" className="text-4xl font-bold tracking-tight sm:text-6xl">Plans + Pricing</h1>
           </div>
           {!user?.id && <p className="mx-auto max-w-lg text-center text-muted-foreground">Bring your garden or home design from a 2D plan into an interactive 3D Scene. Choose a subscription to get started.</p>}
           {query.notice && Object.hasOwn(messages, query.notice) && <p role="status" className="rounded-lg border p-3">{messages[query.notice]}</p>}
@@ -131,6 +163,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
           </div>
         </section>
       </main>
+      <PublicFooter />
     </div>
   );
 }

@@ -126,9 +126,11 @@ async function main() {
     assert.equal(find(card, node => Boolean(node.props?.src)).props.src,
       featured_image ?? '/learn/screenshots/inglenook-home-design-project-20.webp');
   }
+  modules['@/components/layout/PublicFooter'] = load('src/components/layout/PublicFooter.tsx', modules);
   const intro = load('src/components/home/HomeIntroduction.tsx', modules);
   const html = renderToStaticMarkup(React.createElement(load('src/app/page.tsx', { ...modules, '@/components/home/HomeIntroduction': intro }).default));
   for (const phrase of ['Plan your space.', 'Real Projects.', 'A simple place to start.', 'Before you get started.']) assert(html.includes(phrase), 'Initial HTML includes '+phrase);
+  assert.match(html, /aria-label="Footer"[\s\S]*href="\/plans"[^>]*>Plans \+ Pricing<\/a>/);
   assert.equal((html.match(/<details/g) || []).length, 4);
   for (const id of [5, 15, 17]) assert(html.includes(`projectId=${id}&amp;view=design`));
   for (const name of ['garden-project', 'project-design', 'soccer-project']) assert(fs.existsSync(`public/home/showcase/${name}.png`));

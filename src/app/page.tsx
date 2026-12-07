@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { APP_DEMO_HREF } from '@/libraries/config/app-links';
 import { ArrowRight } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
+import { PublicFooter } from '@/components/layout/PublicFooter';
 import GardenHero from '@/components/home/GardenHero';
 import { ModuleIcon } from '@/components/settings/ModuleAppearanceProvider';
 import { HomeMultimedia } from '@/components/home/HomeMultimedia';
@@ -163,16 +164,7 @@ export default function HomePage() {
           <Link href="/auth/sign-in" className="mt-4 inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">Sign in to your account</Link>
         </section>
       </main>
-      <footer className="bg-background/40 px-6 py-6">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
-          <p>ThreeD Garden &copy; 2026 Marty McGee</p>
-          <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-1">
-            <Link href="/plans" className="inline-flex min-h-11 items-center hover:text-foreground">Plans and pricing</Link>
-            {features.map(feature => <Link key={feature.moduleKey} href={feature.href} className="inline-flex min-h-11 items-center hover:text-foreground">{feature.title}</Link>)}
-            <a href="https://github.com/marty-mcgee/threed-garden" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center hover:text-foreground">GitHub</a>
-          </nav>
-        </div>
-      </footer>
+      <PublicFooter />
     </div>
   );
 }

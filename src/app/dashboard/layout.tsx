@@ -5,9 +5,13 @@ import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { ThreeDProjectLoadingPresentation } from '@/components/map/presentation/ThreeDProjectLoadingPresentation';
 import { AppHeader } from '@/components/layout/AppHeader';
+import { PublicFooter } from '@/components/layout/PublicFooter';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const isScenePage = usePathname() === '/dashboard/scene';
+  const pathname = usePathname();
+  const isScenePage = pathname === '/dashboard/scene';
+  const usePublicFooter = pathname === '/dashboard/account' || pathname === '/dashboard/billing' ||
+    pathname === '/learn' || pathname.startsWith('/learn/');
   const [isClientMounted, setIsClientMounted] = useState(false);
 
   useEffect(() => {
@@ -32,12 +36,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </div>
         
         {/* Footer */}
-        <footer className={isScenePage ? "pointer-events-none absolute inset-x-0 bottom-0 z-40 bg-transparent px-2 py-1 text-right text-[10px] text-foreground [text-shadow:0_0_3px_var(--background)]" : "bg-transparent px-2 py-1.5 text-right text-xs text-muted-foreground"}>
+        {usePublicFooter ? <PublicFooter /> : <footer className={isScenePage ? "pointer-events-none absolute inset-x-0 bottom-0 z-40 bg-transparent px-2 py-1 text-right text-[10px] text-foreground [text-shadow:0_0_3px_var(--background)]" : "bg-transparent px-2 py-1.5 text-right text-xs text-muted-foreground"}>
           <p className={isScenePage ? "text-inherit" : "text-gray-600"}>
             Built by Marty McGee w TypeScript, React, Next.js, Neon Postgres, Drizzle ORM, Radix-UI, Three.js, React-Three, Physics
             @ <a href="https://github.com/marty-mcgee/threed-garden" target="_blank" className={isScenePage ? "pointer-events-auto text-inherit underline" : "text-gray-600"}>github</a>
           </p>
-        </footer>
+        </footer>}
       </div>
     </div>
   );

@@ -53,7 +53,7 @@ export default function SignInPage() {
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white"><Sprout aria-hidden="true" className="h-5 w-5" /></span>
             ThreeD Garden
           </Link>
-          <Button asChild variant="ghost" className="min-h-11 gap-2 text-muted-foreground"><Link href="/"><ArrowLeft aria-hidden="true" className="h-4 w-4" />Back to Home</Link></Button><Link href="/plans" className="text-sm underline">Plans and pricing</Link>
+          <Button asChild variant="ghost" className="min-h-11 gap-2 text-muted-foreground"><Link href="/"><ArrowLeft aria-hidden="true" className="h-4 w-4" />Back to Home</Link></Button><Link href="/plans" className="text-sm underline">Plans + Pricing</Link>
         </nav>
 
         <div className="grid flex-1 items-center gap-8 py-10 md:grid-cols-2 md:gap-14 md:py-16">

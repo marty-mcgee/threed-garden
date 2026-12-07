@@ -2,6 +2,8 @@
 
 ## Current checkpoint
 
+[v0.42.7 - Plans + Pricing and Subscription Changes](docs/releases/v0.42.7.md) passed isolated release validation and awaits manual release. GitHub verified v0.42.6 in Production at commit `6ddb9927`.
+
 [v0.42.6 - Project Contributor and Editor Access](docs/releases/v0.42.6.md) is the candidate. Marty confirmed the Project permissions migration. Collaboration for other content types remains open.
 
 [v0.42.5 - Plans and Billing Dashboard Improvements](docs/releases/v0.42.5.md) is prepared for isolated release validation.

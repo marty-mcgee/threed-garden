@@ -45,13 +45,26 @@ export async function ownCustomer({ scope }: Context, userId: string) {
 
 export async function currentSubscription(stripe: Stripe, customer: string) {
   for await (const sub of stripe.subscriptions.list({ customer, status: 'all', limit: 100 })) {
-    if (sub.status !== 'canceled' && sub.status !== 'incomplete_expired') {
+    if (sub.customer === customer && sub.status !== 'canceled' && sub.status !== 'incomplete_expired') {
       const reference = sub.items.data[0]?.price.product;
       const product = typeof reference === 'string' ? await stripe.products.retrieve(reference) : reference;
-      return { status: sub.status, name: product && !product.deleted ? product.name : 'Subscription' };
+      return {
+        id: sub.id, status: sub.status, name: product && !product.deleted ? product.name : 'Subscription',
+        priceIds: sub.items.data.map(item => item.price.id),
+        item: !sub.items.has_more && sub.items.data.length === 1 && !sub.schedule &&
+          (sub.status === 'active' || sub.status === 'trialing') ? sub.items.data[0] : null,
+      };
     }
   }
   return null;
+}
+
+function checkoutOrigin(liveMode: boolean) {
+  const origin = process.env.STRIPE_CHECKOUT_RETURN_ORIGIN ||
+    (process.env.VERCEL_ENV === 'production' ? 'https://threedgarden.com' : process.env.AUTH_URL || process.env.NEXTAUTH_URL);
+  const base = new URL(origin || '').origin;
+  if (liveMode && !base.startsWith('https://')) throw new Error('HTTPS return URL required');
+  return base;
 }
 
 export async function checkoutURL(userId: string, priceId: string, environment: string) {
@@ -59,10 +72,7 @@ export async function checkoutURL(userId: string, priceId: string, environment: 
   if (environment !== (scope.liveMode ? 'live' : 'test')) return '/plans?notice=changed';
   const price = await stripe.prices.retrieve(priceId, { expand: ['product'] });
   if (!offer(price)) return '/plans?notice=changed';
-  const origin = process.env.STRIPE_CHECKOUT_RETURN_ORIGIN ||
-    (process.env.VERCEL_ENV === 'production' ? 'https://threedgarden.com' : process.env.AUTH_URL || process.env.NEXTAUTH_URL);
-  const base = new URL(origin || '').origin;
-  if (scope.liveMode && !base.startsWith('https://')) throw new Error('HTTPS return URL required');
+  const base = checkoutOrigin(scope.liveMode);
   const { customerId } = await ensureOwnCustomer(userId, scope);
   if (await currentSubscription(stripe, customerId)) return '/plans';
   let previousSession = 'first';
@@ -78,5 +88,32 @@ export async function checkoutURL(userId: string, priceId: string, environment: 
     success_url: base + '/plans?session_id={CHECKOUT_SESSION_ID}', cancel_url: base + '/plans?notice=cancelled',
   }, { idempotencyKey: 'threed-checkout-' + customerId + '-' + previousSession });
   if (!session.url) throw new Error('Checkout unavailable');
+  return session.url;
+}
+
+export async function changePlanURL(userId: string, priceId: string, environment: string) {
+  const ctx = await checkoutContext();
+  const { stripe, scope } = ctx;
+  if (environment !== (scope.liveMode ? 'live' : 'test')) return '/plans?notice=changed';
+  const customer = await ownCustomer(ctx, userId);
+  const subscription = customer && await currentSubscription(stripe, customer);
+  if (!customer || !subscription || !subscription.item) return '/plans?notice=change-unavailable';
+  if (subscription.priceIds.includes(priceId)) return '/plans';
+  const price = await stripe.prices.retrieve(priceId, { expand: ['product'] });
+  if (!offer(price)) return '/plans?notice=changed';
+
+  const returnURL = checkoutOrigin(scope.liveMode) + '/plans';
+  const session = await stripe.billingPortal.sessions.create({
+    customer,
+    return_url: returnURL,
+    flow_data: {
+      type: 'subscription_update_confirm',
+      subscription_update_confirm: {
+        subscription: subscription.id,
+        items: [{ id: subscription.item.id, price: price.id, quantity: subscription.item.quantity ?? 1 }],
+      },
+      after_completion: { type: 'redirect', redirect: { return_url: returnURL } },
+    },
+  });
   return session.url;
 }

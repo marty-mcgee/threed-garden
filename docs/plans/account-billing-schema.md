@@ -56,3 +56,9 @@ The integration fixture runs in memory. With `NODE_PATH` pointing to an isolated
 Visitors review active fixed-rate USD subscriptions at `/plans`. My account links to the same catalog. Choosing a rate creates or reuses the signed-in owner's Paid Account and Stripe Customer. Stripe Checkout collects payment details and returns the User to Plans, where the App verifies the session owner and reads subscription status directly from Stripe.
 
 Apply [the checkout receipt migration](../developers/sql/billing-checkout-receipts.sql) before enabling checkout. Production on Vercel returns to https://threedgarden.com/plans. Local checkout uses AUTH_URL or NEXTAUTH_URL. Set STRIPE_CHECKOUT_RETURN_ORIGIN to override the checkout origin independently of sign-in (HTTPS in Live). In each Stripe environment register `/api/billing/webhook` for checkout.session.completed, checkout.session.async_payment_succeeded and checkout.session.async_payment_failed. Set STRIPE_TEST_WEBHOOK_SECRET and STRIPE_LIVE_WEBHOOK_SECRET to the respective signing secrets. The selected environment's key needs Checkout Sessions write and Subscriptions read in addition to existing Customer and catalog permissions. Receipts store Stripe references and payment status. Card details stay in Stripe.
+
+## Self-service plan changes
+
+Plans identifies the current rate by Stripe Price ID. Other plan cards open Stripe Customer Portal to review the requested switch. ThreeD reads the resulting subscription directly from Stripe on return.
+
+In each Stripe environment, enable subscription switching in Customer Portal and add the eligible Products and Prices. Configure billing-change timing and proration there. The restricted server key needs permission to create Customer Portal sessions. The flow supports active or trialing single-item subscriptions without a subscription schedule.
