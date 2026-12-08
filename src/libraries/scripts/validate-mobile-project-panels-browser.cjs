@@ -976,7 +976,7 @@ root.render(<ProjectChooserFixture/>);`;
       assert(!await evaluate('!!'+elevationDialog), 'Selecting an opening preserves the workspace until its editor is requested.');
       if (kind === 'door') {
         await evaluate(`(()=>{
-          const select = [...document.querySelectorAll('[data-testid="design-properties"] label')].find(label => label.textContent === 'Project measurement units').control;
+          const select = [...document.querySelectorAll('[data-testid="design-properties"] label')].find(label => label.textContent === 'Project Measurement Units').control;
           select.value = 'metric';
           select.dispatchEvent(new Event('change', {bubbles: true}));
         })()`);

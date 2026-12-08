@@ -78,6 +78,7 @@ const service = load('src/libraries/services/settings/workspace.ts', {
 });
 let session = null;
 const route = load('src/app/api/settings/workspace/route.ts', {
+  '@/libraries/config/user-roles': load('src/libraries/config/user-roles.ts', {}),
   'next/server': { NextResponse: Response }, '@/libraries/auth': { auth: async () => session },
   '@/libraries/config/workspace-settings': contract, '@/libraries/services/settings/workspace': service,
 });
@@ -99,7 +100,11 @@ const request = (body, origin = 'https://example.test') => new Request('https://
   assert.equal((await route.GET()).status, 401);
   assert.equal((await route.PUT(request({ preferences: defaults, revision: null }))).status, 401);
   assert.equal(transactions, 0);
-  session = { user: { id: 'alice' } };
+  session = { user: { id: 'alice', role: 'user' } };
+  assert.equal((await route.GET()).status, 200);
+  assert.equal((await route.PUT(request({ preferences: defaults, revision: null }))).status, 403);
+  assert.equal(transactions, 0);
+  session.user.role = 'admin';
   assert.equal((await route.PUT(request({ preferences: defaults, revision: null }, 'https://evil.test'))).status, 403);
   assert.equal((await route.PUT(request({ preferences: defaults, revision: null }, null))).status, 403);
   assert.equal((await route.PUT(request({ preferences: defaults, revision: null, userId: 'bob' }))).status, 400);
@@ -112,11 +117,11 @@ const request = (body, origin = 'https://example.test') => new Request('https://
   const saved = await savedResponse.json();
   assert(saved.revision); assert.equal(locks, 1); assert.equal(data.audits.length, 1);
   assert.equal((await (await route.GET()).json()).preferences.modules.traffic, false);
-  session = { user: { id: 'bob' } };
+  session = { user: { id: 'bob', role: 'super_admin' } };
   assert.equal((await (await route.GET()).json()).preferences.modules.traffic, true, 'No cross-user cache/override');
   assert.equal((await route.PUT(request({ preferences: defaults, revision: null }))).status, 200);
   assert.equal(data.overrides.length, 2);
-  session = { user: { id: 'alice' } };
+  session = { user: { id: 'alice', role: 'admin' } };
   assert.equal((await route.PUT(request({ preferences: defaults, revision: null }))).status, 409);
   const concurrent = await Promise.all([
     service.saveWorkspaceSettings('alice', { preferences: defaults, revision: saved.revision }).then(() => 'saved', () => 'conflict'),

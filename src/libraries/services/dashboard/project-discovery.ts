@@ -5,6 +5,7 @@ export interface DashboardProject {
   slug: string;
   description: string | null;
   isPublic: boolean;
+  isOwned: boolean;
   assetCount: number;
   sceneAssetCount: number;
   modules: { multimedia: number; threed: number; traffic: number };
@@ -30,7 +31,7 @@ export function readDashboardProjectPage(value: unknown, expectedOffset: number)
     return { id, name: project.name.trim() || 'Untitled', slug: typeof project.slug === 'string' ? project.slug : '',
       featured_image: typeof project.featured_image === 'string' ? project.featured_image : project.featured_image === null ? null : undefined,
       description: typeof project.description === 'string' ? project.description : null,
-      isPublic: project.isPublic, assetCount: count(project.assetCount), sceneAssetCount: count(project.sceneAssetCount ?? 0),
+      isPublic: project.isPublic, isOwned: project.isOwned === true, assetCount: count(project.assetCount), sceneAssetCount: count(project.sceneAssetCount ?? 0),
       modules: { multimedia: count(modules.multimedia), threed: count(modules.threed), traffic: count(modules.traffic) } };
   });
   const nextOffset = offset + projects.length;

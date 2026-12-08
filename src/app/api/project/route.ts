@@ -1,3 +1,6 @@
+import { weatherLocationSetting } from '@/libraries/services/threed/project-weather-core';
+import { installProjectModules, updateProjectModules } from '@/libraries/services/project/install-project-modules';
+import { PROJECT_MODULE_TYPES, type ProjectTemplateModuleType } from '@/libraries/services/project/project-templates';
 import { hasProjectGrant } from '@/libraries/services/project/project-grants';
 import { parseProjectFeaturedImage, ProjectFeaturedImageError } from '@/libraries/services/project/featured-image';
 import { parseMeasurementUnits, MeasurementUnitsError } from '@/libraries/services/project/measurement-units';
@@ -191,25 +194,43 @@ export async function POST(request: NextRequest) {
     const slug = name.toLowerCase().replace(/\s+/g, '-') + '-' + Date.now();
 
     const base = { measurementUnits: body.measurementUnits === undefined ? 'imperial' : parseMeasurementUnits(body.measurementUnits) };
-    if (body.configuration?.changes?.metaTags !== undefined && request.headers.get('origin') !== new URL(request.url).origin) {
+    if ((body.configuration?.changes?.metaTags !== undefined || body.moduleChanges !== undefined) && request.headers.get('origin') !== new URL(request.url).origin) {
       return NextResponse.json({ success: false, error: 'Invalid request origin.' }, { status: 403 });
     }
     const config = body.configuration === undefined ? base : { ...base, ...projectConfigurationPatch(base, body.configuration) };
     const calibration = body.coordinateCalibration === undefined ? null : calculateCalibration(body.coordinateCalibration, 0);
-    const [newProject] = await db
-      .insert(project)
-      .values({
-        userId,
-        name,
-        description: description || null,
-        slug,
-        metadata: body.featured_image === undefined ? {} : { featured_image: parseProjectFeaturedImage(body.featured_image) },
-        config,
-        ...calibrationFields(body.coordinateCalibration, calibration),
-        isPublic: isPublic || false,
-        isActive: isActive !== false,
-      })
-      .returning();
+    const weatherLocation = weatherLocationSetting(body.weatherLocation);
+    if (body.weatherLocation !== undefined && !weatherLocation) {
+      return NextResponse.json({ success: false, error: 'Invalid Weather coordinates.' }, { status: 400 });
+    }
+    const rawModules: unknown = body.modules;
+    if (rawModules !== undefined && (!Array.isArray(rawModules) ||
+        rawModules.some(value => !PROJECT_MODULE_TYPES.includes(value)) ||
+        new Set(rawModules).size !== rawModules.length)) {
+      return NextResponse.json({ success: false, error: 'Invalid Project Module selection' }, { status: 400 });
+    }
+    const modules = PROJECT_MODULE_TYPES.filter(type => Array.isArray(rawModules) && rawModules.includes(type));
+    const newProject = await db.transaction(async tx => {
+      const [newProject] = await tx
+        .insert(project)
+        .values({
+          userId,
+          name,
+          description: description || null,
+          slug,
+          metadata: {
+            ...(body.featured_image === undefined ? {} : { featured_image: parseProjectFeaturedImage(body.featured_image) }),
+            ...(weatherLocation ? { weatherLocation } : {}),
+          },
+          config,
+          ...calibrationFields(body.coordinateCalibration, calibration),
+          isPublic: isPublic || false,
+          isActive: isActive !== false,
+        })
+        .returning();
+      await installProjectModules(tx, { projectId: newProject.id, projectName: newProject.name, userId, isPublic: newProject.isPublic === true, modules });
+      return newProject;
+    });
 
     return NextResponse.json({
       success: true,
@@ -254,7 +275,15 @@ export async function PATCH(request: NextRequest) {
 
     const body = await request.json();
     const { name, description, isPublic, isActive, coordinateCalibration } = body;
-    if (body.configuration?.changes?.metaTags !== undefined && request.headers.get('origin') !== new URL(request.url).origin) {
+    const moduleChanges: unknown = body.moduleChanges;
+    if (moduleChanges !== undefined && (
+      !moduleChanges || typeof moduleChanges !== 'object' || Array.isArray(moduleChanges) ||
+      Object.entries(moduleChanges).some(([type, enabled]) =>
+        !PROJECT_MODULE_TYPES.includes(type as ProjectTemplateModuleType) || typeof enabled !== 'boolean')
+    )) {
+      return NextResponse.json({ success: false, error: 'Invalid Project Modules selection.' }, { status: 400 });
+    }
+    if ((body.configuration?.changes?.metaTags !== undefined || body.moduleChanges !== undefined) && request.headers.get('origin') !== new URL(request.url).origin) {
       return NextResponse.json({ success: false, error: 'Invalid request origin.' }, { status: 403 });
     }
 
@@ -317,6 +346,11 @@ export async function PATCH(request: NextRequest) {
         })
         .where(and(eq(project.id, parseInt(id)), eq(project.userId, userId)))
         .returning();
+
+      if (moduleChanges !== undefined) {
+        if (!updatedProject) throw new ProjectConfigurationConflict();
+        await updateProjectModules(tx, updatedProject, userId, moduleChanges as Partial<Record<ProjectTemplateModuleType, boolean>>);
+      }
 
       let markerCount = 0;
       if (calibration) {

@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.42.10 - ThreeD Plans Diagnostics](docs/releases/v0.42.10.md) passed isolated release validation and awaits manual release.
+[v0.42.11 - ThreeD Project Setup and Access](docs/releases/v0.42.11.md) passed 116 offline CI tasks, the guarded production build and the final clean install. It awaits manual release.
+
+[v0.42.10 - ThreeD Plans Diagnostics](docs/releases/v0.42.10.md) is verified in Production at commit `56cf9c17`.
 
 [v0.42.9 - ThreeD Account and Authorization Polish](docs/releases/v0.42.9.md) is deployed in Production at `e0f36eeb`.
 

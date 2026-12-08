@@ -31,30 +31,29 @@ export async function GET(request: NextRequest) {
 
     const { results, total } = await readThreeDTasks(userId, 'project', async scope => {
       const visibleAssets = or(ne(projectAssets.assetType, 'threed_tasks'), readableTaskAssignment(projectAssets.assetId, scope));
-      const projectScope = and(
-        userId ? or(eq(project.userId, userId), hasProjectGrant(userId)) : eq(project.isPublic, true),
-        includeInactive ? undefined : eq(project.isActive, true),
-        // Owners must be able to reopen a new, empty Project and use the
-        // Dashboard setup workflow. Anonymous discovery remains limited to
-        // public Projects that already contain at least one active asset.
-        userId ? undefined : sql`EXISTS (
-            SELECT 1
-            FROM ${projectAssets}
-            WHERE ${projectAssets.projectId} = ${project.id}
-            AND ${projectAssets.userId} = ${project.userId}
-            AND ${projectAssets.isActive} = true
-            AND ${visibleAssets}
-          )`
-      );
-
       // Explicit identifiers survive Drizzle's single-table SELECT unqualification.
       const outerProjectId = sql`${sql.identifier(getTableName(project))}.${sql.identifier('id')}`;
       const outerProjectOwner = sql`${sql.identifier(getTableName(project))}.${sql.identifier('user_id')}`;
+
+      // Public discovery requires an active, readable asset. Owners and
+      // collaborators can also open Projects that are still empty.
+      const publicDiscovery = and(eq(project.isPublic, true), sql`EXISTS (
+        SELECT 1 FROM ${projectAssets}
+        WHERE ${projectAssets.projectId} = ${outerProjectId}
+          AND ${projectAssets.userId} = ${outerProjectOwner}
+          AND ${projectAssets.isActive} = true
+          AND ${visibleAssets}
+      )`);
+      const projectScope = and(
+        userId ? or(publicDiscovery, eq(project.userId, userId), hasProjectGrant(userId)) : publicDiscovery,
+        includeInactive ? undefined : eq(project.isActive, true),
+      );
 
       // ✅ Build base query for projects
       const query = db
         .select({
           id: project.id,
+          ownerId: project.userId,
           name: project.name,
           metadata: project.metadata,
           description: project.description,
@@ -91,7 +90,11 @@ export async function GET(request: NextRequest) {
 
       // ✅ Get paginated results
       const results = await query
-        .orderBy(desc(project.createdAt))
+        .orderBy(
+          ...(userId ? [sql`case when ${project.userId} = ${userId} then 0 when ${project.isPublic} = true then 2 else 1 end`] : []),
+          desc(project.createdAt),
+          desc(project.id),
+        )
         .limit(limit)
         .offset(offset);
       return { results, total };
@@ -110,7 +113,7 @@ export async function GET(request: NextRequest) {
                 eq(projectTraffic.projectId, proj.id),
                 eq(projectTraffic.isActive, true),
                 eq(traffic.isActive, true),
-                userId ? eq(projectTraffic.userId, userId) : sql`1=1`
+                proj.ownerId ? eq(projectTraffic.userId, proj.ownerId) : sql`false`
               )
             ),
           db
@@ -122,7 +125,7 @@ export async function GET(request: NextRequest) {
                 eq(projectThreed.projectId, proj.id),
                 eq(projectThreed.isActive, true),
                 eq(threed.isActive, true),
-                userId ? eq(projectThreed.userId, userId) : sql`1=1`
+                proj.ownerId ? eq(projectThreed.userId, proj.ownerId) : sql`false`
               )
             ),
           db
@@ -134,7 +137,7 @@ export async function GET(request: NextRequest) {
                 eq(projectMultimedia.projectId, proj.id),
                 eq(projectMultimedia.isActive, true),
                 eq(multimedia.isActive, true),
-                userId ? eq(projectMultimedia.userId, userId) : sql`1=1`
+                proj.ownerId ? eq(projectMultimedia.userId, proj.ownerId) : sql`false`
               )
             ),
         ]);
@@ -159,6 +162,7 @@ export async function GET(request: NextRequest) {
           sceneAssetCount: proj.sceneAssetCount || 0,
           isActive: proj.isActive,
           isPublic: proj.isPublic,
+          isOwned: Boolean(userId && proj.ownerId === userId),
         };
       })
     );

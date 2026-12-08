@@ -66,6 +66,8 @@ const db = {
 const storageModule = '@/libraries/services/threed/ground-maps/project-ground-map-storage';
 const libraries = {
   '@/libraries/services/project/read-access': {},
+  '@/libraries/services/project/install-project-modules': {},
+  '@/libraries/services/project/project-templates': {},
   '@/libraries/services/project/featured-image': {},
   '@/libraries/services/project/measurement-units': {},
   '@/libraries/services/project/configuration': {},

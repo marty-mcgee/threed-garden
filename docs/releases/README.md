@@ -8,6 +8,8 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 ## Release records
 
+- [v0.42.11 - ThreeD Project Setup and Access](v0.42.11.md)
+
 - [v0.42.10 - ThreeD Plans Diagnostics](v0.42.10.md)
 
 - [v0.42.9 - ThreeD Account and Authorization Polish](v0.42.9.md)

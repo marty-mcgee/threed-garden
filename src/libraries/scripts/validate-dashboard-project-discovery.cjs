@@ -11,6 +11,8 @@ const project = { id: 5, name: 'Demo Farm', description: 'Garden', slug: 'farm',
 const page = (projects = [project], offset = 0, total = 30) => ({ success: true, projects, pagination: { offset, limit: 24, total } });
 const parsed = core.readDashboardProjectPage(page(), 0);
 assert.equal(parsed.projects[0].assetCount, 2);
+assert.equal(parsed.projects[0].isOwned, false);
+assert.equal(core.readDashboardProjectPage(page([{ ...project, isOwned: true, isPublic: true }]), 0).projects[0].isOwned, true);
 assert.equal(parsed.projects[0].sceneAssetCount, 4);
 assert.equal(parsed.hasMore, true);
 assert.equal(parsed.nextOffset, 1);
@@ -26,6 +28,21 @@ let effect;
  ts.forEachChild(node, find);
 })(source);
 assert.ok(effect);
+let groupExpression;
+(function findGroups(node) {
+ if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'projectGroups') groupExpression = node.initializer.getText(source);
+ ts.forEachChild(node, findGroups);
+})(source);
+const matchingProjects = [
+ { id: 1, isPublic: true, isOwned: false },
+ { id: 2, isPublic: true, isOwned: true },
+ { id: 3, isPublic: false, isOwned: false },
+ { id: 4, isPublic: false, isOwned: true },
+];
+const groups = vm.runInNewContext(groupExpression, { matchingProjects });
+assert.equal(JSON.stringify(groups.map(group => [group.title, group.projects.map(project => project.id)])),
+ JSON.stringify([['My Projects', [2, 4]], ['Shared Projects', [3]], ['Public Projects', [1]]]));
+
 const drain = () => new Promise(resolve => setImmediate(resolve));
 function run(fetch, offset = 0, current = []) {
  const state = { projects: current, commits: 0 };
@@ -55,8 +72,8 @@ function run(fetch, offset = 0, current = []) {
 const { pgTable, integer, text, boolean } = require('drizzle-orm/pg-core');
 const { drizzle } = require('drizzle-orm/node-postgres');
 const orm = require('drizzle-orm');
-const { eq, ne, or, sql, getTableName } = orm;
-const projectTable = pgTable('project', { id: integer('id'), userId: text('user_id') });
+const { and, eq, ne, or, sql, getTableName } = orm;
+const projectTable = pgTable('project', { id: integer('id'), userId: text('user_id'), isPublic: boolean('is_public'), isActive: boolean('is_active') });
 const assetsTable = pgTable('project_assets', {
   id: integer('id'),
   projectId: integer('project_id'),
@@ -77,7 +94,9 @@ vm.runInNewContext(compile(fs.readFileSync(path.join(root, 'src/libraries/servic
   },
 });
 const routeSource = ts.createSourceFile('route.ts', fs.readFileSync(path.join(root, 'src/app/api/map/projects/route.ts'), 'utf8'), ts.ScriptTarget.Latest, true);
+const filterExpressions = {};
 const queryContext = {
+  and, eq,
   sql,
   getTableName,
   project: projectTable,
@@ -90,6 +109,7 @@ const queryContext = {
 };
 (function findOuter(node) {
  if (ts.isVariableDeclaration(node) && ['outerProjectId','outerProjectOwner','visibleAssets'].includes(node.name.getText(routeSource))) queryContext[node.name.getText(routeSource)] = vm.runInNewContext(compile(`(() => ${node.initializer.getText(routeSource)})()` ), queryContext);
+ if (ts.isVariableDeclaration(node) && ['publicDiscovery','projectScope'].includes(node.name.getText(routeSource))) filterExpressions[node.name.getText(routeSource)] = node.initializer.getText(routeSource);
  ts.forEachChild(node, findOuter);
 })(routeSource);
 let countChecks = 0;
@@ -111,3 +131,20 @@ let countChecks = 0;
 })(routeSource);
 assert.equal(countChecks, 2, 'Both real route count expressions must be checked');
 console.log('PASS Project count SQL retains outer Project identity, owner correlation and active filter');
+
+const whereFor = userId => {
+ const context = { ...queryContext, userId, includeInactive: false, hasProjectGrant: viewer => sql`test_grant(${viewer})` };
+ context.publicDiscovery = vm.runInNewContext(compile(filterExpressions.publicDiscovery), context);
+ const scope = vm.runInNewContext(compile(filterExpressions.projectScope), context);
+ return drizzle({}).select().from(projectTable).where(scope).toSQL();
+};
+const guest = whereFor(undefined);
+const signedIn = whereFor('viewer');
+assert.match(guest.sql, /"project"."is_public" =.*EXISTS/s);
+assert.match(signedIn.sql, /"project"."is_public" =.*EXISTS.* or "project"."user_id" =.* or test_grant/s);
+for (const query of [guest, signedIn]) {
+ assert.match(query.sql, /"project_assets"."project_id" = "project"."id"/);
+ assert.match(query.sql, /"project_assets"."user_id" = "project"."user_id"/);
+ assert.match(query.sql, /"project"."is_active" =/);
+}
+assert.equal(signedIn.params.filter(value => value === 'viewer').length, 2);

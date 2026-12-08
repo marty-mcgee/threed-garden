@@ -308,8 +308,8 @@ async function settingsFormChecks() {
   let tree = render(); assert.equal(requests.length, 1); assert.equal(requests[0].options.method, 'GET');
   const baseline = { projectId: 17, setting: null, location: { latitude: 39.3, longitude: -123.5 }, locationSource: 'module', providerConfigured: true };
   requests[0].resolve({ ok: true, json: async () => ({ success: true, data: baseline }) }); await drain();
-  tree = render(); assert.equal(tree.find(n => n.props?.['aria-label'] === 'Weather latitude').props.value, '39.3'); assert.equal(tree.find(n => n.props?.['aria-label'] === 'Weather longitude').props.value, '-123.5'); tree.find(n => n.props?.['aria-label'] === 'Weather latitude').props.onChange({ target: { value: '0' } });
-  tree = render(); tree.find(n => n.props?.['aria-label'] === 'Weather longitude').props.onChange({ target: { value: '0' } });
+  tree = render(); assert.equal(tree.find(n => n.props?.['aria-label'] === 'Weather Latitude').props.value, '39.3'); assert.equal(tree.find(n => n.props?.['aria-label'] === 'Weather Longitude').props.value, '-123.5'); tree.find(n => n.props?.['aria-label'] === 'Weather Latitude').props.onChange({ target: { value: '0' } });
+  tree = render(); tree.find(n => n.props?.['aria-label'] === 'Weather Longitude').props.onChange({ target: { value: '0' } });
   tree = render(); assert.equal(requests.length, 1, 'Edits never auto-save or fetch Weather');
   let prevented = false; navigation({ target: { closest: () => new Anchor() }, button: 0, preventDefault() { prevented = true; }, stopImmediatePropagation() {} });
   assert.equal(prevented, true, 'Dirty form can cancel internal navigation');
@@ -317,10 +317,10 @@ async function settingsFormChecks() {
   assert.equal(requests[1].options.method, 'PATCH'); const body = JSON.parse(requests[1].options.body);
   assert.equal(body.expected, null); assert.equal(body.location.latitude, 0); assert.equal(body.location.longitude, 0);
   requests[1].resolve({ ok: false, json: async () => ({ error: 'Conflict' }) }); await drain();
-  tree = render(); assert.equal(tree.find(n => n.props?.['aria-label'] === 'Weather latitude').props.value, '0');
+  tree = render(); assert.equal(tree.find(n => n.props?.['aria-label'] === 'Weather Latitude').props.value, '0');
   assert(tree.some(n => n.props?.role === 'alert' && n.props.children === 'Conflict'));
   tree.find(n => n.props?.children === 'Discard').props.onClick(); tree = render();
-  assert.equal(tree.find(n => n.props?.['aria-label'] === 'Weather latitude').props.value, '39.3');
+  assert.equal(tree.find(n => n.props?.['aria-label'] === 'Weather Latitude').props.value, '39.3');
   assert.equal(tree.find(n => n.props?.children === 'Save Weather Settings').props.disabled, true);
   console.log('PASS: actual Admin Weather Settings form loads without writes, saves explicitly with an expected baseline, retains failed drafts, guards navigation and supports Discard. Mocked UI/network.');
 }

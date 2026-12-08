@@ -14,6 +14,7 @@ const icons = new Proxy({}, { get: (_, name) => name });
 const contract = load('src/libraries/config/module-appearance.ts', {});
 const nav = load('src/components/admin/layout/admin-navigation.ts', {
   'lucide-react': icons,
+  '@/libraries/config/user-roles': load('src/libraries/config/user-roles.ts', {}),
   '@/libraries/config/module-appearance': contract,
 });
 const appearance = contract.defaultModuleAppearance();
@@ -106,13 +107,20 @@ for (role of ['admin', 'user', undefined]) {
   assert.equal(button(sidebar, 'Billing'), undefined);
   assert.equal(all(sidebar, n => n.props?.href?.startsWith('/admin/billing')).length, 0);
 }
+pathname = '/admin/settings';
+for (role of ['admin', 'super_admin', 'user', undefined]) {
+  const sidebar = render();
+  const allowed = role === 'admin' || role === 'super_admin';
+  assert.equal(Boolean(button(sidebar, 'Settings')), allowed);
+  assert.equal(Boolean(all(sidebar, n => n.props?.href === '/admin/settings').length), allowed);
+}
 pathname = '/admin/users/new';
-for (role of ['admin', 'super_admin']) {
+for (role of ['super_admin']) {
   const sidebar = render();
   assert(button(sidebar, 'Users'));
   assert(all(sidebar, n => n.props?.href === '/admin/users/new').length);
 }
-for (role of ['user', 'unknown', undefined]) {
+for (role of ['admin', 'user', 'unknown', undefined]) {
   const sidebar = render();
   assert.equal(button(sidebar, 'Users'), undefined);
   assert.equal(all(sidebar, n => n.props?.href?.startsWith('/admin/users')).length, 0);
@@ -215,3 +223,22 @@ for(const [path,active] of [['/dashboard/scene','Dashboard'],['/admin/learn','Ad
  }
 }
 console.log('PASS: Dashboard/Admin/Learn shared surface buttons use saved Module icons with inherited neutral color and consistent exact-or-descendant active states.');
+
+(async () => {
+  let session;
+  const layout = load('src/app/admin/users/layout.tsx', {
+    '@/libraries/auth': { auth: async () => session },
+    'next/navigation': {
+      redirect: url => { throw Error('Redirect ' + url); },
+      notFound: () => { throw Error('Not Found'); },
+    },
+  }).default;
+  await assert.rejects(layout({ children: 'Users editor' }), /Redirect \/auth\/sign-in/);
+  for (const role of ['admin', 'user', undefined]) {
+    session = { user: { id: 'viewer', role } };
+    await assert.rejects(layout({ children: 'Users editor' }), /Not Found/);
+  }
+  session = { user: { id: 'viewer', role: 'super_admin' } };
+  assert.equal(await layout({ children: 'Users editor' }), 'Users editor');
+  console.log('PASS Admin Users sidebar and route allow Super Admin only.');
+})().catch(error => { console.error(error); process.exitCode = 1; });

@@ -63,6 +63,11 @@ export default function DashboardHomePage() {
   }, [offset, requestVersion]);
 
   const matchingProjects = filterDashboardProjects(projects, search, module);
+  const projectGroups = [
+    { title: 'My Projects', projects: matchingProjects.filter(project => project.isOwned) },
+    { title: 'Shared Projects', projects: matchingProjects.filter(project => !project.isOwned && !project.isPublic) },
+    { title: 'Public Projects', projects: matchingProjects.filter(project => !project.isOwned && project.isPublic) },
+  ];
   const touchControl = 'h-8 text-xs [@media(pointer:coarse)]:min-h-11';
 
   if (loading && projects.length === 0) {
@@ -122,10 +127,6 @@ export default function DashboardHomePage() {
         </Card>
       )}
 
-      <header className="space-y-1">
-        <h2 className="text-base font-semibold">Your available Projects</h2>
-        <p className="text-sm text-muted-foreground">Newest created first. Signed-in users see their own Projects; guests see eligible public Projects.</p>
-      </header>
       {projects.length > 0 && (
         <section aria-label="Find Projects" className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -142,91 +143,93 @@ export default function DashboardHomePage() {
         </section>
       )}
 
-      {/* Project Grid */}
-      {matchingProjects.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {matchingProjects.map((project) => (
-            <Card
-              key={project.id}
-              className="threed-workspace-panel threed-presentation-surface group rounded-lg shadow-sm"
-            >
-              <CardContent className="flex h-full flex-col p-3">
-                <ProjectFeaturedImage projectId={project.id} featured_image={project.featured_image} />
-                {/* Project Header */}
-                <div className="flex items-start justify-between mb-3">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="font-semibold text-sm break-words">{project.name}</h3>
-                    {project.description && (
-                      <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5">
-                        {project.description}
-                      </p>
+      {projectGroups.filter(group => group.projects.length > 0).map(group => (
+        <section key={group.title} aria-label={group.title} className="space-y-3">
+          <h2 className="text-base font-semibold">{group.title}</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {group.projects.map((project) => (
+              <Card
+                key={project.id}
+                className="threed-workspace-panel threed-presentation-surface group rounded-lg shadow-sm"
+              >
+                <CardContent className="flex h-full flex-col p-3">
+                  <ProjectFeaturedImage projectId={project.id} featured_image={project.featured_image} />
+                  {/* Project Header */}
+                  <div className="flex items-start justify-between mb-3">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-semibold text-sm break-words">{project.name}</h3>
+                      {project.description && (
+                        <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5">
+                          {project.description}
+                        </p>
+                      )}
+                    </div>
+                    {project.isPublic ? (
+                      <Badge variant="secondary" className="text-[10px] shrink-0 ml-2">Public</Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-[10px] shrink-0 ml-2">Private</Badge>
                     )}
                   </div>
-                  {project.isPublic ? (
-                    <Badge variant="secondary" className="text-[10px] shrink-0 ml-2">Public</Badge>
-                  ) : (
-                    <Badge variant="outline" className="text-[10px] shrink-0 ml-2">Private</Badge>
-                  )}
-                </div>
 
-                {/* Module Pills */}
-                <div className="flex flex-wrap gap-1.5 mb-3">
-                  {project.modules.multimedia > 0 && (
-                    <Badge variant="outline" className="text-[10px] gap-1">
-                      <Music className="w-3 h-3" />
-                      Multimedia
-                    </Badge>
-                  )}
-                  {project.modules.threed > 0 && (
-                    <Badge variant="outline" className="text-[10px] gap-1">
-                      <Box className="w-3 h-3" />
-                      ThreeD
-                    </Badge>
-                  )}
-                  {project.modules.traffic > 0 && (
-                    <Badge variant="outline" className="text-[10px] gap-1">
-                      <Car className="w-3 h-3" />
-                      Traffic
-                    </Badge>
-                  )}
-                  {project.assetCount === 0 && project.sceneAssetCount === 0 && (
-                    <span className="text-[10px] text-muted-foreground italic">No assets yet</span>
-                  )}
-                </div>
+                  {/* Module Pills */}
+                  <div className="flex flex-wrap gap-1.5 mb-3">
+                    {project.modules.multimedia > 0 && (
+                      <Badge variant="outline" className="text-[10px] gap-1">
+                        <Music className="w-3 h-3" />
+                        Multimedia
+                      </Badge>
+                    )}
+                    {project.modules.threed > 0 && (
+                      <Badge variant="outline" className="text-[10px] gap-1">
+                        <Box className="w-3 h-3" />
+                        ThreeD
+                      </Badge>
+                    )}
+                    {project.modules.traffic > 0 && (
+                      <Badge variant="outline" className="text-[10px] gap-1">
+                        <Car className="w-3 h-3" />
+                        Traffic
+                      </Badge>
+                    )}
+                    {project.assetCount === 0 && project.sceneAssetCount === 0 && (
+                      <span className="text-[10px] text-muted-foreground italic">No assets yet</span>
+                    )}
+                  </div>
 
-                {/* Stats Row */}
-                <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                  <span className="flex shrink-0 items-center gap-1">
-                    <Layers className="w-3 h-3" />
-                    {project.sceneAssetCount > 0 ? `${project.sceneAssetCount} Scene asset${project.sceneAssetCount !== 1 ? 's' : ''}` : `${project.assetCount} assignment${project.assetCount !== 1 ? 's' : ''}`}
-                  </span>
-                  {project.sceneAssetCount > 0 && project.assetCount > 0 && <span className="shrink-0">{project.assetCount} assignment{project.assetCount !== 1 ? 's' : ''}</span>}
-                  {project.slug && (
-                    <span className="min-w-0 truncate">/{project.slug}</span>
-                  )}
-                </div>
+                  {/* Stats Row */}
+                  <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    <span className="flex shrink-0 items-center gap-1">
+                      <Layers className="w-3 h-3" />
+                      {project.sceneAssetCount > 0 ? `${project.sceneAssetCount} Scene asset${project.sceneAssetCount !== 1 ? 's' : ''}` : `${project.assetCount} assignment${project.assetCount !== 1 ? 's' : ''}`}
+                    </span>
+                    {project.sceneAssetCount > 0 && project.assetCount > 0 && <span className="shrink-0">{project.assetCount} assignment{project.assetCount !== 1 ? 's' : ''}</span>}
+                    {project.slug && (
+                      <span className="min-w-0 truncate">/{project.slug}</span>
+                    )}
+                  </div>
 
-                {/* Actions */}
-                <div className="mt-auto flex gap-2">
-                  <Button asChild variant="outline" size="sm" className={`flex-1 border-emerald-600/35 bg-emerald-500/10 text-emerald-800 shadow-none hover:bg-emerald-500/20 hover:text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/20 dark:hover:text-emerald-100 ${touchControl}`}>
-                    <Link href={`/dashboard/scene?projectId=${project.id}`} aria-label={`Open Project: ${project.name}`}>
-                      <Map className="w-3.5 h-3.5 mr-1" />
-                      Open Project
-                    </Link>
-                  </Button>
-                  {project.modules.multimedia > 0 && (
-                    <Button asChild variant="outline" size="sm" className={touchControl}>
-                      <Link href="/dashboard/multimedia" aria-label="Open Multimedia Library" title="Multimedia Library">
-                        <Music className="w-3.5 h-3.5" />
+                  {/* Actions */}
+                  <div className="mt-auto flex gap-2">
+                    <Button asChild variant="outline" size="sm" className={`flex-1 border-emerald-600/35 bg-emerald-500/10 text-emerald-800 shadow-none hover:bg-emerald-500/20 hover:text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/20 dark:hover:text-emerald-100 ${touchControl}`}>
+                      <Link href={`/dashboard/scene?projectId=${project.id}`} aria-label={`Open Project: ${project.name}`}>
+                        <Map className="w-3.5 h-3.5 mr-1" />
+                        Open Project
                       </Link>
                     </Button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+                    {project.modules.multimedia > 0 && (
+                      <Button asChild variant="outline" size="sm" className={touchControl}>
+                        <Link href="/dashboard/multimedia" aria-label="Open Multimedia Library" title="Multimedia Library">
+                          <Music className="w-3.5 h-3.5" />
+                        </Link>
+                      </Button>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </section>
+      ))}
 
       {projects.length > 0 && (hasMore || loading) && (
         <div className="flex justify-center">

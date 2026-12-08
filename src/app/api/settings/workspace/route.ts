@@ -1,5 +1,6 @@
 import { tryParseInput } from '@/libraries/utils/input-validation';
 import { NextResponse } from 'next/server';
+import { canManageAppSettings } from '@/libraries/config/user-roles';
 import { auth } from '@/libraries/auth';
 import { parseWorkspaceSnapshot } from '@/libraries/config/workspace-settings';
 import { readWorkspaceSettings, saveWorkspaceSettings, WorkspaceSettingsConflict } from '@/libraries/services/settings/workspace';
@@ -22,6 +23,7 @@ export async function PUT(request: Request) {
   try {
     const session = await auth();
     if (!session?.user?.id) return respond({ error: 'Sign in to save your Settings.' }, 401);
+    if (!canManageAppSettings(session.user.role)) return respond({ error: 'An Admin or Super Admin role is required to save App Settings.' }, 403);
     const origin = request.headers.get('origin');
     if (!origin || origin !== new URL(request.url).origin) return respond({ error: 'Invalid request origin.' }, 403);
     const parsed = tryParseInput(parseWorkspaceSnapshot, await request.json().catch(() => null));

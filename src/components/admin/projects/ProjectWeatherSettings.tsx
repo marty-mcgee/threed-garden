@@ -72,17 +72,14 @@ export function ProjectWeatherSettings({ projectId, disabled = false, compact = 
     return () => { window.removeEventListener('beforeunload', warn); document.removeEventListener('click', navigate, true); };
   }, [dirty, busy]);
   return <section id="weather-settings" aria-labelledby="weather-settings-title" onKeyDown={event => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault(); }} className={compact ? "scroll-mt-4 space-y-2 rounded-xl border bg-card p-4" : "scroll-mt-4 space-y-3 rounded-lg border bg-card p-4"}>
-    <h2 id="weather-settings-title" className="flex items-center gap-2 text-base font-semibold"><CloudSun aria-hidden="true" className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />Weather Settings</h2>
+    {WeatherSettingsHeading()}
     {!compact && <p className="text-xs text-muted-foreground">Coordinates are filled from the existing Weather source when this Project has no saved location. You can override them here. Scene calibration is preserved.</p>}
     {busy && <p role="status" className="text-xs">{saved ? 'Saving Weather Settings…' : 'Loading Weather Settings…'}</p>}
     {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
     {saved && <>
       <p className="text-xs">OpenWeatherMap: {saved.providerConfigured ? 'Configured' : 'Not configured'}. {saved.location ? `Current Weather location: ${saved.location.latitude}, ${saved.location.longitude}.` : 'No Weather location configured.'}</p>
       {!compact && saved.locationSource === 'module' && <p className="text-xs text-muted-foreground">Using the existing ThreeD Weather module location. Save only if you want a Project-specific override.</p>}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="space-y-1 text-xs">Weather latitude<Input aria-label="Weather latitude" type="number" step="any" min="-90" max="90" disabled={disabled || busy} value={draft.latitude} onChange={event => { setDraft(current => ({ ...current, latitude: event.target.value })); setMessage(''); }} /></label>
-        <label className="space-y-1 text-xs">Weather longitude<Input aria-label="Weather longitude" type="number" step="any" min="-180" max="180" disabled={disabled || busy} value={draft.longitude} onChange={event => { setDraft(current => ({ ...current, longitude: event.target.value })); setMessage(''); }} /></label>
-      </div>
+      {WeatherCoordinateFields({ draft, disabled: disabled || busy, onChange: value => { setDraft(value); setMessage(''); } })}
       {!empty && !location && <p role="alert" className="text-xs text-destructive">Enter both coordinates: latitude −90 to 90, longitude −180 to 180.</p>}
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" disabled={disabled || busy || !dirty || (!empty && !location)} onClick={() => void request(true, saved.setting)}>Save Weather Settings</Button>
@@ -92,5 +89,30 @@ export function ProjectWeatherSettings({ projectId, disabled = false, compact = 
     </>}
     {!saved && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void request(false)}>Reload Settings</Button>}
     {message && <p role="status" className="text-xs">{message}</p>}
+  </section>;
+}
+
+type WeatherDraft = { latitude: string; longitude: string };
+
+function WeatherSettingsHeading() {
+  return <h2 id="weather-settings-title" className="flex items-center gap-2 text-base font-semibold"><CloudSun aria-hidden="true" className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />Weather Settings</h2>;
+}
+
+function WeatherCoordinateFields({ draft, disabled, onChange }: {
+  draft: WeatherDraft; disabled: boolean; onChange: (draft: WeatherDraft) => void;
+}) {
+  return <div className="grid gap-3 sm:grid-cols-2">
+        <label className="space-y-1 text-xs">Weather Latitude<Input aria-label="Weather Latitude" type="number" step="any" min="-90" max="90" disabled={disabled} value={draft.latitude} onChange={event => onChange({ ...draft, latitude: event.target.value })} /></label>
+        <label className="space-y-1 text-xs">Weather Longitude<Input aria-label="Weather Longitude" type="number" step="any" min="-180" max="180" disabled={disabled} value={draft.longitude} onChange={event => onChange({ ...draft, longitude: event.target.value })} /></label>
+      </div>;
+}
+
+export function NewProjectWeatherSettings({ draft, disabled, onChange }: {
+  draft: WeatherDraft; disabled: boolean; onChange: (draft: WeatherDraft) => void;
+}) {
+  return <section aria-labelledby="weather-settings-title" className="space-y-2 rounded-xl border bg-card p-4">
+    {WeatherSettingsHeading()}
+    <p className="text-xs text-muted-foreground">Optional. Leave both fields blank to use the Project’s calibrated origin or the default Weather location.</p>
+    <WeatherCoordinateFields draft={draft} disabled={disabled} onChange={onChange} />
   </section>;
 }

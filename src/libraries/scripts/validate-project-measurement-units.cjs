@@ -65,17 +65,42 @@ const tx = {select:()=>({from:()=>({where:()=>({limit:()=>({for:async()=>owned?[
   const metadata = patch.metadata ? {...current.metadata,...JSON.parse(patch.metadata.values.find(v=>typeof v==='string'))} : current.metadata;
   current={...current,...patch,config,metadata}; writes++; return [current];
 }})})})};
+const projectSchema = { project: {id:'id',userId:'userId',config:{column:'config'},metadata:{column:'metadata'}},
+  projectThreedMarkers: {}, projectThreed: 'projectThreed', projectMultimedia: 'projectMultimedia', projectTraffic: 'projectTraffic' };
+const threed = { id: 'threed' }, multimedia = { id: 'multimedia' }, traffic = { id: 'traffic' };
+let createdRows = [];
+let failInsert;
+const insert = table => ({ values: values => {
+  const save = () => {
+    if (table === failInsert) throw Error('Mock Module link failure');
+    const row = { id: 18 + createdRows.length, ...values };
+    createdRows.push({ table, row });
+    writes++;
+    return [row];
+  };
+  return { returning: async () => save(), then: (resolve, reject) => Promise.resolve().then(save).then(resolve, reject) };
+}});
+const installer = load('src/libraries/services/project/install-project-modules.ts', {
+  '@/libraries/schema/project': projectSchema,
+  '@/libraries/schema/threed': { threed },
+  '@/libraries/schema/multimedia': { multimedia },
+  '@/libraries/schema/traffic': { traffic },
+});
 const db = {
   select:()=>({from:()=>({where:()=>({limit:async()=>owned?[copy(current)]:[]})})}),
-  insert:()=>({values:values=>({returning:async()=>{writes++;return [{id:18,...values}];}})}),
-  transaction:async callback=>callback(tx),
+  transaction: async callback => {
+    const before = createdRows.length, count = writes;
+    try { return await callback({ ...tx, insert }); }
+    catch (error) { createdRows.length = before; writes = count; throw error; }
+  },
 };
 const route = load('src/app/api/project/route.ts', {
   '@/libraries/services/threed/ground-maps/project-ground-map-storage': {},
   'next/server':{NextResponse:{json:(body,init={})=>({status:init.status??200,body})}},
   '@/libraries/auth':{auth:async()=>authenticated?{user:{id:'owner'}}:null},
   '@/libraries/db/client':{db},
-  '@/libraries/schema/project':{project:{id:'id',userId:'userId',config:{column:'config'},metadata:{column:'metadata'}},projectThreedMarkers:{}},
+  '@/libraries/schema/project':projectSchema,
+  '@/libraries/services/project/install-project-modules':installer,
   '@/libraries/services/project/project-grants': { hasProjectGrant: () => false },
   'drizzle-orm':{eq:()=>{},and:()=>{},desc:()=>{},sql:(strings,...values)=>({strings,values})},
 
@@ -86,6 +111,33 @@ const request = (body, origin = 'https://offline.invalid')=>({url:'https://offli
   assert.equal(created.status,200); assert.equal(created.body.data.config.measurementUnits,'metric');
   assert.equal(created.body.data.userId,'owner');assert.equal(created.body.data.isActive,false);assert.equal(created.body.data.isPublic,true);assert.equal(created.body.data.description,'New Setup');
   assert(!('threeDViewState' in created.body.data.config));assert(!('threeDArchitecture' in created.body.data.config));
+  assert.equal(createdRows.length, 1, 'Omitted Modules preserve blank creation');
+  const selected = await route.POST(request({name:'With Modules', modules:['threed','multimedia','traffic']}));
+  assert.equal(selected.status, 200);
+  const installed = createdRows.slice(2);
+  for (const [moduleTable, linkTable, title] of [[threed,'projectThreed','ThreeD Module'],[multimedia,'projectMultimedia','Multimedia Module'],[traffic,'projectTraffic','Traffic Module']]) {
+    const module = installed.find(entry => entry.table === moduleTable).row;
+    const link = installed.find(entry => entry.table === linkTable).row;
+    assert.equal(module.name, title);
+    assert.equal(module.userId, 'owner');
+    assert.equal(link.userId, 'owner');
+    assert.equal(link.projectId, selected.body.data.id);
+    assert.equal(link[moduleTable.id + 'Id'], module.id);
+  }
+  const beforeSubset = createdRows.length;
+  const subset = await route.POST(request({name:'Multimedia Only', modules:['multimedia']}));
+  assert.equal(subset.status, 200);
+  assert.deepEqual(createdRows.slice(beforeSubset).map(entry => entry.table),
+    [projectSchema.project, multimedia, projectSchema.projectMultimedia]);
+  const createdRowCount = createdRows.length;
+  for (const modules of [['threed','threed'], ['unrecognized'], {threed:true}, null]) {
+    assert.equal((await route.POST(request({name:'Invalid Modules', modules}))).status, 400);
+    assert.equal(createdRows.length, createdRowCount);
+  }
+  failInsert = 'projectTraffic';
+  assert.equal((await route.POST(request({name:'Rollback', modules:['threed','traffic']}))).status, 500);
+  assert.equal(createdRows.length, createdRowCount, 'A failed link rolls back the Project and all new Modules');
+  failInsert = undefined;
   const saved = await route.PATCH(request({measurementUnits:'imperial'}));
   assert.equal(saved.status,200); assert.equal(current.config.measurementUnits,'imperial');
   assert.equal(current.config.unrelated.retained,true);

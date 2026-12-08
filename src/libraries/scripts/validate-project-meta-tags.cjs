@@ -90,9 +90,9 @@ const text = value => Array.isArray(value) ? value.map(text).join('') : typeof v
   assert.deepEqual(clone(await route.generateMetadata({ searchParams: Promise.resolve({ projectId: '17' }) }, Promise.resolve(parent))), {});
   assert.equal(route.default().type, 'workspace'); assert.equal(route.default().props.key, undefined);
   let draft = tags;
-  const form = load('src/components/admin/projects/ProjectMetaTagsFields.tsx', { 'react/jsx-runtime': { jsx, jsxs: jsx }, '@/components/ui/button': { Button: 'button' } });
+  const form = load('src/components/admin/projects/ProjectMetaTagsFields.tsx', { 'lucide-react': { FileCode2: 'icon' }, '@/components/ui/card': { Card: 'card', CardHeader: 'header', CardContent: 'content' }, '@/components/admin/threed/models/ModelFieldHelp': { ModelFieldHelp: 'help' }, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@/components/ui/button': { Button: 'button' } });
   const render = () => nodes(form.ProjectMetaTagsFields({ value: draft, onChange: value => { draft = value; }, disabled: false }));
-  render().find(node => node.type === 'input' && node.props['aria-label'] === 'Project content for description').props.onChange({ target: { value: 'Edited Project' } });
+  render().find(node => node.type === 'input' && node.props['aria-label'] === 'Project Content for description').props.onChange({ target: { value: 'Edited Project' } });
   assert.equal(draft.tags[0].content, 'Edited Project');
   render().find(node => node.type === 'button' && text(node) === 'Remove description').props.onClick(); assert.equal(draft.tags.length, 1);
   render().find(node => node.type === 'button' && text(node) === 'Add Project Meta Tag').props.onClick(); assert.equal(draft.tags.length, 2);

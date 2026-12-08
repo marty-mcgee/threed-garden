@@ -11,6 +11,7 @@ let states=[],refs=[],cursor=0,refCursor=0,transport=()=>{throw Error('No mocked
 const jsx=(type,props)=>({type,props:props??{}});
 const reactDouble={useState(initial){const i=cursor++;if(!(i in states))states[i]=typeof initial==='function'?initial():initial;return[states[i],next=>{states[i]=typeof next==='function'?next(states[i]):next;}];},useRef(initial){return refs[refCursor++]??(refs[refCursor-1]={current:initial});},useEffect(){}};
 const components=load('src/components/admin/projects/ProjectConfigurations.tsx',{
+ '@/components/admin/threed/models/ModelFieldHelp':{ModelFieldHelp:'help'},
  './ProjectMetaTagsFields': { ProjectMetaTagsFields: 'project-meta-tags' },
  react:reactDouble,
  'react/jsx-runtime':{jsx,jsxs:jsx},'next/link':{default:'link'},'lucide-react':Object.fromEntries(['Box','Settings2','Save','RotateCcw','Loader2','Layers'].map(key=>[key,key])),
@@ -22,7 +23,7 @@ const original={measurementUnits:'imperial',threeDViewState:view,threeDArchitect
 const pageFile='src/app/admin/projects/[id]/page.tsx',pageAst=ts.createSourceFile(pageFile,fs.readFileSync(pageFile,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 let saveSource;function visit(node){if(ts.isVariableDeclaration(node)&&node.name.getText(pageAst)==='updateProject')saveSource=node.initializer.getText(pageAst);ts.forEachChild(node,visit);}visit(pageAst);assert(saveSource);
 let savedProject;
-const parent={session:{user:{id:'owner'}},projectId:16,projectScopeRef:{current:16},formData:{name:'Original Project',description:'Description',isPublic:false,isActive:true},
+const parent={session:{user:{id:'owner'}},projectId:16,loadedModulesProjectId:16,moduleDraft:{},fetchProject:async()=>{},projectScopeRef:{current:16},formData:{name:'Original Project',description:'Description',isPublic:false,isActive:true},
  setIsSubmitting(){},router:{push(){}},showToast(){},fetch:(...args)=>transport(...args),setProject:value=>savedProject=value,setFormData:fn=>parent.formData=fn(parent.formData),Error};
 parent.projectFeaturedImage = vm.runInNewContext(ts.transpileModule('('+pageAst.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'projectFeaturedImage').getText(pageAst)+')', {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText, {readProjectFeaturedImage:load('src/libraries/services/project/featured-image.ts').readProjectFeaturedImage, PROJECT_CAPTURES:load('src/libraries/config/project-showcase.ts').PROJECT_CAPTURES});
 const saveProject=vm.runInNewContext(ts.transpileModule('('+saveSource+')',{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,parent);
@@ -59,8 +60,8 @@ const flush=async()=>{for(let i=0;i<24;i++)await Promise.resolve();};
  assert.equal(submitted.configuration.expected.measurementUnits,'metric');
  assert.equal(submitted.configuration.changes.threeD.showGrid,true);
  transport=()=>{throw Error('Cancel reload must not fetch or discard edits.');};
- one(tree,n=>n.type==='button'&&text(n).trim()==='Reload configuration').props.onClick();await flush();assert(text(render()).includes('Unsaved Project changes'));
- one(tree,n=>n.type==='button'&&text(n).trim()==='Reset changes').props.onClick();tree=render();assert.equal(resets,1);assert.equal(all(one(tree,n=>n.type==='label'&&text(n).trim()==='Grid'),n=>n.type==='input')[0].props.checked,false);
+ one(tree,n=>n.type==='button'&&text(n).trim()==='Reload Configuration').props.onClick();await flush();assert(text(render()).includes('Unsaved Project changes'));
+ one(tree,n=>n.type==='button'&&text(n).trim()==='Reset Changes').props.onClick();tree=render();assert.equal(resets,1);assert.equal(all(one(tree,n=>n.type==='label'&&text(n).trim()==='Grid'),n=>n.type==='input')[0].props.checked,false);
  states=[];refs=[];props={...props,detailsDirty:false,project:{...props.project,id:17,config:{unrelated:true}}};tree=render();
  assert.equal(one(tree,n=>n.type==='units').props.value,'imperial');assert(!text(tree).includes('Unsaved Project changes'));
  assert.equal(one(tree,n=>n.type==='link').props.href,'/dashboard/scene?projectId=17');
@@ -70,6 +71,14 @@ const flush=async()=>{for(let i=0;i<24;i++)await Promise.resolve();};
  transport=async(url,options)=>{assert.equal(url,'/api/project?id=17');submitted=JSON.parse(options.body);return {ok:true,json:async()=>({success:true,data:{id:17,...parent.formData,config:{unrelated:true}}})};};
  one(tree,n=>n.type==='form').props.onSubmit({preventDefault(){}});await flush();
  assert.equal(submitted.name,'Details only');assert(!('configuration' in submitted),'Identity-only Save must not send an empty configuration patch.');
+ parent.loadedModulesProjectId = 17;
+ parent.moduleDraft = {threed:false, traffic:true};
+ let refreshes = 0;
+ parent.fetchProject = async () => { refreshes++; };
+ await saveProject(undefined,new AbortController().signal);
+ assert.deepEqual(submitted.moduleChanges,{threed:false,traffic:true});
+ assert.equal(refreshes,1);
+ parent.moduleDraft = {};
  console.log('PASS: one actual Project Save callback captures details/config together, retains pending/failed edits, resets both drafts, cancels Reload and isolates Projects. React/HTTP doubles only.');
  states=[];refs=[];props={...props,detailsDirty:false,project:{...props.project,id:17,config:{unrelated:{retained:true}}}};tree=render();
  const metadata = {version:1,enabled:true,tags:[{name:'author',content:'Project owner'}],revision:null};
@@ -85,11 +94,21 @@ const flush=async()=>{for(let i=0;i<24;i++)await Promise.resolve();};
  assert(!text(tree).includes('Unsaved Project changes'));
  states=[];refs=[];props={...props,detailsDirty:false,project:{...props.project,id:null,config:{measurementUnits:'imperial'}}};tree=render();
  assert.equal(all(tree,n=>n.type==='link').length,0,'No Scene link may contain a nonexistent Project ID.');
- assert.equal(all(tree,n=>n.type==='button'&&text(n).trim()==='Reload configuration').length,0);
+ assert.equal(all(tree,n=>n.type==='button'&&text(n).trim()==='Reload Configuration').length,0);
  assert.equal(one(tree,n=>n.type==='button'&&n.props.type==='submit').props.children.at(-1),'Create Project');
  assert.equal(all(tree,n=>n.props?.['aria-label']==='Saved View Mode'||n.props?.id==='project-configurations'||n.type==='project-meta-tags').length,3);
  assert.equal(one(tree,n=>n.type==='project-meta-tags').props.disabled,false);
 
+ const simulations = one(tree,n=>n.type==='label' && text(n).trim()==='Simulations Panel');
+ assert.equal(one(simulations,n=>n.type==='input').props.checked,false);
+ let submittedDefault;
+ props.detailsDirty=true;props.onSave=async request=>{
+   submittedDefault=request.changes.threeD.showSimulations;
+   return configCore.projectConfigurationPatch({measurementUnits:'imperial'},request);
+ };
+ tree=render();tree.props.onSubmit({preventDefault(){}});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(submittedDefault,false);
  const configured = configCore.projectConfigurationPatch({}, {
    expected: configCore.projectConfigurationStamp({}),
    changes: {
@@ -105,10 +124,10 @@ const flush=async()=>{for(let i=0;i<24;i++)await Promise.resolve();};
      metaTags: metadata,
    },
  });
- states=[];refs=[];props={...props, project:{...props.project, id:23, config:configured}};tree=render();
+ states=[];refs=[];props={...props, detailsDirty:false, project:{...props.project, id:23, config:configured}};tree=render();
  assert.equal(one(tree,n=>n.props?.['aria-label']==='Saved View Mode').props.value,'combined');
- assert.equal(one(tree,n=>n.props?.['aria-label']==='Saved camera mode').props.value,'follow');
- assert.equal(one(tree,n=>n.props?.['aria-label']==='Scene environment').props.value,'park');
+ assert.equal(one(tree,n=>n.props?.['aria-label']==='Saved Camera Mode').props.value,'follow');
+ assert.equal(one(tree,n=>n.props?.['aria-label']==='Scene Environment').props.value,'park');
  assert.equal(one(tree,n=>n.type==='units').props.value,'metric');
  assert.equal(one(tree,n=>n.type==='project-meta-tags').props.value.tags[0].content,'Project owner');
  assert.equal(all(tree,n=>n.type==='fieldset' && n.props.disabled).length,0);
@@ -116,9 +135,13 @@ const flush=async()=>{for(let i=0;i<24;i++)await Promise.resolve();};
 
  const navigation=[];
  const newPage=load('src/app/admin/projects/new/page.tsx',{
-  react:reactDouble,'react/jsx-runtime':{jsx,jsxs:jsx},'next/link':{default:'link'},'next/navigation':{useRouter:()=>({push:href=>navigation.push(href)})},'lucide-react':{FolderOpen:'folder'},
-  '@/components/admin/projects/ProjectConfigurations':{ProjectConfigurations:'configuration'},'@/components/admin/projects/ProjectDetailsFields':{ProjectDetailsFields:'fields'},
-  '@/components/ui/card':{Card:'card',CardContent:'content'},'@/components/ui/button':{Button:'button'},'@/components/ui/tabs':{Tabs:'tabs',TabsContent:'tab-content',TabsList:'tab-list',TabsTrigger:'tab'},'@/components/ui/toast':{useToast:()=>({showToast(){},ToastComponent:null})},
+  react:reactDouble,'react/jsx-runtime':{jsx,jsxs:jsx},'next/link':{default:'link'},'next/navigation':{useRouter:()=>({push:href=>navigation.push(href)})},'lucide-react':{MapPin:'map-pin',FolderOpen:'folder'},
+  '@/libraries/services/project/project-templates': load('src/libraries/services/project/project-templates.ts', {}),
+  '@/components/ui/input':{Input:'input'},'@/components/ui/label':{Label:'label'},
+  '@/components/admin/projects/ProjectWeatherSettings':{NewProjectWeatherSettings:'weather-settings'},
+  '@/components/admin/projects/ProjectConfigurations':{ProjectConfigurations:'configuration'},'@/components/admin/projects/ProjectDetailsFields':{ProjectDetailsCard:'details-card',ProjectDetailsFields:'fields',ProjectModuleFields:'module-fields'},
+  '@/components/admin/threed/models/ModelFieldHelp':{ModelFieldHelp:'help'},
+  '@/components/ui/card':{Card:'card',CardContent:'content',CardHeader:'header'},'@/components/ui/button':{Button:'button'},'@/components/ui/tabs':{Tabs:'tabs',TabsContent:'tab-content',TabsList:'tab-list',TabsTrigger:'tab'},'@/components/ui/toast':{useToast:()=>({showToast(){},ToastComponent:null})},
  });
  states=[];refs=[];
  const renderNew=()=>{cursor=refCursor=0;return newPage.default();};
@@ -127,16 +150,26 @@ const flush=async()=>{for(let i=0;i<24;i++)await Promise.resolve();};
  let fields=one(setup.details,n=>n.type==='fields').props;
  assert.equal(fields.value.isActive,true);assert.equal(fields.value.isPublic,false);assert.equal(setup.project.id,null);
  fields.onChange({name:'New Scene Project',description:'Shared Setup',isPublic:true,isActive:false});tree=renderNew();setup=one(tree,n=>n.type==='configuration').props;
+ const moduleSwitch = (setup, type) => {
+   const fields = one(setup.details, n=>n.type==='module-fields').props;
+   return {checked: fields.isEnabled(type), onCheckedChange: enabled => fields.onChange(type, enabled)};
+ };
+ assert.equal(moduleSwitch(setup,'threed').checked,true);
+ moduleSwitch(setup,'threed').onCheckedChange(false); setup=one(renderNew(),n=>n.type==='configuration').props;
+ assert.equal(moduleSwitch(setup,'threed').checked,false);
+ moduleSwitch(setup,'threed').onCheckedChange(true); setup=one(renderNew(),n=>n.type==='configuration').props;
+ moduleSwitch(setup,'traffic').onCheckedChange(true); setup=one(renderNew(),n=>n.type==='configuration').props;
+ moduleSwitch(setup,'traffic').onCheckedChange(false); setup=one(renderNew(),n=>n.type==='configuration').props;
  let attempts=0;
  transport=async(url,options)=>{attempts++;assert.equal(url,'/api/project');assert.equal(options.method,'POST');submitted=JSON.parse(options.body);return{ok:true,json:async()=>({success:true,data:{id:23,...submitted,config:{measurementUnits:submitted.configuration.changes.measurementUnits}}})};};
  const created=await setup.onSave({expected:{savedAt:null,measurementUnits:'imperial'},changes:{measurementUnits:'metric'}},new AbortController().signal);
- assert.deepEqual(submitted,{name:'New Scene Project',description:'Shared Setup',isPublic:true,isActive:false,configuration:{expected:{savedAt:null,measurementUnits:'imperial'},changes:{measurementUnits:'metric'}}});
+ assert.deepEqual(submitted,{name:'New Scene Project',description:'Shared Setup',isPublic:true,isActive:false,modules:['threed'],configuration:{expected:{savedAt:null,measurementUnits:'imperial'},changes:{measurementUnits:'metric'}}});
  assert.equal(created.measurementUnits,'metric');assert.equal(navigation.at(-1),'/admin/projects/23');assert(!('threeDViewState' in submitted));assert(!('threeDArchitecture' in submitted));
  navigation.length=0;transport=async()=>({ok:false,json:async()=>({success:false,error:'Mock create failure'})});
  await assert.rejects(setup.onSave(undefined,new AbortController().signal),/Mock create failure/);
  tree=renderNew();setup=one(tree,n=>n.type==='configuration').props;fields=one(setup.details,n=>n.type==='fields').props;
- assert.equal(fields.value.name,'New Scene Project');assert.equal(fields.value.isActive,false);assert.equal(navigation.length,0);
- setup.onReset();tree=renderNew();setup=one(tree,n=>n.type==='configuration').props;fields=one(setup.details,n=>n.type==='fields').props;assert.equal(fields.value.name,'');assert.equal(fields.value.isActive,true);
+ assert.equal(fields.value.name,'New Scene Project');assert.equal(fields.value.isActive,false);assert.equal(navigation.length,0);assert.equal(moduleSwitch(setup,'threed').checked,true);
+ setup.onReset();tree=renderNew();setup=one(tree,n=>n.type==='configuration').props;fields=one(setup.details,n=>n.type==='fields').props;assert.equal(fields.value.name,'');assert.equal(moduleSwitch(setup,'threed').checked,true);assert.equal(fields.value.isActive,true);
  fields.onChange({...fields.value,name:'   '});tree=renderNew();setup=one(tree,n=>n.type==='configuration').props;
  await assert.rejects(setup.onSave(undefined,new AbortController().signal),/name is required/);assert.equal(attempts,1);
  console.log('PASS: shared New Setup fields/actions, create-only POST payload/redirect, no fabricated Scene state, reset, validation and failed-create draft retention.');

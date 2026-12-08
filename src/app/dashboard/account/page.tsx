@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import { canManageAppSettings } from '@/libraries/config/user-roles';
 import { auth } from '@/libraries/auth';
 import { accountCollections, readAccountUsage, type AccountCollection } from '@/libraries/services/account/usage';
 
@@ -35,9 +36,11 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
           <h1 className="text-3xl font-bold tracking-tight">My Account</h1>
           <p className="mt-1 text-sm text-muted-foreground">{session.user.email}</p>
         </div>
-        <Link className="rounded-xl border bg-card px-4 py-2 text-sm font-medium hover:bg-muted" href="/admin/settings#workspace-theme">
-          Personal Preferences
-        </Link>
+        {canManageAppSettings(session.user.role) && (
+          <Link className="rounded-xl border bg-card px-4 py-2 text-sm font-medium hover:bg-muted" href="/admin/settings#workspace-theme">
+            Personal Preferences
+          </Link>
+        )}
       </header>
       <nav aria-label="Account actions" className="flex flex-wrap gap-3">
         <Link href="/plans" className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">Plans and Subscription</Link>

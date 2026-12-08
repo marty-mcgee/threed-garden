@@ -1,12 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 
 import { auth } from '@/libraries/auth';
 import { db } from '@/libraries/db/client';
-import { multimedia } from '@/libraries/schema/multimedia';
-import { project, projectMultimedia, projectThreed, projectTraffic } from '@/libraries/schema/project';
-import { threed } from '@/libraries/schema/threed';
-import { traffic } from '@/libraries/schema/traffic';
+import { project } from '@/libraries/schema/project';
+import { createProjectCreationSlug, installProjectModules } from '@/libraries/services/project/install-project-modules';
 import { getProjectTemplate } from '@/libraries/services/project/project-templates';
 
 const MAX_PROJECT_NAME_LENGTH = 120;
@@ -17,15 +14,6 @@ function boundedText(value: unknown, maximumLength: number): string | null {
   const normalized = value.trim();
   if (!normalized || normalized.length > maximumLength) return null;
   return normalized;
-}
-
-function createSlug(label: string): string {
-  const base = label
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 64) || 'project';
-  return `${base}-${randomUUID()}`;
 }
 
 export async function POST(request: NextRequest) {
@@ -71,59 +59,22 @@ export async function POST(request: NextRequest) {
         userId,
         name,
         description: description || null,
-        slug: createSlug(name),
+        slug: createProjectCreationSlug(name),
         isActive: true,
         isPublic,
         metadata: { projectTemplateKey: template.key },
       }).returning();
 
-      const moduleIds: Partial<Record<'threed' | 'traffic' | 'multimedia', number>> = {};
-      const moduleDescription = `Created from the ${template.name} Project template.`;
-
-      if (template.modules.includes('threed')) {
-        const [createdModule] = await tx.insert(threed).values({
-          userId,
-          name: `${name} ThreeD`,
-          description: moduleDescription,
-          slug: createSlug(`${name}-threed`),
-          isActive: true,
-          isPublic,
-          config: {},
-          metadata: { projectTemplateKey: template.key },
-        }).returning({ id: threed.id });
-        moduleIds.threed = createdModule.id;
-        await tx.insert(projectThreed).values({ userId, projectId: createdProject.id, threedId: createdModule.id });
-      }
-
-      if (template.modules.includes('traffic')) {
-        const [createdModule] = await tx.insert(traffic).values({
-          userId,
-          name: `${name} Traffic`,
-          description: moduleDescription,
-          slug: createSlug(`${name}-traffic`),
-          isActive: true,
-          isPublic,
-          config: {},
-          metadata: { projectTemplateKey: template.key },
-        }).returning({ id: traffic.id });
-        moduleIds.traffic = createdModule.id;
-        await tx.insert(projectTraffic).values({ userId, projectId: createdProject.id, trafficId: createdModule.id });
-      }
-
-      if (template.modules.includes('multimedia')) {
-        const [createdModule] = await tx.insert(multimedia).values({
-          userId,
-          name: `${name} Music`,
-          description: moduleDescription,
-          slug: createSlug(`${name}-multimedia`),
-          isActive: true,
-          isPublic,
-          config: {},
-          metadata: { projectTemplateKey: template.key },
-        }).returning({ id: multimedia.id });
-        moduleIds.multimedia = createdModule.id;
-        await tx.insert(projectMultimedia).values({ userId, projectId: createdProject.id, multimediaId: createdModule.id });
-      }
+      const moduleIds = await installProjectModules(tx, {
+        projectId: createdProject.id,
+        projectName: createdProject.name,
+        userId,
+        isPublic,
+        modules: template.modules,
+        names: { threed: `${name} ThreeD`, traffic: `${name} Traffic`, multimedia: `${name} Music` },
+        description: `Created from the ${template.name} Project template.`,
+        metadata: { projectTemplateKey: template.key },
+      });
 
       return { project: createdProject, templateKey: template.key, moduleIds };
     });

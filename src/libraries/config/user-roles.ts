@@ -7,6 +7,12 @@ export const parseAppRole = (value: unknown): AppRole => readChoice(value, [
   'admin',
   'super_admin',
 ]);
+export const appSettingsRoles = ['admin', 'super_admin'] as const;
+
+export function canManageAppSettings(role: string | null | undefined) {
+  return appSettingsRoles.some(allowedRole => allowedRole === role);
+}
+
 export const defaultAccountRole = 'user';
 export const appRoleLabels: Record<AppRole, string> = {
   admin: 'Admin',

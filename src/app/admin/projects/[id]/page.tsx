@@ -6,7 +6,8 @@ import { readProjectFeaturedImage } from '@/libraries/services/project/featured-
 import { PROJECT_CAPTURES } from '@/libraries/config/project-showcase';
 import { ProjectWeatherSettings } from '@/components/admin/projects/ProjectWeatherSettings';
 import { ProjectConfigurations } from '@/components/admin/projects/ProjectConfigurations';
-import { ProjectDetailsFields } from '@/components/admin/projects/ProjectDetailsFields';
+import { ProjectDetailsCard, ProjectDetailsFields, ProjectModuleFields } from '@/components/admin/projects/ProjectDetailsFields';
+import type { ProjectTemplateModuleType } from '@/libraries/services/project/project-templates';
 import type { ProjectConfigurationRequest } from '@/libraries/services/project/configuration';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -264,6 +265,8 @@ export default function ProjectDetailPage() {
   const loadSequenceRef = useRef(0);
 
   const [project, setProject] = useState<Project | null>(null);
+  const [loadedModulesProjectId, setLoadedModulesProjectId] = useState<number | null>(null);
+  const [moduleDraft, setModuleDraft] = useState<Partial<Record<ProjectTemplateModuleType, boolean>>>({});
   const [modules, setModules] = useState<Record<ModuleType, Module[]>>({
     threed: [],
     traffic: [],
@@ -343,6 +346,8 @@ export default function ProjectDetailPage() {
       return;
     }
 
+    setLoadedModulesProjectId(null);
+    setModuleDraft({});
     const requestId = ++loadSequenceRef.current;
     const isCurrent = () => projectScopeRef.current === projectId && loadSequenceRef.current === requestId;
     if (project?.id !== projectId) setLoading(true);
@@ -391,6 +396,7 @@ export default function ProjectDetailPage() {
         if (!isCurrent()) return;
         const newModules = modulesData.data || { threed: [], traffic: [], multimedia: [] };
         setModules(newModules);
+        setLoadedModulesProjectId(projectId);
 
         setExpandedModules(prev => {
           const currentState = { ...prev };
@@ -459,13 +465,15 @@ export default function ProjectDetailPage() {
     }
 
     const captured = { ...formData };
+    const moduleChanges = loadedModulesProjectId === projectId ? moduleDraft : {};
+    const hasModuleChanges = Object.keys(moduleChanges).length > 0;
     setIsSubmitting(true);
     try {
       const response = await fetch(`/api/project?id=${projectId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         signal,
-        body: JSON.stringify({ ...captured, ...(configuration ? { configuration } : {}) }),
+        body: JSON.stringify({ ...captured, ...(hasModuleChanges ? { moduleChanges } : {}), ...(configuration ? { configuration } : {}) }),
       });
       const result = await response.json().catch(() => null);
 
@@ -486,6 +494,7 @@ export default function ProjectDetailPage() {
         isPublic: current.isPublic === captured.isPublic ? result.data.isPublic === true : current.isPublic,
         isActive: current.isActive === captured.isActive ? result.data.isActive !== false : current.isActive,
       }));
+      if (hasModuleChanges) await fetchProject();
       showToast('Project updated successfully', 'success');
       return result.data.config as unknown;
     } catch (error) {
@@ -760,7 +769,7 @@ export default function ProjectDetailPage() {
   const allModules = getAllModules();
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {ToastComponent}
 
       {/* Project Header */}
@@ -775,105 +784,106 @@ export default function ProjectDetailPage() {
               <Badge variant="outline">Public</Badge>
             )}
             <TooltipProvider delayDuration={200}><Tooltip open={projectHelpOpen} onOpenChange={setProjectHelpOpen}>
-              <TooltipTrigger asChild><Button type="button" variant="ghost" size="icon" className="threed-field-help h-6 w-6 shrink-0 text-muted-foreground" aria-label="Project information" onClick={() => setProjectHelpOpen(open => !open)}><CircleHelp aria-hidden="true" className="h-3.5 w-3.5" /></Button></TooltipTrigger>
+              <TooltipTrigger asChild><Button type="button" variant="ghost" size="icon" className="threed-field-help h-6 w-6 shrink-0 text-muted-foreground" aria-label="Project Information" onClick={() => setProjectHelpOpen(open => !open)}><CircleHelp aria-hidden="true" className="h-3.5 w-3.5" /></Button></TooltipTrigger>
               <TooltipContent className="space-y-2 break-words font-normal">
                 <p>{project.description || 'No description provided'}</p>
                 <dl className="space-y-1"><div><dt className="inline font-semibold">ID: </dt><dd className="inline">{project.id}</dd></div><div><dt className="inline font-semibold">Slug: </dt><dd className="inline">{project.slug}</dd></div><div><dt className="inline font-semibold">Created: </dt><dd className="inline">{formatDate(project.createdAt)}</dd></div></dl>
               </TooltipContent>
             </Tooltip></TooltipProvider>
           </h1>
+          <p className="mt-1 text-muted-foreground">Update Project details, access, coordinates, workspace, appearance, and meta tags. Manage Modules and Scene assets from the Modules and Assets tab.</p>
         </div>
         <Button variant="outline" asChild>
           <Link href="/admin/projects"><FolderOpen aria-hidden="true" className="w-4 h-4 mr-2" />All Projects</Link>
         </Button>
       </div>
 
-      <Tabs value={projectTab} onValueChange={setProjectTab} className="space-y-4">
-        <TabsList><TabsTrigger value="setup">Setup</TabsTrigger><TabsTrigger value="modules">Modules and assets</TabsTrigger></TabsList>
+      <Tabs value={projectTab} onValueChange={setProjectTab} className="gap-2">
+        <TabsList><TabsTrigger value="setup">Setup</TabsTrigger><TabsTrigger value="modules">Modules and Assets</TabsTrigger></TabsList>
         <TabsContent value="setup" forceMount className="space-y-4 data-[state=inactive]:hidden">
       {/* Project details are always available on the Setup tab. */}
       <ProjectConfigurations key={project.id} project={project} disabled={isSubmitting}
-        detailsDirty={formData.featured_image !== projectFeaturedImage(project) || formData.name !== project.name || formData.description !== (project.description || '') || formData.isPublic !== (project.isPublic === true) || formData.isActive !== (project.isActive !== false)}
-        onSave={updateProject} onReset={() => restoreProjectDetails(project)}
+        detailsDirty={(loadedModulesProjectId === projectId && Object.keys(moduleDraft).length > 0) || formData.featured_image !== projectFeaturedImage(project) || formData.name !== project.name || formData.description !== (project.description || '') || formData.isPublic !== (project.isPublic === true) || formData.isActive !== (project.isActive !== false)}
+        onSave={updateProject} onReset={() => { restoreProjectDetails(project); setModuleDraft({}); }}
         onSaved={config => setProject(current => current?.id === project.id ? { ...current, config } : current)}
-        onCalibrate={() => { const panel = document.getElementById('project-coordinate-calibration'); if (panel instanceof HTMLDetailsElement) panel.open = true; requestAnimationFrame(() => document.getElementById('calibration-pointALocalX')?.focus()); }}
+        calibrationFields={<details className="rounded-xl border bg-muted/20 p-4">
+        <summary className="cursor-pointer text-sm font-semibold"><MapPin aria-hidden="true" className="mr-2 inline size-4 text-amber-600 dark:text-amber-400" />Project Coordinate Calibration<span className="ml-2 text-xs font-normal text-muted-foreground">Advanced</span></summary>
+        <div className="mt-3 space-y-3">
+        <div>
+          <p className="text-xs text-muted-foreground">
+            Enter two matching local X/Z and GPS latitude/longitude points. Calibration
+            preserves local marker positions and refreshes saved marker GPS metadata.
+          </p>
+        </div>
+        {([
+          ['A', 'pointALocalX', 'pointALocalZ', 'pointALatitude', 'pointALongitude'],
+          ['B', 'pointBLocalX', 'pointBLocalZ', 'pointBLatitude', 'pointBLongitude'],
+        ] as const).map(([label, localX, localZ, latitude, longitude]) => (
+          <div key={label} className="grid grid-cols-2 gap-2 md:grid-cols-4">
+            {([
+              [localX, `Point ${label} Local X`, '0.001'],
+              [localZ, `Point ${label} Local Z`, '0.001'],
+              [latitude, `Point ${label} Latitude`, '0.0000001'],
+              [longitude, `Point ${label} Longitude`, '0.0000001'],
+            ] as const).map(([field, fieldLabel, step]) => (
+              <div key={field} className="space-y-1">
+                <Label htmlFor={`calibration-${field}`} className="text-xs">{fieldLabel}</Label>
+                <Input
+                  id={`calibration-${field}`}
+                  type="number"
+                  step={step}
+                  value={calibrationData[field]}
+                  onChange={(event) => setCalibrationData((current) => ({
+                    ...current,
+                    [field]: event.target.value,
+                  }))}
+                  disabled={isSubmitting}
+                />
+              </div>
+            ))}
+          </div>
+        ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={calibrateProjectCoordinates}
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <MapPin className="mr-2 h-4 w-4" />
+            )}
+            Calibrate Coordinates
+          </Button>
+          <span className="text-xs text-muted-foreground">
+            Current: {project.metersPerSceneUnit} m/unit · {project.headingDegrees}°
+          </span>
+        </div>
+        {calibrationDiagnostics && (
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1 rounded bg-muted/40 px-2 py-1.5 text-[11px] text-muted-foreground md:grid-cols-4">
+            <span>Local span: {calibrationDiagnostics.localDistanceUnits.toFixed(3)} units</span>
+            <span>GPS span: {calibrationDiagnostics.geographicDistanceMeters.toFixed(3)} m</span>
+            <span>Scale: {(calibrationDiagnostics.geographicDistanceMeters / calibrationDiagnostics.localDistanceUnits).toFixed(6)} m/unit</span>
+            <span>Endpoint residual: {calibrationDiagnostics.referenceErrorMeters.toFixed(4)} m</span>
+          </div>
+        )}
+        </div>
+      </details>}
         rightColumnFooter={<ProjectWeatherSettings key={`weather-${project.id}`} projectId={project.id} disabled={isSubmitting} compact />}
-        details={
-        <Card className="min-w-0 gap-0 overflow-hidden border-t-2 border-t-emerald-500/60">
-          <CardContent className="p-5">
-            <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold"><FolderOpen aria-hidden="true" className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />Project details and access</h2>
-            <p className="mb-4 text-sm text-muted-foreground">Name your Project and choose who can view it.</p>
-            <div className="space-y-3">
-              <ProjectDetailsFields value={formData} onChange={setFormData} disabled={isSubmitting} idPrefix="edit" />
-              <details id="project-coordinate-calibration" className="rounded-xl border bg-muted/20 p-4">
-                <summary className="cursor-pointer text-sm font-semibold"><MapPin aria-hidden="true" className="mr-2 inline size-4 text-amber-600 dark:text-amber-400" />Project Coordinate Calibration<span className="ml-2 text-xs font-normal text-muted-foreground">Advanced</span></summary>
-                <div className="mt-3 space-y-3">
-                <div>
-                  <p className="text-xs text-muted-foreground">
-                    Enter two matching local X/Z and GPS latitude/longitude points. Calibration
-                    preserves local marker positions and refreshes saved marker GPS metadata.
-                  </p>
-                </div>
-                {([
-                  ['A', 'pointALocalX', 'pointALocalZ', 'pointALatitude', 'pointALongitude'],
-                  ['B', 'pointBLocalX', 'pointBLocalZ', 'pointBLatitude', 'pointBLongitude'],
-                ] as const).map(([label, localX, localZ, latitude, longitude]) => (
-                  <div key={label} className="grid grid-cols-2 gap-2 md:grid-cols-4">
-                    {([
-                      [localX, `Point ${label} Local X`, '0.001'],
-                      [localZ, `Point ${label} Local Z`, '0.001'],
-                      [latitude, `Point ${label} Latitude`, '0.0000001'],
-                      [longitude, `Point ${label} Longitude`, '0.0000001'],
-                    ] as const).map(([field, fieldLabel, step]) => (
-                      <div key={field} className="space-y-1">
-                        <Label htmlFor={`calibration-${field}`} className="text-xs">{fieldLabel}</Label>
-                        <Input
-                          id={`calibration-${field}`}
-                          type="number"
-                          step={step}
-                          value={calibrationData[field]}
-                          onChange={(event) => setCalibrationData((current) => ({
-                            ...current,
-                            [field]: event.target.value,
-                          }))}
-                          disabled={isSubmitting}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                ))}
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={calibrateProjectCoordinates}
-                    disabled={isSubmitting}
-                  >
-                    {isSubmitting ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    ) : (
-                      <MapPin className="mr-2 h-4 w-4" />
-                    )}
-                    Calibrate Coordinates
-                  </Button>
-                  <span className="text-xs text-muted-foreground">
-                    Current: {project.metersPerSceneUnit} m/unit · {project.headingDegrees}°
-                  </span>
-                </div>
-                {calibrationDiagnostics && (
-                  <div className="grid grid-cols-2 gap-x-3 gap-y-1 rounded bg-muted/40 px-2 py-1.5 text-[11px] text-muted-foreground md:grid-cols-4">
-                    <span>Local span: {calibrationDiagnostics.localDistanceUnits.toFixed(3)} units</span>
-                    <span>GPS span: {calibrationDiagnostics.geographicDistanceMeters.toFixed(3)} m</span>
-                    <span>Scale: {(calibrationDiagnostics.geographicDistanceMeters / calibrationDiagnostics.localDistanceUnits).toFixed(6)} m/unit</span>
-                    <span>Endpoint residual: {calibrationDiagnostics.referenceErrorMeters.toFixed(4)} m</span>
-                  </div>
-                )}
-                </div>
-              </details>
-            </div>
-          </CardContent>
-        </Card>} />
+        details={<ProjectDetailsCard>
+          <ProjectDetailsFields value={formData} onChange={setFormData} disabled={isSubmitting} idPrefix="edit">
+                <ProjectModuleFields idPrefix="edit" disabled={isSubmitting || loadedModulesProjectId !== projectId}
+                  isEnabled={type => moduleDraft[type] ?? modules[type].length > 0}
+                  onChange={(type, enabled) => setModuleDraft(current => {
+                    const next = { ...current };
+                    if (enabled === (modules[type].length > 0)) delete next[type];
+                    else next[type] = enabled;
+                    return next;
+                  })} />
+              </ProjectDetailsFields></ProjectDetailsCard>} />
         </TabsContent>
         <TabsContent value="modules" className="space-y-4">
       {/* Modules Section */}

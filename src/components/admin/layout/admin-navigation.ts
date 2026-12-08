@@ -1,6 +1,7 @@
 import { CreditCard, FolderTree, LayoutDashboard, Mountain, Star, Plus, Settings } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { moduleManagementRoutes, type ModuleKey } from '@/libraries/config/module-appearance';
+import { appSettingsRoles } from '@/libraries/config/user-roles';
 import type { WorkspaceModule } from '@/libraries/config/workspace-settings';
 
 export interface NavItem {
@@ -43,7 +44,7 @@ export const navSections: NavSection[] = [
   },
   {
     title: 'Users',
-    allowedRoles: ['admin', 'super_admin'],
+    allowedRoles: ['super_admin'],
     moduleKey: 'users',
     items: [
       {
@@ -179,6 +180,7 @@ export const navSections: NavSection[] = [
   },
   {
     title: 'Settings',
+    allowedRoles: appSettingsRoles,
     icon: Settings,
     items: [
       { title: 'App Settings', href: '/admin/settings', icon: Settings, exact: true },

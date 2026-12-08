@@ -3,16 +3,22 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { FolderOpen } from 'lucide-react';
+import { FolderOpen, MapPin } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NewProjectWeatherSettings } from '@/components/admin/projects/ProjectWeatherSettings';
+import { projectWeatherLocation } from '@/libraries/services/threed/project-weather-core';
 import { ProjectConfigurations } from '@/components/admin/projects/ProjectConfigurations';
-import { ProjectDetailsFields, type ProjectDetailsValues } from '@/components/admin/projects/ProjectDetailsFields';
+import { ProjectModuleFields, ProjectDetailsCard, ProjectDetailsFields, type ProjectDetailsValues } from '@/components/admin/projects/ProjectDetailsFields';
 import type { ProjectConfigurationRequest } from '@/libraries/services/project/configuration';
 import { DEFAULT_THREED_METERS_PER_SCENE_UNIT } from '@/libraries/services/threed/markers/map-coordinate-core';
-import { Card, CardContent } from '@/components/ui/card';
+import { type ProjectTemplateModuleType } from '@/libraries/services/project/project-templates';
+
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/toast';
 
+const defaultModules = (): ProjectTemplateModuleType[] => ['threed'];
 const emptyDetails = (): ProjectDetailsValues => ({ name: '', featured_image: '', description: '', isPublic: false, isActive: true });
 
 const calibrationKeys = ['localX', 'localZ', 'latitude', 'longitude'] as const;
@@ -31,11 +37,16 @@ export default function NewProjectPage() {
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState(emptyDetails);
 
+  const [modules, setModules] = useState(defaultModules);
+  const [weather, setWeather] = useState({ latitude: '', longitude: '' });
+  const hasWeather = Boolean(weather.latitude.trim() || weather.longitude.trim());
   const [calibration, setCalibration] = useState(emptyCalibration);
   const hasCalibration = Object.values(calibration).some(point => Object.values(point).some(Boolean));
 
   const createProject = async (configuration: ProjectConfigurationRequest | undefined, signal: AbortSignal) => {
     if (!formData.name.trim()) throw new Error('Project name is required');
+    const weatherLocation = projectWeatherLocation(weather.latitude, weather.longitude);
+    if (hasWeather && !weatherLocation) throw new Error('Enter both Weather coordinates within their valid ranges.');
     setLoading(true);
     try {
       const response = await fetch('/api/project', {
@@ -43,6 +54,8 @@ export default function NewProjectPage() {
         body: JSON.stringify({
           ...formData,
           configuration,
+          modules,
+          ...(hasWeather && weatherLocation ? { weatherLocation: { version: 1, ...weatherLocation } } : {}),
           ...(hasCalibration ? { coordinateCalibration: calibration } : {}),
         }),
       });
@@ -59,30 +72,44 @@ export default function NewProjectPage() {
     } finally { setLoading(false); }
   };
 
-  return <div className="space-y-4">
+  return <div className="space-y-3">
     {ToastComponent}
-    <div className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-3xl font-bold">New Project</h1><p className="mt-1 text-muted-foreground">Set up Project details, access, coordinates, workspace, appearance and meta tags. Add modules and Scene content after creation.</p></div><Button variant="outline" asChild><Link href="/admin/projects"><FolderOpen aria-hidden="true" className="mr-2 h-4 w-4" />All Projects</Link></Button></div>
-    <Tabs defaultValue="setup" className="space-y-4">
-      <TabsList><TabsTrigger value="setup">Setup</TabsTrigger><TabsTrigger value="modules" disabled>Modules and assets</TabsTrigger></TabsList>
+    <div className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-3xl font-bold">New Project</h1><p className="mt-1 text-muted-foreground">Set up Project details, access, coordinates, workspace, appearance and meta tags. Choose which Modules to install when you create the Project.</p></div><Button variant="outline" asChild><Link href="/admin/projects"><FolderOpen aria-hidden="true" className="mr-2 h-4 w-4" />All Projects</Link></Button></div>
+    <Tabs defaultValue="setup" className="gap-2">
+      <TabsList><TabsTrigger value="setup">Setup</TabsTrigger><TabsTrigger value="modules" disabled>Modules and Assets</TabsTrigger></TabsList>
       <TabsContent value="setup" className="space-y-4">
         <ProjectConfigurations project={{ id: null, config: { measurementUnits: 'imperial' }, metersPerSceneUnit: String(DEFAULT_THREED_METERS_PER_SCENE_UNIT), headingDegrees: '0', originLatitude: null, originLongitude: null }}
-          disabled={loading} detailsDirty={Boolean(hasCalibration || formData.featured_image || formData.name || formData.description || formData.isPublic || !formData.isActive)}
-          onSave={createProject} onReset={() => { setFormData(emptyDetails()); setCalibration(emptyCalibration()); }} onSaved={() => {}} onCalibrate={() => {}}
-          calibrationFields={<details open={hasCalibration || undefined}>
-            <summary className="cursor-pointer text-sm font-semibold">Coordinate calibration</summary>
-            <p className="my-2 text-xs text-muted-foreground">Enter both reference points to calibrate this Project, or leave both blank.</p>
-            {(['pointA', 'pointB'] as const).map(point => <fieldset key={point} className="grid gap-2 sm:grid-cols-2">
-              <legend className="text-sm font-medium">{point === 'pointA' ? 'Point A' : 'Point B'}</legend>
-              {calibrationKeys.map(key => <label key={key} className="text-sm">{pointLabels[key]}
-                <input type="number" step="any" required={hasCalibration} value={calibration[point][key]} className="block w-full rounded-md border bg-background px-2 py-1"
-                  onChange={event => setCalibration(current => ({
-                    ...current,
-                    [point]: { ...current[point], [key]: event.target.value },
-                  }))} />
-              </label>)}
-            </fieldset>)}
+          disabled={loading} detailsDirty={Boolean(modules.length !== 1 || !modules.includes('threed') || hasCalibration || hasWeather || formData.featured_image || formData.name || formData.description || formData.isPublic || !formData.isActive)}
+          onSave={createProject} onReset={() => { setFormData(emptyDetails()); setModules(defaultModules()); setCalibration(emptyCalibration()); setWeather({ latitude: '', longitude: '' }); }} onSaved={() => {}}
+          rightColumnFooter={<NewProjectWeatherSettings draft={weather} disabled={loading} onChange={setWeather} />}
+          calibrationFields={<details open={hasCalibration || undefined} className="rounded-xl border bg-muted/20 p-4">
+            <summary className="cursor-pointer text-sm font-semibold">
+              <MapPin aria-hidden="true" className="mr-2 inline size-4 text-amber-600 dark:text-amber-400" />
+              Project Coordinate Calibration
+              <span className="ml-2 text-xs font-normal text-muted-foreground">Advanced</span>
+            </summary>
+            <div className="mt-3 space-y-3">
+              <p className="text-xs text-muted-foreground">Enter two matching local X/Z and GPS latitude/longitude points, or leave both points blank.</p>
+              {(['pointA', 'pointB'] as const).map(point => (
+                <div key={point} className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                  {calibrationKeys.map(key => (
+                    <div key={key} className="space-y-1">
+                      <Label htmlFor={`new-project-${point}-${key}`} className="text-xs">Point {point === 'pointA' ? 'A' : 'B'} {pointLabels[key]}</Label>
+                      <Input id={`new-project-${point}-${key}`} type="number" step="any" required={hasCalibration} value={calibration[point][key]}
+                        onChange={event => setCalibration(current => ({
+                          ...current,
+                          [point]: { ...current[point], [key]: event.target.value },
+                        }))} disabled={loading} />
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
           </details>}
-          details={<Card className="min-w-0 gap-0 overflow-hidden border-t-2 border-t-emerald-500/60"><CardContent className="space-y-3 p-5"><h2 className="flex items-center gap-2 text-lg font-semibold"><FolderOpen aria-hidden="true" className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />Project details and access</h2><p className="text-sm text-muted-foreground">Name your Project and choose who can view it.</p><ProjectDetailsFields value={formData} onChange={setFormData} disabled={loading} idPrefix="new-project" /><p className="text-xs text-muted-foreground">Add modules and assets after creating the Project.</p></CardContent></Card>} />
+          details={<ProjectDetailsCard><ProjectDetailsFields value={formData} onChange={setFormData} disabled={loading} idPrefix="new-project">
+          <ProjectModuleFields idPrefix="new-project" disabled={loading} isEnabled={type => modules.includes(type)}
+            onChange={(type, checked) => setModules(current => checked ? [...new Set([...current, type])] : current.filter(item => item !== type))} />
+          </ProjectDetailsFields></ProjectDetailsCard>} />
       </TabsContent>
     </Tabs>
   </div>;

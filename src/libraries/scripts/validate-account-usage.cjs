@@ -67,6 +67,7 @@ const service = load('src/libraries/services/account/usage.ts', {
 });
 let session;
 const page = load('src/app/dashboard/account/page.tsx', {
+  '@/libraries/config/user-roles': load('src/libraries/config/user-roles.ts', {}),
   [servicePath]: service,
   '@/libraries/auth': { auth: async () => session },
   'next/navigation': {
@@ -81,7 +82,7 @@ async function render(params = {}) {
 
 (async () => {
   await assert.rejects(render(), /Redirect \/auth\/sign-in/);
-  session = { user: { id: 'a', email: 'a@example.test' } };
+  session = { user: { id: 'a', email: 'a@example.test', role: 'admin' } };
   const projects = await service.readAccountUsage('a', 'projects');
   assert.deepEqual(projects.totals, { projects: 23, scenarios: 1, simulations: 1, results: 1, guides: 1 });
   assert.equal(projects.rows.length, 20);
@@ -104,6 +105,8 @@ async function render(params = {}) {
     assert.match(html, /My Account/);
     assert.match(html, /Billing Reports/);
   }
+  session.user.role = 'user';
+  assert.doesNotMatch(await render(), /Personal Preferences/);
   session.user.id = 'b';
   assert.match(await render(), /Private project B/);
   session.user.id = 'empty';

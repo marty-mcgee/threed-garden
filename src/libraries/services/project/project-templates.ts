@@ -1,7 +1,15 @@
 export const PROJECT_TEMPLATE_KEYS = ['blank', 'threed-starter', 'complete-app'] as const;
 
 export type ProjectTemplateKey = (typeof PROJECT_TEMPLATE_KEYS)[number];
-export type ProjectTemplateModuleType = 'threed' | 'traffic' | 'multimedia';
+export const PROJECT_MODULE_TITLES = {
+  threed: 'ThreeD Module',
+  multimedia: 'Multimedia Module',
+  traffic: 'Traffic Module',
+} as const;
+
+export type ProjectTemplateModuleType = keyof typeof PROJECT_MODULE_TITLES;
+export const PROJECT_MODULE_TYPES = Object.keys(PROJECT_MODULE_TITLES) as ProjectTemplateModuleType[];
+
 
 export interface ProjectTemplateDefinition {
   key: ProjectTemplateKey;
