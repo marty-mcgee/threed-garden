@@ -18,11 +18,18 @@ Design a space in 2D, explore it in 3D and put its Characters in motion. In [Thr
 
 ## Latest features
 
-### Account usage and Billing in v0.42.0
+### Subscriber catalog and Stripe Billing in v0.42.12
 
-Open **My Account** from the avatar menu to browse your Projects, Scenarios, Simulations, Results and Learn Guides, or choose **Personal Preferences** to change your theme and navigation. **Billing Reports** summarizes Project usage, Simulation outcomes, tracked Scenario runs and recorded Model File sizes. Older Simulation Results retain their original history.
+[Plans + Pricing](https://threedgarden.com/plans) lists approved recurring prices and lets signed-in subscribers review or change their plans. New subscriptions and plan changes use Stripe Checkout or the Stripe customer portal. **My Account** brings together saved work and personal preferences. **Billing Reports** summarizes Projects, Simulation outcomes, tracked Scenario runs, and recorded Model File sizes.
 
-Super Admins use **Admin → Billing** to manage one Paid Account per User and link its owner to a Stripe Customer. Check the **Stripe Environment** switch before making changes: orange means Test and green means Live. Under **Billing → Plans**, manage Stripe subscription offerings, expand a Plan to inspect its recurring Prices, and choose the default rate for new subscriptions. [Billing setup and Plans](docs/users/ADMIN_GUIDE.md#set-up-billing-for-a-user) · [Release notes and migration prerequisites](docs/releases/v0.42.0.md)
+Super Admins can expand **Manage Prices** in **Admin → Billing → Plans** to publish or unpublish individual Stripe prices. The selected **Stripe Environment** controls which Test or Live prices and customer links are used. Stripe Account IDs come from server configuration. Plans + Pricing, checkout, and plan changes all enforce price approval. [Billing and Plans guide](docs/users/ADMIN_GUIDE.md#set-up-billing-for-a-user) · [v0.42.12 release notes](docs/releases/v0.42.12.md)
+
+### Project Setup and collaboration in v0.42.x
+
+**New Project** and **Edit Project** share a Setup layout for project details, ThreeD, Multimedia, and Traffic Modules, coordinate calibration, scene appearance, and Weather Settings. Disabling a Module preserves its data. Dashboard lists the signed-in user's Projects first and groups other public Projects under **Public Projects**. [Project Setup and access](docs/releases/v0.42.11.md)
+
+Super Admins can grant Contributor or Editor access to one Project or All Projects. Project-specific grants take precedence. New accounts start with the User role, App Settings require Admin or Super Admin, and the Admin Users module requires Super Admin. [Project collaboration](docs/releases/v0.42.6.md) · [Account and authorization updates](docs/releases/v0.42.9.md)
+
 
 ### Scene rendering in v0.41.x
 
@@ -145,15 +152,15 @@ New account registration is currently paused. Public visitors can explore eligib
 *Captured November 3, 2026: Learn’s Data Structure explorer shows the existing Module hierarchy and local schema declarations.*
 
 <details>
-<summary>Supporting illustration: the four peer Top Modules</summary>
+<summary>Earlier illustration of ThreeD, Multimedia, Traffic, and Learn</summary>
 
 ![ThreeD App has four peer Top Modules: ThreeD, Multimedia, Traffic and Learn.](public/learn/illustrations/top-modules.svg)
 
-*Conceptual illustration: Four peer Top Modules use the existing schema-defined relationships.*
+*This illustration predates the addition of Billing.*
 
 </details>
 
-**ThreeD, Multimedia, Traffic and Learn** are the four peer Top Modules. Each owns its sub-modules and records. The schemas define the many-to-many relationships between Modules. [Module architecture](docs/plans/app-module-architecture.md)
+**ThreeD, Multimedia, Traffic, Billing, and Learn** are the five peer Top Modules. Each owns its sub-modules and records. The schemas define the many-to-many relationships between Modules. [Module architecture](docs/plans/app-module-architecture.md)
 
 **A Project is the workspace boundary.** Reusable Models, Characters, garden records, and other content are managed in their Modules, then assigned or placed in Projects. Design architecture belongs to its Project. A catalog Model and a placed Model instance have separate identities.
 
@@ -427,15 +434,15 @@ In **Admin → Learn**, Super Admins edit and preview Markdown guides and organi
 Manage reusable content in **Admin**, then work with assigned content in **Dashboard**. Shared headers, compact forms, related-record links, filters, and Save/Discard flows provide a consistent foundation across Modules.
 
 - **Content administration:** configure Projects, manage reusable records, activate eligible assets, and assign them to their intended Projects.
-- **Users:** Super Admins can edit profiles and roles and soft-delete eligible accounts. The [registration policy](src/libraries/auth/registration-policy.ts) currently pauses both Sign up and Add User. Self-deletion, removal of the last active Super Admin, and deletion of Users who own content are blocked. Deleted accounts retain their records and cannot authenticate or use a session.
-- **Authentication:** NextAuth owns authentication and sessions; ThreeD App owns new-account defaults. Ordinary Users are Admins of their own content. Super Admin authority covers global Settings and Users management; it does not grant blanket ownership of other Users' private content.
+- **Users:** Super Admins can edit profiles and roles and soft-delete eligible accounts. Public sign-up and Super Admin account creation are enabled under the [registration policy](src/libraries/auth/registration-policy.ts). Self-deletion, removal of the last active Super Admin, and deletion of Users who own content are blocked. Deleted accounts retain their records and cannot authenticate or use a session.
+- **Authentication:** NextAuth owns authentication and sessions; ThreeD App owns new-account defaults. New accounts start with the User role. Admins and Super Admins can manage App Settings. User and Billing management require Super Admin access. Project ownership and collaboration grants govern access to private content.
 - **App styling rules:** creation action buttons are green, while sidebar creation links retain ordinary navigation styling. The current page has a distinct highlight. Module identity colors and icons remain configurable through App Settings.
 
 ### Global and personal Settings
 
 | Scope | What it controls |
 | --- | --- |
-| **Global Module appearance** | Shared colors and Lucide icons for Users, Projects, ThreeD and its sub-Modules, Multimedia, Traffic, and Learn. Only active Super Admins can save these changes. Connected headers, navigation, and record icons consume the saved values. |
+| **Global Module appearance** | Shared colors and Lucide icons for Users, Projects, ThreeD and its sub-Modules, Multimedia, Traffic, and Learn. Active Admins and Super Admins can save these changes. Connected headers, navigation, and record icons consume the saved values. |
 | **Account preferences** | Theme, main Module visibility, and supported Dashboard menu links. Hiding a navigation item changes presentation, not authorization. |
 | **Per-user browser preferences** | Admin sidebar expansion and the main Settings disclosure sections, with cross-tab synchronization. |
 | **Browser-local appearance** | Scene panels, Project Header/button appearance, and Model preview export dimensions. These have their own persistence scope. |
