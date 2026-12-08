@@ -7,12 +7,38 @@ import { stripeCustomerConfig } from './stripe-config';
 import { readStripeLiveMode } from './stripe-mode';
 import { ensureOwnCustomer } from './stripe-customers';
 
+class CheckoutContextError extends Error {
+  constructor(readonly stage: 'billing-mode' | 'billing-configuration' | 'stripe-account', cause?: unknown) {
+    super('Billing context unavailable', { cause });
+  }
+}
+
+export function logPlansFailure(stage: string, error: unknown) {
+  const cause = error instanceof CheckoutContextError ? error.cause : error;
+  const stripeError = cause instanceof Stripe.errors.StripeError ? cause : undefined;
+  console.error('Plans page failed', {
+    stage: error instanceof CheckoutContextError ? error.stage : stage,
+    stripeType: stripeError?.type,
+    stripeStatus: stripeError?.statusCode,
+    stripeRequestId: stripeError?.requestId && /^req_[A-Za-z0-9]+$/.test(stripeError.requestId)
+      ? stripeError.requestId : undefined,
+  });
+}
+
 export async function checkoutContext() {
-  const config = stripeCustomerConfig(await db.transaction(readStripeLiveMode));
-  if (!config) throw new Error('Billing configuration unavailable');
-  const stripe = new Stripe(config.secretKey, { timeout: 10000, maxNetworkRetries: 1 });
-  if ((await stripe.accounts.retrieve(null)).id !== config.scope.accountId) throw new Error('Billing account mismatch');
-  return { stripe, scope: config.scope };
+  let stage: CheckoutContextError['stage'] = 'billing-mode';
+  try {
+    const liveMode = await db.transaction(readStripeLiveMode);
+    stage = 'billing-configuration';
+    const config = stripeCustomerConfig(liveMode);
+    if (!config) throw new Error('Billing configuration unavailable');
+    const stripe = new Stripe(config.secretKey, { timeout: 10000, maxNetworkRetries: 1 });
+    stage = 'stripe-account';
+    if ((await stripe.accounts.retrieve(null)).id !== config.scope.accountId) throw new Error('Billing account mismatch');
+    return { stripe, scope: config.scope };
+  } catch (error) {
+    throw new CheckoutContextError(stage, error);
+  }
 }
 
 type Context = Awaited<ReturnType<typeof checkoutContext>>;

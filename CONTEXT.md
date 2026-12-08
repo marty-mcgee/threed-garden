@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.42.9 - ThreeD Account and Authorization Polish](docs/releases/v0.42.9.md) passed isolated release validation and awaits manual release.
+[v0.42.10 - ThreeD Plans Diagnostics](docs/releases/v0.42.10.md) passed isolated release validation and awaits manual release.
+
+[v0.42.9 - ThreeD Account and Authorization Polish](docs/releases/v0.42.9.md) is deployed in Production at `e0f36eeb`.
 
 [v0.42.8 - User Registration and Admin Sidebar Access](docs/releases/v0.42.8.md) passed isolated release validation and is included in v0.42.9.
 

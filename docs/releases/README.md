@@ -1,12 +1,14 @@
 # ThreeD Garden release history
 
-GitHub confirmed [v0.42.7](v0.42.7.md) in Production on December 7, 2026.
+GitHub confirmed [v0.42.9](v0.42.9.md) in Production on December 7, 2026.
 
 Version-specific scope, checks, acceptance and production confirmations live in the corresponding release file. Preparation is not deployment; follow the evidence recorded in each file. [Current version/status](../../CONTEXT.md) is maintained separately from this index.
 
 [Preserved entry-point history](history/2026-10-17/README.md) retains former README, AGENTS, CONTEXT and documentation-hub narration, including superseded statuses and unique acceptance evidence. [Repository maintenance record](../plans/repository-maintenance-2026-10-17.md).
 
 ## Release records
+
+- [v0.42.10 - ThreeD Plans Diagnostics](v0.42.10.md)
 
 - [v0.42.9 - ThreeD Account and Authorization Polish](v0.42.9.md)
 

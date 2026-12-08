@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { APP_DEMO_HREF } from '@/libraries/config/app-links';
 import { redirect } from 'next/navigation';
 import { auth } from '@/libraries/auth';
-import { changePlanURL, checkoutContext, checkoutURL, currentOffers, currentSubscription, ownCustomer } from '@/libraries/services/billing/checkout';
+import { changePlanURL, checkoutContext, checkoutURL, currentOffers, currentSubscription, logPlansFailure, ownCustomer } from '@/libraries/services/billing/checkout';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Plans + Pricing | ThreeD Garden' };
@@ -68,17 +68,22 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
     <p role="status" className="mx-auto w-fit max-w-full rounded-lg border px-4 py-2 text-center text-sm text-red-700 dark:text-red-300">{messages[query.notice]}</p>
   ) : null;
   let content;
+  let stage = 'billing-context';
   try {
     const ctx = await checkoutContext();
+    stage = 'stripe-prices';
     const offers = await currentOffers(ctx);
     const intervals = [...new Set(offers.map(rate => rate.interval))];
     const selectedInterval = intervals.find(interval => interval === query.billing) ??
       intervals.find(interval => interval === 'month') ?? intervals[0];
     const visibleOffers = offers.filter(rate => rate.interval === selectedInterval);
+    stage = 'billing-customer';
     const customer = user?.id && await ownCustomer(ctx, user.id);
+    stage = 'stripe-subscription';
     const subscription = customer && await currentSubscription(ctx.stripe, customer);
     let receipt;
     if (customer && query.session_id && /^cs_[A-Za-z0-9_]{1,240}$/.test(query.session_id)) {
+      stage = 'stripe-checkout-receipt';
       const session = await ctx.stripe.checkout.sessions.retrieve(query.session_id);
       if (session.customer === customer && session.client_reference_id === user?.id && session.status === 'complete')
         receipt = 'Checkout complete. Payment status: ' + session.payment_status.replaceAll('_', ' ') + '.';
@@ -119,7 +124,8 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
         </form> : <Button asChild variant="success" className="min-h-11 w-full rounded-xl"><Link href="/auth/sign-in?from=plans">Get Started <ArrowRight aria-hidden="true" /></Link></Button>}
       </article>; })}</div>
     </>;
-  } catch {
+  } catch (error) {
+    logPlansFailure(stage, error);
     content = <>{notice}<p role="alert">Plan details are temporarily unavailable. Please try again.</p></>;
   }
   return (
