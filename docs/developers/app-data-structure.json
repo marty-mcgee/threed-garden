@@ -1,11 +1,11 @@
 {
   "generatedAt": "2026-12-08",
   "branch": "main",
-  "head": "56cf9c17b9321308a27921fd5b78ad2cd808cb8c",
-  "version": "0.42.11",
+  "head": "a68aa9d27415ef67be1ba698009b6726550a8da3",
+  "version": "0.42.12",
   "summary": {
-    "tables": 101,
-    "columns": 1336,
+    "tables": 102,
+    "columns": 1338,
     "foreignKeys": 192,
     "enums": 37,
     "ormRelations": 161,
@@ -130,7 +130,7 @@
       "domain": "billing",
       "source": "../../src/libraries/schema/billing/index.ts",
       "sourcePath": "src/libraries/schema/billing/index.ts",
-      "line": 52,
+      "line": 51,
       "columns": [
         {
           "name": "session_id",
@@ -192,13 +192,67 @@
       "notes": []
     },
     {
+      "id": "billing_plans",
+      "name": "billing_plans",
+      "exportName": "billingPlans",
+      "domain": "billing",
+      "source": "../../src/libraries/schema/billing/index.ts",
+      "sourcePath": "src/libraries/schema/billing/index.ts",
+      "line": 60,
+      "columns": [
+        {
+          "name": "live_mode",
+          "property": "liveMode",
+          "type": "boolean",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "stripe_price_id",
+          "property": "stripePriceId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "stripe_product_id",
+          "property": "stripeProductId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [],
+      "checks": [
+        {
+          "name": "billing_plans_stripe_ids",
+          "expression": "char_length(btrim(\"billing_plans\".\"stripe_price_id\")) between 1 and 255\n    and char_length(btrim(\"billing_plans\".\"stripe_product_id\")) between 1 and 255"
+        }
+      ],
+      "uniqueConstraints": [],
+      "primaryKey": [
+        "live_mode",
+        "stripe_price_id"
+      ],
+      "notes": []
+    },
+    {
       "id": "billing_scenario_runs",
       "name": "billing_scenario_runs",
       "exportName": "billingScenarioRuns",
       "domain": "billing",
       "source": "../../src/libraries/schema/billing/index.ts",
       "sourcePath": "src/libraries/schema/billing/index.ts",
-      "line": 34,
+      "line": 33,
       "columns": [
         {
           "name": "id",
@@ -356,16 +410,6 @@
           "default": null
         },
         {
-          "name": "stripe_account_id",
-          "property": "stripeAccountId",
-          "type": "text",
-          "notNull": true,
-          "primaryKey": false,
-          "unique": false,
-          "hasDefault": false,
-          "default": null
-        },
-        {
           "name": "live_mode",
           "property": "liveMode",
           "type": "boolean",
@@ -423,14 +467,12 @@
           "name": "billing_stripe_account_scope",
           "columns": [
             "billing_id",
-            "stripe_account_id",
             "live_mode"
           ]
         },
         {
           "name": "billing_stripe_customer_scope",
           "columns": [
-            "stripe_account_id",
             "live_mode",
             "customer_id"
           ]
@@ -25539,7 +25581,7 @@
     "src/libraries/project-assets/asset-registry.ts": "11186c7b6bde44bbc5b06a3c5c3aaf0cebfc8ee4fc806dfe4b150ad9308c470d",
     "src/libraries/schema/auth/index.ts": "df98d02c496180eea94d986d92634deee72a10a2bb264cdc073775c1b72374b4",
     "src/libraries/schema/auth/user-role-audit.ts": "9e207990b630615acbe5f77622dbf586275f1777b401e83e46f29c518c3220e7",
-    "src/libraries/schema/billing/index.ts": "051c9e5a3a679875e64a07152d31b3e97c0d064c6227dcdc68e3b1be335d0519",
+    "src/libraries/schema/billing/index.ts": "6570d6b345a14f4b5c98c17442dbd4760b528e67f50e75e8d549284293843ebe",
     "src/libraries/schema/index.ts": "68a1a17d6221f62f6721326c37cd7ec84c22c6a07936fdd0c085b5d0d04dd97f",
     "src/libraries/schema/learn/index.ts": "dd533b5333f11d489963527b0cfd391caefad9c222028df3ece8c4824cce41b8",
     "src/libraries/schema/multimedia/index.ts": "32dc00a422eea666255bc08c0401c7b659659c3383ba16af447f44b2565b3b9d",

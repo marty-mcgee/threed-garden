@@ -52,6 +52,7 @@ async function verify(pg) {
   await pg.exec("UPDATE billing SET user_id = 'b' WHERE id = 2");
   await pg.exec(upgrade);
   await pg.exec(fs.readFileSync('docs/developers/sql/billing-stripe-customers.sql', 'utf8'));
+  await pg.exec(fs.readFileSync('docs/developers/sql/billing-stripe-customers-environment-scope.sql', 'utf8'));
   assert.deepEqual((await pg.query('SELECT user_id FROM billing ORDER BY id')).rows, [{user_id: 'a'}, {user_id: 'b'}]);
   await pg.exec('DELETE FROM billing');
   let viewer = null;
@@ -295,6 +296,13 @@ async function verify(pg) {
   await pg.exec("UPDATE \"user\" SET role='admin' WHERE id='root'");
   await call('DELETE', 403, {selection: [{id: 53, userId: 'a'}]});
   await pg.exec(fs.readFileSync('docs/developers/sql/billing-checkout-receipts.sql', 'utf8'));
+  await pg.exec(fs.readFileSync('docs/developers/sql/billing-plans.sql', 'utf8'));
+  await pg.exec(fs.readFileSync('docs/developers/sql/billing-plans-stripe-ids.sql', 'utf8'));
+  await pg.query('INSERT INTO billing_plans VALUES ($1, true, $2, $3)', [scope.accountId, 'price_month', 'garden-monthly']);
+  await pg.exec(fs.readFileSync('docs/developers/sql/billing-plans-environment-scope.sql', 'utf8'));
+  assert.deepEqual((await pg.query('SELECT * FROM billing_plans')).rows, [
+    { live_mode: true, stripe_price_id: 'price_month', stripe_product_id: 'garden-monthly' },
+  ]);
   await assert.rejects(customerService.ensureOwnCustomer('disabled', scope));
   const stripe = new Stripe('sk_test_fixture');
   const checkout = load('src/libraries/services/billing/checkout.ts', {
@@ -303,14 +311,17 @@ async function verify(pg) {
   const ctx = { stripe, scope };
   assert.equal(await checkout.ownCustomer(ctx, 'c'), 'cus_transport');
   assert.notEqual(await checkout.ownCustomer(ctx, 'a'), 'cus_transport');
-  const rate = { id: 'price_month', active: true, currency: 'usd', unit_amount: 1200, billing_scheme: 'per_unit',
-    recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' }, product: { active: true, name: 'Garden' } };
+  const rate = { id: 'price_month', livemode: false, active: true, currency: 'usd', unit_amount: 1200, billing_scheme: 'per_unit',
+    recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' }, product: { id: 'garden-monthly', active: true, name: 'Garden' } };
   let openSession;
   let subscribed = false;
   class CheckoutStripe {
     accounts = { retrieve: async () => ({ id: scope.accountId }) };
-    prices = { retrieve: async () => rate, list: async function*() { yield rate; yield { ...rate, active: false }; } };
-    products = { retrieve: async id => { assert.equal(id, 'prod_garden'); return rate.product; } };
+    prices = { retrieve: async (id) => {
+      assert.ok([rate.id, 'price_wrong_product'].includes(id), 'Only approved prices reach Stripe');
+      return { ...rate, id };
+    } };
+    products = { retrieve: async id => { assert.equal(id, 'garden-monthly'); return rate.product; } };
     billingPortal = { sessions: { create: async params => {
       assert.equal(params.customer, 'cus_transport');
       assert.equal(params.flow_data.type, 'subscription_update_confirm');
@@ -318,7 +329,7 @@ async function verify(pg) {
       assert.deepEqual(params.flow_data.subscription_update_confirm.items, [{ id: 'si_fixture', price: rate.id, quantity: 2 }]);
       return { url: 'https://billing.stripe.test/confirm' };
     } } };
-    subscriptions = { list: async function*(params) { assert.equal(params.expand, undefined); if (subscribed) yield { id: 'sub_fixture', customer: 'cus_transport', status: 'active', items: { data: [{ id: 'si_fixture', quantity: 2, price: { ...rate, id: 'price_current', product: 'prod_garden' } }] } }; } };
+    subscriptions = { list: async function*(params) { assert.equal(params.expand, undefined); if (subscribed) yield { id: 'sub_fixture', customer: 'cus_transport', status: 'active', items: { data: [{ id: 'si_fixture', quantity: 2, price: { ...rate, id: 'price_current', product: 'garden-monthly' } }] } }; } };
     checkout = { sessions: {
       list: async function*() { if (openSession) yield openSession; },
       create: async (params, opts) => {
@@ -333,8 +344,30 @@ async function verify(pg) {
     } };
   }
   const flow = load('src/libraries/services/billing/checkout.ts', { ...mocks, stripe: CheckoutStripe, './stripe-customers': sdkService });
-  process.env.AUTH_URL = 'https://fixture.example';
+  await pg.query('UPDATE "user" SET role = $1 WHERE id = $2', ['super_admin', 'root']);
+  const planService = load('src/libraries/services/billing/plans.ts', {
+    ...mocks, stripe: CheckoutStripe,
+  });
+  const planForm = new FormData();
+  Object.entries({ action: 'publishPrice', mode: 'test', accountId: scope.accountId,
+    requestId: require('node:crypto').randomUUID(), product: rate.product.id, price: rate.id })
+    .forEach(([key, value]) => planForm.set(key, value));
+  await planService.changeBillingPlan('root', planForm);
+  await planService.changeBillingPlan('root', planForm);
   assert.equal((await flow.currentOffers(await flow.checkoutContext())).length, 1);
+  planForm.set('action', 'unpublishPrice');
+  await planService.changeBillingPlan('root', planForm);
+  process.env.AUTH_URL = 'https://fixture.example';
+  const catalogContext = await flow.checkoutContext();
+  assert.deepEqual(await flow.currentOffers(catalogContext), []);
+  assert.equal(await flow.checkoutURL('c', rate.id, 'test'), '/plans?notice=changed');
+
+  await pg.query('INSERT INTO billing_plans VALUES (false, $1, $2), (false, $3, $4)', [
+    rate.id, rate.product.id, 'price_wrong_product', 'prod_other',
+  ]);
+  assert.deepEqual((await flow.currentOffers(catalogContext)).map(offer => offer.id), [rate.id]);
+  assert.equal(await flow.checkoutURL('c', 'price_wrong_product', 'test'), '/plans?notice=changed');
+  assert.equal(await flow.checkoutURL('c', 'price_unrelated', 'test'), '/plans?notice=changed');
   assert.equal(await flow.checkoutURL('c', rate.id, 'live'), '/plans?notice=changed');
   assert.equal(await flow.checkoutURL('c', rate.id, 'test'), 'https://checkout.stripe.test/example');
   assert.equal(await flow.checkoutURL('c', rate.id, 'test'), openSession.url);
@@ -344,6 +377,7 @@ async function verify(pg) {
   assert.deepEqual(current.priceIds, ['price_current']);
   assert.equal(await flow.changePlanURL('c', 'price_current', 'test'), '/plans');
   assert.equal(await flow.changePlanURL('c', rate.id, 'live'), '/plans?notice=changed');
+  assert.equal(await flow.changePlanURL('c', 'price_unrelated', 'test'), '/plans?notice=changed');
   assert.equal(await flow.changePlanURL('c', rate.id, 'test'), 'https://billing.stripe.test/confirm');
   assert.equal(await flow.checkoutURL('c', rate.id, 'test'), '/plans');
   process.env.STRIPE_TEST_WEBHOOK_SECRET = 'whsec_fixture';

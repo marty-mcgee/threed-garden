@@ -2,7 +2,13 @@
 
 ## Current checkpoint
 
-[v0.42.11 - ThreeD Project Setup and Access](docs/releases/v0.42.11.md) passed 116 offline CI tasks, the guarded production build and the final clean install. It awaits manual release.
+[v0.42.12 - ThreeD Subscriber Catalog](docs/releases/v0.42.12.md) passed 116 offline CI tasks, the guarded production build and the final clean install. Marty confirmed both environment migrations applied successfully. The candidate awaits manual release.
+
+Marty confirmed the [Billing Plans Stripe ID constraint migration](docs/developers/sql/billing-plans-stripe-ids.sql) ran successfully on December 8, 2026. Publishing the intended prices and verifying the resulting Live catalog are pending.
+
+Marty confirmed the [Billing Plans migration](docs/developers/sql/billing-plans.sql) ran successfully on December 8, 2026. Approval of the intended Stripe product and price IDs and live catalog verification are pending.
+
+[v0.42.11 - ThreeD Project Setup and Access](docs/releases/v0.42.11.md) is verified in Production at commit `a68aa9d2` and published on GitHub.
 
 [v0.42.10 - ThreeD Plans Diagnostics](docs/releases/v0.42.10.md) is verified in Production at commit `56cf9c17`.
 

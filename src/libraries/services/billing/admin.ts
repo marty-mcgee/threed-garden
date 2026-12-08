@@ -48,7 +48,6 @@ export async function listPaidAccounts(actorId: string, params: unknown) {
       billingId: billingStripeCustomers.billingId,
       customerId: billingStripeCustomers.customerId,
     }).from(billingStripeCustomers).where(and(
-      eq(billingStripeCustomers.stripeAccountId, stripeScope.accountId),
       eq(billingStripeCustomers.liveMode, stripeScope.liveMode),
       inArray(billingStripeCustomers.billingId, rows.map(row => row.id)),
     )) : [];

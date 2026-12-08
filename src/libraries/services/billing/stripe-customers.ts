@@ -47,12 +47,11 @@ async function linkCustomer(ownerId: string, billingId: number | undefined, inpu
       .innerJoin(User, eq(User.id, billing.userId))
       .where(and(eq(billing.id, id), eq(billing.userId, ownerId), eq(User.isDeleted, false))).for('update');
     if (!owner) throw new UserAdminError(409, 'The Paid Account or its owner changed. Refresh Billing.');
-    const where = and(eq(links.billingId, id), eq(links.stripeAccountId, scope.accountId), eq(links.liveMode, scope.liveMode));
+    const where = and(eq(links.billingId, id), eq(links.liveMode, scope.liveMode));
     const [existing] = await tx.select().from(links).where(where);
     if (existing) return { link: existing, config };
     const [created] = await tx.insert(links).values({
       billingId: id,
-      stripeAccountId: scope.accountId,
       liveMode: scope.liveMode,
       ownerName: owner.name,
       ownerEmail: owner.email,

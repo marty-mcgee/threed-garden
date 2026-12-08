@@ -1,5 +1,8 @@
 import 'server-only';
 import Stripe from 'stripe';
+import { and, eq } from 'drizzle-orm';
+import { billingPlans } from '@/libraries/schema/billing';
+import { isSubscriberPrice } from './offer-eligibility';
 import { db } from '@/libraries/db/client';
 import { requireUsersAdmin, UserAdminError } from '@/libraries/services/users/admin';
 import { InputValidationError, readChoice, readGuid, readString } from '@/libraries/utils/input-validation';
@@ -33,9 +36,11 @@ async function recurringPrices(stripe: Stripe, product: string) {
   return results.flat();
 }
 
-function priceSummary(price: Stripe.Price) {
+function priceSummary(price: Stripe.Price, approved: boolean, canPublish: boolean) {
   return {
     id: price.id,
+    approved,
+    canPublish,
     active: price.active,
     currency: price.currency,
     amount: price.unit_amount_decimal?.toString() ?? null,
@@ -56,6 +61,8 @@ export type BillingPlan = {
 
 export async function listBillingPlans(actorId: string, archived: boolean) {
   const { stripe, scope } = await openCatalog(actorId);
+  const approved = await db.select().from(billingPlans).where(eq(billingPlans.liveMode, scope.liveMode));
+  const approvedProducts = new Map(approved.map(row => [row.stripePriceId, row.stripeProductId]));
   const plans = new Map<string, BillingPlan>();
   // Stripe pages Prices in creation order. Collect both price states so sorting
   // and counts cover every recurring rate, including an archived Plan's rates.
@@ -77,7 +84,7 @@ export async function listBillingPlans(actorId: string, archived: boolean) {
         };
         plans.set(product.id, plan);
       }
-      plan.prices.push(priceSummary(price));
+      plan.prices.push(priceSummary(price, approvedProducts.get(price.id) === product.id, product.active && isSubscriberPrice(price, scope.liveMode)));
     }
   }
   return { scope, rows: Array.from(plans.values()) };
@@ -94,12 +101,25 @@ function priceInput(form: FormData) {
   };
 }
 
+function catalogWriteError(stage: 'publish' | 'unpublish', error: unknown): never {
+  const cause = error instanceof Error && error.cause ? error.cause : error;
+  const code = cause && typeof cause === 'object' && 'code' in cause &&
+    typeof cause.code === 'string' && /^[0-9A-Z]{5}$/.test(cause.code) ? cause.code : undefined;
+  console.error('Billing Plans catalog write failed', { stage, code });
+  if (code === '42501') throw new UserAdminError(503, 'The App database role cannot write Billing Plans. Check its catalog permissions.');
+  if (code === '42P01' || code === '42703' || code === '42P10') {
+    throw new UserAdminError(503, 'The App database is missing the expected Billing Plans schema. Check the migration in this environment.');
+  }
+  if (code === '23514') throw new UserAdminError(409, 'The Stripe product or price ID failed the Billing Plans ID constraint.');
+  throw new UserAdminError(503, 'Could not save the subscriber catalog. Check the server log for the Billing Plans catalog write error.');
+}
+
 export async function changeBillingPlan(actorId: string, form: FormData) {
-  const { stripe } = await openCatalog(actorId, {
+  const { stripe, scope } = await openCatalog(actorId, {
     accountId: reference(form.get('accountId')),
     liveMode: readChoice(form.get('mode'), ['live', 'test'] as const) === 'live',
   });
-  const action = readChoice(form.get('action'), ['create', 'edit', 'addPrice', 'defaultPrice', 'archivePrice', 'restorePrice', 'archive', 'restore'] as const);
+  const action = readChoice(form.get('action'), ['create', 'edit', 'addPrice', 'defaultPrice', 'archivePrice', 'restorePrice', 'archive', 'restore', 'publishPrice', 'unpublishPrice'] as const);
   const options = { idempotencyKey: 'threed-plan-' + readGuid(form.get('requestId')) };
   if (action === 'create') {
     await stripe.products.create({
@@ -109,7 +129,35 @@ export async function changeBillingPlan(actorId: string, form: FormData) {
     }, options);
     return;
   }
-  const product = await stripe.products.retrieve(reference(form.get('product')));
+  const productId = reference(form.get('product'));
+  if (action === 'unpublishPrice') {
+    const priceId = reference(form.get('price'));
+    try {
+      await db.delete(billingPlans).where(and(eq(billingPlans.liveMode, scope.liveMode),
+        eq(billingPlans.stripeProductId, productId), eq(billingPlans.stripePriceId, priceId)));
+    } catch (error) {
+      catalogWriteError('unpublish', error);
+    }
+    return;
+  }
+  const product = await stripe.products.retrieve(productId);
+  if (action === 'publishPrice') {
+    const price = await stripe.prices.retrieve(reference(form.get('price')));
+    const priceProduct = typeof price.product === 'string' ? price.product : price.product.id;
+    if (!product.active || priceProduct !== product.id || !isSubscriberPrice(price, scope.liveMode)) {
+      throw new UserAdminError(409, 'Choose an active recurring USD price supported by Plans + Pricing.');
+    }
+    try {
+      await db.insert(billingPlans).values({
+        liveMode: scope.liveMode, stripePriceId: price.id, stripeProductId: product.id,
+      }).onConflictDoNothing({
+        target: [billingPlans.liveMode, billingPlans.stripePriceId],
+      });
+    } catch (error) {
+      catalogWriteError('publish', error);
+    }
+    return;
+  }
   const prices = await recurringPrices(stripe, product.id);
   if (!prices.length) throw new UserAdminError(409, 'This Product has no recurring Prices.');
   if (action === 'archive' || action === 'restore') {

@@ -12,10 +12,11 @@ let accountMatches = true;
 const writes = [];
 const products = new Map();
 const prices = new Map();
+const approvals = new Map();
 const responses = new Map();
 function createPrice(product, cents, interval) {
   const price = { id: 'price_' + prices.size, object: 'price', product, currency: 'usd', active: true,
-    type: 'recurring', recurring: { interval, interval_count: 1 }, unit_amount_decimal: cents };
+    type: 'recurring', livemode: mode, billing_scheme: 'per_unit', unit_amount: Number(cents), recurring: { interval, interval_count: 1, usage_type: 'licensed' }, unit_amount_decimal: cents };
   prices.set(price.id, price);
   return price;
 }
@@ -24,6 +25,7 @@ const transport = Stripe.createFetchHttpClient(async (url, init) => {
   if (init.method === 'GET') {
     if (pathname === '/v1/account') return Response.json({ id: accountMatches ? accountId : 'other' });
     if (pathname.startsWith('/v1/products/')) return Response.json(products.get(pathname.split('/').pop()));
+    if (pathname.startsWith('/v1/prices/')) return Response.json(prices.get(pathname.split('/').pop()));
     const onProducts = pathname === '/v1/products';
     if (!onProducts) assert.equal(pathname, '/v1/prices');
     const data = [...(onProducts ? products : prices).values()].filter(value =>
@@ -72,7 +74,14 @@ const load = Module._load;
 Module._load = function(id, ...args) {
   if (id === 'server-only') return {};
   if (id === 'stripe') return LocalStripe;
-  if (id === '@/libraries/db/client') return { db: { transaction: callback => callback({}) } };
+  if (id === '@/libraries/db/client') return { db: {
+    transaction: callback => callback({}),
+    select: () => ({ from: () => ({ where: async () => [...approvals.values()].filter(row => row.liveMode === mode) }) }),
+    insert: () => ({ values: row => ({ onConflictDoNothing: async () => {
+      approvals.set(row.stripePriceId, row);
+    } }) }),
+    delete: () => ({ where: async () => { approvals.clear(); } }),
+  } };
   if (id === './stripe-mode') return { readStripeLiveMode: () => mode };
   if (id === '@/libraries/services/users/admin') return { UserAdminError: AdminError, requireUsersAdmin() {
     if (!allowed) throw new AdminError(403, 'forbidden');
@@ -108,6 +117,20 @@ async function verify() {
   await run('create',create);
   assert.deepEqual(writes,['/v1/products']);
   const [plan] = (await listBillingPlans('fixture', false)).rows;
+  const eligible = plan.prices[0];
+  assert.equal(eligible.canPublish, true);
+  assert.equal(eligible.approved, false);
+  const wrongPrice = createPrice('prod_unrelated', 100, 'month');
+  await assert.rejects(run('publishPrice', { product: plan.id, price: wrongPrice.id }), {status:409});
+  prices.delete(wrongPrice.id);
+  assert.equal(approvals.size, 0);
+  await run('publishPrice', { product: plan.id, price: eligible.id });
+  assert.deepEqual(approvals.get(eligible.id), {
+    liveMode: false, stripePriceId: eligible.id, stripeProductId: plan.id,
+  });
+  assert.equal((await listBillingPlans('fixture', false)).rows[0].prices[0].approved, true);
+  await run('unpublishPrice', { product: plan.id, price: eligible.id });
+  assert.equal((await listBillingPlans('fixture', false)).rows[0].prices[0].approved, false);
   const item = { product: plan.id };
   assert.equal(plan.prices[0].amount,'1225');
   await run('edit',{...item, previousName:'Creator',previousDescription:'Test', name:'Studio', description:''});

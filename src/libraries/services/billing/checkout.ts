@@ -2,9 +2,10 @@ import 'server-only';
 import Stripe from 'stripe';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/libraries/db/client';
-import { billing, billingStripeCustomers } from '@/libraries/schema/billing';
+import { billing, billingPlans, billingStripeCustomers } from '@/libraries/schema/billing';
 import { stripeCustomerConfig } from './stripe-config';
 import { readStripeLiveMode } from './stripe-mode';
+import { isSubscriberPrice } from './offer-eligibility';
 import { ensureOwnCustomer } from './stripe-customers';
 
 class CheckoutContextError extends Error {
@@ -43,19 +44,33 @@ export async function checkoutContext() {
 
 type Context = Awaited<ReturnType<typeof checkoutContext>>;
 
-function offer(price: Stripe.Price) {
+function offer(price: Stripe.Price, approved: typeof billingPlans.$inferSelect) {
   const product = price.product;
-  if (!price.active || !price.recurring || price.recurring.usage_type !== 'licensed' ||
-      price.billing_scheme !== 'per_unit' || price.transform_quantity || price.currency !== 'usd' ||
-      price.unit_amount === null || typeof product === 'string' || product.deleted || !product.active) return null;
+  if (price.id !== approved.stripePriceId || !isSubscriberPrice(price, approved.liveMode) || !price.recurring || price.unit_amount === null || typeof product === 'string' || product.deleted || !product.active || product.id !== approved.stripeProductId) return null;
   return { id: price.id, name: product.name, description: product.description, amount: price.unit_amount,
     interval: price.recurring.interval, count: price.recurring.interval_count };
 }
 
-export async function currentOffers({ stripe }: Context) {
+async function retrieveOffer(stripe: Stripe, approved: typeof billingPlans.$inferSelect) {
+  try {
+    return offer(await stripe.prices.retrieve(approved.stripePriceId, { expand: ['product'] }), approved);
+  } catch (error) {
+    if (error instanceof Stripe.errors.StripeInvalidRequestError && error.code === 'resource_missing') return null;
+    throw error;
+  }
+}
+
+async function approvedOffer(context: Context, priceId: string) {
+  const [approved] = await db.select().from(billingPlans)
+    .where(and(eq(billingPlans.liveMode, context.scope.liveMode), eq(billingPlans.stripePriceId, priceId))).limit(1);
+  return approved ? retrieveOffer(context.stripe, approved) : null;
+}
+
+export async function currentOffers(context: Context) {
+  const approved = await db.select().from(billingPlans).where(eq(billingPlans.liveMode, context.scope.liveMode));
   const offers = [];
-  for await (const price of stripe.prices.list({ active: true, type: 'recurring', limit: 100, expand: ['data.product'] })) {
-    const row = offer(price);
+  for (const plan of approved) {
+    const row = await retrieveOffer(context.stripe, plan);
     if (row) offers.push(row);
   }
   return offers.sort((a,b) => a.name.localeCompare(b.name) || a.amount - b.amount);
@@ -64,7 +79,7 @@ export async function currentOffers({ stripe }: Context) {
 export async function ownCustomer({ scope }: Context, userId: string) {
   const [row] = await db.select({ customer: billingStripeCustomers.customerId }).from(billing)
     .innerJoin(billingStripeCustomers, eq(billingStripeCustomers.billingId, billing.id))
-    .where(and(eq(billing.userId, userId), eq(billingStripeCustomers.stripeAccountId, scope.accountId),
+    .where(and(eq(billing.userId, userId),
       eq(billingStripeCustomers.liveMode, scope.liveMode)));
   return row?.customer ?? null;
 }
@@ -94,10 +109,11 @@ function checkoutOrigin(liveMode: boolean) {
 }
 
 export async function checkoutURL(userId: string, priceId: string, environment: string) {
-  const { stripe, scope } = await checkoutContext();
+  const ctx = await checkoutContext();
+  const { stripe, scope } = ctx;
   if (environment !== (scope.liveMode ? 'live' : 'test')) return '/plans?notice=changed';
-  const price = await stripe.prices.retrieve(priceId, { expand: ['product'] });
-  if (!offer(price)) return '/plans?notice=changed';
+  const price = await approvedOffer(ctx, priceId);
+  if (!price) return '/plans?notice=changed';
   const base = checkoutOrigin(scope.liveMode);
   const { customerId } = await ensureOwnCustomer(userId, scope);
   if (await currentSubscription(stripe, customerId)) return '/plans';
@@ -125,8 +141,8 @@ export async function changePlanURL(userId: string, priceId: string, environment
   const subscription = customer && await currentSubscription(stripe, customer);
   if (!customer || !subscription || !subscription.item) return '/plans?notice=change-unavailable';
   if (subscription.priceIds.includes(priceId)) return '/plans';
-  const price = await stripe.prices.retrieve(priceId, { expand: ['product'] });
-  if (!offer(price)) return '/plans?notice=changed';
+  const price = await approvedOffer(ctx, priceId);
+  if (!price) return '/plans?notice=changed';
 
   const returnURL = checkoutOrigin(scope.liveMode) + '/plans';
   const session = await stripe.billingPortal.sessions.create({

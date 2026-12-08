@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, jsonb, pgTable, serial, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, jsonb, pgTable, primaryKey, serial, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { User } from '../auth';
 import { project } from '../project';
 import { threedScenarios } from '../threed';
@@ -13,15 +13,14 @@ export const billing = pgTable('billing', {
 export const billingStripeCustomers = pgTable('billing_stripe_customers', {
   requestId: uuid('request_id').defaultRandom().primaryKey(),
   billingId: integer('billing_id').notNull().references(() => billing.id, { onDelete: 'cascade' }),
-  stripeAccountId: text('stripe_account_id').notNull(),
   liveMode: boolean('live_mode').notNull(),
   customerId: text('customer_id'),
   ownerName: text('owner_name'),
   ownerEmail: text('owner_email').notNull(),
   requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
 }, table => [
-  unique('billing_stripe_account_scope').on(table.billingId, table.stripeAccountId, table.liveMode),
-  unique('billing_stripe_customer_scope').on(table.stripeAccountId, table.liveMode, table.customerId),
+  unique('billing_stripe_account_scope').on(table.billingId, table.liveMode),
+  unique('billing_stripe_customer_scope').on(table.liveMode, table.customerId),
 ]);
 
 export type ScenarioRunStep = {
@@ -56,3 +55,14 @@ export const billingCheckoutReceipts = pgTable('billing_checkout_receipts', {
   paymentStatus: text('payment_status').notNull(),
   eventCreated: integer('event_created').notNull(),
 });
+
+/** Approved subscriber prices for each configured Stripe environment. */
+export const billingPlans = pgTable('billing_plans', {
+  liveMode: boolean('live_mode').notNull(),
+  stripePriceId: text('stripe_price_id').notNull(),
+  stripeProductId: text('stripe_product_id').notNull(),
+}, table => [
+  primaryKey({ columns: [table.liveMode, table.stripePriceId] }),
+  check('billing_plans_stripe_ids', sql`char_length(btrim(${table.stripePriceId})) between 1 and 255
+    and char_length(btrim(${table.stripeProductId})) between 1 and 255`),
+]);

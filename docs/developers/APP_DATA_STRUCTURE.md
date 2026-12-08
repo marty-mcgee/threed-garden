@@ -2,7 +2,7 @@
 
 [Open the interactive schema explorer](app-data-structure.html) · [Structured schema snapshot](app-data-structure.json) · [Established App architecture](../plans/app-module-architecture.md)
 
-Snapshot: 2026-12-08, App 0.42.11, main / 56cf9c17 plus working-tree changes. Generated from the actual local Drizzle declarations, without a database connection. This visualizes the existing structure; it does not introduce a new architecture.
+Snapshot: 2026-12-08, App 0.42.12, main / a68aa9d2 plus working-tree changes. Generated from the actual local Drizzle declarations, without a database connection. This visualizes the existing structure; it does not introduce a new architecture.
 
 ## Explore the structure
 
@@ -15,12 +15,12 @@ Open the HTML file directly in a browser; it needs no server, network or CDN. Se
 | Design | 53 | 723 | 116 |
 | Multimedia | 14 | 138 | 26 |
 | Traffic | 10 | 227 | 10 |
-| Billing | 4 | 24 | 6 |
+| Billing | 5 | 26 | 6 |
 | Learn | 3 | 32 | 8 |
 | Projects (shared) | 7 | 91 | 18 |
 | Accounts (shared) | 5 | 48 | 2 |
 | Settings (shared) | 5 | 53 | 6 |
-| **Total** | **101** | **1336** | **192** |
+| **Total** | **102** | **1338** | **192** |
 
 Also includes **37 enums**, **161 ORM relation declarations** and **52 reviewed application mappings**. Counts describe source declarations, not verified live database objects. Auth aliases are deduplicated. Composite foreign keys remain single relationships with all participating columns. JSON/JSONB columns are shown without inventing their nested structures.
 
@@ -144,8 +144,9 @@ The interactive explorer expands polymorphic asset/Module links using the actual
 | --- | ---: | ---: |
 | [`billing`](../../src/libraries/schema/billing/index.ts) | 2 | 1 |
 | [`billing_checkout_receipts`](../../src/libraries/schema/billing/index.ts) | 5 | 1 |
+| [`billing_plans`](../../src/libraries/schema/billing/index.ts) | 3 | 0 |
 | [`billing_scenario_runs`](../../src/libraries/schema/billing/index.ts) | 9 | 3 |
-| [`billing_stripe_customers`](../../src/libraries/schema/billing/index.ts) | 8 | 1 |
+| [`billing_stripe_customers`](../../src/libraries/schema/billing/index.ts) | 7 | 1 |
 
 ### Learn
 

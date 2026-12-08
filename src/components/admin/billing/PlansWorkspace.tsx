@@ -15,6 +15,7 @@ import { saveBillingPlan } from '@/app/admin/billing/plans/actions';
 import type { BillingPlan } from '@/libraries/services/billing/plans';
 
 const labels = {
+  publishPrice: 'Publish Price', unpublishPrice: 'Unpublish Price',
   create: 'Add Plan', edit: 'Edit Plan', addPrice: 'Add Price', defaultPrice: 'Make default',
   archivePrice: 'Archive Price', restorePrice: 'Restore Price', archive: 'Archive Plan', restore: 'Restore Plan',
 };
@@ -131,7 +132,9 @@ export function PlansWorkspace({ rows, scope, archived, after }: Props) {
       else {
         if (draft.action === 'addPrice' && draft.plan) setExpanded(draft.plan.id);
         setDraft(null);
-        setNotice(`Saved in Stripe (${mode}).`);
+        if (draft.action === 'publishPrice') setNotice(`Price published to Plans + Pricing (${mode}).`);
+        else if (draft.action === 'unpublishPrice') setNotice(`Price unpublished from Plans + Pricing (${mode}).`);
+        else setNotice(`Saved in Stripe (${mode}).`);
       }
     } catch {
       setError('The response was interrupted. Retry to confirm this request.');
@@ -233,16 +236,23 @@ export function PlansWorkspace({ rows, scope, archived, after }: Props) {
                             : 'bg-muted text-muted-foreground'}>
                             {price.active ? 'Active' : 'Archived'}
                           </Badge>
+                          {price.approved && <Badge variant="outline">Approved for Subscribers</Badge>}
                           {price.id === plan.defaultPrice && (
                             <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300">Default</Badge>
                           )}
                         </div>
                       </TableCell>
-                      <TableCell>{plan.active && price.id !== plan.defaultPrice && <div className="flex justify-end gap-0.5">
+                      <TableCell><div className="flex flex-wrap justify-end gap-1">
+                        {(price.approved || price.canPublish) && <Button type="button" size="sm" variant="outline"
+                          onClick={() => open(price.approved ? 'unpublishPrice' : 'publishPrice', plan, price)}>
+                          {price.approved ? labels.unpublishPrice : labels.publishPrice}
+                        </Button>}
+                        {plan.active && price.id !== plan.defaultPrice && <>
                         {price.active && <Button type="button" size="sm" variant="outline" onClick={() => open('defaultPrice', plan, price)}><Star className="text-amber-700 dark:text-amber-300" aria-hidden="true" />Make default</Button>}
                         <RowAction label={`${price.active ? labels.archivePrice : labels.restorePrice} · ${price.id}`}
                           icon={price.active ? Archive : ArchiveRestore} tone={price.active ? 'archive' : 'restore'} onClick={() => open(price.active ? 'archivePrice' : 'restorePrice', plan, price)} />
-                      </div>}</TableCell>
+                        </>}
+                      </div></TableCell>
                     </TableRow>)}</TableBody>
                   </Table>
                 </TableCell>
@@ -272,6 +282,8 @@ export function PlansWorkspace({ rows, scope, archived, after }: Props) {
               <label className="block text-sm">Billing interval<select name="interval" className="mt-1 block h-8 w-full rounded-md border bg-background px-2 text-xs">
                 <option value="month">Monthly</option><option value="year">Yearly</option></select></label>
             </div>}
+            {draft.action === 'publishPrice' && <p className="text-sm">Offer this price on Plans + Pricing in the selected Stripe environment.</p>}
+            {draft.action === 'unpublishPrice' && <p className="text-sm">Remove this price from Plans + Pricing. Existing subscriptions continue.</p>}
             {draft.action === 'archive' && <p className="text-sm">This archives the entire Stripe Product for new purchases. Existing subscriptions continue.</p>}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <DialogFooter className="border-t pt-3 [&_button]:h-8 [&_button]:text-xs">
