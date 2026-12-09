@@ -60,6 +60,38 @@ October 5, 2026: the Developer requested this native npm workflow for v0.22.27, 
 
 `npm run traffic:import -- --user-id=<existing-user-id>` validates `src/libraries/data/traffic/seed-data.json` and previews its module and Project-assignment counts without opening a database connection. An optional `--file <path>` selects another version-1 JSON file. Add `--commit` to create missing Traffic modules and their explicitly listed `projectIds` in one database transaction. Every requested Project must belong to the target user. Existing modules and assignments are preserved on rerun; an existing slug owned by another user causes the import to fail. The included seed creates the private, active `ThreeD Traffic` module with no Project assignments. The checkout's database is shared with Vercel Production, so `--commit` writes live data.
 
+## Browser Captures
+
+Use Node 24 and the repository's npm version. Install the Playwright browser explicitly, then run the server-free recording smoke test:
+
+```powershell
+npm ci
+npx playwright install chromium
+npm run test:browser
+```
+
+GitHub Actions runs the same smoke test on Ubuntu when a pull request to `main` or a push to `main` changes Playwright tests, configuration, or dependency inputs. You can also launch **Playwright smoke** from the Actions tab. Its `playwright-smoke` artifact contains the fixture PNG and WebM and is kept for seven days. [Workflow](../../.github/workflows/playwright-smoke.yml)
+
+Install FFmpeg and FFprobe for export. The converter uses executables on `PATH` or accepts absolute executable paths through `THREED_FFMPEG_PATH` and `THREED_FFPROBE_PATH`. The FFmpeg build must support H.264 via `libx264` and WebP via `libwebp`. Playwright uses its own separately installed recording helper.
+
+With the local App already running, capture the public Project 20 walkthrough:
+
+```powershell
+npm run capture:demo
+```
+
+The command opens `http://localhost:4444/dashboard/scene?projectId=20&view=design` in a fresh guest session, waits for the Scene, and records the Design-to-3D switch. Each run creates a directory under `reference/captures/` containing `capture.webm`, `01-design.png`, `02-scene.png`, `demo.mp4`, and `poster.webp`. The terminal reports the render backend and MP4 dimensions and duration. A capture failure preserves any files already recorded.
+
+Set `THREED_CAPTURE_BASE_URL` for a different loopback HTTP address. Set `THREED_CAPTURE_BROWSER=edge` to use installed Edge and `THREED_CAPTURE_HEADED=1` to run with a visible browser. Use headed Edge to compare GPU behavior when headless Chromium uses WebGL 2 fallback. Play the export to check the first and final views before adding it to documentation.
+
+To regenerate the MP4 and poster from the source captures:
+
+```powershell
+npm run capture:convert -- "reference/captures/<run-directory>"
+```
+
+See the [ThreeD video capture skill](../agents/skills/capture-example-video-output/SKILL.md) for documentation review and publication.
+
 ## Validation
 
 Use the repository's narrow-first ladder:
