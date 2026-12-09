@@ -30,6 +30,7 @@
     "farmbot:mqtt-worker": "node --import tsx src/libraries/services/threed/mqtt/integrations/farmbot/index.ts",
     "test:browser": "playwright test --project=smoke",
     "capture:demo": "playwright test --project=project-20",
+    "capture:scenario": "playwright test --project=project-21",
     "capture:convert": "node --import tsx src/libraries/scripts/convert-capture.ts"
   },
   "dependencies": {

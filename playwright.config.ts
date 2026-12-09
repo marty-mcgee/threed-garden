@@ -1,5 +1,11 @@
 import { defineConfig } from '@playwright/test';
 
+const captureBrowser = {
+  browserName: 'chromium' as const,
+  channel: process.env.THREED_CAPTURE_BROWSER === 'edge' ? 'msedge' : 'chromium',
+  headless: process.env.THREED_CAPTURE_HEADED !== '1',
+};
+
 export default defineConfig({
   testDir: 'tests/playwright',
   outputDir: 'test-results/playwright',
@@ -15,11 +21,13 @@ export default defineConfig({
       name: 'project-20',
       testMatch: '**/project-20.demo.ts',
       timeout: 150_000,
-      use: {
-        browserName: 'chromium',
-        channel: process.env.THREED_CAPTURE_BROWSER === 'edge' ? 'msedge' : undefined,
-        headless: process.env.THREED_CAPTURE_HEADED !== '1',
-      },
+      use: captureBrowser,
+    },
+    {
+      name: 'project-21',
+      testMatch: '**/project-21.demo.ts',
+      timeout: 420_000,
+      use: captureBrowser,
     },
   ],
 });

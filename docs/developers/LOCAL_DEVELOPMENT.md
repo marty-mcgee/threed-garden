@@ -84,7 +84,42 @@ npm run capture:demo
 
 The command opens `http://localhost:4444/dashboard/scene?projectId=20&view=design` in a fresh guest session, waits for the Scene, and records the Design-to-3D switch. Each run creates a directory under `reference/captures/` containing `capture.webm`, `01-design.png`, `02-scene.png`, `demo.mp4`, and `poster.webp`. The terminal reports the render backend and MP4 dimensions and duration. A capture failure preserves any files already recorded.
 
-Set `THREED_CAPTURE_BASE_URL` for a different loopback HTTP address. Set `THREED_CAPTURE_BROWSER=edge` to use installed Edge and `THREED_CAPTURE_HEADED=1` to run with a visible browser. Use headed Edge to compare GPU behavior when headless Chromium uses WebGL 2 fallback. Play the export to check the first and final views before adding it to documentation.
+Set `THREED_CAPTURE_BASE_URL` for a different loopback HTTP address. Demo commands use Playwright's full Chromium in headless mode. Set `THREED_CAPTURE_BROWSER=edge` to use installed Edge or `THREED_CAPTURE_HEADED=1` to see the browser during recording. Play the export to check the first and final views before adding it to documentation.
+
+To capture the public Project 21 **Soccer Run + Kick** Scenario from the running local App:
+
+```powershell
+npm run capture:scenario
+```
+
+The command opens the Project in a fresh guest browser context and blocks HTTP writes. It runs the saved Scenario once, verifies all six results in order, then exports an MP4 and WebP poster. Each run has its own `reference/captures/project-21-soccer-run-and-kick-*` folder. On a failure, check the terminal output and any screenshots or raw WebM in that folder. The browser smoke suite also checks the Scenario's completion assertions using a server-free fixture.
+
+If Chromium stalls while loading the Scene on Windows, use installed Edge for the capture. The Project 21 milestone replay completed with headless Edge and WebGPU.
+
+```powershell
+$env:THREED_CAPTURE_BROWSER = 'edge'
+npm run capture:scenario
+```
+
+To try offline replay, first record both public guest sessions from a running local production-mode build into a fresh ignored directory. A Next.js development server uses a debug WebSocket for hydration, and the HTTP archive covers only the captured request and response traffic. Keep the archives local because they contain the browser's recorded responses and resource URLs.
+
+```powershell
+$env:THREED_CAPTURE_RECORD_HAR = 'reference/captures/demo-archive-01'
+npm run capture:demo
+npm run capture:scenario
+Remove-Item Env:THREED_CAPTURE_RECORD_HAR
+```
+
+Replay with the same App base URL and browser settings used for recording. Playwright loads the captured App and assets from the archives, blocks unmatched requests, and runs the original demo checks and exports.
+
+```powershell
+$env:THREED_CAPTURE_REPLAY_HAR = 'reference/captures/demo-archive-01'
+npm run capture:demo
+npm run capture:scenario
+Remove-Item Env:THREED_CAPTURE_REPLAY_HAR
+```
+
+Refresh the archives when the App or Project changes. Offline playback verifies the captured App revision and the demo workflow. Use a run against the current App to verify a new build.
 
 To regenerate the MP4 and poster from the source captures:
 
