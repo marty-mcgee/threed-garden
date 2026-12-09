@@ -12,8 +12,9 @@ test('capture Project 20 from Design to 3D', async ({ browser }) => {
   await mkdir(captures, { recursive: true });
   const directory = await mkdtemp(join(captures, 'project-20-design-to-3d-'));
   const archive = demoArchive('project-20');
-  const context = await openGuestDemo(browser, archive);
+  const { context, close } = await openGuestDemo(browser, archive);
   let backend: string | null = null;
+  let captureCompleted = false;
 
   console.log('Capture directory: ' + directory);
   try {
@@ -48,8 +49,9 @@ test('capture Project 20 from Design to 3D', async ({ browser }) => {
     } finally {
       await page.screencast.stop();
     }
+    captureCompleted = true;
   } finally {
-    await context.close();
+    await close({ keepArchive: captureCompleted });
   }
 
   const movie = await exportCapture(directory);

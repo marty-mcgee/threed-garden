@@ -70,7 +70,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-GitHub Actions runs the smoke test on Ubuntu when a pull request to `main` or a push to `main` changes Playwright tests, configuration, conversion scripts, or dependency inputs. You can also launch **Playwright smoke** from the Actions tab. The workflow exports the fixture through `capture:convert` and checks that both the H.264 MP4 and WebP poster retain the 640 × 360 capture size. The `playwright-smoke` artifact contains the source PNG and WebM and the converted MP4 and WebP on a successful run. GitHub keeps the artifact for seven days. [Workflow](../../.github/workflows/playwright-smoke.yml)
+GitHub Actions runs the smoke test on Ubuntu when a pull request to `main` or a push to `main` changes Playwright tests, configuration, conversion scripts, or dependency inputs. You can also launch **Playwright smoke** from the Actions tab. The workflow exports the fixture through `capture:convert` and checks that both the H.264 MP4 and WebP poster retain the 640 × 360 capture size. After the checks pass, the workflow uploads four files to the `playwright-smoke` artifact. The source PNG and WebM and the converted MP4 and WebP are kept for seven days. Browser replay archives and other generated test files stay in the runner's workspace. [Workflow](../../.github/workflows/playwright-smoke.yml)
 
 Install FFmpeg and FFprobe for export. The converter uses executables on `PATH` or accepts absolute executable paths through `THREED_FFMPEG_PATH` and `THREED_FFPROBE_PATH`. The FFmpeg build must support H.264 via `libx264` and WebP via `libwebp`. Playwright uses its own separately installed recording helper.
 
@@ -109,6 +109,8 @@ npm run capture:demo
 npm run capture:scenario
 Remove-Item Env:THREED_CAPTURE_RECORD_HAR
 ```
+
+The browser demo must pass before its archive appears in the output directory. If one recording fails, rerun that demo with the same archive directory after correcting the failure. An existing successful archive is preserved.
 
 Replay with the same App base URL and browser settings used for recording. Playwright loads the captured App and assets from the archives, blocks unmatched requests, and runs the original demo checks and exports.
 

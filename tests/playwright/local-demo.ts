@@ -1,6 +1,6 @@
 import { expect, type Browser, type Page } from '@playwright/test';
-import { mkdir, stat } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { link, mkdir, mkdtemp, rmdir, stat, unlink } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 
 export const demoViewport = { width: 1920, height: 1080 };
 
@@ -33,24 +33,39 @@ export async function navigateGuestDemo(page: Page, url: string, archive?: DemoA
 }
 
 export async function openGuestDemo(browser: Browser, archive?: DemoArchive) {
-  if (archive?.mode === 'record') {
-    const existing = await stat(archive.file).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ENOENT') throw error;
-      return null;
-    });
-    if (existing) throw new Error('Choose a fresh capture archive directory: ' + archive.file);
-    await mkdir(dirname(archive.file), { recursive: true });
-  }
-
   const context = await browser.newContext({
     viewport: demoViewport,
     colorScheme: 'dark',
     serviceWorkers: 'block',
     offline: archive?.mode === 'replay',
   });
+  let staging: { directory: string; file: string } | undefined;
+  async function close({ keepArchive = false } = {}) {
+    try {
+      await context.close();
+      if (keepArchive && staging && archive) await link(staging.file, archive.file);
+    } finally {
+      if (staging) {
+        await unlink(staging.file).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== 'ENOENT') throw error;
+        });
+        await rmdir(staging.directory);
+      }
+    }
+  }
+
   try {
     if (archive?.mode === 'record') {
-      await context.routeFromHAR(archive.file, { update: true, updateMode: 'minimal', updateContent: 'attach' });
+      const existing = await stat(archive.file).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error;
+        return null;
+      });
+      if (existing) throw new Error('Choose a fresh capture archive directory: ' + archive.file);
+      const parent = dirname(archive.file);
+      await mkdir(parent, { recursive: true });
+      const directory = await mkdtemp(join(parent, '.archive-'));
+      staging = { directory, file: join(directory, 'capture.har.zip') };
+      await context.routeFromHAR(staging.file, { update: true, updateMode: 'minimal', updateContent: 'attach' });
     }
     if (archive?.mode === 'replay') {
       await context.routeFromHAR(archive.file, { notFound: 'abort' });
@@ -60,9 +75,9 @@ export async function openGuestDemo(browser: Browser, archive?: DemoArchive) {
     await context.route('**/*', route => /^(GET|HEAD|OPTIONS)$/.test(route.request().method())
       ? route.fallback()
       : route.abort('blockedbyclient'));
-    return context;
+    return { context, close };
   } catch (error) {
-    await context.close();
+    await close();
     throw error;
   }
 }

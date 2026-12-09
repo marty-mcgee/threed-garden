@@ -13,10 +13,11 @@ test('capture Project 21 Soccer Run + Kick', async ({ browser }) => {
   console.log('Capture directory: ' + directory);
 
   const archive = demoArchive('project-21');
-  const context = await openGuestDemo(browser, archive);
-  const page = await context.newPage();
+  const { context, close } = await openGuestDemo(browser, archive);
   let backend: string | null = null;
+  let captureCompleted = false;
   try {
+    const page = await context.newPage();
     await navigateGuestDemo(page, url, archive);
     const workspace = page.getByTestId('project-scene-workspace');
     const canvas = workspace.locator('canvas[data-graphics-context]').first();
@@ -50,11 +51,12 @@ test('capture Project 21 Soccer Run + Kick', async ({ browser }) => {
     } finally {
       await page.screencast.stop();
     }
+    captureCompleted = true;
   } catch (error) {
-    await page.screenshot({ path: join(directory, 'failure.png'), timeout: 5_000 }).catch(() => {});
+    await context.pages()[0]?.screenshot({ path: join(directory, 'failure.png'), timeout: 5_000 }).catch(() => {});
     throw error;
   } finally {
-    await context.close();
+    await close({ keepArchive: captureCompleted });
   }
 
   const movie = await exportCapture(directory);

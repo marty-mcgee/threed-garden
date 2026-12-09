@@ -69,6 +69,7 @@ jobs:
         run: sudo apt-get install --yes --no-install-recommends ffmpeg
 
       - name: Verify the recording exports
+        id: capture
         shell: bash
         run: |
           shopt -s nullglob
@@ -87,12 +88,16 @@ jobs:
               exit 1
             fi
           done
+          printf 'directory=%s\n' "$capture_dir" >> "$GITHUB_OUTPUT"
 
       - name: Upload fixture captures
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: playwright-smoke
-          path: test-results/playwright/
-          if-no-files-found: ignore
+          path: |
+            ${{ steps.capture.outputs.directory }}/02-scene.png
+            ${{ steps.capture.outputs.directory }}/capture.webm
+            ${{ steps.capture.outputs.directory }}/demo.mp4
+            ${{ steps.capture.outputs.directory }}/poster.webp
+          if-no-files-found: error
           retention-days: 7

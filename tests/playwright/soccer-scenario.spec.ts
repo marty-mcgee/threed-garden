@@ -45,7 +45,7 @@ for (const { name, summary, rows, success } of cases) {
 }
 
 test('guest demo context blocks mutation requests', async ({ browser }) => {
-  const context = await openGuestDemo(browser);
+  const { context, close } = await openGuestDemo(browser);
   try {
     const page = await context.newPage();
     const origin = 'http://playwright-fixture.invalid';
@@ -57,6 +57,6 @@ test('guest demo context blocks mutation requests', async ({ browser }) => {
     await page.evaluate(() => fetch('/mutation', { method: 'POST' }).catch(() => undefined));
     expect((await blocked).failure()?.errorText).toMatch(/^net::ERR_BLOCKED_BY_CLIENT(?:\.Inspector)?$/);
   } finally {
-    await context.close();
+    await close();
   }
 });
