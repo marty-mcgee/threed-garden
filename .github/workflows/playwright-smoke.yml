@@ -10,6 +10,8 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'playwright.config.ts'
+      - 'src/libraries/scripts/capture-media.ts'
+      - 'src/libraries/scripts/convert-capture.ts'
       - 'tests/playwright/**'
   push:
     branches: [main]
@@ -19,6 +21,8 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'playwright.config.ts'
+      - 'src/libraries/scripts/capture-media.ts'
+      - 'src/libraries/scripts/convert-capture.ts'
       - 'tests/playwright/**'
 
 permissions:
@@ -60,6 +64,29 @@ jobs:
 
       - name: Run the server-free smoke test
         run: npm run test:browser
+
+      - name: Install FFmpeg and FFprobe
+        run: sudo apt-get install --yes --no-install-recommends ffmpeg
+
+      - name: Verify the recording exports
+        shell: bash
+        run: |
+          shopt -s nullglob
+          recordings=(test-results/playwright/*/capture.webm)
+          if [[ ${#recordings[@]} -ne 1 ]]; then
+            echo 'Expected exactly one recorded smoke fixture.' >&2
+            exit 1
+          fi
+          capture_dir=$(dirname -- "${recordings[0]}")
+          npm run capture:convert -- "$capture_dir"
+          for output in demo.mp4 poster.webp; do
+            dimensions=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height \
+              -of csv=p=0:s=x "$capture_dir/$output")
+            if [[ $dimensions != 640x360 ]]; then
+              echo "Expected $output to be 640x360, got $dimensions." >&2
+              exit 1
+            fi
+          done
 
       - name: Upload fixture captures
         if: ${{ !cancelled() }}

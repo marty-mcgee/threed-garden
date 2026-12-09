@@ -25,16 +25,25 @@ export async function exportCapture(path: string) {
       '-i', '02-scene.png', '-frames:v', '1', '-c:v', 'libwebp', '-quality', '88', poster,
     ], options);
 
-    const { stdout } = await execute(ffprobe, [
+    const { stdout: movieInfo } = await execute(ffprobe, [
       '-v', 'error', '-select_streams', 'v:0', '-show_entries',
       'stream=codec_name,width,height:format=duration', '-of', 'json', movie,
     ], options);
-    const probe = JSON.parse(stdout);
+    const probe = JSON.parse(movieInfo);
     const stream = probe.streams?.[0];
     const seconds = Number(probe.format?.duration);
     if (stream?.codec_name !== 'h264' || !(stream.width > 0 && stream.height > 0)
       || !Number.isFinite(seconds) || seconds <= 0) {
       throw new Error('FFprobe did not confirm a valid H.264 video.');
+    }
+
+    const { stdout: posterInfo } = await execute(ffprobe, [
+      '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+      'stream=codec_name,width,height', '-of', 'json', poster,
+    ], options);
+    const posterStream = JSON.parse(posterInfo).streams?.[0];
+    if (posterStream?.codec_name !== 'webp' || !(posterStream.width > 0 && posterStream.height > 0)) {
+      throw new Error('FFprobe did not confirm a valid WebP poster.');
     }
 
     await rename(movie, join(directory, 'demo.mp4'));

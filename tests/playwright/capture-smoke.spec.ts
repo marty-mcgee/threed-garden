@@ -8,7 +8,7 @@ test('records a browser interaction and saves a still', async ({ page }, testInf
   const fixture = testInfo.outputPath('fixture.html');
   await writeFile(fixture, '<button onclick="this.textContent = \'Scene\'">Design</button>', 'utf8');
   await page.goto(pathToFileURL(fixture).href);
-  const still = testInfo.outputPath('scene.png');
+  const still = testInfo.outputPath('02-scene.png');
   const video = testInfo.outputPath('capture.webm');
 
   await page.screencast.start({ path: video, size: { width: 640, height: 360 } });

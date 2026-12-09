@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.43.0 - ThreeD Platform Updates and Drizzle Bootstrap](docs/releases/v0.43.0.md) is ready for the manual release after isolated TypeScript, nine focused tasks, all 116 CI tasks, a fresh 185-page build, input parity, and the final clean install. GitHub and the live App still report v0.42.12 in Production.
+[v0.43.1 - ThreeD Playwright Demo Capture and Export](docs/releases/v0.43.1.md) is the candidate. It adds local Project 20 video capture, an MP4 and WebP exporter, and a server-free GitHub Actions smoke test that verifies both exports.
+
+Marty confirmed [v0.43.0 - ThreeD Platform Updates and Drizzle Bootstrap](docs/releases/v0.43.0.md) in Production. GitHub verified the successful deployment at `1c6a4404` and the published `v0.43.0` release on December 9, 2026.
 
 New developer databases can use `npm run db:bootstrap` from the current Drizzle declarations. The command requires an explicit empty development database URL and installs Album cleanup triggers in the same transaction. The in-memory PostgreSQL check covers all 102 tables, marker-group placement integrity, 23 Album cleanup triggers, and rejection of existing database objects. The [fresh setup instructions](docs/developers/LOCAL_DEVELOPMENT.md#fresh-developer-database) document separate first-admin and starter-data steps. The isolated clean install, TypeScript, all 116 offline CI tasks, and the production build passed. Native Drizzle-generated SQL also applied to empty in-memory PostgreSQL with 192 foreign keys and 37 enums. Existing databases retain their upgrade history and were not changed.
 

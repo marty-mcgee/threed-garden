@@ -70,9 +70,11 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-GitHub Actions runs the same smoke test on Ubuntu when a pull request to `main` or a push to `main` changes Playwright tests, configuration, or dependency inputs. You can also launch **Playwright smoke** from the Actions tab. Its `playwright-smoke` artifact contains the fixture PNG and WebM and is kept for seven days. [Workflow](../../.github/workflows/playwright-smoke.yml)
+GitHub Actions runs the smoke test on Ubuntu when a pull request to `main` or a push to `main` changes Playwright tests, configuration, conversion scripts, or dependency inputs. You can also launch **Playwright smoke** from the Actions tab. The workflow exports the fixture through `capture:convert` and checks that both the H.264 MP4 and WebP poster retain the 640 × 360 capture size. The `playwright-smoke` artifact contains the source PNG and WebM and the converted MP4 and WebP on a successful run. GitHub keeps the artifact for seven days. [Workflow](../../.github/workflows/playwright-smoke.yml)
 
 Install FFmpeg and FFprobe for export. The converter uses executables on `PATH` or accepts absolute executable paths through `THREED_FFMPEG_PATH` and `THREED_FFPROBE_PATH`. The FFmpeg build must support H.264 via `libx264` and WebP via `libwebp`. Playwright uses its own separately installed recording helper.
+
+To verify export locally, run `npm run capture:convert -- "<folder>"` after the smoke test. Use the folder under `test-results/playwright/` that contains `capture.webm` and `02-scene.png`. The exporter verifies both files before saving `demo.mp4` and `poster.webp`.
 
 With the local App already running, capture the public Project 20 walkthrough:
 
