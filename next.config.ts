@@ -1,15 +1,16 @@
 import type { NextConfig } from "next";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 
-const nextConfig: NextConfig = {
+const nextConfig = (phase: string): NextConfig => ({
   /* config options here */
   agentRules: false,
   reactCompiler: true,
   reactStrictMode: false,
   // Resolve saved App meta tags into the initial document head for every client.
   htmlLimitedBots: /.*/,
-  // Ensure you're using the App Router
   experimental: {
-    // Any experimental features you're using
+    // Use in-process worker communication during builds when supported by Node.
+    ...(phase === PHASE_PRODUCTION_BUILD && { turbopackPluginRuntimeStrategy: "workerThreads" }),
   },
   images: {
     remotePatterns: [
@@ -48,6 +49,6 @@ const nextConfig: NextConfig = {
   //     },
   //   ];
   // }
-};
+});
 
 export default nextConfig;

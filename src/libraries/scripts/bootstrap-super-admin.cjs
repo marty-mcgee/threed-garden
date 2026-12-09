@@ -57,9 +57,9 @@ async function main() {
     client = new Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 10000, statement_timeout: 15000 });
     await client.connect();
     const result = await bootstrap(client, args.userId, args.apply);
-    console.log(result.applied ? 'First Super Admin assigned and audited.' : 'User is eligible. No changes made. Apply the audit compatibility SQL before rerunning with --apply.');
+    console.log(result.applied ? 'First Super Admin assigned and audited.' : 'User is eligible. No changes made. Confirm the database uses the current role audit schema before rerunning with --apply.');
   } catch (error) {
-    console.error(error instanceof BootstrapError ? error.message : 'Bootstrap failed. No completed promotion is confirmed. Verify database access and the audit compatibility SQL; inspect the account before retrying.');
+    console.error(error instanceof BootstrapError ? error.message : 'Bootstrap failed. No completed promotion is confirmed. Verify database access and the current role audit schema, then inspect the account before retrying.');
     process.exitCode = 1;
   } finally {
     if (client) await client.end();

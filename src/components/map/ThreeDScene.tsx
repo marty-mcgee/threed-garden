@@ -38,6 +38,7 @@ import { SceneHoverTitleContext } from '@/components/threed/shared/SceneHoverTit
 import { useOptionalSceneTransform } from '@/components/threed/transform/SceneTransformWorkspace';
 import { SceneTransformGizmo } from '@/components/threed/transform/SceneTransformGizmo';
 import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import { SensorOccupancySync } from '@/components/threed/shared/SensorOccupancySync';
 import { SoccerBallCenterReader } from '@/components/threed/shared/useKickBallCollider';
 import type { SoccerBallCenterSource } from '@/libraries/services/threed/physics/soccer-kick-core';
@@ -56,6 +57,7 @@ import {
   useState,
   useEffect,
   useLayoutEffect,
+  useId,
   useMemo,
   useCallback,
   memo,
@@ -2367,6 +2369,11 @@ export function ThreeDScene({
   }, [environmentControlsCloseRequest]);
   const [environmentControlsHost, setEnvironmentControlsHost] = useState<HTMLElement | null>(null);
   const [showGizmoCube, setShowGizmoCube] = useState(false);
+  const graphicsBackendSwitchId = useId();
+  const [showGraphicsBackend, setShowGraphicsBackend] = useState(initialViewState?.showGraphicsBackend ?? false);
+  useEffect(() => {
+    setShowGraphicsBackend(initialViewState?.showGraphicsBackend ?? false);
+  }, [projectId, initialViewState?.showGraphicsBackend]);
   const [controlsReady, setControlsReady] = useState(false);
   const [selectedDetails, setSelectedDetails] = useState<any>(null);
   const [placementPreviewPosition, setPlacementPreviewPosition] = useState<{
@@ -3205,6 +3212,7 @@ export function ThreeDScene({
         designTransparency,
         designTransparencyValue,
         showGizmo: showGizmoCube,
+        showGraphicsBackend,
         showControls,
         physicsDebug,
         ...(projectId ? { sensorState: { version: 1 as const, projectId,
@@ -3228,7 +3236,7 @@ export function ThreeDScene({
       };
     });
     return () => onViewStateProviderChange(null);
-  }, [visualSettings, sunlight, extraGround, groundMap, activeLayers, activeScenario, autoRotate, availableLayers, controlsReady, envPreset, onViewStateProviderChange, physicsDebug, projectId, scenarioInstructionVisible, showControls, showGizmoCube, showGrid, showSensors, showSimulations, designTransparency, designTransparencyValue, viewPresets]);
+  }, [visualSettings, sunlight, extraGround, groundMap, activeLayers, activeScenario, autoRotate, availableLayers, controlsReady, envPreset, onViewStateProviderChange, physicsDebug, projectId, scenarioInstructionVisible, showControls, showGizmoCube, showGraphicsBackend, showGrid, showSensors, showSimulations, designTransparency, designTransparencyValue, viewPresets]);
 
   useEffect(() => {
     if (!controlsReady || !controlsRef.current) return;
@@ -3653,6 +3661,15 @@ export function ThreeDScene({
               </label>
     </section>
     <section className="space-y-2"><h3 className="font-semibold">Scene appearance</h3>
+      <div className="flex items-center gap-2">
+        <Switch
+          id={graphicsBackendSwitchId}
+          checked={showGraphicsBackend}
+          onCheckedChange={setShowGraphicsBackend}
+          disabled={!canEditProject}
+        />
+        <label htmlFor={graphicsBackendSwitchId}>Show Graphics Backend Label</label>
+      </div>
       {(Object.keys(sceneVisualControls) as (keyof SceneVisualSettings)[]).map(key => {
         const control = sceneVisualControls[key];
         return <label key={key} className="block">{control.label} {visualValue(key)}
@@ -3944,7 +3961,7 @@ export function ThreeDScene({
         </div>
       ) : (
       <div
-        className={`h-full w-full transition-opacity duration-700 ease-out ${sceneProductionStarted ? 'opacity-100' : 'opacity-0'}`}
+        className={`relative h-full w-full transition-opacity duration-700 ease-out ${sceneProductionStarted ? 'opacity-100' : 'opacity-0'}`}
         aria-hidden={!sceneProductionStarted}
         onTransitionEnd={(event) => {
           if (
@@ -3957,6 +3974,7 @@ export function ThreeDScene({
         }}
       >
       <Canvas
+        showGraphicsBackend={showGraphicsBackend}
         onWheel={() => {
           if (cameraMode === 'follow') {
             onCameraModeChange?.('stationary');

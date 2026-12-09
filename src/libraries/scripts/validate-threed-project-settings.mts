@@ -167,6 +167,13 @@ for (const visible of [false, true]) {
  assert.equal(parseThreeDProjectViewState(JSON.parse(JSON.stringify(input))).threeD?.showSimulations, visible);
 }
 assert.equal(parseThreeDProjectViewState(saved).threeD?.showSimulations, undefined);
+
+for (const visible of [false, true]) {
+ const input = { ...saved, threeD: { ...saved.threeD, showGraphicsBackend: visible } };
+ assert.equal(parseThreeDProjectViewState(JSON.parse(JSON.stringify(input))).threeD?.showGraphicsBackend, visible);
+}
+assert.equal(parseThreeDProjectViewState(saved).threeD?.showGraphicsBackend, undefined);
+assert.throws(() => parseThreeDProjectViewState({ ...saved, threeD: { ...saved.threeD, showGraphicsBackend: 'false' } }));
 assert.throws(() => parseThreeDProjectViewState({...saved, threeD: {...saved.threeD, showSimulations: 'false'}}));
 
 assert.equal(parseThreeDProjectViewState(saved).threeD?.designTransparencyValue, undefined, 'Older Project snapshots can omit the percentage.');

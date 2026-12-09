@@ -9,9 +9,23 @@ npm ci
 npm run dev
 ```
 
-`npm start` is a shortcut for the same development server. `npm run build` creates a production build and `npm run next:start` serves it.
+`npm start` is a shortcut for the same development server. `npm run build` creates a production build and exits. Run `npm run next:start` to serve it. Production builds use Turbopack worker threads on supported Node versions to avoid opening loopback TCP ports for compiler workers. Next.js falls back to child processes on Node versions affected by its worker-thread teardown warning.
 
 Open `http://localhost:4444`. Create an untracked `.env.local` in the project root and populate it with your own development values and never commit it.
+
+## Fresh developer database
+
+Create an empty PostgreSQL database or an isolated Neon development branch with an empty `public` schema. Install dependencies with `npm ci`, then supply that database URL explicitly as the process variable `THREED_BOOTSTRAP_DATABASE_URL` and run:
+
+```bash
+npm run db:bootstrap
+```
+
+Bootstrap generates and applies the current Drizzle schema in one transaction, including the Album association cleanup triggers. It uses the explicit bootstrap URL and refuses a populated `public` schema. This is the setup path for a new database. The SQL under `docs/developers/sql/` documents targeted upgrades to existing databases.
+
+Set the App's `DATABASE_URL` to your development database in `.env.local`. After creating your first User, follow [First Super Admin bootstrap](SUPER_ADMIN_BOOTSTRAP.md) for the audited promotion. Starter data is optional. See the [Learn starter guides](THREED_LEARN.md#guide-setup), Multimedia and Traffic imports below for their separate commands.
+
+`npm run validate -- drizzle-workflow` exercises the same bootstrap in in-memory PostgreSQL without development credentials.
 
 ## Database schema commands
 
@@ -31,6 +45,8 @@ Both use the installed Drizzle Kit CLI and the central `src/libraries/schema/ind
 `npm run db:studio` explicitly selects the same live configuration as `db:push`. Moving the configurations under `src/libraries/drizzle/` does not change the root-relative schema, generated-output or environment-file paths. Studio connects to the configured database and is not an offline validation command.
 
 Before a push, verify the intended Neon project, branch and database behind `DATABASE_URL`, then review every proposed statement. The User confirmed that this checkout and Vercel Production use the same Neon `DATABASE_URL`; a local `db:push` therefore changes the live database. Verify the actual connection before accepting any proposal. The seed script's `--confirm-development` flag does not establish branch isolation. For v0.22.4, [the release handoff](../releases/v0.22.4.md) records the shared-database comparison. The Scenario table already exists; the broader Drizzle proposal remains unaccepted. Apply schema changes only when that specific change and target have been authorized.
+
+Older databases may have `idx_project_threed_markers_typed_runtime` as a standalone unique index. The current schema declares a unique constraint with that same name so PostgreSQL can create the group placement foreign key during bootstrap. For an existing database upgrade, review attaching the existing index with `ALTER TABLE public.project_threed_markers ADD CONSTRAINT idx_project_threed_markers_typed_runtime UNIQUE USING INDEX idx_project_threed_markers_typed_runtime` before approving any push that proposes changing it. The attachment preserves the index used by the existing foreign key.
 
 Subsequent evidence, October 5: the Developer supplied successful v0.22.27 and v0.22.28 native pushes. The earlier unaccepted-proposal status above is historical. The pushes included Results/Assembly schema creation, Scenario-link removal and other App-schema reconciliation. See the [v0.22.28 handoff](../plans/v0.22.28-release-handoff.md) for exact evidence and limits. Generation remains a local snapshot comparison; push remains a whole-App live comparison. The agent did not execute or independently inspect those live pushes.
 

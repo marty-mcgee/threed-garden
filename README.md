@@ -498,6 +498,8 @@ ThreeD is actively developed. Use the [current context](CONTEXT.md) for acceptan
 
 Use **Node.js 24** and **npm 11.6.2**, matching [.nvmrc](.nvmrc) and [package.json](package.json). Create an untracked `.env.local` with your development database and authentication settings, including `DATABASE_URL` and `NEXTAUTH_SECRET`. [Local development](docs/developers/LOCAL_DEVELOPMENT.md)
 
+For a new database, install the dependencies and run the [fresh Drizzle bootstrap](docs/developers/LOCAL_DEVELOPMENT.md#fresh-developer-database) before starting the App.
+
 ```bash
 npm install --global npm@11.6.2
 npm ci

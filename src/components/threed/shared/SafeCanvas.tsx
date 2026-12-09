@@ -2,7 +2,7 @@
 
 import { Canvas, useThree, type CanvasProps } from '@react-three/fiber/legacy';
 import { Canvas as GPUCanvas, useThree as useGPUThree, type CanvasProps as GPUCanvasProps } from '@react-three/fiber';
-import { Component, useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { Component, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { isRecursionFailure, renderFailsafe } from './render-failsafe';
 
 export function StoppedViewport() {
@@ -73,14 +73,24 @@ export function SafeCanvas({ children, ...props }: CanvasProps) {
   return <CanvasBoundary><Canvas {...props}><RenderGuard />{children}</Canvas></CanvasBoundary>;
 }
 
-function SceneRenderGuard() {
+type SceneGraphicsBackend = 'webgpu' | 'webgl2';
+
+function SceneRenderGuard({ onBackendChange }: {
+  onBackendChange: (backend: SceneGraphicsBackend | null) => void;
+}) {
   const renderer = useGPUThree(state => state.renderer);
   const setFrameloop = useGPUThree(state => state.setFrameloop);
   useEffect(() => {
     const canvas = renderer.domElement;
     const context = renderer.getContext();
-    const nativeGPU = context != null && context === canvas.getContext('webgpu');
-    canvas.dataset.graphicsContext = nativeGPU ? 'webgpu' : 'webgl2';
+    const backend = renderer.backend;
+    let activeBackend: SceneGraphicsBackend | null = null;
+    if (context != null) {
+      if ('isWebGPUBackend' in backend && backend.isWebGPUBackend === true) activeBackend = 'webgpu';
+      if ('isWebGLBackend' in backend && backend.isWebGLBackend === true) activeBackend = 'webgl2';
+    }
+    if (activeBackend) canvas.dataset.graphicsContext = activeBackend;
+    onBackendChange(activeBackend);
     const unregister = renderFailsafe.register(() => setFrameloop('never'));
     const onLost = (event: Event) => {
       event.preventDefault();
@@ -97,11 +107,25 @@ function SceneRenderGuard() {
       canvas.removeEventListener('webglcontextlost', onLost);
       renderer.onDeviceLost = previousDeviceLost;
       delete canvas.dataset.graphicsContext;
+      onBackendChange(null);
     };
-  }, [renderer, setFrameloop]);
+  }, [renderer, setFrameloop, onBackendChange]);
   return null;
 }
 
-export function SceneCanvas({ children, ...props }: GPUCanvasProps) {
-  return <CanvasBoundary><GPUCanvas {...props}><SceneRenderGuard />{children}</GPUCanvas></CanvasBoundary>;
+export function SceneCanvas({ children, showGraphicsBackend = false, ...props }: GPUCanvasProps & {
+  showGraphicsBackend?: boolean;
+}) {
+  const [graphicsBackend, setGraphicsBackend] = useState<SceneGraphicsBackend | null>(null);
+  return (
+    <CanvasBoundary>
+      <GPUCanvas {...props}><SceneRenderGuard onBackendChange={setGraphicsBackend} />{children}</GPUCanvas>
+      {showGraphicsBackend && graphicsBackend && (
+        <div role="status" aria-label="Active 3D graphics backend"
+          className="pointer-events-none absolute bottom-3 left-3 z-10 rounded border border-white/15 bg-slate-950/75 px-2 py-1 text-xs text-white shadow-sm">
+          {graphicsBackend === 'webgpu' ? 'WebGPU' : 'WebGL 2 fallback'}
+        </div>
+      )}
+    </CanvasBoundary>
+  );
 }

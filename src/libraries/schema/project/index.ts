@@ -1,5 +1,5 @@
 // lib/schema/projects/index.ts
-import { pgTable, pgEnum, text, timestamp, boolean, jsonb, serial, index, uniqueIndex, integer, decimal, uuid, foreignKey, check } from 'drizzle-orm/pg-core';
+import { pgTable, pgEnum, text, timestamp, boolean, jsonb, serial, index, unique, uniqueIndex, integer, decimal, uuid, foreignKey, check } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
 // PROJECT OWNER
 import { user } from '../auth';
@@ -263,7 +263,7 @@ export const projectThreedMarkers = pgTable('project_threed_markers', {
     .on(table.userId, table.projectId),
   uniqueRuntimeMarker: uniqueIndex('idx_project_threed_markers_unique_runtime')
     .on(table.projectId, table.markerId),
-  typedRuntimeMarker: uniqueIndex('idx_project_threed_markers_typed_runtime')
+  typedRuntimeMarker: unique('idx_project_threed_markers_typed_runtime')
     .on(table.projectId, table.markerId, table.markerType),
 }));
 

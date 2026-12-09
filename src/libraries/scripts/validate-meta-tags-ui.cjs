@@ -94,7 +94,8 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  assert(text(facebookTree).includes('<meta property="fb:app_id" content="123456789012345" />'));
  const root=load('src/app/layout.tsx',{'next/headers':{headers:async()=>new Map([['x-threed-page-path','/learn']])},'./providers':{},'./globals.css':{},'./fonts':{},'@/components/layout/AppPageTitle':{},'react/jsx-runtime':{jsx:element,jsxs:element},'@/libraries/services/settings/meta-tags':{readMetaTags:async()=>{if(unavailable)throw Error('offline');return stored}},'@/libraries/config/meta-tags':contract},{console:{warn(){}}});
  assert.equal((await root.generateMetadata()).authors[0].name,'Developer');unavailable=true;assert.equal((await root.generateMetadata()).description,contract.defaultDescription);assert(!rootSource.includes('dangerouslySetInnerHTML'));
- const nextConfig = load('next.config.ts', {}).default;
+ const { PHASE_PRODUCTION_BUILD } = require('next/constants');
+ const nextConfig = load('next.config.ts', {}).default(PHASE_PRODUCTION_BUILD);
  const proxy = load('src/proxy.ts', { 'next/server': { NextResponse: { next: value => value } } }, { Headers });
  const forwarded = proxy.proxy({ headers: new Headers({ 'x-threed-page-path': '//attacker.test', host: 'attacker.test' }), nextUrl: { pathname: '/learn' } });
  assert.equal(forwarded.request.headers.get('x-threed-page-path'), '/learn');

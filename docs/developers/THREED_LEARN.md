@@ -4,6 +4,8 @@ Learn is a top-level App Module with one shared collection of Markdown guides. A
 
 ## Database setup and starter records
 
+The [fresh Drizzle bootstrap](LOCAL_DEVELOPMENT.md#fresh-developer-database) includes the current Learn schema. The SQL linked below records upgrades for existing installations. Import the starter Guides separately if you want sample content.
+
 ### Categories schema
 
 `learn_categories` is Learn's shared taxonomy table. It has a name, unique slug, optional description, sort order, Active flag, revision UUID, timestamps and creator/editor attribution. Like Model Categories, it has an indexed `parent_id` that references a category in the same table. A missing parent makes the category top-level. PostgreSQL rejects a missing referenced parent, direct self-parenting and deletion of a category with children. The Learn Category service serializes hierarchy writes and checks ancestry to reject indirect cycles.
@@ -28,7 +30,7 @@ In **Add Guide** or **Edit Guide**, the **Categories** field supports multiple o
 
 ### Guide visibility schema
 
-Apply the [Guide Public column migration](sql/learn-guides-is-public.sql) after the original Guide table prerequisite. It adds `learn_guides.is_public` with a default of true so existing Guides and starter imports keep their Active and Published behavior. The Guide editor persists **Public** with the other Guide settings. Category assignments are independent of public access.
+On an older installation, the [Guide Public column migration](sql/learn-guides-is-public.sql) requires the original Guide table. It adds `learn_guides.is_public` with a default of true so existing Guides and starter imports keep their Active and Published behavior. The Guide editor persists **Public** with the other Guide settings. Category assignments are independent of public access.
 
 **Application and browser behavior confirmed by the Developer on November 19, 2026.** The SQL ran successfully in the Neon Console SQL Editor. The Developer verified sorting by Categories and confirmed that switching Public off hid the Guide from public Learn while Published stayed on. The target branch was not independently checked.
 
@@ -46,7 +48,7 @@ While the ownership migration is pending, the library and individual Guide reads
 
 On December 4, 2026, the shared App database returned PostgreSQL `42703` for the missing `learn_guides.user_id` column during insert planning. The approved ownership migration assigned all 18 existing Guides to their recorded creators. The Learn service then saved the Soccer walkthrough as active, unpublished, private Guide #19. Its owner-scoped reader returned the full saved Markdown and the guest API returned 404. The migration is complete on this database. [v0.41.3 release record](../releases/v0.41.3.md)
 
-1. Review and manually apply [learn-guides.sql](sql/learn-guides.sql) once, before using the new API. It creates only the Learn table, constraints and indexes. Do not use a full `db:push` or rerun earlier Users scripts. If the table already exists, inspect its actual definition before taking further schema action.
+1. Set up a [fresh developer database](LOCAL_DEVELOPMENT.md#fresh-developer-database), or verify an existing database has the current Learn tables and ownership column before importing.
 2. Install the declared dependencies with Node 24 and npm 11.6.2 using `npm ci`. The Developer controls the running App and any server restart.
 3. Sign in as an active Super Admin and open **Admin > Learn > All Guides** (`/admin/learn`). Choose **Import Starter Guides** and confirm the import.
 4. The action inserts the fourteen existing ThreeD Learn guides as actual `learn_guides` rows, with Markdown content, stable slugs, Sort Order, Active, Published and Public enabled, timestamps and actor attribution. It reports how many were imported or skipped. Existing slugs are skipped without changing their content or publication state, so repeating an import is safe for edited guides.

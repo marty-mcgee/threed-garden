@@ -41,7 +41,7 @@ for (const name of ['ThreeDScene', 'ThreeDDesign']) {
     newPresetName: 'Field', activeLayers: new Set(['models', 'designs']), availableLayers: ['models', 'designs'],
     projectId: 15, sensorCounterStateRef: { current: { counts: {}, occupied: [] } },
     envPreset: 'sunset', sunlight: {}, visualSettings: {}, extraGround: {}, groundMap: {}, autoRotate: false,
-    showGrid: false, showSimulations: true, designTransparency: false, designTransparencyValue: 37, showGizmoCube: true, showControls: false,
+    showGrid: false, showSimulations: true, designTransparency: false, designTransparencyValue: 37, showGizmoCube: true, showGraphicsBackend: false, showControls: false,
     physicsDebug: false, activeScenario: null, scenarioInstructionVisible: false, showSensors: false,
     setViewPresets(value) { context.pendingRender = value; },
     setDesignTransparencyValue(value) { context.designTransparencyValue = value; },
@@ -63,6 +63,8 @@ for (const name of ['ThreeDScene', 'ThreeDDesign']) {
   assert.equal(saved.viewPresets[0].name, 'Field');
   assert.deepEqual(saved.viewPresets[0].layers, ['models', 'designs']);
   if (name === 'ThreeDScene') {
+    assert.equal(saved.showGraphicsBackend, false, 'Project Save captures a hidden graphics backend label.');
+    assert.match(providerDeps, /\bshowGraphicsBackend\b/, 'The Save provider tracks graphics backend label visibility.');
     assert.equal(saved.designTransparencyValue, 37, 'The slider value is captured even while transparency is off.');
     assert.match(providerDeps, /\bdesignTransparencyValue\b/, 'Changing only the percentage refreshes the Save provider.');
     assert.match(restoreTransparencyDeps, /\bprojectId\b/, 'Project changes restore the percentage even if the saved value is identical.');

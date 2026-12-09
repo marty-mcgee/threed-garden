@@ -147,7 +147,7 @@ const capture = vm.runInNewContext(ts.transpileModule(`const capture = ${provide
   { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, {
   controlsRef: { current: null }, activeLayers: new Set(['models']), availableLayers: ['models'], envPreset: 'default-daylight',
   sunlight: undefined, visualSettings: {}, extraGround: undefined, groundMap: undefined, autoRotate: false,
-  showGrid: false, showSimulations: false, designTransparency: true, designTransparencyValue: 37, showGizmoCube: true, showControls: false, physicsDebug: false,
+  showGrid: false, showSimulations: false, designTransparency: true, designTransparencyValue: 37, showGizmoCube: true, showGraphicsBackend: false, showControls: false, physicsDebug: false,
   projectId: 15, sensorCounterStateRef: sensorRef, activeScenario: null,
   scenarioInstructionVisible: false, showSensors: true, viewPresetsRef: { current: [] },
 });

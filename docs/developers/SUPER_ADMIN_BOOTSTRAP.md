@@ -1,17 +1,17 @@
 # First Super Admin bootstrap
 
-The existing Users Module distinguishes Admin (owned content through user_id) from Super Admin (installation-wide settings and User roles). Global permissions now require a current active, non-deleted super_admin account. JWT role values do not grant access. Other content authorization remains unchanged; Super Admin does not implicitly bypass private-content ownership.
+The existing Users Module distinguishes Admin (owned content through user_id) from Super Admin (installation-wide settings and User roles). The Users Module requires a current active, non-deleted super_admin account. JWT role values do not grant access. Other content authorization remains unchanged; Super Admin does not implicitly bypass private-content ownership.
 
 Developer confirmed the audit SQL and first-Super-Admin bootstrap succeeded on October 27, 2026. Do not rerun bootstrap on that initialized database. The instructions below apply to another installation or database. Browser permission checks remain separate.
 
 ## Manual activation order
 
-1. Review and manually run [audit compatibility SQL](sql/user-role-audit-super-admin.sql). The original user-role-audit-create.sql has already been applied to the Developer database; do not rerun it. A fresh installation needs the original CREATE followed by the compatibility ALTER.
-2. Before using the Users CRUD code, manually apply [User soft-delete SQL](sql/user-soft-delete.sql). Existing accounts are backfilled with is_deleted = false; App creation supplies that value explicitly, with no database default. Use this updated code for role management; do not permit older role-management code to write during the transition. The updated interface denies global management until a Super Admin exists.
+1. For a new database, run the [fresh Drizzle bootstrap](LOCAL_DEVELOPMENT.md#fresh-developer-database). It creates the Users and role audit tables. On an older installation, check the [audit upgrade](sql/user-role-audit-super-admin.sql) and [User soft-delete upgrade](sql/user-soft-delete.sql) against the existing schema before promoting anyone.
+2. Start the App against the intended database and create your User through the sign-up form.
 3. Identify your existing active account by its immutable User ID. If needed, run a manual read-only query in your database console: SELECT id, email, role, is_active, is_deleted FROM public."user" WHERE email = 'YOUR_ACCOUNT_EMAIL';. Confirm exactly the intended account. The command never creates an account or chooses the first registrant.
 4. From the repository root, run the eligibility check below. It connects to the configured database but makes no writes.
-5. After confirming the target/database and SQL prerequisite, run with --apply. This is a live database write performed by the installing developer.
-6. Reload App Settings and Admin > Users. Confirm Super Admin controls work and ordinary Admin accounts cannot access User records or change global styling.
+5. After confirming the database target and schema prerequisites, run with --apply. This is a live database write performed by the installing developer.
+6. Reload App Settings and Admin > Users. Confirm Super Admin controls work and ordinary Admin accounts cannot access User records.
 
 Read-only eligibility check:
 
@@ -33,13 +33,13 @@ Once initialized, an active Super Admin can appoint another through Admin > User
 
 ## Ordinary Admin follow-up
 
-New-account defaults belong to App code: the Auth adapter explicitly assigns admin at creation and overrides provider-supplied roles. Existing database defaults are not changed. The signup form now creates an ordinary Admin through /api/auth/register, then signs in through the credentials provider. The registration service and adapter both use the same App default; neither accepts a privileged signup role.
+Public signup and the Auth adapter create accounts with the User role. A Super Admin can grant the Admin role through the audited role editor.
 
 For an existing legacy User, use Admin > Users > Edit > Role: Admin > Save Changes. This uses the audited role editor. The proposed SQL migration was withdrawn; do not use SQL to set the App default or rerun bootstrap.
 
 ## Users CRUD and deletion
 
-Super Admins can use Add New User to create a credentials account with name, email and an initial password. The shared registration service assigns Admin, active and not-deleted in App code. NextAuth remains the authentication/session owner. Creation never signs the acting Super Admin into the new account. There is no invitation email or password-reset workflow in this change.
+Super Admins can use Add New User to create a credentials account with name, email and an initial password. The shared registration service creates an active account with the User role. NextAuth remains the authentication/session owner. Creation never signs the acting Super Admin into the new account. There is no invitation email or password-reset workflow in this change.
 
 Edit User saves name, normalized email and role with a revision check. Role changes retain their existing atomic audit entry; profile edits and deletion do not add a new general-purpose audit schema. Changing email clears email verification. Deleted-account email addresses stay reserved.
 
@@ -47,4 +47,4 @@ Delete User requires the exact saved email and sets user.is_deleted = true. It n
 
 NextAuth checks is_deleted on credentials login and every JWT/session resolution. Missing or deleted accounts receive no authenticated session, including when the flag was changed in an external SQL editor. Existing in-flight requests are not retroactively cancelled and already-rendered data is not remotely erased; the next session check denies access. A deleted User has the same access to public pages as any anonymous visitor. Global Settings and Users mutations also recheck the deletion flag transactionally. The adapter physical-delete method is blocked.
 
-Apply the column SQL before this code: a missing field fails closed and prevents authentication. Retain the field and flags on rollback; reverting to code that ignores them would reopen access. No production DB operation or live signup/deletion test is performed by the agent.
+Authentication requires the `is_deleted` column. On an older installation, verify the column before updating the App and retain its values during rollback.

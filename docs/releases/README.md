@@ -8,6 +8,8 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 ## Release records
 
+- [v0.43.0 - ThreeD Platform Updates and Drizzle Bootstrap](v0.43.0.md)
+
 - [v0.42.12 - ThreeD Subscriber Catalog](v0.42.12.md)
 
 - [v0.42.11 - ThreeD Project Setup and Access](v0.42.11.md)

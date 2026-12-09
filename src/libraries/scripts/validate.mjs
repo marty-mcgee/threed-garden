@@ -80,6 +80,7 @@ const tasks = {
   'threed-home-design-browser': [node('validate-threed-home-design-browser.cjs')],
   'drizzle-workflow': [
     node('validate-drizzle-workflow.cjs'),
+    ['node', '--import', 'tsx', `${scripts}/validate-fresh-database.mts`],
     node('validate-schema-reproduction.cjs'),
   ],
   'threed-browser-fbx-textures': [

@@ -93,6 +93,7 @@ export interface ProjectThreeDViewState {
   autoRotate: boolean;
   showGrid: boolean;
   showGizmo: boolean;
+  showGraphicsBackend?: boolean;
   showControls?: boolean;
   showSimulations?: boolean;
   designTransparency?: boolean;
@@ -492,6 +493,7 @@ export function parseThreeDProjectViewState(value: unknown): ThreeDProjectViewSt
       autoRotate: boolean(threeD.autoRotate),
       showGrid: boolean(threeD.showGrid),
       showGizmo: boolean(threeD.showGizmo),
+      ...(threeD.showGraphicsBackend === undefined ? {} : { showGraphicsBackend: boolean(threeD.showGraphicsBackend) }),
       ...(threeD.designTransparency === undefined ? {} : { designTransparency: boolean(threeD.designTransparency) }),
       ...(transparency === undefined ? {} : { designTransparencyValue: finite(transparency, 0, 100) }),
       ...(threeD.showSimulations === undefined ? {} : { showSimulations: boolean(threeD.showSimulations) }),

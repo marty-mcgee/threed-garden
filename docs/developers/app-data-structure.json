@@ -1,8 +1,8 @@
 {
   "generatedAt": "2026-12-08",
   "branch": "main",
-  "head": "a68aa9d27415ef67be1ba698009b6726550a8da3",
-  "version": "0.42.12",
+  "head": "03e9f2b6c2ab9255c603c4c0b86f01d136dcf543",
+  "version": "0.43.0",
   "summary": {
     "tables": 102,
     "columns": 1338,
@@ -4222,20 +4222,19 @@
           ],
           "unique": true,
           "where": null
-        },
+        }
+      ],
+      "checks": [],
+      "uniqueConstraints": [
         {
           "name": "idx_project_threed_markers_typed_runtime",
           "columns": [
             "project_id",
             "marker_id",
             "marker_type"
-          ],
-          "unique": true,
-          "where": null
+          ]
         }
       ],
-      "checks": [],
-      "uniqueConstraints": [],
       "primaryKey": [
         "id"
       ],
@@ -25585,7 +25584,7 @@
     "src/libraries/schema/index.ts": "68a1a17d6221f62f6721326c37cd7ec84c22c6a07936fdd0c085b5d0d04dd97f",
     "src/libraries/schema/learn/index.ts": "dd533b5333f11d489963527b0cfd391caefad9c222028df3ece8c4824cce41b8",
     "src/libraries/schema/multimedia/index.ts": "32dc00a422eea666255bc08c0401c7b659659c3383ba16af447f44b2565b3b9d",
-    "src/libraries/schema/project/index.ts": "1e4f5baa2199d7f005304056b1c0f2b115a38c39af71393f5e721b504a274348",
+    "src/libraries/schema/project/index.ts": "da8499cebb6dd0e3a55b5a38da8f42221fb9b9c64a1b698e6791d25d4edb03b6",
     "src/libraries/schema/settings/index.ts": "36c9ce83d70c4517b44952899574a47c68798551b3c1a63992819e89063ced55",
     "src/libraries/schema/threed/album-associations.ts": "f1dfc1d4701a484c1d0b8cd8582768aa61b9585b19a6d3c693ab9c2cc619dff8",
     "src/libraries/schema/threed/groups.ts": "c74c0789eb35c6d2894b5d935d84680b75d50549bc785515afbca6bb46e505f7",
