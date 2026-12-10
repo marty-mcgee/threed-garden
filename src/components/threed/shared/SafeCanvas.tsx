@@ -1,9 +1,10 @@
 'use client';
 
 import { Canvas, useThree, type CanvasProps } from '@react-three/fiber/legacy';
-import { Canvas as GPUCanvas, useThree as useGPUThree, type CanvasProps as GPUCanvasProps } from '@react-three/fiber';
-import { Component, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Canvas as GPUCanvas, useFrame as useGPUFrame, useThree as useGPUThree, type CanvasProps as GPUCanvasProps } from '@react-three/fiber';
+import { Component, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { isRecursionFailure, renderFailsafe } from './render-failsafe';
+import { SceneSurfaceViewport } from './SceneSurfaceViewport';
 
 export function StoppedViewport() {
   return <div role="alert" className="flex h-full min-h-32 w-full items-center justify-center bg-background/95 p-4 text-foreground">
@@ -75,11 +76,31 @@ export function SafeCanvas({ children, ...props }: CanvasProps) {
 
 type SceneGraphicsBackend = 'webgpu' | 'webgl2';
 
-function SceneRenderGuard({ onBackendChange }: {
+// Fiber's measurement hook also applies the scroll debounce to ResizeObserver.
+// Deliver the newly resized Scene frame promptly before the fade-in.
+const sceneCanvasResize = { debounce: 0 };
+
+function SceneRenderGuard({ onBackendChange, onFramePresented }: {
   onBackendChange: (backend: SceneGraphicsBackend | null) => void;
+  onFramePresented: (width: number, height: number) => void;
 }) {
   const renderer = useGPUThree(state => state.renderer);
   const setFrameloop = useGPUThree(state => state.setFrameloop);
+  const presentedSize = useRef<{ width: number; height: number } | null>(null);
+
+  // Keep the previous frame at its draw size while the workspace layout changes.
+  // Publish the new CSS dimensions after Fiber's render phase.
+  useGPUFrame(({ size }) => {
+    if (size.width <= 0 || size.height <= 0) return;
+    if (presentedSize.current?.width !== size.width || presentedSize.current.height !== size.height) {
+      const { style } = renderer.domElement;
+      style.setProperty('--threed-scene-frame-width', size.width + 'px');
+      style.setProperty('--threed-scene-frame-height', size.height + 'px');
+      presentedSize.current = { width: size.width, height: size.height };
+    }
+    onFramePresented(size.width, size.height);
+  }, { phase: 'finish' });
+
   useEffect(() => {
     const canvas = renderer.domElement;
     const context = renderer.getContext();
@@ -119,7 +140,14 @@ export function SceneCanvas({ children, showGraphicsBackend = false, ...props }:
   const [graphicsBackend, setGraphicsBackend] = useState<SceneGraphicsBackend | null>(null);
   return (
     <CanvasBoundary>
-      <GPUCanvas {...props}><SceneRenderGuard onBackendChange={setGraphicsBackend} />{children}</GPUCanvas>
+      <SceneSurfaceViewport>
+        {onFramePresented => (
+          <GPUCanvas resize={sceneCanvasResize} {...props} data-threed-scene-canvas="">
+            <SceneRenderGuard onBackendChange={setGraphicsBackend} onFramePresented={onFramePresented} />
+            {children}
+          </GPUCanvas>
+        )}
+      </SceneSurfaceViewport>
       {showGraphicsBackend && graphicsBackend && (
         <div role="status" aria-label="Active 3D graphics backend"
           className="pointer-events-none absolute bottom-3 left-3 z-10 rounded border border-white/15 bg-slate-950/75 px-2 py-1 text-xs text-white shadow-sm">

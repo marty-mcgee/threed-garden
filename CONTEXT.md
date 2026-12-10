@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.43.3 candidate](docs/releases/v0.43.3.md) fixes local Playwright export when the shell cannot find FFmpeg or FFprobe. Marty verified the fix on December 10, 2026. Production deployment is pending.
+[v0.43.4 candidate](docs/releases/v0.43.4.md) fades between Project Surface Modes and during Scene aspect-ratio changes. Marty accepted the transition on December 10, 2026. Production deployment is pending.
+
+[v0.43.3 checkpoint](docs/releases/v0.43.3.md) fixes local Playwright export when the shell cannot find FFmpeg or FFprobe. Marty verified the fix on December 10, 2026. Production deployment is pending.
 
 [v0.43.2 - ThreeD Playwright Scenario Capture and Offline Replay](docs/releases/v0.43.2.md) is the previous checkpoint, committed locally at `ea27274f`. Both public Projects recorded from the local production-mode App and replayed offline in Edge with WebGPU. Project 21 completed all six Simulations in order. Guide #20 and Multimedia Album #29 are public, with two verified direct video links. That patch adds inline playback through the saved Multimedia records. It is on the PR #49 branch. A GitHub Release and Production deployment are pending.
 

@@ -8,6 +8,7 @@ import { ProjectMultimediaOverlay } from '@/components/map/panels/ProjectMultime
 import { ProjectOverlayLayoutContext } from '@/components/map/panels/ProjectOverlayLayout';
 import type { SceneMarkerContextActions } from '@/components/map/panels/SceneContextMenu';
 import type { SceneResourceIssue } from '@/components/threed/shared/SceneResourceStatus';
+import { SceneSurfaceModeContext, useSceneSurfaceMode } from '@/components/threed/shared/SceneSurfaceViewport';
 import { GroundMapInspectorWorkspace, GroundMapInspector, useGroundMapInspector } from '@/components/map/details/GroundMapInspectorWorkspace';
 import { SensorGroupInspector } from '@/components/map/details/SensorGroupInspector';
 
@@ -92,7 +93,6 @@ import {
 } from '@/components/map/UnifiedMapView';
 import {
   MapLayerConfig,
-  MapViewMode,
   ProjectThreeDMarkerRecord,
   RuntimeMarker,
   ThreeDActionTarget,
@@ -600,7 +600,7 @@ function UnifiedMapPageInner() {
   const { dataAge, isStale } = useDataFreshness(lastUpdated);
   
   // All four views share the same active Project and retained Scene owners.
-  const [viewMode, setViewMode] = useState<MapViewMode>(searchParams.get('view') === 'design' ? 'design' : '3d');
+  const { viewMode, setViewMode, surface: sceneSurfaceRef, presentation: sceneSurfacePresentation } = useSceneSurfaceMode(searchParams.get('view') === 'design' ? 'design' : '3d');
 
   const [designHistoryHost, setDesignHistoryHost] = useState<HTMLDivElement | null>(null);
   const [designAssetsHost, setDesignAssetsHost] = useState<HTMLDivElement | null>(null);
@@ -3871,6 +3871,7 @@ function UnifiedMapPageInner() {
         }}
       />
       {/* ✅ Map Container */}
+      <div ref={sceneSurfaceRef} className="absolute inset-0" data-threed-surface-mode={viewMode}>
       <DesignWorkspace reserveToolbar={viewMode === '2d'} split={designWorkspace.split} onSplitChange={split => changeArchitecture(draft => ({ ...draft, workspace: { ...(draft.workspace ?? defaultDesignWorkspace()), split } }))} assetsHostRef={setDesignAssetsHost} active={viewMode === 'design'} editor={designVisited && selectedProjectId ? <DesignEditor selectedModel={designModel} onSaveModel={saveDesignModel} modelBusy={updatingModelInstanceId != null || deletingModelInstanceId != null} selectedModelId={!architectureDraft.selected && selectedMarker?.type === 'models' ? String(selectedMarker.id) : null} modelImages={planModelImages.projectId === Number(selectedProjectId) ? Object.values(planModelImages.images) : []} terrain={projectTerrain} metersPerSceneUnit={metersPerSceneUnit} onModelSelect={id => { const marker = projectRuntimeMarkers.find(marker => String(marker.id) === id); if (marker) selectProjectAsset(marker); }} key={selectedProjectId} frameRequest={architectureFrame?.projectId === selectedProjectId ? architectureFrame : null} active={viewMode === 'design'} historyHost={designHistoryHost} onActionsBusyChange={setDesignActionsBusy} canSave={canEditProject && !loading}
         paletteUserId={session?.user?.id}
         detailsCard={designDetailsHost && designDetailsSelection?.projectId === selectedProjectId && designDetailsSelection.id === architectureDraft.selected
@@ -3903,6 +3904,7 @@ function UnifiedMapPageInner() {
             {/* Pass cameraMode to combined view's 3D UnifiedMapView */}
             <div ref={containerRef} className="relative flex h-full w-full flex-col">
               <div hidden={sceneViewMode === '2d'} className="min-h-0 flex-shrink-0" style={{ height: sceneViewMode === 'combined' ? panelHeight + '%' : '100%' }}>
+              <SceneSurfaceModeContext.Provider value={sceneSurfacePresentation}>
               <UnifiedMapView canEditProject={canEditProject} architectureFrameRequest={viewMode === '2d' && architectureFrame?.projectId === selectedProjectId ? architectureFrame : null} architecture={architecturePreview ?? architectureDraft.history.present}
                 sceneContextBlocked={sceneViewMode === '2d' || Boolean(activeSceneOperation || savingProjectMarkers || loading || architecturePreview)}
                 getSceneMarkerContextActions={getSceneMarkerContextActions}
@@ -3987,7 +3989,9 @@ function UnifiedMapPageInner() {
                 onRuntimeMarkerPositionResolverChange={handleRuntimeMarkerPositionResolverChange}
                 onRejectedProjectMarkerDelete={handleRejectedProjectMarkerDelete}
                 onRejectedCharacterMarkerRepair={handleRejectedCharacterMarkerRepair}
-              /></div>
+              />
+              </SceneSurfaceModeContext.Provider>
+              </div>
               <ScenePanelDivider hidden={sceneViewMode !== 'combined'} containerRef={containerRef} value={panelHeight} onChange={setPanelHeight} axis="vertical" label="Resize 3D and 2D panels" />
               <div hidden={sceneViewMode !== '2d' && sceneViewMode !== 'combined'} className="relative isolate min-h-0 flex-1">
               <UnifiedMapView canEditProject={canEditProject} architectureFrameRequest={viewMode === '2d' && architectureFrame?.projectId === selectedProjectId ? architectureFrame : null} architecture={architecturePreview ?? architectureDraft.history.present}
@@ -4025,6 +4029,7 @@ function UnifiedMapPageInner() {
         </CardContent>
       </Card>
       </DesignWorkspace>
+      </div>
 
       {/* ✅ v0.15.2: Details Card — rendered outside map to avoid Leaflet interference */}
       <div

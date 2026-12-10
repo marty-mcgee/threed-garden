@@ -451,6 +451,11 @@
   transition: background-color 150ms ease;
   text-shadow: var(--threed-surface-text-shadow);
 }
+/* The Canvas host resizes independently of the last frame drawn into it. */
+[data-threed-scene-canvas] canvas[data-graphics-context] {
+  width: var(--threed-scene-frame-width, 100%) !important;
+  height: var(--threed-scene-frame-height, 100%) !important;
+}
 /* Shared desktop/sidebar sizing used by Assets, Model Library and Design properties. */
 .threed-scene-sidebar-size {
   @apply w-72 max-w-[calc(100vw-1rem)];
