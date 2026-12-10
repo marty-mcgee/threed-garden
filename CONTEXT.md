@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.43.1 - ThreeD Playwright Demo Capture and Export](docs/releases/v0.43.1.md) is the candidate. It adds local Project 20 video capture, an MP4 and WebP exporter, and a server-free GitHub Actions smoke test that verifies both exports.
+[v0.43.2 - ThreeD Playwright Scenario Capture and Offline Replay](docs/releases/v0.43.2.md) is the release candidate. Both public Projects recorded from the local production-mode App and replayed offline in Edge with WebGPU. Project 21 completed all six Simulations in order. Guide #20 and Multimedia Album #29 are public, with two verified direct video links. The candidate adds inline playback through the saved Multimedia records. Git publication and Production deployment are pending.
+
+Marty confirmed the [v0.43.1 - ThreeD Playwright Demo Capture and Export](docs/releases/v0.43.1.md) Production release on December 9, 2026. Both GitHub Actions checks passed on `36f8ba30`, including Ubuntu capture and MP4/WebP export. The public Learn schema and GitHub Production deployment still showed v0.43.0 when checked.
 
 Marty confirmed [v0.43.0 - ThreeD Platform Updates and Drizzle Bootstrap](docs/releases/v0.43.0.md) in Production. GitHub verified the successful deployment at `1c6a4404` and the published `v0.43.0` release on December 9, 2026.
 

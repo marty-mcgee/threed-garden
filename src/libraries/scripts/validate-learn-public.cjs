@@ -79,6 +79,7 @@ const respond = (request, body, status = 200) => request.resolve({ ok: status >=
   const gfm = await import('remark-gfm');
   const markdown = load('src/components/learn/LearnMarkdown.tsx', {
     'react-markdown': { default: markdownLibrary.default }, 'remark-gfm': { default: gfm.default }, 'react/jsx-runtime': require('react/jsx-runtime'),
+    './LearnMultimediaVideo': { LearnMultimediaVideo: ({ mediaId, poster, label }) => React.createElement('span', { 'data-media-id': mediaId, 'data-poster': poster }, label) },
   });
   const content = '# Heading\n\nOrdinary **strong** text.\n\n1. First\n2. Second\n\n- [x] Done\n\n| Name | Value |\n| --- | --- |\n| Safe | Yes |\n\n```html\n<script>literal code</script>\n```\n\n'
     + '<script>alert("executed")</script>\n\n<img src="x" onerror="alert(1)">\n\n'
@@ -93,6 +94,40 @@ const respond = (request, body, status = 200) => request.resolve({ ok: status >=
   assert.match(html, /src="\/images\/preview\.png"/);
   for (const url of ['javascript:alert(1)', 'java\nscript:alert(1)', '\\evil.example', '//evil.example', 'data:text/html,evil', 'vbscript:evil']) assert.equal(markdown.safeLearnUrl(url), undefined);
   assert.equal(markdown.safeLearnUrl('mailto:reader@example.test', 'src'), undefined);
+
+  const walkthrough = fs.readFileSync('docs/help/project-video-walkthroughs.md', 'utf8')
+    .replaceAll('../../public/learn/videos/', '/learn/videos/');
+  const walkthroughHtml = renderToStaticMarkup(React.createElement(markdown.LearnMarkdown, { content: walkthrough }));
+  assert.equal((walkthroughHtml.match(/<video\b/g) ?? []).length, 2);
+  for (const clip of ['inglenook-design-to-3d', 'soccer-run-and-kick']) {
+    assert(walkthroughHtml.includes(`src="/learn/videos/${clip}.mp4"`));
+    assert(walkthroughHtml.includes(`poster="/learn/videos/${clip}.webp"`));
+    assert(fs.readFileSync(`public/learn/videos/${clip}.mp4`).length > 0);
+    assert(fs.readFileSync(`public/learn/videos/${clip}.webp`).length > 0);
+  }
+  assert.match(walkthroughHtml, /<video[^>]*aria-label="[^"]+"[^>]*controls=""[^>]*preload="none"/);
+  const ordinaryLinks = [
+    '[Download](/learn/videos/soccer-run-and-kick.mp4)',
+    '[![Different poster](/learn/videos/inglenook-design-to-3d.webp)](/learn/videos/soccer-run-and-kick.mp4)',
+    '[![Remote video](/learn/videos/inglenook-design-to-3d.webp)](https://example.test/learn/videos/inglenook-design-to-3d.mp4)',
+    '<video src="/learn/videos/soccer-run-and-kick.mp4" autoplay></video>',
+  ].join('\n\n');
+  const ordinaryHtml = renderToStaticMarkup(React.createElement(markdown.LearnMarkdown, { content: ordinaryLinks }));
+  assert.doesNotMatch(ordinaryHtml, /<video\b/);
+  assert.match(ordinaryHtml, /<a href="\/learn\/videos\/soccer-run-and-kick\.mp4"/);
+  const multimedia = '[![Soccer Run + Kick](/learn/videos/soccer-run-and-kick.webp)](/api/multimedia/playback/media?mediaId=23)';
+  const multimediaHtml = renderToStaticMarkup(React.createElement(markdown.LearnMarkdown, { content: multimedia }));
+  assert.match(multimediaHtml, /data-media-id="23" data-poster="\/learn\/videos\/soccer-run-and-kick.webp">Soccer Run \+ Kick/);
+  for (const invalid of [
+    multimedia.replace('mediaId=23', 'mediaId=2147483648'),
+    multimedia.replace('mediaId=23', 'mediaId=23&mediaId=24'),
+    multimedia.replace('/api/multimedia/playback', 'https://example.test/api/multimedia/playback'),
+    multimedia.replace('/learn/videos/soccer-run-and-kick.webp', 'https://example.test/poster.webp'),
+    multimedia.replace('Soccer Run + Kick', ''),
+  ]) {
+    const invalidHtml = renderToStaticMarkup(React.createElement(markdown.LearnMarkdown, { content: invalid }));
+    assert.doesNotMatch(invalidHtml, /data-media-id=/);
+  }
 
   const starters = load('src/libraries/data/learn/starter-guides.ts', {}).starterLearnGuides;
   const illustrations = load('src/components/learn/guide-illustrations.ts', {});

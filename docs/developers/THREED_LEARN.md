@@ -80,6 +80,24 @@ Existing database records gain illustrations through the reader; no SQL, starter
 
 Authors can include an image through ordinary Markdown, for example `![Connected walls, finished floor and 3D room](/learn/illustrations/draw-room.svg)`. Referencing that built-in image in the body suppresses its automatic copy. Other Markdown images remain in their authored positions. Repository Markdown needs a relative path such as `../../public/learn/illustrations/draw-room.svg` because GitHub and the App serve files differently. Keep raw HTML disabled.
 
+### Video walkthroughs
+
+Store the walkthrough text, poster descriptions, and media references in the Guide's saved Markdown. Bundle approved MP4 exports and WebP posters in [public/learn/videos](../../public/learn/videos), using the same hyphenated basename for each pair. Link the poster to its MP4 in the saved Guide to show native playback in the reader and Admin preview.
+
+```markdown
+[![Inglenook Home Design showing the house above its 2D floor plan](/learn/videos/inglenook-design-to-3d.webp)](/learn/videos/inglenook-design-to-3d.mp4)
+```
+
+Keep the written steps adjacent to each video. The [Project walkthrough manuscript](../help/project-video-walkthroughs.md) uses repository-relative media paths. Use the App paths shown above in the saved record.
+
+To play a video from an existing Multimedia Media record, link the same Learn poster to the Media playback URL. Replace `123` with that record's ID.
+
+```markdown
+[![Inglenook Home Design showing the house above its 2D floor plan](/learn/videos/inglenook-design-to-3d.webp)](/api/multimedia/playback/media?mediaId=123)
+```
+
+The reader resolves the file through Multimedia. Its owner can play active Media in a draft Album. Guests can play public, active Media whose Album is published and public and has the same owner. The Guide's own visibility rules still apply.
+
 ### Illustration coverage
 
 Each repository starter guide has one supporting SVG through the existing topic mapping. These drawings explain concepts; they do not replace actual App screen captures. Custom database guides require an appropriate authored image or an explicitly reviewed topic mapping.

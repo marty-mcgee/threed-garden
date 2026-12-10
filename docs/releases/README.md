@@ -1,12 +1,14 @@
 # ThreeD Garden release history
 
-GitHub confirmed [v0.43.0](v0.43.0.md) in Production on December 9, 2026.
+Marty confirmed the [v0.43.1](v0.43.1.md) Production release on December 9, 2026. GitHub's latest independently verified Production deployment is [v0.43.0](v0.43.0.md). The [v0.43.2 candidate](v0.43.2.md) adds Playwright offline replay and embedded Multimedia playback in Learn.
 
 Version-specific scope, checks, acceptance and production confirmations live in the corresponding release file. Preparation is not deployment; follow the evidence recorded in each file. [Current version/status](../../CONTEXT.md) is maintained separately from this index.
 
 [Preserved entry-point history](history/2026-10-17/README.md) retains former README, AGENTS, CONTEXT and documentation-hub narration, including superseded statuses and unique acceptance evidence. [Repository maintenance record](../plans/repository-maintenance-2026-10-17.md).
 
 ## Release records
+
+- [v0.43.2 - ThreeD Playwright Scenario Capture and Offline Replay](v0.43.2.md)
 
 - [v0.43.1 - ThreeD Playwright Demo Capture and Export](v0.43.1.md)
 

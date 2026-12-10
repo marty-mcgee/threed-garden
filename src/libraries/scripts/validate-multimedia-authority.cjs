@@ -5,7 +5,7 @@ const tables = {
  multimediaAlbums: table('albums', ['id','userId','title','artist','coverArt','releaseYear','description','sortOrder','status','isPublic','createdAt']),
  multimediaTracks: table('tracks', ['id','userId','albumId','title','duration','trackNumber','fileUrl','fileType','status','playCount','createdAt']),
  multimediaLinks: table('links', ['id','userId','albumId','trackId','title','url','status','displayOrder','createdAt']),
- multimediaMedia: table('media', ['sortOrder','id','userId','albumId','fileUrl','isPrimary','isPublic','isActive']),
+ multimediaMedia: table('media', ['sortOrder','id','userId','albumId','fileUrl','fileType','isPrimary','isPublic','isActive']),
  multimediaPlaybackHistory: table('history', ['id','userId','albumId','trackId']), multimediaSpeechVersions: table('versions', ['id']),
 };
 let userId = 'alice', queue = [], queries = [], writes = [], signed = [], txCount = 0, failUpdate = false;
@@ -43,6 +43,7 @@ const authority=load('src/libraries/services/multimedia/authority.ts');mocks['./
 const fileAccess=load('src/libraries/services/multimedia/file-access.ts');mocks['@/libraries/services/multimedia/file-access']=fileAccess;
 const albums=load('src/app/api/multimedia/albums/route.ts'), tracks=load('src/app/api/multimedia/tracks/route.ts'), links=load('src/app/api/multimedia/links/route.ts');
 const media=load('src/app/api/multimedia/media/route.ts');
+const mediaPlayback=load('src/app/api/multimedia/playback/media/route.ts');
 const files=load('src/app/api/multimedia/files/route.ts'), stream=load('src/app/api/multimedia/stream/[trackId]/route.ts'), playback=load('src/app/api/multimedia/playback/track/route.ts');
 const poll=load('src/app/api/multimedia/poll/route.ts'),cron=load('src/app/api/multimedia/cron/route.ts');
 const request=(query='',body={})=>({url:'https://app.invalid/api/multimedia/albums?'+query,nextUrl:new URL('https://app.invalid/api/multimedia/files?'+query),json:async()=>body,headers:{get:()=>null}});
@@ -90,6 +91,26 @@ const key='threed/users/alice/multimedia/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/so
   assert.equal(access.canReadTrack(viewer,value,parent),Boolean(viewer&&viewer===owner)||Boolean(owner==='alice'&&status==='active'&&publicFlag&&albumStatus==='published'));
  }
  for(const id of [0,-1,'1x',true,{},Infinity])assert.equal(access.positiveId(id),null);
+ const clip = { id: 21, userId: 'alice', fileType: 'video/mp4', fileUrl: '/learn/videos/soccer-run-and-kick.mp4' };
+ for (const query of ['mediaId=0','mediaId=2147483648','mediaId=21&mediaId=22','mediaId=21&scope=owner']) {
+  queries=[];assert.equal((await mediaPlayback.GET(request(query))).status,400);assert.equal(queries.length,0);
+ }
+ userId='alice';queue=[[clip]];queries=[];
+ const ownerVideo=await mediaPlayback.GET(request('mediaId=21'));
+ assert.equal(ownerVideo.status,200);
+ assert.equal(ownerVideo.body.data.fileUrl,clip.fileUrl);
+ assert.equal(ownerVideo.body.data.userId,undefined);
+ assert.equal(ownerVideo.headers['Cache-Control'],'private, no-store');
+ assert.ok(queries.at(-1).includes('"media"."userId" = $'));
+ userId=undefined;queue=[[]];queries=[];
+ assert.equal((await mediaPlayback.GET(request('mediaId=21'))).status,404);
+ const guestVideoScope=queries.at(-1);
+ assert.ok(guestVideoScope.includes('"media"."userId" = "albums"."userId"'));
+ for (const field of ['"media"."isActive"','"media"."isPublic"','"albums"."isPublic"','"albums"."status"']) assert.ok(guestVideoScope.includes(field));
+ for (const fileUrl of ['//external.test/video.mp4','https://external.test/video.mp4','/api/multimedia/files?key='+encodeURIComponent('foreign')]) {
+  queue=[[{...clip,fileUrl}]];
+  assert.equal((await mediaPlayback.GET(request('mediaId=21'))).status,404);
+ }
  assert.equal(access.ownsFileReference('bob','/api/multimedia/files?key='+encodeURIComponent(key)),false);
  assert.ok(!JSON.stringify(access.publicRecord('album',{...album,tracks:[track],links:[{userId:'alice',metadata:{secret:true}}]})).includes('secret'));
  queue=[[]];assert.equal(await authority.ownedParents('bob',1,null),null);assert.ok(queries.at(-1).includes('userId'));
