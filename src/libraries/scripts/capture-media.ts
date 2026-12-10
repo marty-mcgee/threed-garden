@@ -1,14 +1,24 @@
 import { execFile } from 'node:child_process';
+import { statSync } from 'node:fs';
 import { mkdtemp, rename, rmdir, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
 
+function captureExecutable(name: 'ffmpeg' | 'ffprobe') {
+  const override = process.env[name === 'ffmpeg' ? 'THREED_FFMPEG_PATH' : 'THREED_FFPROBE_PATH'];
+  if (override) return override;
+
+  const filename = process.platform === 'win32' ? name + '.exe' : name;
+  const localPath = resolve('reference', 'capture-tools', filename);
+  return statSync(localPath, { throwIfNoEntry: false })?.isFile() ? localPath : name;
+}
+
 export async function exportCapture(path: string) {
   const directory = resolve(path);
-  const ffmpeg = process.env.THREED_FFMPEG_PATH || 'ffmpeg';
-  const ffprobe = process.env.THREED_FFPROBE_PATH || 'ffprobe';
+  const ffmpeg = captureExecutable('ffmpeg');
+  const ffprobe = captureExecutable('ffprobe');
   const options = { timeout: 120_000, windowsHide: true, cwd: directory };
   const staging = await mkdtemp(join(directory, '.export-'));
   const movie = join(staging, 'demo.mp4');
@@ -51,7 +61,7 @@ export async function exportCapture(path: string) {
     return { width: Number(stream.width), height: Number(stream.height), seconds };
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
-      throw new Error('Install FFmpeg and FFprobe or set THREED_FFMPEG_PATH and THREED_FFPROBE_PATH.', { cause: error });
+      throw new Error('Install FFmpeg and FFprobe on PATH or in reference/capture-tools, or set THREED_FFMPEG_PATH and THREED_FFPROBE_PATH.', { cause: error });
     }
     throw error;
   } finally {

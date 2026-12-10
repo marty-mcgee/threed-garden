@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.43.2 - ThreeD Playwright Scenario Capture and Offline Replay](docs/releases/v0.43.2.md) is the release candidate. Both public Projects recorded from the local production-mode App and replayed offline in Edge with WebGPU. Project 21 completed all six Simulations in order. Guide #20 and Multimedia Album #29 are public, with two verified direct video links. The candidate adds inline playback through the saved Multimedia records. Git publication and Production deployment are pending.
+[v0.43.3 candidate](docs/releases/v0.43.3.md) fixes local Playwright export when the shell cannot find FFmpeg or FFprobe. Marty verified the fix on December 10, 2026. Production deployment is pending.
+
+[v0.43.2 - ThreeD Playwright Scenario Capture and Offline Replay](docs/releases/v0.43.2.md) is the previous checkpoint, committed locally at `ea27274f`. Both public Projects recorded from the local production-mode App and replayed offline in Edge with WebGPU. Project 21 completed all six Simulations in order. Guide #20 and Multimedia Album #29 are public, with two verified direct video links. That patch adds inline playback through the saved Multimedia records. It is on the PR #49 branch. A GitHub Release and Production deployment are pending.
 
 Marty confirmed the [v0.43.1 - ThreeD Playwright Demo Capture and Export](docs/releases/v0.43.1.md) Production release on December 9, 2026. Both GitHub Actions checks passed on `36f8ba30`, including Ubuntu capture and MP4/WebP export. The public Learn schema and GitHub Production deployment still showed v0.43.0 when checked.
 
