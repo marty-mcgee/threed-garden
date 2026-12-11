@@ -6,6 +6,7 @@ const load = (file, deps = {}, globals = {}) => {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText,
     { exports, console, URL, URLSearchParams, Buffer, Date, ...globals, require(name) {
+      if (name.endsWith('/soccer-kick-handoff')) return load('src/libraries/services/threed/physics/soccer-kick-handoff.ts');
       if (name === '@/libraries/utils/input-validation') return require('../utils/input-validation.ts');
       if (name.endsWith('/simulation-references')) return load('src/libraries/services/threed/simulations/simulation-references.ts', deps);
       if (name.endsWith('scene-multimedia-contract')) return load('src/libraries/services/threed/multimedia/scene-multimedia-contract.ts');

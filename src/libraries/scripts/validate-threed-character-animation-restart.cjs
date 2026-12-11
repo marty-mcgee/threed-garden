@@ -28,6 +28,7 @@ const context = {
   actionsRef: { current: new Map([['idle', replacement.action]]) },
   animMapRef: { current: { resolve: () => 'idle' } },
   currentActionRef: { current: old.action }, lastClipNameRef: { current: 'idle' },
+  preparedKickRef: { current: null },
   character: { animationSpeed: 1 }, CROSSFADE_DURATION: 0.2,
 };
 const play = vm.runInNewContext(ts.transpileModule(`const result = ${arrow.getText(source)}; result;`, {

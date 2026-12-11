@@ -21,12 +21,26 @@ function load(file, deps = {}, globals = {}, cache = new Map()) {
 const root = 'src/libraries/services/threed/';
 const core = load(root + 'simulations/soccer-simulation-runner.ts'), sceneCore = load(root + 'simulations/soccer-simulation-scene.ts');
 const navigation = load(root + 'orchestration/navigation-events.ts'), kickCore = load(root + 'physics/soccer-kick-core.ts');
+const { soccerKickHoldsBall } = load(root + 'physics/soccer-kick-handoff.ts');
+const { parseScenarioSetup } = load(root + 'scenarios/scenario-input.ts');
+const { parseSimulationDefinition } = load(root + 'simulations/simulation-input.ts');
+for (const mode of [undefined, 'animation-end', 'contact']) {
+  assert.equal(soccerKickHoldsBall('animating', mode), true);
+  assert.equal(soccerKickHoldsBall('applying', mode), true, 'An unconfirmed impulse still owns the ball');
+  assert.equal(soccerKickHoldsBall('recovering', mode), mode !== 'contact');
+}
+const outline = { version: 1, kind: 'outline', environmentMarkerId: null, sensorGroupId: null, simulationIds: [26, 27], parallelWithPrevious: [1] };
+assert.equal(parseScenarioSetup({ ...outline, kickHandoff: 'contact' }).kickHandoff, 'contact');
+assert.throws(() => parseScenarioSetup({ ...outline, kickHandoff: 'before-contact' }), /Target Handoff/);
 const modelCore = load(root + 'models/project-model-instance-core.ts');
 const definition = { version: 1, steps: [
   { id: 'run', action: 'runToTarget', actorMarkerId: 'kate', targetMarkerId: 'ball', timeoutMs: 60000, onFailure: 'stop' },
   { id: 'kick', action: 'kickBall', actorMarkerId: 'kate', targetMarkerId: 'ball', timeoutMs: 30000, onFailure: 'stop' },
 ], observations: [{ id: 'goals', kind: 'sensor-group', sensorGroupId: 'goals' }] };
 const simulation = { id: 26, revision: 3, name: 'Run to target ball then kick the ball', projectId: 16, threedId: 1, isActive: true, definition };
+assert.equal(parseSimulationDefinition(definition).kickHandoff, undefined);
+assert.equal(parseSimulationDefinition({ ...definition, kickHandoff: 'contact' }).kickHandoff, 'contact');
+assert.throws(() => parseSimulationDefinition({ ...definition, kickHandoff: 'before-contact' }), /Target Handoff/);
 for (const bad of [{ ...simulation, isActive: false }, { ...simulation, projectId: 99 }, { ...simulation, threedId: 99 },
   { ...simulation, definition: { ...definition, steps: [{ ...definition.steps[0], action: 'point' }] } },
   { ...simulation, definition: { ...definition, steps: [definition.steps[0], { ...definition.steps[1], targetMarkerId: 'other-ball' }] } }]) {
@@ -125,13 +139,13 @@ function reactRuntime() {
   const render = () => { let n = 0; do { assert(++n < 40, 'Stable render'); changed = false; cursor = 0; effects = []; tree = body(); effects.forEach(fn => fn()); } while (changed); return tree; };
   return { react, render, mount(fn) { body = fn; render(); }, get tree() { return tree; }, async flush() { for (let i = 0; i < 5; i++) { await new Promise(resolve => setImmediate(resolve)); render(); } }, cleanup() { slots.forEach(slot => slot?.cleanup?.()); } };
 }
-function controlsFixture(launchMode = false, grouped = false) {
+function controlsFixture(launchMode = false, grouped = false, { simulationKickHandoff, scenarioKickHandoff } = {}) {
   const rt = reactRuntime(), events = [], listeners = new Map(), requests = [], notices = [], statuses = [], timers = new Map(); let timerId = 0, sensorListener, currentContext = context;
-  let saved = { ...simulation }, hold = false, holdCapture = false, captureFailed = false, pendingReads = [];
+  let saved = { ...simulation, definition: { ...definition, kickHandoff: simulationKickHandoff } }, hold = false, holdCapture = false, captureFailed = false, pendingReads = [];
   class Event { constructor(type, options) { this.type = type; this.detail = options?.detail; } }
   const window = { addEventListener: (name, fn) => { const set = listeners.get(name) ?? new Set(); set.add(fn); listeners.set(name, set); },
     removeEventListener: (name, fn) => listeners.get(name)?.delete(fn), dispatchEvent: event => { events.push(event); [...(listeners.get(event.type) ?? [])].forEach(fn => fn(event)); } };
-  const launch = { simulation, kickMappings: [mapping], saveResults: launchMode === 'owner', request: 0, stopRequest: 0, onStatus: (...args) => statuses.push(args) };
+  const launch = { simulation: saved, scenarioKickHandoff, kickMappings: [mapping], saveResults: launchMode === 'owner', request: 0, stopRequest: 0, onStatus: (...args) => statuses.push(args) };
   if (grouped) Object.assign(launch, { waitForGroupStart: async () => {} });
   const response = url => url.includes('/api/project/simulations?') ? { success: true, data: { ...launch, simulation: saved } }
     : url.includes('simulations?id=') ? { success: true, data: saved }
@@ -215,6 +229,20 @@ function controlsFixture(launchMode = false, grouped = false) {
   assert.equal(ui.requests.length, 0, 'Fresh grouped preflight avoids repeating the public record read');
   assert(ui.events.some(event => event.type === navigation.NAVIGATION_REQUEST));
   ui.rt.cleanup();
+  for (const [simulationKickHandoff, scenarioKickHandoff] of [['contact', undefined], ['contact', 'animation-end'], ['animation-end', 'contact']]) {
+    ui = controlsFixture('public', true, { simulationKickHandoff, scenarioKickHandoff });
+    ui.request(); await ui.rt.flush();
+    const approach = ui.events.find(event => event.type === navigation.NAVIGATION_REQUEST).detail;
+    ui.emit(navigation.NAVIGATION_STATUS, { ...approach, phase: 'arrived' });
+    const kick = ui.events.find(event => event.type === kickCore.THREED_SOCCER_KICK_REQUEST_EVENT).detail;
+    assert.equal(kick.kickHandoff, scenarioKickHandoff ?? simulationKickHandoff);
+    ui.emit(kickCore.THREED_SOCCER_KICK_RESULT_EVENT, { ...kick, applied: true });
+    assert(!ui.notices.length, 'Early ball release does not complete the Simulation during follow-through');
+    ui.emit('garden-character-action-complete', { target: { collisionRequest: kick } });
+    await ui.rt.flush();
+    assert(ui.notices.some(([message]) => message.includes('completed')));
+    ui.rt.cleanup();
+  }
   ui = controlsFixture('owner', true); ui.request(); await ui.rt.flush();
   assert(ui.requests.some(item => item.options?.method === 'POST' && item.url === '/api/threed/simulation-results'));
   assert(ui.requests.some(item => item.url.includes('options=1')), 'The owner still checks saved assignments before dispatch');

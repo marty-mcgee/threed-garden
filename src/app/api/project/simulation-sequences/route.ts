@@ -9,6 +9,7 @@ import { positiveId, ScenarioInputError } from '@/libraries/services/threed/scen
 import { sceneSupportedSteps } from '../simulations/read-scope';
 import { simulationPreviewFields, withSceneTargetNames } from '../simulations/target-previews';
 
+import { isSoccerKickHandoff } from '@/libraries/services/threed/physics/soccer-kick-handoff';
 import { parseSimulationDefinition } from '@/libraries/services/threed/simulations/simulation-input';
 import { describeScenarioGoalAssignment, type ScenarioGoalAssignment } from '@/libraries/services/threed/scenarios/scenario-goal-requirements';
 
@@ -28,6 +29,7 @@ export async function GET(request: NextRequest) {
       id: threedScenarios.id,
       name: threedScenarios.name,
       threedId: threedScenarios.threedId,
+      kickHandoff: sql<unknown>`${threedScenarios.setup}->>'kickHandoff'`,
       parallelWithPrevious: sql<number[] | null>`${threedScenarios.setup}->'parallelWithPrevious'`,
       simulationIds: sql<number[]>`${threedScenarios.setup}->'simulationIds'`,
     }).from(threedScenarios)
@@ -60,8 +62,9 @@ export async function GET(request: NextRequest) {
     )) : [];
     const previews = await withSceneTargetNames(simulations, accessible.userId, projectId);
     const simulationsById = new Map(previews.map(simulation => [simulation.id, simulation]));
-    const data = rows.map(({ threedId, ...sequence }) => ({
+    const data = rows.map(({ threedId, kickHandoff, ...sequence }) => ({
       ...sequence,
+      ...(isSoccerKickHandoff(kickHandoff) ? { kickHandoff } : {}),
       parallelWithPrevious: sequence.parallelWithPrevious ?? [],
       ...(scenarioId && { goalAssignments: [...new Set(sequence.simulationIds)].flatMap((id): ScenarioGoalAssignment[] => {
         const simulation = simulationsById.get(id);

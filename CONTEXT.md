@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.43.6 candidate](docs/releases/v0.43.6.md) adds Record Now to Scene Multimedia for the existing Project 20 and Project 21 Playwright demos. Production deployment is pending.
+[v0.43.7 candidate](docs/releases/v0.43.7.md) improves Run + Kick animation transitions and adds configurable Target Handoff for Simulations and Scenarios. Both Project 21 demos were refreshed in Multimedia. App deployment is pending.
+
+[v0.43.6](docs/releases/v0.43.6.md) adds Record Now to Scene Multimedia for the existing Project 20 and Project 21 Playwright demos. GitHub verified Production deployment at `de206f0d` on December 11, 2026.
 
 [v0.43.5 candidate](docs/releases/v0.43.5.md) adds featured App captures to Learn Guide and Practice cards, settles the Character animation at the ball in Project 21, and documents the Playwright recording and publishing workflow. Production deployment is pending.
 

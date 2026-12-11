@@ -399,15 +399,21 @@ const THREE = require('three');
 const { createActionCollisionSampler } = require('../services/threed/physics/action-collision-points.ts');
 const { planThreeDInteractionApproach, THREED_INTERACTION_FACING_TOLERANCE } = require('../services/threed/orchestration/interaction-core.ts');
 let taskCallback: ts.ArrowFunction | undefined;
+let prepareCallback: ts.ArrowFunction | undefined;
 const findTaskCallback = (node: ts.Node) => {
-  if (ts.isVariableDeclaration(node) && node.name.getText(ecctrlSource) === 'playTaskAction'
-    && node.initializer && ts.isCallExpression(node.initializer)
-    && node.initializer.arguments[0] && ts.isArrowFunction(node.initializer.arguments[0])) taskCallback = node.initializer.arguments[0];
+  if (ts.isVariableDeclaration(node) && node.initializer && ts.isCallExpression(node.initializer)) {
+    const callback = node.initializer.arguments[0];
+    if (callback && ts.isArrowFunction(callback)) {
+      if (node.name.getText(ecctrlSource) === 'playTaskAction') taskCallback = callback;
+      if (node.name.getText(ecctrlSource) === 'prepareKickPose') prepareCallback = callback;
+    }
+  }
   ts.forEachChild(node, findTaskCallback);
 };
 findTaskCallback(ecctrlSource);
 const taskNode = taskCallback as ts.ArrowFunction | undefined;
-assert(taskNode);
+const prepareNode = prepareCallback as ts.ArrowFunction | undefined;
+assert(taskNode && prepareNode);
 const characterModel = new THREE.Object3D();
 const leftFoot = new THREE.Bone();
 leftFoot.name = 'mixamorigLeftFoot';
@@ -420,7 +426,13 @@ const taskLock = { current: false };
 const collisionSamplerRef = { current: null };
 const taskActions = new Map([['kick', kickAction]]);
 const statesAfterTask: string[] = [];
-const startTask = vm.runInNewContext(ts.transpileModule(`const start = ${taskNode.getText(ecctrlSource)}; start;`,
+const currentActionRef = { current: null };
+const preparedKickRef = { current: null };
+const { startTask, prepareKickPose } = vm.runInNewContext(ts.transpileModule(`
+    const startTask = ${taskNode.getText(ecctrlSource)};
+    const prepareKickPose = ${prepareNode.getText(ecctrlSource)};
+    ({ startTask, prepareKickPose });
+  `,
   { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, {
   THREE, console, window: fakeWindow, CustomEvent: FakeCustomEvent,
   setTimeout: () => 1, clearTimeout: () => {},
@@ -429,7 +441,7 @@ const startTask = vm.runInNewContext(ts.transpileModule(`const start = ${taskNod
   ecctrlRef: { current: { currPos: { x: 0, y: 1, z: 0 }, currQuat: new THREE.Quaternion() } },
   taskFacingYawRef: { current: null }, taskFacingQuaternionRef: { current: new THREE.Quaternion() },
   taskOrientationTransitionRef: { current: null }, taskCleanupTimerRef: { current: null },
-  finishedListenerRef: { current: null }, currentActionRef: { current: null }, lastClipNameRef: { current: null },
+  finishedListenerRef: { current: null }, currentActionRef, preparedKickRef, lastClipNameRef: { current: null },
   activeTaskRef: { current: null }, lastLocomotionStateRef: { current: 'RUN' }, playAnimation: (state: string) => statesAfterTask.push(state),
   actionCollisionRef: collisionSamplerRef,
   model: characterModel, markerId: request.characterMarkerId,
@@ -456,6 +468,32 @@ assert.equal(collisionSamplerRef.current, null, 'Direct one-shot completion clea
 assert.equal(startTask('kick', { ...rangeTarget, collisionRequest: { ...collisionRequest, fromKickApproach: true } }), true);
 mixer.update(2);
 assert.equal(taskLock.current, false);
+// A queued Character can blend to the first frame of its kick with the mixer
+// running. The real request consumes that pose without restarting the blend.
+const stride = mixer.clipAction(new THREE.AnimationClip('run', 1, []));
+stride.play();
+Object.assign(currentActionRef, { current: stride });
+const eventsBeforePose = events.length;
+prepareKickPose('KICK');
+mixer.update(0.05);
+assert.equal(kickAction.time, 0);
+assert.equal(collisionSamplerRef.current, null);
+assert.equal(taskLock.current, false);
+assert.equal(events.length, eventsBeforePose);
+const weightBeforeKick = kickAction.getEffectiveWeight();
+assert(weightBeforeKick > 0 && weightBeforeKick < 1);
+prepareKickPose('kick');
+assert.equal(kickAction.getEffectiveWeight(), weightBeforeKick);
+assert.equal(startTask('kick', { ...straightTarget, collisionRequest: {
+  ...collisionRequest, fromKickApproach: true, finishInIdle: true,
+} }), true);
+assert.equal(preparedKickRef.current, null);
+assert.equal(kickAction.getEffectiveWeight(), weightBeforeKick, 'The kick retains the existing crossfade');
+mixer.update(0.05);
+assert(kickAction.time > 0 && kickAction.getEffectiveWeight() > weightBeforeKick);
+assert(collisionSamplerRef.current, 'Contact sampling begins only on the committed kick');
+mixer.update(2);
+assert.equal(statesAfterTask.at(-1), 'IDLE');
 assert.equal(startTask('kick', { ...straightTarget,
   collisionRequest: { ...collisionRequest, pointIds: ['right-foot'] } }), false,
   'An unavailable rig point cannot silently become an assisted kick');

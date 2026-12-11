@@ -1,9 +1,10 @@
+import type { SoccerKickHandoff } from '../physics/soccer-kick-handoff';
 import type { SoccerKickMapping, SoccerSceneContext } from './soccer-simulation-scene';
 import { captureSoccerSimulation, type SoccerSimulation } from './soccer-simulation-runner';
 import { isProjectModelMovableBall } from '../models/project-model-instance-core';
 import { captureMultimediaSimulation, isMultimediaSimulation, multimediaSimulationParticipants } from './multimedia-simulation';
 
-export type SimulationLaunch = { scenarioResultRunId?: string; simulation: SoccerSimulation; kickMappings: SoccerKickMapping[] };
+export type SimulationLaunch = { scenarioResultRunId?: string; scenarioKickHandoff?: SoccerKickHandoff; simulation: SoccerSimulation; kickMappings: SoccerKickMapping[] };
 export type SimulationLaunchSummary = { id: number; name: string };
 
 /** Never substitute another Character or ball for a saved participant. */

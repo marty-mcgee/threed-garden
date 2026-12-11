@@ -1,4 +1,6 @@
 'use client';
+
+import { isSoccerKickHandoff, soccerKickHandoffLabels, scenarioTargetHandoffHelp, type SoccerKickHandoff } from '@/libraries/services/threed/physics/soccer-kick-handoff';
 import { DuplicateSavedObject } from '@/components/admin/threed/DuplicateSavedObject';
 import { CatalogBulkEditButton } from '@/components/admin/threed/CatalogBulkEditButton';
 import { EntityAlbumsSection } from '../multimedia/EntityAlbumsSection';
@@ -29,7 +31,7 @@ type Module = { id: number; name: string };
 type AssignedAsset = { assetType: string; assetId: number; moduleId: number };
 type ModelChoice = { id: string; name: string };
 type GroupChoice = { id: string; name: string };
-type Form = { projectId: string; threedId: string; name: string; slug: string; description: string; isActive: boolean; setupKind: '' | 'soccer' | 'farming'; environmentMarkerId: string; sensorGroupId: string; simulationIds: number[]; parallelWithPrevious: number[] };
+type Form = { kickHandoff?: SoccerKickHandoff; projectId: string; threedId: string; name: string; slug: string; description: string; isActive: boolean; setupKind: '' | 'soccer' | 'farming'; environmentMarkerId: string; sensorGroupId: string; simulationIds: number[]; parallelWithPrevious: number[] };
 const emptyForm: Form = { projectId: '', threedId: '', name: '', slug: '', description: '', isActive: true, setupKind: '', environmentMarkerId: '', sensorGroupId: '', simulationIds: [], parallelWithPrevious: [] };
 const pageSizes = [25, 50, 100];
 const sortKeys = ['name', 'slug', 'project', 'active', 'createdAt'] as const;
@@ -53,6 +55,7 @@ function scenarioForm(row: Scenario): Form {
     sensorGroupId: row.setup?.sensorGroupId ?? '',
     simulationIds: row.setup?.simulationIds ?? [],
     parallelWithPrevious: row.setup?.parallelWithPrevious ?? [],
+    kickHandoff: row.setup?.kickHandoff,
   };
 }
 
@@ -63,6 +66,7 @@ function setupFromForm(form: Form): ScenarioSetup | null {
     kind: form.setupKind || 'outline',
     environmentMarkerId: form.setupKind ? form.environmentMarkerId || null : null,
     sensorGroupId: form.setupKind === 'soccer' ? form.sensorGroupId || null : null,
+    ...(form.simulationIds.length && form.kickHandoff ? { kickHandoff: form.kickHandoff } : {}),
     ...(form.simulationIds.length ? { simulationIds: form.simulationIds, ...(form.parallelWithPrevious.length ? { parallelWithPrevious: form.parallelWithPrevious } : {}) } : {}),
   };
 }
@@ -478,6 +482,15 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
           }))}
           revision={choicesRevision}
         />}
+        {form.simulationIds.length > 0 && <div className="admin-editor-panel max-w-sm rounded-md border p-3">
+          <Label htmlFor="scenario-kick-handoff">Target Handoff</Label>
+          <select id="scenario-kick-handoff" className="mt-1 w-full rounded border bg-background p-2 text-xs" value={form.kickHandoff ?? ''}
+            onChange={event => { const kickHandoff = event.target.value; setForm(value => ({ ...value, kickHandoff: isSoccerKickHandoff(kickHandoff) ? kickHandoff : undefined })); }}>
+            <option value="">Use Simulation Settings</option>
+            {Object.entries(soccerKickHandoffLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          <p className="mt-1 text-xs text-muted-foreground">{scenarioTargetHandoffHelp}</p>
+        </div>}
         {choicesLoading && <p role="status" className="text-xs text-muted-foreground">Loading Project setup choices…</p>}
         {choicesError && <p role="alert" className="text-xs text-destructive">{choicesError}</p>}
         {form.projectId && <Button variant="outline" size="sm" disabled={busy || choicesLoading || modulesLoading} onClick={() => setChoicesRevision(value => value + 1)}><RefreshCw aria-hidden="true" className="mr-1 h-3.5 w-3.5" /> Reload choices</Button>}

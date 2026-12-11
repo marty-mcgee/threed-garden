@@ -38,7 +38,7 @@ const gait = { current: null };
 let actorPosition = { x: 10, y: 1, z: 0 }, velocity = { x: 0, y: 0, z: 0 };
 const body = { translation: () => actorPosition, linvel: () => velocity, setLinvel: value => { velocity = value; } };
 let bound = false;
-const { stepNavigation: step } = useCharacterNavigation({ controller: { current: { body } }, gait, markerId: 'actor', targetMarkerId: 'target', controlled: true, enabled: true, taskLocked, clearance: 1, onReady: () => { bound = listeners.has(NAVIGATION_REQUEST); }, canStartKick: () => canKick, runSpeed: 5.25 });
+const { stepNavigation: step, readyKickClip } = useCharacterNavigation({ controller: { current: { body } }, gait, markerId: 'actor', targetMarkerId: 'target', controlled: true, enabled: true, taskLocked, clearance: 1, onReady: () => { bound = listeners.has(NAVIGATION_REQUEST); }, canStartKick: () => canKick, runSpeed: 5.25 });
 assert.equal(bound, false, 'Grouped navigation is not ready before the Canvas effect');
 const cleanup = effects[0]();
 assert.equal(bound, true, 'The group can dispatch after the Canvas listener is installed');
@@ -81,7 +81,7 @@ colliderStates.set(41, { object: { name: 'kick-ball-target' }, collider: {
   parent: () => ({ linvel: () => ballVelocity }),
 } });
 const approach = kickingFoot => window.dispatchEvent(new CustomEvent(NAVIGATION_REQUEST, { detail: {
-  requestId: 'approach', command: 'run', actorMarkerId: 'actor', targetMarkerId: 'target', kickingFoot,
+  requestId: 'approach', command: 'run', actorMarkerId: 'actor', targetMarkerId: 'target', kickingFoot, kickAnimation: 'right-foot-kick',
 } }));
 approach('either');
 actorPosition.x = 8;
@@ -95,6 +95,16 @@ const left = step({ x: 10, y: 1, z: 0 }, false);
 assert.ok(left && left.x > 0, 'Keep approaching the live center even inside the visual bounds');
 approach('right-foot');
 assert.ok(step({ x: 10, y: 1, z: 0 }, false).z * left.z < 0, 'Left and right feet approach opposite sides');
+actorPosition.x = 11.13;
+velocity = { x: 4, y: -0.2, z: 0 };
+beforeStep({ timestep: 1 / 60 });
+const stationaryLimit = velocity.x;
+velocity = { x: 4, y: -0.2, z: 0 };
+ballVelocity.x = 1;
+beforeStep({ timestep: 1 / 60 });
+assert.ok(Math.abs(velocity.x - stationaryLimit - 1) < 1e-6, 'Braking measures closing speed against a rolling target');
+ballVelocity.x = 0;
+actorPosition.x = 10;
 // Hold full run input across render frames. The physics guard must stop the
 // capsule outside the ball even when steering hasn't seen the new position.
 for (let i = 0; i < 90; i++) {
@@ -107,34 +117,58 @@ for (let i = 0; i < 90; i++) {
 }
 assert.equal(velocity.x, 0);
 assert.equal(step(actorPosition, false), null);
-assert.equal(phase(), 'walking', 'One frame inside the stance cannot start the kick');
-assert.equal(gait.current, 'IDLE', 'A stopped kick approach should idle during physics settling');
-center.x += 0.5;
+assert.equal(phase(), 'arrived', 'A physics step that plants the Character hands off on the next frame');
+assert.equal(readyKickClip.current, undefined, 'An open kick slot needs no intermediate pose');
+approach('right-foot');
+actorPosition = { x: 11.25, y: 1, z: 0 };
+assert.equal(step(actorPosition, false), null);
+assert.equal(phase(), 'walking', 'Wait for the physics brake before dispatching the kick');
+assert.equal(gait.current, 'KICK_STANCE');
 beforeStep({ timestep: 1 / 60 });
-assert.ok(step(actorPosition, false).x > 0, 'Reacquire a ball that rolls away while settling');
-center.x -= 0.5;
-actorPosition = { x: 11.3, y: 1, z: 0 };
+center.x += 0.095;
+beforeStep({ timestep: 1 / 60 });
+assert.equal(step(actorPosition, false), null);
+assert.equal(phase(), 'arrived', 'A target that drifts slightly after planting still allows Kick');
+center.x -= 0.095;
+approach('right-foot');
+actorPosition = { x: 11.34, y: 1, z: 0 };
 assert.ok(step(actorPosition, false).x < 0, 'Back away if another actor pushed the ball into the capsule');
 assert.equal(gait.current, 'WALK', 'A small correction away from the ball should not play the running clip');
 actorPosition.x = 11.19;
 canKick = false;
+beforeStep({ timestep: 1 / 60 });
 assert.equal(step(actorPosition, false), null);
-assert.equal(gait.current, 'IDLE', 'Wait in Idle while the other actor kicks');
+assert.equal(gait.current, 'KICK_STANCE', 'The runner plants while the other actor kicks');
+assert.equal(readyKickClip.current, 'right-foot-kick', 'Wait in the mapped kick clip’s ready pose');
 center.x += 0.03;
 velocity = { x: 1, y: -0.2, z: 0 };
 beforeStep({ timestep: 1 / 60 });
 assert.equal(velocity.x, 0, 'Small movement beyond the stance edge should not restart movement while waiting');
 assert.equal(step(actorPosition, false), null);
-assert.equal(gait.current, 'IDLE');
+assert.equal(gait.current, 'KICK_STANCE');
 assert.equal(phase(), 'walking', 'The waiting actor has not completed navigation');
 canKick = true;
-assert.ok(step(actorPosition, false).x > 0, 'On its turn the actor must return to the original striking range');
+assert.equal(step(actorPosition, false), null, 'Releasing the kick slot does not restart locomotion for a tiny correction');
+assert.equal(phase(), 'arrived');
 center.x -= 0.03;
+approach('right-foot');
+actorPosition.x = 11.274;
+beforeStep({ timestep: 1 / 60 });
+assert.equal(step(actorPosition, false), null, 'Slight projected overlap is a valid striking stance');
+assert.equal(phase(), 'arrived');
+approach('right-foot');
+actorPosition.x = 11.19;
 canKick = false;
+beforeStep({ timestep: 1 / 60 });
 assert.equal(step(actorPosition, false), null);
 center.x += 0.2;
 assert.ok(step(actorPosition, false).x > 0, 'A rolling ball should be pursued before the kick slot is free');
-center.x -= 0.2;
+assert.equal(gait.current, 'RUN', 'A forward reacquisition keeps the selected Run animation while braking');
+assert.equal(readyKickClip.current, undefined, 'Reacquiring the ball releases the prepared pose');
+center.x += 1.5;
+assert.equal(step(actorPosition, false).run, true);
+assert.equal(gait.current, 'RUN', 'A ball that rolls away can still be chased at running speed');
+center.x -= 1.7;
 canKick = true;
 for (let i = 0; i < 2; i++) beforeStep({ timestep: 1 / 60 });
 assert.equal(step(actorPosition, false), null);
@@ -154,9 +188,10 @@ const intent = { current: 'RUN' };
 const resolveGait = vm.runInNewContext(resolverCode + '\ncreateAnimationResolver(intent)', { intent });
 const moving = { isOnGround: true, wasOnGround: true, isMoving: true, runActive: false };
 assert.equal(resolveGait(moving), 'RUN');
+assert.equal(resolveGait({ ...moving, isMoving: false }), 'RUN', 'An active automatic route owns gait across one stale Ecctrl movement frame');
 intent.current = 'WALK';
 assert.equal(resolveGait(moving), 'WALK');
-intent.current = 'IDLE';
+intent.current = 'KICK_STANCE';
 assert.equal(resolveGait(moving), 'IDLE', 'A planted actor ignores stale movement input');
 assert.equal(resolveGait({ ...moving, isOnGround: false, isFalling: true }), 'JUMP_FALL', 'Airborne physics still drives the animation');
 intent.current = null;
@@ -167,12 +202,13 @@ function visit(node) {
   ts.forEachChild(node, visit);
 }
 visit(source); assert.ok(callback);
-const writes = [], forward = [], reports = [], animations = [];
+const writes = [], forward = [], reports = [], animations = [], poses = [];
 const context = {
   physicsEnabled: true, simulationControlled: false,
   navigationGait: { current: null }, lastLocomotionStateRef: { current: 'RUN' }, playAnimation: value => animations.push(value),
+  preparedKickRef: { current: null }, readyKickClip: { current: undefined }, prepareKickPose: clip => poses.push(clip),
   planThreeDTargetRelativeNavigation: load('src/libraries/services/threed/orchestration/interaction-core.ts').planThreeDTargetRelativeNavigation,
-  ecctrlRef: { current: { body: {}, currQuat: new THREE.Quaternion(), setLockForward() {}, currPos: { x: 0, y: 1, z: 0 }, setMovement: value => writes.push(value), setForwardDir: value => forward.push(value.clone()) } },
+  ecctrlRef: { current: { body: {}, isOnGround: true, currQuat: new THREE.Quaternion(), setLockForward() {}, currPos: { x: 0, y: 1, z: 0 }, setMovement: value => writes.push(value), setForwardDir: value => forward.push(value.clone()) } },
   keys: { current: { w: false, a: false, s: false, d: false, space: false, shift: false } },
   stepNavigation: () => ({ x: 1, y: 0, z: 0 }),
   targetForwardDirectionRef: { current: new THREE.Vector3() },
@@ -192,6 +228,15 @@ context.frame(null, 0.016);
 assert.equal(writes.at(-1).run, true); assert.equal(writes.at(-1).joystick.y, 1);
 context.keys.current.w = false; context.keys.current.shift = false;
 context.frame(null, 0.016); assert.equal(writes.at(-1).joystick.y, 0);
+context.navigationGait.current = 'KICK_STANCE';
+context.frame(null, 0.016);
+assert.deepEqual(animations, [], 'A free kick leaves the current animation alone at the plant');
+assert.deepEqual(poses, []);
+context.readyKickClip.current = 'right-foot-kick';
+context.frame(null, 0.016);
+assert.deepEqual(poses, ['right-foot-kick'], 'A queued kick poses the assigned animation');
+assert.deepEqual(animations, [], 'A queued kick does not request Idle');
+context.readyKickClip.current = undefined;
 context.navigationGait.current = 'RUN';
 context.stepNavigation = () => { context.navigationGait.current = null; return null; };
 context.frame(null, 0.016);

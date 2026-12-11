@@ -5,6 +5,7 @@ function load(file, deps = {}, globals = {}) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText,
     { exports, console, URLSearchParams, AbortController, AbortSignal, setTimeout, clearTimeout, crypto: require('node:crypto'), ...globals, require(name) {
+      if (name === '@/libraries/services/threed/physics/soccer-kick-handoff') return load('src/libraries/services/threed/physics/soccer-kick-handoff.ts');
       if (name === '@/libraries/utils/input-validation') return require('../utils/input-validation.ts');
       if (name.endsWith('scene-multimedia-contract')) return load('src/libraries/services/threed/multimedia/scene-multimedia-contract.ts');
       if (name.endsWith('SimulationMultimediaFields')) return { SimulationMultimediaFields: 'SimulationMultimediaFields' };

@@ -1,3 +1,5 @@
+import { isSoccerKickHandoff, type SoccerKickHandoff } from '../physics/soccer-kick-handoff';
+
 export class ScenarioInputError extends Error {}
 
 export type ScenarioSetup = {
@@ -7,18 +9,22 @@ export type ScenarioSetup = {
   sensorGroupId: string | null;
   simulationIds?: number[];
   parallelWithPrevious?: number[];
+  kickHandoff?: SoccerKickHandoff;
 };
 
 export function parseScenarioSetup(value: unknown): ScenarioSetup | null {
   if (value === null) return null;
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new ScenarioInputError('Invalid Scenario setup.');
   const input = value as Record<string, unknown>;
-  if (Object.keys(input).some(key => !['version', 'kind', 'environmentMarkerId', 'sensorGroupId', 'simulationIds', 'parallelWithPrevious'].includes(key))
+  if (Object.keys(input).some(key => !['version', 'kind', 'environmentMarkerId', 'sensorGroupId', 'simulationIds', 'parallelWithPrevious', 'kickHandoff'].includes(key))
     || input.version !== 1 || (input.kind !== 'soccer' && input.kind !== 'farming' && input.kind !== 'outline')) throw new ScenarioInputError('Invalid Scenario setup.');
   if (Object.hasOwn(input, 'simulationIds') && (!Array.isArray(input.simulationIds)
     || input.simulationIds.length < 1 || input.simulationIds.length > 100
     || input.simulationIds.some(id => !Number.isSafeInteger(id) || id < 1))) {
     throw new ScenarioInputError('Choose between 1 and 100 Simulations for the Sequence.');
+  }
+  if (input.kickHandoff !== undefined && (!input.simulationIds || !isSoccerKickHandoff(input.kickHandoff))) {
+    throw new ScenarioInputError('Choose a valid Target Handoff for the Simulation sequence.');
   }
   if (input.parallelWithPrevious !== undefined) {
     const boundaries = input.parallelWithPrevious;

@@ -2,6 +2,7 @@ import { isProjectModelMovableBall } from '../models/project-model-instance-core
 import { defaultKickCollisionPoints, type ThreeDActionCollisionPointId, type ThreeDActionCollisionSample } from './action-collision-core';
 
 import { validSoccerGoalReference, type SoccerGoalDirection, type SoccerGoalReference } from './soccer-goal-target';
+import { isSoccerKickHandoff, type SoccerKickHandoff } from './soccer-kick-handoff';
 
 /** Client-only, Project-instance interaction. No Scenario or score persistence. */
 export const THREED_SOCCER_KICK_REQUEST_EVENT = 'threed-soccer-kick-request';
@@ -31,6 +32,7 @@ export type SoccerKickRequest = Readonly<{
   goalDirection?: SoccerGoalDirection;
   fromKickApproach?: boolean;
   finishInIdle?: boolean;
+  kickHandoff?: SoccerKickHandoff;
   pointIds?: readonly ThreeDActionCollisionPointId[];
 }>;
 export type SoccerKickApply = SoccerKickRequest & Readonly<{
@@ -65,6 +67,7 @@ export function validSoccerKickRequest(value: unknown): value is SoccerKickReque
     && (request.goalDirection === undefined || (!!request.goalSensor && (request.goalDirection === 'towards' || request.goalDirection === 'away')))
     && (request.fromKickApproach === undefined || typeof request.fromKickApproach === 'boolean')
     && (request.finishInIdle === undefined || typeof request.finishInIdle === 'boolean')
+    && (request.kickHandoff === undefined || (request.timing === 'contact' && isSoccerKickHandoff(request.kickHandoff)))
     && (request.timing === undefined || (request.timing === 'contact'
       && Array.isArray(request.pointIds) && request.pointIds.length > 0 && request.pointIds.length <= 2
       && new Set(request.pointIds).size === request.pointIds.length

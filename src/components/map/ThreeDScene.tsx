@@ -47,6 +47,7 @@ import { acceptsSensorEntry, sensorEntryNormal } from '@/libraries/services/thre
 import { EnvironmentRegionColliders } from '@/components/threed/shared/EnvironmentRegionColliders';
 import { resolveBallPhysics } from '@/libraries/services/threed/models/ball-physics';
 import { THREED_MODEL_PLACEMENT_EVENT, type ThreeDModelPlacement } from '@/libraries/services/threed/models/project-model-instance-core';
+import { soccerKickHoldsBall } from '@/libraries/services/threed/physics/soccer-kick-handoff';
 import { findSoccerKickParticipants, planSoccerKickImpulse, validSoccerKickRequest, THREED_SOCCER_KICK_APPLY_EVENT, THREED_SOCCER_KICK_REJECT_EVENT, THREED_SOCCER_KICK_REQUEST_EVENT, THREED_SOCCER_KICK_RESULT_EVENT, THREED_SOCCER_KICK_CANCEL_EVENT, THREED_CHARACTER_ACTION_CANCEL_EVENT, type SoccerKickCancel, type SoccerKickApply, type SoccerKickRequest, type SoccerKickResult } from '@/libraries/services/threed/physics/soccer-kick-core';
 import { THREED_ACTION_COLLISION_SAMPLE_EVENT, validThreeDActionCollisionSample } from '@/libraries/services/threed/physics/action-collision-core';
 import { kickFootBallGap } from '@/libraries/services/threed/physics/posed-foot-contact';
@@ -2912,7 +2913,8 @@ export function ThreeDScene({
     timer: ReturnType<typeof setTimeout>;
   }>());
   const canStartScenarioKick = useCallback((ballMarkerId: string) =>
-    ![...pendingSoccerKickRef.current.values()].some(pending => pending.request.ballMarkerId === ballMarkerId), []);
+    ![...pendingSoccerKickRef.current.values()].some(pending => pending.request.ballMarkerId === ballMarkerId
+      && soccerKickHoldsBall(pending.phase, pending.request.kickHandoff)), []);
   useEffect(() => {
     const cancel = (requestId: string, report: boolean, reason: SoccerKickResult['reason'] = 'changed') => {
       const pending = pendingSoccerKickRef.current.get(requestId);

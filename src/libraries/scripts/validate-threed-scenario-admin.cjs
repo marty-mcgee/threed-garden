@@ -8,7 +8,8 @@ function load(path, mocks) {
   vm.runInNewContext(compile(fs.readFileSync(path, 'utf8')), { exports, URL, URLSearchParams, console, require(name) { assert.ok(name in mocks, name); return mocks[name]; } });
   return exports;
 }
-const input = load('src/libraries/services/threed/scenarios/scenario-input.ts', {});
+const handoff = load('src/libraries/services/threed/physics/soccer-kick-handoff.ts', {});
+const input = load('src/libraries/services/threed/scenarios/scenario-input.ts', { '../physics/soccer-kick-handoff': handoff });
 const valid = { name: 'ThreeD Soccer', slug: 'threed-soccer', description: '', isActive: true };
 assert.equal(input.scenarioFields(valid).description, null);
 for (const bad of [{ ...valid, name: '' }, { ...valid, slug: '../soccer' }, { ...valid, isActive: 'yes' }]) assert.throws(() => input.scenarioFields(bad), input.ScenarioInputError);
@@ -62,6 +63,7 @@ const targetPreviews = load('src/app/api/project/simulations/target-previews.ts'
   './read-scope': readScope,
 });
 const projectReadMocks = {
+  '@/libraries/services/threed/physics/soccer-kick-handoff': handoff,
   'next/server': { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } },
   'drizzle-orm': orm,
   '@/libraries/auth': { auth: async () => signedIn ? { user: { id: 'owner' } } : null },

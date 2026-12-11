@@ -29,6 +29,7 @@ type Summary = Pick<SoccerSimulation, 'id' | 'name' | 'revision'>;
 type Props = { context: SoccerSceneContext; subscribeSensors: (listener: (event: Readonly<ThreeDPhysicsEventV1>) => void) => () => void;
   launch?: SimulationLaunch & { saveResults: boolean; request: number; stopRequest: number;
     waitForGroupStart?: () => Promise<void>;
+    onTargetContact?: () => void;
     onStatus: (busy: boolean, state: SimulationRunState | null, error?: string) => void } };
 async function read(url: string, signal: AbortSignal) {
   const response = await fetch(url, { signal, cache: 'no-store' });
@@ -233,7 +234,10 @@ export function SoccerProjectSimulationControls({ context, subscribeSensors, lau
             const reply = (event as CustomEvent<SoccerKickResult>).detail;
             if (!reply || reply.requestId !== activeRequest.current || reply.projectId !== binding.projectId || reply.ballMarkerId !== ball) return;
             if (!reply.applied || finishedKickId === reply.requestId) reportKick(reply);
-            else appliedKick = reply;
+            else if (appliedKick?.requestId !== reply.requestId) {
+              appliedKick = reply;
+              launch?.onTargetContact?.();
+            }
           };
           const animationFinished = (event: Event) => {
             const request = (event as CustomEvent).detail?.target?.collisionRequest;
@@ -275,10 +279,12 @@ export function SoccerProjectSimulationControls({ context, subscribeSensors, lau
               ? (kick.points.length === 1 ? kick.points[0] : 'either') : undefined;
             window.dispatchEvent(new CustomEvent<NavigationRequest>(NAVIGATION_REQUEST, { detail: {
               requestId, actorMarkerId: actor, targetMarkerId: ball, command: 'run', kickingFoot,
+              kickAnimation: kickingFoot ? kick?.action : undefined,
             } }));
           } else if (kick) window.dispatchEvent(new CustomEvent(THREED_SOCCER_KICK_REQUEST_EVENT, { detail: { version: 1, requestId, projectId: binding.projectId,
             characterId, characterMarkerId: actor, ballMarkerId: ball, action: kick.action, timing: 'contact', pointIds: kick.points,
             goalSensor: step.goalSensor, goalDirection: step.goalDirection,
+            kickHandoff: launch?.scenarioKickHandoff ?? captured.definition.kickHandoff,
             finishInIdle: true, fromKickApproach: steps[index - 1]?.action === 'runToTarget' } }));
           else throw new Error('Foot-kick mapping unavailable.');
         },

@@ -3,6 +3,7 @@ import { THREED_GENERIC_TARGET_ACTIONS, THREED_PLANTING_TARGET_ACTIONS } from '.
 import { multimediaActions, isMultimediaAction, multimediaActionLabels, parseMultimediaSelection, type MultimediaSelection } from '../multimedia/scene-multimedia-contract';
 
 import type { SoccerGoalDirection, SoccerGoalReference } from '../physics/soccer-goal-target';
+import { isSoccerKickHandoff, type SoccerKickHandoff } from '../physics/soccer-kick-handoff';
 
 export class SimulationInputError extends Error {}
 export const SOCCER_SIMULATION_ACTIONS = ['runToTarget', 'kickBall'] as const;
@@ -16,7 +17,7 @@ export type SimulationAction = typeof SIMULATION_ACTIONS[number];
 export type SimulationStep = { id: string; action: SimulationAction; actorMarkerId: string; targetMarkerId: string; timeoutMs: number; onFailure: 'stop' | 'continue'; multimedia?: MultimediaSelection; goalSensor?: SoccerGoalReference; goalDirection?: SoccerGoalDirection };
 export type SimulationSensorReference = { ownerMarkerId: number; id: string };
 export type SimulationObservation = { id: string; kind: 'sensor-group'; sensorGroupId: string; sensors?: SimulationSensorReference[] };
-export type SimulationDefinition = { version: 1; steps: SimulationStep[]; observations: SimulationObservation[] };
+export type SimulationDefinition = { version: 1; steps: SimulationStep[]; observations: SimulationObservation[]; kickHandoff?: SoccerKickHandoff };
 export const emptySimulationDefinition = (): SimulationDefinition => ({ version: 1, steps: [], observations: [] });
 
 function object(value: unknown, keys: string[]): Record<string, unknown> {
@@ -34,7 +35,8 @@ function token(value: unknown, label: string, max = 128): string {
   return value;
 }
 export function parseSimulationDefinition(value: unknown): SimulationDefinition {
-  const d = object(value, ['version', 'steps', 'observations']);
+  const d = object(value, ['version', 'steps', 'observations', 'kickHandoff']);
+  if (d.kickHandoff !== undefined && !isSoccerKickHandoff(d.kickHandoff)) throw new SimulationInputError('Choose a valid Target Handoff.');
   if (d.version !== 1 || !Array.isArray(d.steps) || d.steps.length > MAX_SIMULATION_STEPS || !Array.isArray(d.observations) || d.observations.length > MAX_SIMULATION_OBSERVATIONS) throw new SimulationInputError('Use version 1 with at most 50 Actions and 32 observation sources.');
   const stepIds = new Set<string>(), observationIds = new Set<string>(), groups = new Set<string>();
   let sensorCount = 0;
@@ -84,7 +86,7 @@ export function parseSimulationDefinition(value: unknown): SimulationDefinition 
     }
     return { id, kind: 'sensor-group' as const, sensorGroupId, ...(sensors ? { sensors } : {}) };
   });
-  return { version: 1, steps, observations };
+  return { version: 1, steps, observations, ...(isSoccerKickHandoff(d.kickHandoff) && steps.some(step => step.action === 'kickBall') ? { kickHandoff: d.kickHandoff } : {}) };
 }
 export function simulationFields(value: unknown, edit: boolean) {
   const input = object(value, edit ? ['id', 'revision', 'name', 'slug', 'description', 'isActive', 'definition'] : ['projectId', 'threedId', 'name', 'slug', 'description', 'isActive', 'definition']);

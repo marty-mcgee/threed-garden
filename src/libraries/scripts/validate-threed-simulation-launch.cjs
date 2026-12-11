@@ -102,7 +102,7 @@ function runtime() {
   const render = () => { let tries = 0; do { assert(++tries < 40); changed = false; cursor = 0; effects = []; tree = body(); effects.forEach(fn => fn()); } while (changed); return tree; };
   return { react, render, mount(fn) { body = fn; render(); }, get tree() { return tree; }, async flush() { for (let i = 0; i < 6; i++) { await new Promise(resolve => setImmediate(resolve)); render(); } }, cleanup() { slots.forEach(slot => slot?.cleanup?.()); } };
 }
-function launcherFixture(total = 1, initial = context, options = {}) {
+function launcherFixture(total = 1, initial = context, options = {}, launches = [launch]) {
   const rt = runtime(), requests = [], prepares = [], timers = new Map(), listeners = new Map(); let scene = initial, hold = false, queued = [], timerId = 0, fail = false;
   const ui = load('src/components/map/panels/ProjectSimulationLauncher.tsx', {
     react: rt.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'lucide-react': proxy, '@/components/ui/button': proxy, '@/components/admin/threed/models/ModelFieldHelp': proxy,
@@ -111,7 +111,7 @@ function launcherFixture(total = 1, initial = context, options = {}) {
     '@/components/ui/toast': { useToast: () => ({ showToast: () => {}, ToastComponent: null }) },
     '@/libraries/services/threed/animations/runtime-availability': { subscribeCharacterAnimationAvailability: () => () => {}, getCharacterAnimationAvailability: () => new Set(['custom_foot']) },
   }, { fetch: async (url, fetchOptions) => { requests.push(url); if (hold) await new Promise(resolve => queued.push(resolve)); return { ok: !fail, json: async () => fail ? {success: false, error: 'Read unavailable'} : url.includes('&id=')
-    ? { success: true, data: launch } : { success: true, data: total ? [{ id: 26, name: simulation.name }] : [], pagination: { total } } }; },
+    ? { success: true, data: launches.find(item => item.simulation.id === Number(new URL(url, 'http://fixture').searchParams.get('id'))) } : { success: true, data: total ? [{ id: 26, name: simulation.name }] : [], pagination: { total } } }; },
     setTimeout: fn => { timers.set(++timerId, fn); return timerId; }, clearTimeout: id => timers.delete(id),
     window: { addEventListener: (type, fn) => listeners.set(type, fn), removeEventListener: type => listeners.delete(type) },
   });
@@ -201,7 +201,7 @@ async function verifyUnsavedScenario() {
       if (parsed.pathname === '/api/project/scenario-runs') {
         const body = JSON.parse(options.body);
         if (options.method === 'PATCH') assert.equal(body.status, 'completed');
-        else { assert.equal(body.scenarioId, null); assert.deepEqual(body.simulationIds, [8, 7, 7]); }
+        else { assert.equal(body.scenarioId, null); assert.deepEqual(body.simulationIds, [8, 7, 7]); assert.equal(body.kickHandoff, 'contact'); }
         return {ok: true, json: async () => ({resultRunIds: ['draft-1', 'draft-2', 'draft-3']})};
       }
       if (parsed.pathname === '/api/threed/scenarios' && options.method === 'POST') {
@@ -222,8 +222,9 @@ async function verifyUnsavedScenario() {
   rt.mount(() => ui.ProjectScenarioRuns({
     projectId: 21, visible: false, disabled: false, refresh: 0, saveResults: true, controller,
     onActiveChange: () => {}, onStop: () => controller.current.abort(),
-    runSimulation: async (id, signal, targetMarkerId, resultRunId) => {
+    runSimulation: async (id, signal, targetMarkerId, resultRunId, handoff) => {
       assert(!signal.aborted);
+      assert.equal(handoff, 'contact', 'A single Simulation in a Scenario receives the override');
       launched.push([id, targetMarkerId]);
       const runId = resultRunId;
       assert.equal(runId, 'draft-' + launched.length);
@@ -243,10 +244,15 @@ async function verifyUnsavedScenario() {
   add(7); add(8); add(7); add(7);
   click('Move step 2 up');
   click('Remove step 4');
+  const handoff = () => nodes(rt.tree).find(node => node.type === 'select'
+    && nodes(node.props.children).some(option => option.type === 'option' && option.props.children === 'At Target Contact'));
+  handoff().props.onChange({ target: { value: 'contact' } });
+  rt.render();
   assert.equal(launched.length, 0, 'Building or editing a draft never starts playback');
   mocks.selectedSlot = null; await rt.flush();
   mocks.selectedSlot = { ...slot, scenarioId: 50 }; await rt.flush();
   mocks.selectedSlot = slot; await rt.flush();
+  assert.equal(handoff().props.value, 'contact', 'Draft Target Handoff survives changing the selected Scenario');
   assert.equal(run().props.disabled, false);
   run().props.onClick(); run().props.onClick();
   await rt.flush();
@@ -263,7 +269,7 @@ async function verifyUnsavedScenario() {
   assert(!save.props.disabled);
   save.props.onClick(); save.props.onClick(); await rt.flush();
   assert.equal(writes.length, 1);
-  assert.deepEqual(writes[0].setup, { version: 1, kind: 'soccer', environmentMarkerId: 'field', sensorGroupId: null, simulationIds: [8, 7, 7] });
+  assert.deepEqual(writes[0].setup, { version: 1, kind: 'soccer', environmentMarkerId: 'field', sensorGroupId: null, simulationIds: [8, 7, 7], kickHandoff: 'contact' });
   assert.equal(writes[0].name, 'Practice');
   rt.cleanup();
   console.log('PASS: unsaved Scenario setup, editing, retained draft, exact participant targets, one-click execution and per-attempt Results with no saved Scenario.');
@@ -461,6 +467,44 @@ async function verifyScenarioReplay() {
   ui = launcherFixture(); await ui.rt.flush(); ui.hold(true); ui.button().props.onClick(); ui.rt.cleanup(); ui.release(); await ui.rt.flush(); assert.equal(ui.prepares.length, 0, 'Unmount rejects late replies');
   ui = launcherFixture(); await ui.rt.flush(); ui.hold(true); ui.button().props.onClick(); ui.scene({ ...context, busy: true }); ui.release(); await ui.rt.flush();
   assert.equal(ui.prepares.length, 0, 'Placement started during the read prevents participant/control changes'); ui.rt.cleanup();
+  const contactActors = ['kate', 'second', 'third'];
+  const contactLaunches = contactActors.map((markerId, index) => ({ ...launch, simulation: { ...simulation, id: 26 + index,
+    definition: { ...definition, steps: definition.steps.map(step => ({ ...step, actorMarkerId: markerId })) } } }));
+  const contactContext = { ...context,
+    markers: [...markers, ...contactActors.slice(1).map((id, i) => ({ ...markers[0], id, data: { ...markers[0].data, id: 30 + i } }))],
+    settledCharacters: new Set(contactActors),
+  };
+  const bindings = [];
+  ui = launcherFixture(3, contactContext, { onGroupPrepare: actors => bindings.push(actors) }, contactLaunches);
+  await ui.rt.flush();
+  const launchContactSequence = ui.find(node => node.type?.name === 'ProjectScenarioRuns').props.runContactSequence;
+  const contactMembers = contactLaunches.map(item => ({ id: item.simulation.id, name: item.simulation.name, targetName: 'Ball', targetMarkerId: 'ball' }));
+  const contactAbort = new AbortController();
+  const released = [];
+  const contactRuns = await launchContactSequence([contactMembers.slice(0, 2), contactMembers.slice(2)], contactAbort.signal, index => released.push(index));
+  const settled = Promise.allSettled(contactRuns);
+  await ui.rt.flush();
+  const groupControls = () => nodes(ui.rt.tree).filter(node => node.type?.name === 'GroupSimulation');
+  assert.deepEqual(released, [0]);
+  assert.deepEqual(groupControls().map(item => item.props.enabled), [true, true, false]);
+  assert.equal(ui.timers.size, 2, 'A queued group does not spend its readiness timeout');
+  groupControls()[0].props.onTargetContact();
+  groupControls()[0].props.onTargetContact();
+  ui.rt.render();
+  assert.deepEqual(released, [0], 'Duplicate contacts cannot release a group');
+  groupControls()[1].props.onTargetContact();
+  ui.rt.render();
+  assert.deepEqual(released, [0, 1], 'The second group can start before either kick reports completion');
+  assert(groupControls().every(item => item.props.enabled));
+  contactAbort.abort();
+  assert((await settled).every(item => item.status === 'rejected'));
+  await ui.rt.flush();
+  assert.equal(bindings.at(-1).length, 0, 'Stop releases all prepared participants');
+  assert.equal(ui.timers.size, 0);
+  assert.equal(await launchContactSequence([[contactMembers[0]], [contactMembers[0]]], new AbortController().signal, () => {}), null,
+    'Repeated Characters use the ordinary ordered runner');
+  ui.rt.cleanup();
+  console.log('PASS: Target Contact starts the next group only after all prior contacts; duplicate contact, timeout and Stop stay scoped.');
   const textOf = value => Array.isArray(value) ? value.map(textOf).join(' ') : value && typeof value === 'object' ? textOf(value.props?.children) : value == null ? '' : String(value);
   const chosen = { id: 7, projectId: 16, threedId: 1, name: scenario.name, setup: { version: 1, kind: 'soccer', sensorGroupId: 'goals', environmentMarkerId: 'field' } };
   ui = launcherFixture(0, context, { saveResults: true }); await ui.rt.flush();

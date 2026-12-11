@@ -6,7 +6,7 @@ The standalone Model, Character and Terrain edit routes share the [saved-record 
 
 The Admin Blueprint started with the Models workspace in v0.19.12. The [original ThreeD rollout](v0.19.13.md) established the shared presentation. The current plan extends those conventions across the four Top Modules page by page.
 
-The Scenarios list and Edit Scenario workspace use the same named copy dialog. A Scenario copy keeps the saved Project, ThreeD module, Simulation order and groups, guide settings, and Album associations. Project owners can also duplicate the selected saved Scenario from the Scene overlay.
+The Scenarios list and Edit Scenario workspace use the same named copy dialog. A Scenario copy keeps the saved Project, ThreeD module, Simulation order and groups, guide settings, and Album associations. Project owners can also duplicate the selected saved Scenario from the Scene overlay. The Simulation editor and Scenario sequence editor expose Target Handoff for shared-ball runs. The Scenario setting follows the saved setup when copied.
 
 ## Character animation mappings
 

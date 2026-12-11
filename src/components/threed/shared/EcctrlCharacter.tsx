@@ -349,16 +349,15 @@ function createAnimationResolver(gait?: { current: NavigationGait }):
 
     if (isOnGround) {
       // Ecctrl can still report the previous frame's input after braking.
-      if (gait?.current === 'IDLE') return 'IDLE';
+      if (gait?.current === 'KICK_STANCE') return 'IDLE';
       if (!wasOnGround) {
         return 'JUMP_LAND';
       }
 
-      if (isMoving) {
-        return gait?.current ?? (runActive ? 'RUN' : 'WALK');
-      }
-
-      return 'IDLE';
+      // Automatic navigation already resolved this frame's locomotion.
+      // Ecctrl can still report movement from its previous step.
+      if (gait?.current) return gait.current;
+      return isMoving ? (runActive ? 'RUN' : 'WALK') : 'IDLE';
     }
 
     if (isFalling) {
@@ -1203,6 +1202,7 @@ export function EcctrlCharacter({
     useRef<
       THREE.AnimationAction | null
     >(null);
+  const preparedKickRef = useRef<THREE.AnimationAction | null>(null);
 
   const lastClipNameRef =
     useRef<
@@ -1219,7 +1219,7 @@ export function EcctrlCharacter({
     useRef(false);
 
   const navigationGait = useRef<NavigationGait>(null);
-  const { stepNavigation, kickSphere, approachBallHandle } = useCharacterNavigation({ controller: ecctrlRef, gait: navigationGait, markerId, targetMarkerId: navigationTargetMarkerId, canStartKick: canStartNavigationKick, onReady: onSimulationNavigationReady, runSpeed: physics.runSpeed, controlled: isControlled || simulationControlled, enabled: layerEnabled && characterVisualReady, taskLocked: taskLockedRef, clearance: CAPSULE_RADIUS + 0.5 });
+  const { stepNavigation, kickSphere, approachBallHandle, readyKickClip } = useCharacterNavigation({ controller: ecctrlRef, gait: navigationGait, markerId, targetMarkerId: navigationTargetMarkerId, canStartKick: canStartNavigationKick, onReady: onSimulationNavigationReady, runSpeed: physics.runSpeed, controlled: isControlled || simulationControlled, enabled: layerEnabled && characterVisualReady, taskLocked: taskLockedRef, clearance: CAPSULE_RADIUS + 0.5 });
   const [isAutoWalking, setIsAutoWalking] = useState(false);
   useEffect(() => {
     const onStatus = (event: Event) => {
@@ -1389,6 +1389,7 @@ export function EcctrlCharacter({
         if (!action) {
           return;
         }
+        preparedKickRef.current = null;
 
         const clipName =
           action
@@ -1443,6 +1444,23 @@ export function EcctrlCharacter({
       ]
     );
 
+  const prepareKickPose = useCallback((clipName: string) => {
+    const mixer = mixerRef.current;
+    const pose = actionsRef.current.get(clipName.toLowerCase());
+    if (!mixer || !pose || pose.getMixer() !== mixer
+      || (preparedKickRef.current === pose && currentActionRef.current === pose)) return;
+
+    // Hold the opening pose without starting the semantic action or its contact sampler.
+    pose.reset().setLoop(THREE.LoopOnce, 1).setEffectiveTimeScale(0).play();
+    const previous = currentActionRef.current;
+    if (previous && previous !== pose && previous.getMixer() === mixer) {
+      previous.crossFadeTo(pose, CROSSFADE_DURATION, false);
+    }
+    preparedKickRef.current = pose;
+    currentActionRef.current = pose;
+    lastClipNameRef.current = pose.getClip().name;
+  }, [actionsRef, mixerRef]);
+
   // ======================================================
   // ECCTRL ANIMATION CHANGE
   // ======================================================
@@ -1453,6 +1471,9 @@ export function EcctrlCharacter({
         state:
           EcctrlAnimationState
       ) => {
+        // Let the last stride blend directly into the kick. A queued kick's
+        // opening pose is managed by the same mixer until the slot becomes free.
+        if (state === 'IDLE' && navigationGait.current === 'KICK_STANCE') return;
         /**
          * Always remember Ecctrl's most recent locomotion state.
          * While a semantic task is active we intentionally do not
@@ -1814,13 +1835,12 @@ export function EcctrlCharacter({
         taskAction.clampWhenFinished =
           true;
 
-        taskAction
-          .reset()
-          .setEffectiveTimeScale(
-            character.animationSpeed ||
-              1
-          )
-          .play();
+        const fromPreparedPose = kickRequest?.fromKickApproach && preparedKickRef.current === taskAction
+          && currentActionRef.current === taskAction;
+        preparedKickRef.current = null;
+        // Keep the running blend weights if this kick was held at its first frame.
+        if (!fromPreparedPose) taskAction.reset();
+        taskAction.setEffectiveTimeScale(character.animationSpeed || 1).play();
 
         if (
           currentActionRef.current &&
@@ -2121,9 +2141,16 @@ export function EcctrlCharacter({
     const manualInput = navigationKeys.w || navigationKeys.a || navigationKeys.s || navigationKeys.d || navigationKeys.space || navigationKeys.shift;
     const wasNavigating = navigationGait.current !== null;
     const navigationDirection = stepNavigation(ec.currPos, manualInput);
-    if (wasNavigating && !navigationGait.current && !manualInput && !taskLockedRef.current) {
-      lastLocomotionStateRef.current = 'IDLE';
-      playAnimation('IDLE');
+    if (!taskLockedRef.current) {
+      const gait = navigationGait.current;
+      if (gait === 'KICK_STANCE' && ec.isOnGround && readyKickClip.current) {
+        prepareKickPose(readyKickClip.current);
+      } else if (preparedKickRef.current && (gait === 'WALK' || gait === 'RUN') && ec.isOnGround) {
+        handleAnimChange(gait);
+      } else if ((wasNavigating || preparedKickRef.current) && !gait && !manualInput) {
+        lastLocomotionStateRef.current = 'IDLE';
+        playAnimation('IDLE');
+      }
     }
     if (navigationDirection) {
       ec.setForwardDir(targetForwardDirectionRef.current.set(navigationDirection.x, 0, navigationDirection.z));

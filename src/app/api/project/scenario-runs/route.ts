@@ -59,6 +59,7 @@ async function handle(request: Request, finish: boolean) {
         sensorGroupId: null,
         simulationIds: input.simulationIds,
         parallelWithPrevious: input.parallelWithPrevious ?? [],
+        kickHandoff: input.kickHandoff,
       })!;
       const ids = setup.simulationIds!;
       const parallel = new Set(setup.parallelWithPrevious);
@@ -70,7 +71,8 @@ async function handle(request: Request, finish: boolean) {
           eq(threedScenarios.projectId, projectId), eq(threedScenarios.userId, userId), eq(threedScenarios.isActive, true)));
         if (!scenario) throw new RunError('Scenario unavailable.', 404);
         if (JSON.stringify(ids) !== JSON.stringify(scenario.setup?.simulationIds) ||
-          JSON.stringify(setup.parallelWithPrevious) !== JSON.stringify(scenario.setup?.parallelWithPrevious ?? [])) throw new RunError('Scenario sequence changed. Refresh before running.', 409);
+          JSON.stringify(setup.parallelWithPrevious) !== JSON.stringify(scenario.setup?.parallelWithPrevious ?? []) ||
+          setup.kickHandoff !== scenario.setup?.kickHandoff) throw new RunError('Scenario sequence changed. Refresh before running.', 409);
         name = scenario.name;
         moduleId = scenario.threedId;
       }

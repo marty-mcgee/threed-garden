@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import { useScenarioRunSlot } from './ScenarioRunSlot';
+import { isSoccerKickHandoff, soccerKickHandoffLabels, scenarioTargetHandoffHelp, type SoccerKickHandoff } from '@/libraries/services/threed/physics/soccer-kick-handoff';
 import { scenarioGroups } from '@/libraries/services/threed/scenarios/scenario-input';
 import { Button } from '@/components/ui/button';
 import type { SimulationRunState } from '@/libraries/services/threed/simulations/soccer-simulation-runner';
@@ -18,7 +19,8 @@ type SequenceMember = {
   targetName: string | null;
   targetMarkerId: string | null;
 };
-type Sequence = { id: number | null; name: string; simulationIds: number[]; parallelWithPrevious?: number[]; members: SequenceMember[] };
+type Sequence = { id: number | null; name: string; kickHandoff?: SoccerKickHandoff; simulationIds: number[]; parallelWithPrevious?: number[]; members: SequenceMember[] };
+export type TargetContactSequence = (groups: readonly SequenceMember[][], signal: AbortSignal, onStart: (groupIndex: number) => void) => Promise<Promise<ScenarioMemberResult>[] | null>;
 export type ScenarioMemberResult = { name: string; state: SimulationRunState };
 type Result = ScenarioMemberResult & { index: number; resultId?: number; saveStatus?: 'Saving Result…' | 'Result not saved' | 'Save unconfirmed' };
 type Props = {
@@ -32,8 +34,9 @@ type Props = {
   onActiveChange: (active: boolean) => void;
   onStop: () => void;
   prepareGroup?: (ids: readonly number[], signal: AbortSignal) => void;
-  runGroup?: (members: readonly SequenceMember[], signal: AbortSignal) => Promise<ScenarioMemberResult>[];
-  runSimulation: (id: number, signal: AbortSignal, targetMarkerId: string | null, scenarioResultRunId?: string) => Promise<ScenarioMemberResult>;
+  runGroup?: (members: readonly SequenceMember[], signal: AbortSignal, kickHandoff?: SoccerKickHandoff) => Promise<ScenarioMemberResult>[];
+  runContactSequence?: TargetContactSequence;
+  runSimulation: (id: number, signal: AbortSignal, targetMarkerId: string | null, scenarioResultRunId?: string, kickHandoff?: SoccerKickHandoff) => Promise<ScenarioMemberResult>;
 };
 
 async function recordRun(method: 'POST' | 'PATCH', payload: Record<string, unknown>) {
@@ -90,7 +93,8 @@ function draftSequence(ids: number[], choices: SequenceMember[]): Sequence {
 }
 
 function sameMembers(first: Sequence, second: Sequence) {
-  return JSON.stringify(first.parallelWithPrevious ?? []) === JSON.stringify(second.parallelWithPrevious ?? [])
+  return first.kickHandoff === second.kickHandoff
+    && JSON.stringify(first.parallelWithPrevious ?? []) === JSON.stringify(second.parallelWithPrevious ?? [])
     && first.members.length === second.members.length && first.members.every((member, index) => {
     const other = second.members[index];
     return member.id === other.id && member.targetMarkerId === other.targetMarkerId;
@@ -128,7 +132,7 @@ function savedResult(run: SimulationRunState, signal: AbortSignal): Promise<numb
   });
 }
 
-export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveResults, refresh, visible, controller, onActiveChange, onStop, prepareGroup, runGroup, runSimulation }: Props) {
+export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveResults, refresh, visible, controller, onActiveChange, onStop, prepareGroup, runGroup, runContactSequence, runSimulation }: Props) {
   const [choices, setChoices] = useState<Sequence[]>([]);
   const [results, setResults] = useState<Result[]>([]);
   const [message, setMessage] = useState('');
@@ -138,6 +142,7 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
   const [runSequence, setRunSequence] = useState<Sequence | null>(null);
   const [currentIndices, setCurrentIndices] = useState<number[]>([]);
   const [parallel, setParallel] = useState<number[]>([]);
+  const [kickHandoff, setKickHandoff] = useState<SoccerKickHandoff>();
   const [draftIds, setDraftIds] = useState<number[]>([]);
   const [catalog, setCatalog] = useState<SequenceMember[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -229,7 +234,7 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
         const members = await readDraftChoices(projectId, abort.signal);
         if (abort.signal.aborted) return;
         setCatalog(members);
-        sequence = { ...draftSequence(choice.simulationIds, members), parallelWithPrevious: choice.parallelWithPrevious };
+        sequence = { ...draftSequence(choice.simulationIds, members), parallelWithPrevious: choice.parallelWithPrevious, kickHandoff: choice.kickHandoff };
       } else {
         const rows = await readSequences(projectId, abort.signal);
         if (abort.signal.aborted) return;
@@ -239,7 +244,7 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
       if (!sequence?.simulationIds.length) throw Error('This Scenario is unavailable or has no Simulations.');
       const unavailable = unavailableReason(sequence);
       if (unavailable) throw Error(unavailable);
-      if (!sameMembers(sequence, choice)) throw Error('The Simulation order, grouping or target changed. Review the updated sequence and run again.');
+      if (!sameMembers(sequence, choice)) throw Error('The Simulation order, grouping, target or Target Handoff changed. Review the updated sequence and run again.');
       if (saveResults) {
         const runId = crypto.randomUUID();
         const history = await recordRun('POST', {
@@ -248,6 +253,7 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
           scenarioId: sequence.id,
           simulationIds: sequence.simulationIds,
           parallelWithPrevious: sequence.parallelWithPrevious ?? [],
+          kickHandoff: sequence.kickHandoff,
         });
         historyId = runId;
         sequence = { ...sequence, members: sequence.members.map((member, index) => ({
@@ -257,45 +263,59 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
       setRunSequence(sequence);
       let completed = 0;
       const groups = scenarioGroups(sequence.members.map((member, index) => ({ member, index })), sequence.parallelWithPrevious);
-      for (const [groupIndex, group] of groups.entries()) {
-        if (abort.signal.aborted) return;
+      const showGroup = (groupIndex: number, overlapping = false) => {
+        const group = groups[groupIndex];
         const indices = group.map(entry => entry.index);
-        setCurrentIndices(indices);
+        setCurrentIndices(previous => overlapping ? [...previous, ...indices] : indices);
         position = indices[0] + 1;
         setMessage(group.length === 1
-          ? `${sequence.name} ? ${position} of ${sequence.members.length} ? ${group[0].member.name}`
-          : `${sequence.name} ? Running Simulations ${position}-${indices.at(-1)! + 1} together`);
+          ? `${sequence.name} · ${position} of ${sequence.members.length} · ${group[0].member.name}`
+          : `${sequence.name} · Running Simulations ${position}-${indices.at(-1)! + 1} together`);
+      };
+      const saveOutcome = async (run: Promise<ScenarioMemberResult>, index: number) => {
+        const result = await run;
+        if (!mounted.current) return false;
+        const entry: Result = { ...result, index, saveStatus: saveResults ? 'Saving Result…' : undefined };
+        setResults(previous => [...previous, entry].sort((a, b) => a.index - b.index));
+        if (saveResults) {
+          const update = (patch: Pick<Result, 'resultId' | 'saveStatus'>) => {
+            if (mounted.current) setResults(previous => previous.map(item => item.state.runId === result.state.runId ? { ...item, ...patch } : item));
+          };
+          try { update({ resultId: await savedResult(result.state, abort.signal), saveStatus: undefined }); }
+          catch (error) { update({ saveStatus: abort.signal.aborted ? 'Save unconfirmed' : 'Result not saved' }); throw error; }
+        }
+        if (result.state.phase === 'cancelled') throw Error(result.state.reason || 'Simulation cancelled.');
+        return result.state.phase === 'completed';
+      };
+      const contactRuns = sequence.kickHandoff === 'contact' && groups.length > 1
+        ? await runContactSequence?.(groups.map(group => group.map(entry => entry.member)), abort.signal, groupIndex => showGroup(groupIndex, true))
+        : null;
+      if (contactRuns) {
+        completed = (await Promise.all(contactRuns.map(saveOutcome))).filter(Boolean).length;
+        position = sequence.members.length;
+      } else for (const [groupIndex, group] of groups.entries()) {
+        if (abort.signal.aborted) return;
+        showGroup(groupIndex);
         if (group.length > 1 && !runGroup) throw Error('Simultaneous groups require the 3D Scene.');
-        const runs = group.length > 1 ? runGroup!(group.map(entry => entry.member), abort.signal)
-          : [runSimulation(group[0].member.id, abort.signal, group[0].member.targetMarkerId, group[0].member.scenarioResultRunId)];
+        const runs = group.length > 1 ? runGroup!(group.map(entry => entry.member), abort.signal, sequence.kickHandoff)
+          : [runSimulation(group[0].member.id, abort.signal, group[0].member.targetMarkerId, group[0].member.scenarioResultRunId, sequence.kickHandoff)];
         const following = groups[groupIndex + 1];
         let prefetched = false;
         const outcomes = await Promise.allSettled(runs.map(async (run, offset) => {
           const result = await run;
-          if (!mounted.current) return false;
-          if (!prefetched && following?.length > 1 && !abort.signal.aborted) {
+          if (!prefetched && mounted.current && following?.length > 1 && !abort.signal.aborted) {
             prefetched = true;
             prepareGroup?.(following.map(entry => entry.member.id), abort.signal);
           }
-          const index = indices[offset];
-          const entry: Result = { ...result, index, saveStatus: saveResults ? 'Saving Result…' : undefined };
-          setResults(previous => [...previous, entry].sort((a, b) => a.index - b.index));
-          if (saveResults) {
-            const update = (patch: Pick<Result, 'resultId' | 'saveStatus'>) => {
-              if (mounted.current) setResults(previous => previous.map(item => item.state.runId === result.state.runId ? { ...item, ...patch } : item));
-            };
-            try { update({ resultId: await savedResult(result.state, abort.signal), saveStatus: undefined }); }
-            catch (error) { update({ saveStatus: abort.signal.aborted ? 'Save unconfirmed' : 'Result not saved' }); throw error; }
-          }
-          if (result.state.phase === 'cancelled') throw Error(result.state.reason || 'Simulation cancelled.');
-          return result.state.phase === 'completed';
+          return saveOutcome(Promise.resolve(result), group[offset].index);
         }));
         if (!mounted.current || abort.signal.aborted) return;
         const rejected = outcomes.find(result => result.status === 'rejected');
         if (rejected?.status === 'rejected') throw rejected.reason;
         completed += outcomes.filter(result => result.status === 'fulfilled' && result.value).length;
-        position = indices.at(-1)! + 1;
+        position = group.at(-1)!.index + 1;
       }
+      if (!mounted.current || abort.signal.aborted) return;
       finishStatus = completed === position ? 'completed' : 'failed';
       setMessage(`${sequence.name} finished · ${completed} of ${position} Simulations completed successfully.`);
     } catch (error) {
@@ -318,7 +338,7 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
     }
   }
 
-  const preview = editingDraft ? { ...draftSequence(draftIds, catalog), parallelWithPrevious: parallel } : choices.find(choice => choice.id === selectedId);
+  const preview = editingDraft ? { ...draftSequence(draftIds, catalog), parallelWithPrevious: parallel, kickHandoff } : choices.find(choice => choice.id === selectedId);
   const sameScenario = !!runSequence && !!preview && runSequence.id === preview.id;
   const showRun = sameScenario && (active || sameMembers(runSequence, preview));
   const selected = active && showRun ? runSequence : preview;
@@ -350,6 +370,7 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
             environmentMarkerId: guide?.environmentId || null,
             sensorGroupId: guide?.kind === 'soccer' ? guide.groupId || null : null,
             simulationIds: preview.simulationIds,
+            ...(preview.kickHandoff ? { kickHandoff: preview.kickHandoff } : {}),
             ...(parallel.length ? { parallelWithPrevious: parallel } : {}),
           },
         }),
@@ -440,6 +461,16 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
           </li>;
         })}
       </ol>
+      {editingDraft && selected.members.length > 0 ? <label className="block font-medium">
+        Target Handoff
+        <select className="mt-1 block h-8 w-full rounded-md border border-foreground/15 bg-background/60 px-2 font-normal"
+          value={kickHandoff ?? ''} disabled={active || savingDraft}
+          onChange={event => { const value = event.target.value; setKickHandoff(isSoccerKickHandoff(value) ? value : undefined); }}>
+          <option value="">Use Simulation Settings</option>
+          {Object.entries(soccerKickHandoffLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        <span className="block font-normal text-muted-foreground">{scenarioTargetHandoffHelp}</span>
+      </label> : selected.kickHandoff && <p className="text-muted-foreground">Target Handoff · {soccerKickHandoffLabels[selected.kickHandoff]}</p>}
       {editingDraft && saveResults && <input aria-label="Scenario name" placeholder="Scenario name (required to save)"
         className="h-8 w-full rounded-md border border-foreground/15 bg-background/60 px-2" maxLength={120}
         value={draftName} disabled={savingDraft} onChange={event => { setDraftName(event.target.value); setSaveFeedback(''); }} />}

@@ -10,6 +10,7 @@ import { SIMULATION_ACTIONS, SOCCER_SIMULATION_ACTIONS, SIMULATION_PLANTING_ACTI
 import { isMultimediaAction, multimediaActions } from '@/libraries/services/threed/multimedia/scene-multimedia-contract';
 import { SimulationMultimediaFields } from './SimulationMultimediaFields';
 
+import { isSoccerKickHandoff, soccerKickHandoffLabels } from '@/libraries/services/threed/physics/soccer-kick-handoff';
 import type { SoccerGoalReference } from '@/libraries/services/threed/physics/soccer-goal-target';
 
 export type SimulationChoices = {
@@ -62,6 +63,13 @@ export function SimulationDefinitionEditor({ value, onChange, choices, readOnly 
       <div className="flex items-center gap-1"><h2 className="text-xs font-semibold">Actions ({value.steps.length})</h2><ModelFieldHelp label="Simulation Actions">Scene runs support Run/Kick with one movable Character and ball, or Run to target and Multimedia commands with one Character and target object. Choose Albums related to the target and assigned to the Project. A blocked approach always stops. Saving never executes Actions.</ModelFieldHelp>
         {!readOnly && <Button type="button" variant="success" size="sm" className="ml-auto h-7 text-xs" disabled={value.steps.length >= MAX_SIMULATION_STEPS} onClick={() => onChange({ ...value, steps: [...value.steps, { id: crypto.randomUUID(), action: 'point', actorMarkerId: '', targetMarkerId: '', timeoutMs: 30000, onFailure: 'stop' }] })}><Plus className="h-3.5 w-3.5" /> Add Action</Button>}
       </div>
+      {hasKick && <div className="max-w-sm">
+        <div className="flex items-center gap-1"><Label htmlFor="simulation-kick-handoff">Target Handoff</Label><ModelFieldHelp label="Target Handoff">Choose when the next Character may act on the shared target. At Target Contact releases it after confirmed contact while this Character finishes its animation.</ModelFieldHelp></div>
+        <select id="simulation-kick-handoff" className="mt-1 w-full" disabled={readOnly} value={value.kickHandoff ?? 'animation-end'}
+          onChange={event => { const kickHandoff = event.target.value; if (isSoccerKickHandoff(kickHandoff)) onChange({ ...value, kickHandoff }); }}>
+          {Object.entries(soccerKickHandoffLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </div>}
       {!value.steps.length && <p className="text-xs text-muted-foreground">Add an Action and choose its Character and target. An inactive Simulation can be saved without Actions.</p>}
       {value.steps.map((step, index) => {
         const actors = compatibleMarkers(choices, step.action, true, multimedia), targets = compatibleMarkers(choices, step.action, false, multimedia);

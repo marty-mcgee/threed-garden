@@ -8,11 +8,12 @@ import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp'
 import { useToast } from '@/components/ui/toast';
 import { useProjectOverlayPosition } from './ProjectOverlayLayout';
 import { ProjectSimulationControls } from './ProjectSimulationControls';
-import { ProjectScenarioRuns, type ScenarioMemberResult } from './ProjectScenarioRuns';
+import { ProjectScenarioRuns, type ScenarioMemberResult, type TargetContactSequence } from './ProjectScenarioRuns';
 import { getCharacterAnimationAvailability, subscribeCharacterAnimationAvailability } from '@/libraries/services/threed/animations/runtime-availability';
 import { soccerSimulationReadiness, type SoccerSceneContext } from '@/libraries/services/threed/simulations/soccer-simulation-scene';
 import { simulationLaunchParticipants, type SimulationLaunch, type SimulationLaunchSummary } from '@/libraries/services/threed/simulations/simulation-launch';
 import { simulationActionLabel } from '@/libraries/services/threed/simulations/simulation-input';
+import type { SoccerKickHandoff } from '@/libraries/services/threed/physics/soccer-kick-handoff';
 import type { SimulationRunState } from '@/libraries/services/threed/simulations/soccer-simulation-runner';
 import type { ThreeDPhysicsEventV1 } from '@/libraries/services/threed/physics/physics-event-core';
 
@@ -22,7 +23,7 @@ export type ScenarioActor = {
   target: NonNullable<SoccerSceneContext['target']>;
   onNavigationReady: () => void;
 };
-type GroupRun = { launch: SimulationLaunch; actor: ScenarioActor; ready: () => Promise<void>; report: PropsForGroup['report'] };
+type GroupRun = { launch: SimulationLaunch; actor: ScenarioActor; groupIndex: number; ready: () => Promise<void>; onTargetContact?: () => void; report: PropsForGroup['report'] };
 type PropsForGroup = { report: (busy: boolean, state: SimulationRunState | null, error?: string) => void };
 type Props = { visible?: boolean; onVisibleChange?: (visible: boolean) => void; context: SoccerSceneContext; saveResults: boolean;
   groupActors?: readonly ScenarioActor[];
@@ -48,6 +49,7 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
   const [refresh, setRefresh] = useState(0);
   const preparedGroup = useRef<{ key: string; signal: AbortSignal; launches: Promise<{ launch: SimulationLaunch; verifiedAt: number }[]> } | null>(null);
   const [groupRuns, setGroupRuns] = useState<GroupRun[]>([]);
+  const [releasedGroup, setReleasedGroup] = useState(0);
   const [sequenceBusy, setSequenceBusy] = useState(false);
   const sequenceController = useRef<AbortController | null>(null);
   const memberToken = useRef(0);
@@ -133,7 +135,7 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
     window.addEventListener('threed:design:entered', cancel);
     return () => window.removeEventListener('threed:design:entered', cancel);
   }, []);
-  async function start(id = selectedId, expectedTargetId?: string, scenarioResultRunId?: string) {
+  async function start(id = selectedId, expectedTargetId?: string, scenarioResultRunId?: string, scenarioKickHandoff?: SoccerKickHandoff) {
     if (!id || lock.current || busy || !current.current.ready || current.current.busy || !current.current.allowed) {
       if (expectedTargetId) member.current?.fail('The Scene is unavailable or busy.');
       return;
@@ -142,7 +144,7 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
     try {
       const result = await read(current.current.projectId!, abort.signal, `&id=${id}`);
       if (abort.signal.aborted) return;
-      const next: SimulationLaunch = { ...result.data, scenarioResultRunId };
+      const next: SimulationLaunch = { ...result.data, scenarioResultRunId, scenarioKickHandoff };
       if (next.simulation.id !== Number(id) || next.simulation.projectId !== current.current.projectId) throw new Error('Project Simulation changed.');
       const participants = simulationLaunchParticipants(next, current.current);
       if (expectedTargetId && participants.target.markerId !== expectedTargetId) throw new Error('The Simulation target changed. Review the Scenario before running it again.');
@@ -156,7 +158,7 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
     }
   }
 
-  function runScenarioMember(id: number, signal: AbortSignal, expectedTargetId: string | null, scenarioResultRunId?: string): Promise<ScenarioMemberResult> {
+  function runScenarioMember(id: number, signal: AbortSignal, expectedTargetId: string | null, scenarioResultRunId?: string, kickHandoff?: SoccerKickHandoff): Promise<ScenarioMemberResult> {
     return new Promise((resolve, reject) => {
       if (signal.aborted) { reject(Error('Scenario stopped.')); return; }
       if (!expectedTargetId) { reject(Error('The saved Simulation target is unavailable.')); return; }
@@ -177,7 +179,7 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
       // A new child starts with no consumed request. Only the readiness check dispatches its first run.
       setSelectedId(String(id)); setLaunch(null); setState(null);
       setRequest(0); setStopRequest(0); setControlsKey(token);
-      void start(String(id), expectedTargetId, scenarioResultRunId);
+      void start(String(id), expectedTargetId, scenarioResultRunId, kickHandoff);
     });
   }
   function prepareGroup(ids: readonly number[], signal: AbortSignal) {
@@ -200,37 +202,52 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
     });
   }
 
-  function runGroup(members: readonly { id: number; targetMarkerId: string | null; scenarioResultRunId?: string }[], signal: AbortSignal) {
+  const runContactSequence: TargetContactSequence = async (groups, signal, onStart) => {
+    const members = groups.flat();
+    if (members.length > 6 || new Set(members.map(member => member.targetMarkerId)).size !== 1) return null;
+    const prepared = await prepareGroup(members.map(member => member.id), signal);
+    const actors = new Set<string>();
+    for (const { launch } of prepared) {
+      const [run, kick, extra] = launch.simulation.definition.steps;
+      if (run?.action !== 'runToTarget' || kick?.action !== 'kickBall' || extra || actors.has(run.actorMarkerId)) return null;
+      actors.add(run.actorMarkerId);
+    }
+    return runGroup(members, signal, 'contact', { sizes: groups.map(group => group.length), onStart });
+  };
+
+  function runGroup(members: readonly { id: number; targetMarkerId: string | null; scenarioResultRunId?: string }[], signal: AbortSignal,
+    kickHandoff?: SoccerKickHandoff, contactSequence?: { sizes: number[]; onStart: (groupIndex: number) => void }) {
     const abort = new AbortController();
     const cancel = () => abort.abort();
     signal.addEventListener('abort', cancel, { once: true });
     if (signal.aborted) cancel();
-    let readyCount = 0;
-    const navigationReady = new Set<string>();
-    let release: () => void = () => {};
-    const start = new Promise<void>(resolve => { release = resolve; });
-    const onAbort = () => release();
+    let openIndex = -1;
+    let memberOffset = 0;
+    const groups = (contactSequence?.sizes ?? [members.length]).map(size => {
+      const end = memberOffset + size;
+      memberOffset = end;
+      let release = () => {};
+      const start = new Promise<void>(resolve => { release = resolve; });
+      return { size, end, release, start, navigationReady: new Set<string>(), readyCount: 0, handedOff: new Set<string>(), timers: [] as (() => void)[] };
+    });
+    const onAbort = () => groups.forEach(group => group.release());
     abort.signal.addEventListener('abort', onAbort, { once: true });
-    const startWhenReady = () => {
-      if (readyCount === members.length && navigationReady.size === members.length) release();
-    };
-    const ready = async () => {
-      readyCount++;
-      startWhenReady();
-      await start;
-      if (abort.signal.aborted) throw Error('The simultaneous group was stopped.');
+    const open = (index: number) => {
+      if (abort.signal.aborted || index !== openIndex + 1 || !groups[index]) return;
+      openIndex = index;
+      setReleasedGroup(index);
+      groups[index].timers.forEach(startTimer => startTimer());
+      contactSequence?.onStart(index);
     };
     const ids = members.map(member => member.id);
     const prefetched = prepareGroup(ids, signal);
     preparedGroup.current = null;
-    const launches = prefetched.then(async items => {
+    const launches = prefetched.then(items => {
       if (abort.signal.aborted) throw Error('Scenario stopped.');
-      if (items.some(item => Date.now() - item.verifiedAt > 3000)) {
-        const refreshed = prepareGroup(ids, signal);
-        preparedGroup.current = null;
-        return refreshed;
-      }
-      return items;
+      if (items.every(item => Date.now() - item.verifiedAt <= 3000)) return items;
+      const refreshed = prepareGroup(ids, signal);
+      preparedGroup.current = null;
+      return refreshed;
     }).then(items => items.map(({ launch }, index) => {
       const member = members[index];
       if (launch.simulation.id !== member.id || launch.simulation.definition.steps.some(
@@ -239,24 +256,40 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
       const participants = simulationLaunchParticipants(launch, current.current);
       if (!member.targetMarkerId || member.targetMarkerId !== participants.target.markerId) throw Error('A Simulation target changed.');
       const markerId = launch.simulation.definition.steps[0].actorMarkerId;
+      const groupIndex = groups.findIndex(group => index < group.end);
+      const group = groups[groupIndex];
+      const startWhenReady = () => {
+        if (group.readyCount === group.size && group.navigationReady.size === group.size) group.release();
+      };
       const actor: ScenarioActor = {
         ...participants,
         markerId,
         onNavigationReady: () => {
-          navigationReady.add(markerId);
+          group.navigationReady.add(markerId);
           startWhenReady();
         },
       };
-      return { launch: { ...launch, scenarioResultRunId: member.scenarioResultRunId }, actor };
+      const ready = async () => {
+        group.readyCount++;
+        startWhenReady();
+        await group.start;
+        if (abort.signal.aborted) throw Error('The simultaneous group was stopped.');
+      };
+      const handOff = () => {
+        group.handedOff.add(markerId);
+        if (group.handedOff.size === group.size) open(groupIndex + 1);
+      };
+      return { launch: { ...launch, scenarioResultRunId: member.scenarioResultRunId, scenarioKickHandoff: kickHandoff }, actor, group, groupIndex, ready, handOff };
     }));
     const pendingRuns = launches.then(items => {
       if (abort.signal.aborted) throw Error('Scenario stopped.');
-      if (new Set(items.map(item => item.actor.markerId)).size !== items.length) throw Error('Assign each Simulation in a simultaneous group a different Character.');
+      if (new Set(items.map(item => item.actor.markerId)).size !== items.length) throw Error('Assign each overlapping Simulation a different Character.');
       onGroupPrepare?.(items.map(item => item.actor));
-      return items.map(({ launch, actor }) => {
+      const runs = items.map(({ launch, actor, group, groupIndex, ready, handOff }) => {
         let report: GroupRun['report'] = () => {};
         const result = new Promise<ScenarioMemberResult>((resolve, reject) => {
-          const timeout = setTimeout(() => { abort.abort(); reject(Error('A group member did not become ready.')); }, 30_000);
+          let timeout: ReturnType<typeof setTimeout> | undefined;
+          group.timers.push(() => { timeout = setTimeout(() => { reject(Error('A group member did not become ready.')); abort.abort(); }, 30_000); });
           const stopped = () => { clearTimeout(timeout); reject(Error('The simultaneous group was stopped.')); };
           abort.signal.addEventListener('abort', stopped, { once: true });
           report = (busy, state, error) => {
@@ -265,11 +298,17 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
             clearTimeout(timeout);
             abort.signal.removeEventListener('abort', stopped);
             if (error) { reject(Error(error)); abort.abort(); }
-            else resolve({ name: launch.simulation.name, state: state! });
+            else {
+              resolve({ name: launch.simulation.name, state: state! });
+              if (state?.phase === 'cancelled') abort.abort();
+              else handOff(); // A miss or timeout has no successful contact to wait for.
+            }
           };
         });
-        return { launch, actor, report, ready, result };
+        return { launch, actor, groupIndex, report, ready, onTargetContact: contactSequence ? handOff : undefined, result };
       });
+      open(0);
+      return runs;
     });
     const results = members.map((_, index) => pendingRuns.then(items => items[index].result));
     void pendingRuns.then(items => setGroupRuns(items)).catch(() => abort.abort());
@@ -345,21 +384,21 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
       <summary className="cursor-pointer">Simulation details · {launch.simulation.name}</summary>
       <ProjectSimulationControls key={controlsKey} context={context} subscribeSensors={subscribeSensors} launch={{ ...launch, saveResults, request, stopRequest, onStatus }} />
     </details>}
-    {groupRuns.map(({ launch, actor, report, ready }) => {
+    {groupRuns.map(({ launch, actor, groupIndex, report, ready, onTargetContact }) => {
       const binding = groupActors?.find(item => item.markerId === actor.markerId);
       return <GroupSimulation key={launch.simulation.id} launch={launch} actor={actor} binding={binding}
-        saveResults={saveResults} context={context} subscribeSensors={subscribeSensors} report={report} ready={ready} />;
+        saveResults={saveResults} context={context} subscribeSensors={subscribeSensors} report={report} ready={ready} groupIndex={groupIndex} enabled={groupIndex <= releasedGroup} onTargetContact={onTargetContact} />;
     })}
     {context.projectId && <ProjectScenarioRuns key={context.projectId} projectId={context.projectId} saveResults={saveResults} refresh={refresh} visible={!hidden}
       disabled={!!sequenceDisabledReason} disabledReason={sequenceDisabledReason}
       controller={sequenceController} onActiveChange={setSequenceBusy} onStop={() => stop()} runSimulation={runScenarioMember} runGroup={onGroupPrepare ? runGroup : undefined}
-      prepareGroup={onGroupPrepare ? prefetchGroup : undefined} />}
+      prepareGroup={onGroupPrepare ? prefetchGroup : undefined} runContactSequence={onGroupPrepare ? runContactSequence : undefined} />}
     {ToastComponent}
   </div>;
 }
 
-function GroupSimulation({ launch, actor, binding, context, saveResults, subscribeSensors, report, ready }: GroupRun & {
-  context: SoccerSceneContext; saveResults: boolean; subscribeSensors: Props['subscribeSensors']; binding?: ScenarioActor;
+function GroupSimulation({ launch, actor, binding, context, saveResults, subscribeSensors, report, ready, enabled, onTargetContact }: GroupRun & {
+  context: SoccerSceneContext; saveResults: boolean; subscribeSensors: Props['subscribeSensors']; binding?: ScenarioActor; enabled: boolean;
 }) {
   const marker = context.markers.find(item => item.id === actor.markerId);
   const availability = useSyncExternalStore(subscribeCharacterAnimationAvailability,
@@ -368,7 +407,7 @@ function GroupSimulation({ launch, actor, binding, context, saveResults, subscri
   const [started, setStarted] = useState(false);
   const scoped = { ...context, controlledCharacterId: binding?.characterId, target: binding?.target };
   const reason = soccerSimulationReadiness(launch.simulation, scoped, mapping);
-  useEffect(() => { if (!reason) setStarted(true); }, [reason]);
+  useEffect(() => { if (enabled && !reason) setStarted(true); }, [enabled, reason]);
   return <div hidden><ProjectSimulationControls context={scoped} subscribeSensors={subscribeSensors}
-    launch={{ ...launch, request: started ? 1 : 0, stopRequest: 0, saveResults, onStatus: report, waitForGroupStart: ready }} /></div>;
+    launch={{ ...launch, request: started ? 1 : 0, stopRequest: 0, saveResults, onStatus: report, waitForGroupStart: ready, onTargetContact }} /></div>;
 }
