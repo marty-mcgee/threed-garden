@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { playwrightDemos } from '../../src/libraries/services/multimedia/playwright-capture-contract';
 import { openGuestDemo } from './local-demo';
 import { expectSoccerScenarioCompleted, waitForSoccerScenario } from './soccer-scenario';
 
 const completed = 'Soccer Run + Kick finished · 6 of 6 Simulations completed successfully.';
+const simultaneous = playwrightDemos['soccer-run-and-kick-simultaneously'].label;
 const results = [
   'Farmer Boy Run + Kick · completed',
   'Farmer Girl Run + Kick · completed',
@@ -13,13 +15,14 @@ const results = [
 ];
 
 const cases = [
+  { name: 'accepts the simultaneous Scenario', scenarioName: simultaneous, summary: `${simultaneous} finished · 6 of 6 Simulations completed successfully.`, rows: results, success: true },
   { name: 'accepts all six Simulations in order', summary: completed, rows: results, success: true },
   { name: 'rejects a reported kick miss', summary: 'Soccer Run + Kick finished · 5 of 6 Simulations completed successfully.', rows: [...results.slice(0, 5), 'Scare Crow Run + Kick · failed · Kick miss'], success: false },
   { name: 'rejects a stopped Scenario', summary: 'Scenario stopped at Simulation 3. Kick missed.', rows: results.slice(0, 2), success: false },
   { name: 'rejects rows in the wrong order despite the success summary', summary: completed, rows: [...results].reverse(), success: false },
 ];
 
-for (const { name, summary, rows, success } of cases) {
+for (const { name, scenarioName, summary, rows, success } of cases) {
   test(`Soccer Scenario capture ${name}`, async ({ page }) => {
     await page.setContent(`<section aria-label="Scenario sequences">
       <p role="status">Soccer Run + Kick · 1 of 6 · Farmer Boy Run + Kick</p>
@@ -37,8 +40,8 @@ for (const { name, summary, rows, success } of cases) {
       }, 50);
     }, { summary, rows });
 
-    await waitForSoccerScenario(page, 3_000);
-    const assertion = expectSoccerScenarioCompleted(page);
+    await waitForSoccerScenario(page, 3_000, scenarioName);
+    const assertion = expectSoccerScenarioCompleted(page, scenarioName);
     if (success) await assertion;
     else await expect(assertion).rejects.toThrow();
   });

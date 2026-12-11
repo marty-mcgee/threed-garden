@@ -76,6 +76,8 @@ Install FFmpeg and FFprobe for export. The converter checks `THREED_FFMPEG_PATH`
 
 To verify export locally, run `npm run capture:convert -- "<folder>"` after the smoke test. Use the folder under `test-results/playwright/` that contains `capture.webm` and `02-scene.png`. The exporter verifies both files before saving `demo.mp4` and `poster.webp`.
 
+In the local development App, a signed-in Super Admin can open **Scene → Multimedia → Playwright** and select **Record Now**. Project 20 offers **Design to 3D**. Project 21 offers the sequential and simultaneous **Soccer Run + Kick** demos. The recorder opens a separate guest browser, runs one demo at a time, and reports its local video and poster folder. Publishing these files to Multimedia or Learn remains a separate step.
+
 With the local App already running, capture the public Project 20 walkthrough:
 
 ```powershell

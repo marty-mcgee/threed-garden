@@ -2,6 +2,8 @@
 
 ## Current checkpoint
 
+[v0.43.6 candidate](docs/releases/v0.43.6.md) adds Record Now to Scene Multimedia for the existing Project 20 and Project 21 Playwright demos. Production deployment is pending.
+
 [v0.43.5 candidate](docs/releases/v0.43.5.md) adds featured App captures to Learn Guide and Practice cards, settles the Character animation at the ball in Project 21, and documents the Playwright recording and publishing workflow. Production deployment is pending.
 
 [v0.43.4 candidate](docs/releases/v0.43.4.md) fades between Project Surface Modes and during Scene aspect-ratio changes. Marty accepted the transition on December 10, 2026. Production deployment is pending.

@@ -3,13 +3,19 @@ import { join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { exportCapture } from '../../src/libraries/scripts/capture-media';
 import { demoArchive, demoViewport, localDemoUrl, navigateGuestDemo, openGuestDemo } from './local-demo';
-import { expectSoccerScenarioCompleted, soccerScenarioName, soccerScenarioPanel, waitForSoccerScenario } from './soccer-scenario';
+import { playwrightDemos } from '../../src/libraries/services/multimedia/playwright-capture-contract';
+import { expectSoccerScenarioCompleted, soccerScenarioPanel, waitForSoccerScenario } from './soccer-scenario';
 
-test('capture Project 21 Soccer Run + Kick', async ({ browser }) => {
+const demo = process.env.THREED_CAPTURE_SOCCER_SCENARIO === 'simultaneous'
+  ? 'soccer-run-and-kick-simultaneously'
+  : 'soccer-run-and-kick';
+const scenarioName = playwrightDemos[demo].label;
+
+test(`capture Project 21 ${scenarioName}`, async ({ browser }) => {
   const url = localDemoUrl('/dashboard/scene?projectId=21');
   const captures = resolve('reference/captures');
   await mkdir(captures, { recursive: true });
-  const directory = await mkdtemp(join(captures, 'project-21-soccer-run-and-kick-'));
+  const directory = await mkdtemp(join(captures, `project-21-${demo}-`));
   console.log('Capture directory: ' + directory);
 
   const archive = demoArchive('project-21');
@@ -21,7 +27,7 @@ test('capture Project 21 Soccer Run + Kick', async ({ browser }) => {
     await navigateGuestDemo(page, url, archive);
     const workspace = page.getByTestId('project-scene-workspace');
     const canvas = workspace.locator('canvas[data-graphics-context]').first();
-    const start = soccerScenarioPanel(page).getByRole('button', { name: `Run Scenario: ${soccerScenarioName}`, exact: true });
+    const start = soccerScenarioPanel(page).getByRole('button', { name: `Run Scenario: ${scenarioName}`, exact: true });
     await expect(workspace).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 });
     const sceneView = page.getByTitle('3D View', { exact: true });
     if (await sceneView.getAttribute('aria-pressed') !== 'true') await sceneView.click();
@@ -44,9 +50,9 @@ test('capture Project 21 Soccer Run + Kick', async ({ browser }) => {
       // Leave time to read the opening and final frames in the exported demo.
       await page.waitForTimeout(1_000);
       await start.click();
-      await waitForSoccerScenario(page, 210_000);
+      await waitForSoccerScenario(page, 210_000, scenarioName);
       await page.screenshot({ path: join(directory, '02-scene.png') });
-      await expectSoccerScenarioCompleted(page);
+      await expectSoccerScenarioCompleted(page, scenarioName);
       await page.waitForTimeout(1_500);
     } finally {
       await page.screencast.stop();

@@ -7,6 +7,7 @@ import { dashboardSelectionUrl } from '@/libraries/services/multimedia/dashboard
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ProjectReferenceMedia } from './ProjectReferenceMedia';
+import { ProjectPlaywrightCapture } from './ProjectPlaywrightCapture';
 import { useProjectOverlayPosition } from './ProjectOverlayLayout';
 import { ModuleIcon } from '@/components/settings/ModuleAppearanceProvider';
 import { loadProjectMultimediaPreview, ProjectMultimediaPlayback, useSceneMultimedia } from '../multimedia/SceneMultimediaProvider';
@@ -38,6 +39,7 @@ export function ProjectMultimediaOverlay({ projectId, onClose, open = true, canE
       <Button ref={closeRef} type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Close Project Multimedia" onClick={onClose}><X className="h-3.5 w-3.5" /></Button>
     </header>
     <div className="min-h-0 overflow-y-auto overscroll-contain p-3 text-xs">
+      {process.env.NODE_ENV === 'development' && open && status === 'authenticated' && session?.user?.role === 'super_admin' && <ProjectPlaywrightCapture projectId={projectId} />}
       {status === 'loading' ? <p role="status">Checking Multimedia access…</p> : <ProjectMultimediaBrowser key={`${projectId}:${status}:${session?.user?.id ?? 'public'}`} projectId={Number(projectId)} showReferences={open && canEdit && status === 'authenticated'} />}
     </div>
   </section>;
