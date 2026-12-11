@@ -1,12 +1,14 @@
 # ThreeD Garden release history
 
-Marty confirmed the [v0.43.1](v0.43.1.md) Production release on December 9, 2026. GitHub's latest independently verified Production deployment is [v0.43.0](v0.43.0.md). The [v0.43.2 checkpoint](v0.43.2.md) adds Playwright offline replay and embedded Multimedia playback in Learn. The [v0.43.3 checkpoint](v0.43.3.md) fixes local capture export when FFmpeg or FFprobe is missing from the terminal environment. The [v0.43.4 candidate](v0.43.4.md) fades between Project Surface Modes and during Scene aspect-ratio changes.
+Marty confirmed the [v0.43.1](v0.43.1.md) Production release on December 9, 2026. GitHub's latest independently verified Production deployment is [v0.43.0](v0.43.0.md). The [v0.43.2 checkpoint](v0.43.2.md) adds Playwright offline replay and embedded Multimedia playback in Learn. The [v0.43.3 checkpoint](v0.43.3.md) fixes local capture export when FFmpeg or FFprobe is missing from the terminal environment. The [v0.43.4 candidate](v0.43.4.md) fades between Project Surface Modes and during Scene aspect-ratio changes. The [v0.43.5 candidate](v0.43.5.md) adds Learn Guide artwork, improves Character arrival animations, and documents the Playwright publishing workflow.
 
 Version-specific scope, checks, acceptance and production confirmations live in the corresponding release file. Preparation is not deployment; follow the evidence recorded in each file. [Current version/status](../../CONTEXT.md) is maintained separately from this index.
 
 [Preserved entry-point history](history/2026-10-17/README.md) retains former README, AGENTS, CONTEXT and documentation-hub narration, including superseded statuses and unique acceptance evidence. [Repository maintenance record](../plans/repository-maintenance-2026-10-17.md).
 
 ## Release records
+
+- [v0.43.5 - ThreeD Learn Guide Artwork and Soccer Animation Stability](v0.43.5.md)
 
 - [v0.43.4 - ThreeD Surface Mode Fade Transitions](v0.43.4.md)
 

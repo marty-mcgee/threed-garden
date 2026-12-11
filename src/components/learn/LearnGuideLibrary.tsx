@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -8,6 +9,7 @@ import { ModuleIcon } from '@/components/settings/ModuleAppearanceProvider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { LearnGuideReader } from './LearnGuideReader';
+import { guideCardScreenshots } from './guide-illustrations';
 import { learnGuideNavigationQuery, learnGuideOffsetLimit, learnGuidePageSizes, readLearnGuideNavigation, type LearnGuideNavigation } from './learn-guide-navigation';
 import { isLearnGuideSlug, readPublicLearnPage } from './learn-public-data';
 import { usePublicLearn } from './use-public-learn';
@@ -71,11 +73,31 @@ export function LearnGuideLibrary() {
           <label className="flex items-center gap-2">Per page<select value={limit} onChange={event => updateNavigation({ limit: Number(event.target.value), offset: 0 })} className="h-9 rounded-md border border-input bg-background px-2">{learnGuidePageSizes.map(size => <option key={size} value={size}>{size}</option>)}</select></label>
         </div>
         {page.data.length > 0 ? <div className="grid items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {page.data.map(guide => <Card key={guide.slug} id={guide.slug === legacySlug || sectionAnchors.has(guide.slug) ? undefined : guide.slug} className="threed-workspace-panel threed-presentation-surface scroll-mt-24 gap-0 rounded-xl shadow-none"><CardContent className="flex h-full flex-col gap-3 p-5">
-            <h3 className="flex items-start gap-2 text-lg font-semibold"><ModuleIcon moduleKey="learn" className="mt-1 size-4 shrink-0" />{guide.title}</h3>
-            <p className="flex-1 text-sm leading-7 text-muted-foreground">{guide.summary}</p>
-            <Button asChild variant="outline" className="group h-11 w-full justify-between gap-4 rounded-lg sm:w-auto sm:self-start"><Link href={`/learn/guides/${guide.slug}${learnGuideNavigationQuery(navigation)}`} aria-label={`Read ${guide.title}`}>Read guide<ArrowRight aria-hidden="true" className="size-4 text-muted-foreground group-hover:text-foreground" /></Link></Button>
-          </CardContent></Card>)}
+          {page.data.map(guide => {
+            const screenshot = guideCardScreenshots.get(guide.slug);
+            return <Card key={guide.slug} id={guide.slug === legacySlug || sectionAnchors.has(guide.slug) ? undefined : guide.slug} className="threed-workspace-panel threed-presentation-surface scroll-mt-24 gap-0 rounded-xl shadow-none">
+              <CardContent className="flex h-full flex-col gap-3 p-5">
+                <h3 className="flex items-start gap-2 text-lg font-semibold"><ModuleIcon moduleKey="learn" className="mt-1 size-4 shrink-0" />{guide.title}</h3>
+                {screenshot && <figure className="space-y-1.5">
+                  <a href={screenshot.src} target="_blank" rel="noopener noreferrer" className="block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                    <Image
+                      src={screenshot.src}
+                      alt={screenshot.alt}
+                      width={screenshot.width}
+                      height={screenshot.height}
+                      unoptimized
+                      loading="lazy"
+                      className="block h-auto w-full rounded-lg border"
+                    />
+                    <span className="sr-only">View Full-Size Screenshot (Opens in a New Tab)</span>
+                  </a>
+                  <figcaption className="text-xs text-muted-foreground">{screenshot.caption}</figcaption>
+                </figure>}
+                <p className="flex-1 text-sm leading-7 text-muted-foreground">{guide.summary}</p>
+                <Button asChild variant="outline" className="group h-11 w-full justify-between gap-4 rounded-lg sm:w-auto sm:self-start"><Link href={`/learn/guides/${guide.slug}${learnGuideNavigationQuery(navigation)}`} aria-label={`Read ${guide.title}`}>Read guide<ArrowRight aria-hidden="true" className="size-4 text-muted-foreground group-hover:text-foreground" /></Link></Button>
+              </CardContent>
+            </Card>;
+          })}
         </div> : <p role="status" className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">{search ? 'No guides match this search. Try another term or clear the search.' : page.pagination.total ? 'No guides on this page. Return to the previous page.' : 'No Guides are available. You can still use the first-Project steps and troubleshooting on this page.'}</p>}
         {(page.pagination.total > limit || offset > 0) && <nav aria-label="Guide pages" className="flex flex-wrap items-center justify-center gap-3">
           <Button variant="outline" disabled={busy || offset === 0} onClick={() => updateNavigation({ offset: Math.max(0, offset - limit) })}>Previous</Button>

@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-10",
+  "generatedAt": "2026-12-11",
   "branch": "codex/playwright-capture-ci",
-  "head": "f8ce6252a1d056e2dd8be13723eba6b8642e2ad0",
-  "version": "0.43.4",
+  "head": "cd3661b2cf7e78e7c81f2cd028fee5d378fecce0",
+  "version": "0.43.5",
   "summary": {
     "tables": 102,
     "columns": 1338,

@@ -1,9 +1,11 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { ArrowRight, BookOpen, ChevronDown, ExternalLink, Focus, HardDriveDownload, PencilRuler } from 'lucide-react';
 import { WhyThreeDApp } from '@/components/home/WhyThreeDApp';
 import { LearnGuideLibrary } from '@/components/learn/LearnGuideLibrary';
 import { LearnPreview } from '@/components/learn/LearnPreview';
+import { guideCardScreenshots } from '@/components/learn/guide-illustrations';
 
 export const metadata = {
   description: 'Learn ThreeD App: create Projects, draw designs, prepare Models, explore Multimedia and manage your workspace.',
@@ -14,24 +16,28 @@ const documentationRoot = 'https://github.com/marty-mcgee/threed-garden';
 const guideTopics = [
   {
     href: '/learn/first-project#deck-and-railing',
+    topic: 'deck-and-railing',
     label: 'Draw a Deck and Railing',
     detail: 'Set the Deck elevation, post length and Railing rise.',
     Icon: PencilRuler,
   },
   {
     href: '#draw-room',
+    topic: 'draw-room',
     label: 'Draw a room',
     detail: 'Lay out Walls, Floors, Doors, and Windows in Design.',
     Icon: PencilRuler,
   },
   {
     href: '#object-properties',
+    topic: 'object-properties',
     label: 'Edit an object',
     detail: 'Open its DetailsCard from the 2D or 3D Canvas.',
     Icon: Focus,
   },
   {
     href: '#save-reopen',
+    topic: 'save-reopen',
     label: 'Save and reopen',
     detail: 'Save your Project and check your work when you reopen it.',
     Icon: HardDriveDownload,
@@ -98,19 +104,30 @@ export default function LearnPage() {
       <div className="mx-auto max-w-[88rem] space-y-12 px-4 py-10 sm:space-y-16 sm:px-8 sm:py-14">
         <section aria-labelledby="learn-path-title">
           <h2 id="learn-path-title" className="scroll-mt-24 text-2xl font-bold tracking-tight sm:text-3xl">Practice a task</h2>
-          <nav aria-label="Practice guides" className="mt-4 grid gap-3 md:grid-cols-3">
-            {guideTopics.map(({ href, label, detail, Icon }) => (
-              <a key={href} href={href} className="group flex min-w-0 items-start gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-emerald-600/50 hover:bg-emerald-500/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-                  <Icon aria-hidden="true" className="size-5" />
+          <nav aria-label="Practice guides" className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {guideTopics.map(({ href, topic, label, detail, Icon }) => {
+              const screenshot = guideCardScreenshots.get(topic);
+              return <a key={href} href={href} className="group min-w-0 overflow-hidden rounded-xl border bg-card transition-colors hover:border-emerald-600/50 hover:bg-emerald-500/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                {screenshot && <Image
+                  src={screenshot.src}
+                  alt=""
+                  width={screenshot.width}
+                  height={screenshot.height}
+                  unoptimized
+                  className="block aspect-video w-full border-b object-cover"
+                />}
+                <span className="flex min-w-0 items-start gap-3 p-4">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                    <Icon aria-hidden="true" className="size-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{label}</span>
+                    <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">{detail}</span>
+                  </span>
+                  <ArrowRight aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold">{label}</span>
-                  <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">{detail}</span>
-                </span>
-                <ArrowRight aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
-              </a>
-            ))}
+              </a>;
+            })}
           </nav>
         </section>
 

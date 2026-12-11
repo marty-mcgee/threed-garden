@@ -214,23 +214,49 @@ const respond = (request, body, status = 200) => request.resolve({ ok: status >=
   };
   const library = load('src/components/learn/LearnGuideLibrary.tsx', {
     react: libraryHarness.react, 'react/jsx-runtime': runtime, 'next/link': { default: 'link' }, 'lucide-react': icons,
+    'next/image': { default: 'img' },
     'next/navigation': { useSearchParams: () => location.searchParams },
     '@/components/settings/ModuleAppearanceProvider': { ModuleIcon: 'module-icon' },
     '@/components/ui/button': { Button: 'button' }, '@/components/ui/card': { Card: 'card', CardContent: 'content' },
-    './LearnGuideReader': { LearnGuideReader: 'reader' }, './learn-public-data': contracts, './learn-guide-navigation': navigation, './use-public-learn': libraryHarness.hook,
+    './LearnGuideReader': { LearnGuideReader: 'reader' }, './guide-illustrations': illustrations, './learn-public-data': contracts, './learn-guide-navigation': navigation, './use-public-learn': libraryHarness.hook,
   }, { window: browser });
   const draw = () => libraryHarness.render(() => library.LearnGuideLibrary());
   let tree = draw(); assert.match(text(tree), /Loading Learn guides/); assert.equal(one(tree, node => node.type === 'reader').props.slug, 'draw-room');
   assert.equal(libraryHarness.requests.length, 1, 'The list request never fetches every guide body');
   assert.match(libraryHarness.requests[0].url, /limit=20&offset=0/);
-  respond(libraryHarness.requests.shift(), page(starters.map(guide => guide.slug))); await flush(); tree = draw();
-  assert.equal(all(tree, node => node.type === 'link' && node.props.href.startsWith('/learn/guides/')).length, 14, 'All starter guides fit on the first page');
+  respond(libraryHarness.requests.shift(), page(['project-video-walkthroughs', ...starters.map(guide => guide.slug)])); await flush(); tree = draw();
+  assert.equal(all(tree, node => node.type === 'link' && node.props.href.startsWith('/learn/guides/')).length, 15, 'All starter guides and the walkthrough fit on the first page');
+  assert.equal(all(tree, node => node.type === 'img').length, 15, 'Every current public Guide has a featured capture');
+  assert.equal(all(tree, node => node.props.id === 'soccer-scenarios-and-simulations').length, 0, 'A capture cannot create a card for an omitted Guide');
+  for (const slug of ['project-video-walkthroughs', ...starters.map(guide => guide.slug)]) {
+    const card = one(tree, node => node.type === 'card' &&
+      all(node, child => child.type === 'link' && child.props.href === `/learn/guides/${slug}`).length === 1);
+    const image = one(card, node => node.type === 'img');
+    assert.match(image.props.src, /^\/learn\/screenshots\/[a-z0-9-]+\.webp$/);
+    assert(fs.existsSync(`public${image.props.src}`));
+    assert(image.props.alt);
+    assert(image.props.width > 0 && image.props.height > 0);
+    assert.equal(one(card, node => node.type === 'a').props.href, image.props.src);
+  }
+  for (const [slug, filename] of [
+    ['project-video-walkthroughs', 'project-21-scenario-06-sequential.webp'],
+    ['scenarios-simulations', 'project-21-scenario-07-simultaneously.webp'],
+  ]) {
+    const card = one(tree, node => node.type === 'card' && node.props.id === slug);
+    const image = one(card, node => node.type === 'img');
+    assert.equal(image.props.src, `/learn/screenshots/${filename}`);
+  }
   assert.equal(all(tree, node => node.props['aria-label'] === 'Guide pages').length, 0, 'A single page needs no paging controls');
   one(tree, node => node.type === 'select').props.onChange({ target: { value: '40' } }); draw();
   const largerPage = libraryHarness.requests.shift(); assert.match(largerPage.url, /limit=40&offset=0/);
-  respond(largerPage, page(['draw-room', 'second', 'how-to'], 25, 0, 40)); await flush(); tree = draw();
+  respond(largerPage, page(['draw-room', 'second', 'how-to', 'soccer-scenarios-and-simulations'], 25, 0, 40)); await flush(); tree = draw();
+  const soccerGuide = one(tree, node => node.type === 'card' && node.props.id === 'soccer-scenarios-and-simulations');
+  const soccerScreenshot = one(soccerGuide, node => node.type === 'img');
+  assert.equal(soccerScreenshot.props.src, '/learn/screenshots/guide-soccer-goal-tracking.webp');
+  assert(fs.existsSync(`public${soccerScreenshot.props.src}`));
   one(tree, node => node.type === 'select').props.onChange({ target: { value: '20' } }); draw();
   respond(libraryHarness.requests.shift(), page(['draw-room', 'second', 'how-to'], 25)); await flush(); tree = draw();
+  assert.equal(all(tree, node => node.type === 'img').length, 1, 'Only the recognized Guide in the current results gets artwork');
   assert.equal(one(tree, node => node.type === 'link' && node.props.href === '/learn/guides/draw-room').props['aria-label'], 'Read Guide draw-room');
   assert.equal(all(tree, node => node.props.id === 'draw-room').length, 0, 'Legacy reader owns its anchor without a duplicate card ID');
   assert.equal(all(tree, node => node.props.id === 'how-to').length, 0, 'A custom guide slug must not duplicate a static landing-section anchor');

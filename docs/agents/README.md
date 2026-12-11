@@ -24,6 +24,8 @@ Follow the Admin pre-edit rule in [AGENTS.md](../../AGENTS.md#prove-act-document
 
 Use `$manage-threed-learn-guides` for [saved Learn Guide work](../../.agents/skills/manage-threed-learn-guides/SKILL.md), including verification of Guide IDs and reader links.
 
+Use `$threed-playwright-media-publishing` for [Playwright Project demos](../../.agents/skills/threed-playwright-media-publishing/SKILL.md), including approved Multimedia publication, Project assignments, Learn Guide playback, and rollback.
+
 Inspect scripts before execution. Use Node 24, declared npm 11.6.2 and isolated clean `npm ci` installations. Reconcile intentional dependency changes with matching package/lock metadata; retain lockfile integrity checks. Validate focused areas, TypeScript and applicable CI checks, then run a guarded isolated npm production build for release preparation. Use mocked database/device boundaries and scrubbed credentials; no live writes, migrations, seeds, uploads or device commands as tests. Do not start temporary fixture servers.
 
 ## Ownership contracts

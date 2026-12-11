@@ -49,7 +49,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { BrowserFBXLoader as FBXLoader } from '@/libraries/services/threed/models/browser-fbx-loader';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 
-import { useCharacterNavigation } from './useCharacterNavigation';
+import { useCharacterNavigation, type NavigationGait } from './useCharacterNavigation';
 import { NAVIGATION_STATUS } from '@/libraries/services/threed/orchestration/navigation-events';
 import { THREED_SOCCER_KICK_REJECT_EVENT, THREED_CHARACTER_ACTION_CANCEL_EVENT, validSoccerKickRequest, type SoccerKickCancel, type SoccerKickRequest } from '@/libraries/services/threed/physics/soccer-kick-core';
 import { THREED_ACTION_COLLISION_SAMPLE_EVENT } from '@/libraries/services/threed/physics/action-collision-core';
@@ -316,7 +316,7 @@ void STATE_CLIPS;
 // ECCTRL ANIMATION STATE RESOLVER
 // ========================================================
 
-function createAnimationResolver(gait?: { current: 'RUN' | 'WALK' | null }):
+function createAnimationResolver(gait?: { current: NavigationGait }):
   (
     ctx: EcctrlAnimationStateContext
   ) => EcctrlAnimationState {
@@ -348,6 +348,8 @@ function createAnimationResolver(gait?: { current: 'RUN' | 'WALK' | null }):
     }
 
     if (isOnGround) {
+      // Ecctrl can still report the previous frame's input after braking.
+      if (gait?.current === 'IDLE') return 'IDLE';
       if (!wasOnGround) {
         return 'JUMP_LAND';
       }
@@ -1216,7 +1218,7 @@ export function EcctrlCharacter({
   const taskLockedRef =
     useRef(false);
 
-  const navigationGait = useRef<'RUN' | 'WALK' | null>(null);
+  const navigationGait = useRef<NavigationGait>(null);
   const { stepNavigation, kickSphere, approachBallHandle } = useCharacterNavigation({ controller: ecctrlRef, gait: navigationGait, markerId, targetMarkerId: navigationTargetMarkerId, canStartKick: canStartNavigationKick, onReady: onSimulationNavigationReady, runSpeed: physics.runSpeed, controlled: isControlled || simulationControlled, enabled: layerEnabled && characterVisualReady, taskLocked: taskLockedRef, clearance: CAPSULE_RADIUS + 0.5 });
   const [isAutoWalking, setIsAutoWalking] = useState(false);
   useEffect(() => {
