@@ -1,11 +1,15 @@
 ---
 name: threed-playwright-media-publishing
-description: Record and verify ThreeD Project demos with Playwright and, when requested, save or refresh their Multimedia records, Project relationships, and Learn Guide playback with rollback copies.
+description: Record and verify ThreeD Project demos with Playwright, refresh linked Project Multimedia with rollback copies, and publish new Media or update Learn Guides when requested.
 ---
 
 # ThreeD Playwright Recordings to Multimedia, Learn Guides, and Project Relationships
 
-Use this skill to turn Playwright recordings of real ThreeD Projects into local review files or durable App content. A capture-only request ends with verified local files. Apply only the requested App changes and visibility in the approved environment. See the [repository working instructions](../../../../AGENTS.md).
+Use this skill to record ThreeD Project demos and keep their Project Multimedia current. Follow the [repository working instructions](../../../../AGENTS.md).
+
+- When asked to run or refresh a registered Project demo using this skill, verify the new capture and refresh its existing Media in the linked Project and Album. For a request covering all of a Project's demos, verify and refresh each demo independently. Use the approved App environment and retain the saved visibility.
+- When asked for a local capture, preview, or export only, deliver verified local files.
+- If a demo has no confirmed Media destination, deliver the verified capture and resolve the destination before uploading or creating records. Publish new content and change visibility only as requested.
 
 ## Capture and review
 
@@ -15,14 +19,15 @@ Use this skill to turn Playwright recordings of real ThreeD Projects into local 
 
 ## Original Walkthrough Projects
 
-Use these saved examples when the request refers to the original Playwright demos. Confirm the live records by ID before publishing or refreshing content.
+Use these saved examples when the request refers to the original Playwright demos. Confirm the current records and assignments by ID before refreshing content.
 
-| Project | Capture command | Saved video |
-| --- | --- | --- |
-| #20 · Inglenook Home Design v003 | `npm run capture:demo` | Media #25 · Design to 3D |
-| #21 · ThreeD Physics: Soccer Simulations + Scenarios | `npm run capture:scenario` | Media #26 · Soccer Run + Kick |
+| Project | Demo | Capture | Saved Media |
+| --- | --- | --- | --- |
+| #20 · Inglenook Home Design v003 | Design to 3D | `npm run capture:demo` | #25 |
+| #21 · ThreeD Physics: Soccer Simulations + Scenarios | Soccer Run + Kick · Scenario #6 | `npm run capture:scenario` with the default scenario | #26 |
+| #21 · ThreeD Physics: Soccer Simulations + Scenarios | Soccer Run + Kick (Simultaneously) · Scenario #7 | `npm run capture:scenario` with `THREED_CAPTURE_SOCCER_SCENARIO=simultaneous` | #35 |
 
-Album #29 and Learn Guide #20 use those Media IDs. The Guide slug is `project-video-walkthroughs`. Preserve their Project links and Album order when adding more demos. The Soccer capture verifies all six Simulations in order. See the [recorded walkthrough baseline](../../../releases/v0.43.2.md#learn-video-walkthrough-follow-up).
+These demos share Album #29. Each Soccer capture must verify successful results for all six Simulations in its configured sequence or groups. Check for direct links to the previous file, including in Learn Guide #20 (`project-video-walkthroughs`) where applicable. See the [original walkthrough baseline](../../../releases/v0.43.2.md#learn-video-walkthrough-follow-up) and the [simultaneous demo publication](../../../releases/v0.43.7.md).
 
 ## Publish approved captures
 
@@ -32,10 +37,10 @@ Album #29 and Learn Guide #20 use those Media IDs. The Guide slug is `project-vi
 
 ## Refresh and roll back
 
-1. Before changing an existing Media record, read back its saved state and verify owner, Project, Album, direct backlinks, and the current Guide revision if relevant. Archive the previous Media as an owner-owned, private, inactive record without a public Album or Project assignment. Preserve the original storage object and save a rollback receipt with the old fields, archive ID, original file and checksum, and any affected Album cover or Guide Markdown. Verify that the backup can be read by its owner before switching the active reference.
-2. Upload the new capture to a unique owned file key and verify the stored bytes. Point the existing active Media ID at the new file. Preserve associations, approval state, ordering, and primary status. Update direct links that point at the old file as part of the same authorized refresh. Use revision checks for Guide edits. Keep agreed changes consistent across records, using a transaction where the supported persistence path permits it. If completion is uncertain, re-read the exact records and resume from the verified state before retrying. Reuse the existing archive and upload on a retry of the same refresh.
+1. Read back the existing Media and confirm its owner, exact Project and Album assignments, and any direct backlinks or affected Guide revision. Match the exact demo identity so captures in a shared Album update the correct Media. If the selected files and all affected references already match, verify playback and report the existing state without a new archive or upload. Otherwise, before replacing the files, archive the previous Media as a private, inactive record under the same owner with no Album or Project assignment. Preserve the original storage object and save a rollback receipt with the old fields, archive ID, original file and checksum, and any affected Album cover or Guide Markdown. Verify that the backup can be read by its owner before switching the active reference.
+2. Upload the verified capture to a unique owned file key and check the stored bytes. Point the existing active Media ID at the new file so the Project and Album both resolve to the refresh. Preserve visibility, approval state, associations, ordering, and primary status. Refresh an existing poster and direct links when they reference superseded files for this demo and are part of the authorized refresh. Preserve shared Album artwork unless it is the approved poster for this exact demo. Use revision checks for Guide edits. Keep agreed changes consistent across records, using a transaction where the supported persistence path permits it. If completion is uncertain, re-read the exact records and resume from the verified state before retrying. Reuse the existing archive and upload on a retry of the same refresh.
 3. For an authorized rollback, compare current state with the receipt first. Restore the archived file reference and changed fields on the original Media ID, and restore the affected Album cover and Guide links while preserving later unrelated edits. Verify the restored bytes against the archive checksums.
 
 ## Verify and report
 
-Read back the saved Media, Project relationship, and any affected Album or Guide. Verify the owner’s Project Reference Media view and the intended signed-in or signed-out visibility. For public content, check direct MP4 delivery and browser playback in the saved Learn reader separately. A direct download can work while the deployed inline playback route is unavailable. Report the exact verified URLs, Media-to-Project IDs, archive IDs or receipt, and any pending deployment or verification. Use mocked boundaries to test workflow code.
+Read back the saved Media, Project assignment, Album entry, and any affected Guide. Confirm the same Media ID serves the new capture in Project Reference Media and in the Album, and check the intended signed-in or signed-out playback. Verify direct MP4 delivery against the selected export checksum. When a Guide is affected, verify inline playback in the saved reader separately. Report the outcome for each demo with the Project, Media and Album IDs, verified URLs, archive IDs or receipt, and any pending verification. Call out when a capture remains local. Use mocked boundaries to test workflow code.

@@ -7,9 +7,10 @@ import { DetailsCardSection } from '../details/DetailsCardSection';
 import type { MultimediaAction, SceneMultimediaResponse } from '@/libraries/services/threed/multimedia/scene-multimedia-contract';
 import { loadSceneMultimedia, useSceneMultimedia } from './SceneMultimediaProvider';
 
-export function SceneMultimediaDetails({ markerId, controlledCharacterId }: {
+export function SceneMultimediaDetails({ markerId, controlledCharacterId, className = 'order-3' }: {
   markerId: string;
   controlledCharacterId?: number | null
+  className?: string
 }) {
   const context = useSceneMultimedia();
   const [albumId, setAlbumId] = useState<number | null>(null);
@@ -76,7 +77,7 @@ export function SceneMultimediaDetails({ markerId, controlledCharacterId }: {
     }
   };
   const armed = context.player.isCollisionArmed(markerId);
-  return <DetailsCardSection title="Multimedia" className="order-3">
+  return <DetailsCardSection title="Multimedia" className={className}>
     <div className="space-y-2 text-xs">
       <p className="flex items-center gap-1"><ModuleIcon moduleKey="multimedia" className="size-3.5" />Albums related to this object and available in this Project.</p>
       {!current && <p role="status">Loading Albums…</p>}

@@ -42,7 +42,6 @@ import { isSoccerFootKickSlot, soccerKickInRange, THREED_SOCCER_KICK_REQUEST_EVE
 import { defaultKickCollisionPoints } from '@/libraries/services/threed/physics/action-collision-core';
 import { PlantingInstanceEditor } from './PlantingInstanceEditor';
 import { DetailsCardSection } from './DetailsCardSection';
-import { formatCharacterNumber } from './character-number';
 import { sceneOwnerPose } from '@/libraries/services/threed/transforms/scene-transform-core';
 import { FarmBotMqttStatusSummary } from './FarmBotMqttStatusSummary';
 import { KvRow } from './DetailsCardRow';
@@ -466,6 +465,14 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, sensorDraftO
     calfireIncidents: '/admin/traffic/calfire', calfire: '/admin/traffic/calfire',
   };
   const adminRoute = adminRouteMap[adminType] || (isIncident ? '/admin/traffic' : '/admin/threed/plantings');
+  const multimediaDetails = projectId && ['models', 'model', 'characters', 'character', 'beds', 'bed', 'farmbots', 'farmbot', 'plantings', 'planting'].includes(normalizedType)
+    ? <SceneMultimediaDetails
+      key={`${projectId}:${selected.id}`}
+      markerId={String(selected.id)}
+      controlledCharacterId={controlledCharacterId}
+      className={isCharacterMarker ? 'order-last' : undefined}
+    />
+    : null;
 
   return (
     <DetailsSectionScope.Provider value={`${projectId}:${selected.type}:${selected.id}:${selectedSensorId ?? 'asset'}`}>
@@ -484,7 +491,7 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, sensorDraftO
       <div
         {...overlay.handle}
         aria-label="Move asset details panel"
-        className={`${overlay.handle.className} shrink-0 flex items-start justify-between gap-2 border-b border-foreground/10 px-3 py-3`}
+        className={`${overlay.handle.className} shrink-0 flex items-start justify-between gap-2 px-3 ${isCharacterMarker ? 'py-1.5' : 'border-b border-foreground/10 py-3'}`}
       >
         <div className="min-w-0 pb-1 pt-0.5">
           <div className="flex min-w-0 items-center gap-2">
@@ -512,7 +519,7 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, sensorDraftO
       <div className={selectedSensorId ? 'hidden' : 'contents'}>
       {!isIncident && <ModelFileNotice type={normalizedType} data={d} />}
 
-      <div className="order-[-20] mb-1 mt-2 flex items-center gap-2 border-b border-foreground/10 pb-2">
+      <div className={`order-[-20] flex items-center gap-2 ${isCharacterMarker ? '' : 'mb-1 mt-2 border-b border-foreground/10 pb-2'}`}>
         {!isIncident && selectedTargetCapabilities && onSetActionTarget && (
           <button
             type="button"
@@ -584,8 +591,7 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, sensorDraftO
         {!selectedSensorId && <DetailsCardActionsSlot />}
       </div>
 
-      {projectId && ['models', 'model', 'characters', 'character', 'beds', 'bed', 'farmbots', 'farmbot', 'plantings', 'planting'].includes(normalizedType)
-        && <SceneMultimediaDetails key={`${projectId}:${selected.id}`} markerId={String(selected.id)} controlledCharacterId={controlledCharacterId} />}
+      {!isCharacterMarker && multimediaDetails}
 
       {/* GPS coordinates (incidents) */}
       {selected.lat != null && selected.lng != null && (
@@ -616,7 +622,6 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, sensorDraftO
               ['Type', String(d.type ?? d.characterType ?? 'Unspecified')],
               ['Control', d.isMovable === true ? 'User controllable' : 'Autonomous'],
               ['Movement', String(d.movementType ?? 'stationary')],
-              ['Movement Speed', d.movementSpeed != null ? formatCharacterNumber(d.movementSpeed) : null],
               ['Default Emote', String(d.defaultEmote ?? 'none')],
             ].map(([label, value]) => value !== null && (
               <div key={label} className={label === 'Assigned Model' ? 'col-span-2 min-w-0' : 'min-w-0'}>
@@ -1078,6 +1083,7 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, sensorDraftO
         />
       )}
 
+      {isCharacterMarker && !selectedSensorId && multimediaDetails}
       </div>
     </div>
     </DetailsCardActionsProvider>

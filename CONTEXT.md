@@ -2,9 +2,11 @@
 
 ## Current checkpoint
 
-[v0.43.8 candidate](docs/releases/v0.43.8.md) improves Physics Sensor setup, Scenario goal tracking, and Sensor persistence. Sensor outlines stay visible through Scene geometry, and the Character DetailsCard uses fewer sections and more compact numeric fields. Production deployment is pending.
+[v0.43.9 candidate](docs/releases/v0.43.9.md) merges placement and controller settings under Position + Physics, removes the toolbar dividers, and moves Multimedia to the bottom of the Character DetailsCard. Numeric fields truncate at four decimal places while focused and during edits. Untouched fields keep their saved precision. The layout and numeric editing passed isolated Edge checks at desktop and mobile widths. Production deployment is pending. The Playwright capture skill now includes Project Multimedia refresh and rollback. The three Project #20 and #21 recordings were verified live separately.
 
-[v0.43.7](docs/releases/v0.43.7.md) is in Production at `163de38e` as of December 11, 2026. It improves Run + Kick animation transitions and adds configurable Target Handoff for Simulations and Scenarios. Both Project 21 demos were refreshed in Multimedia.
+GitHub verified [v0.43.8](docs/releases/v0.43.8.md) in Production at `7a3ce9ba` on December 12, 2026. This patch improves Physics Sensor setup, Scenario goal tracking, and Sensor persistence. Sensor outlines stay visible through Scene geometry, and the Character DetailsCard uses fewer sections and more compact numeric fields.
+
+[v0.43.7](docs/releases/v0.43.7.md) reached Production at `163de38e` on December 11, 2026. It improves Run + Kick animation transitions and adds configurable Target Handoff for Simulations and Scenarios. Both Project 21 demos were refreshed in Multimedia.
 
 [v0.43.6](docs/releases/v0.43.6.md) adds Record Now to Scene Multimedia for the existing Project 20 and Project 21 Playwright demos. GitHub verified Production deployment at `de206f0d` on December 11, 2026.
 

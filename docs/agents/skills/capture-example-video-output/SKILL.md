@@ -13,4 +13,6 @@ Capture one task from an actual App view and deliver a playable local video. Use
 4. Save a purpose-named MP4 or WebM where requested. Use an ignored `reference/captures/` path for review drafts. For inclusion in Learn, use the established public asset path and provide adjacent written steps or a transcript. Caption spoken instructions.
 5. Play the saved video. Verify the opening state, the action, the final state, legibility, and the absence of unintended content. Report the local file, playback evidence, source route, and any limitation. Finish the capture and leave the Developer's server and unrelated sessions as found.
 
-Capture is a local documentation task. Follow [AGENTS.md](../../../../AGENTS.md) for App writes, server control, sharing, publication, and release boundaries.
+For registered Project demos linked to Multimedia, use the [ThreeD Playwright recording and publishing skill](../threed-playwright-media-publishing/SKILL.md) to continue from the verified capture through the Project refresh. Use this capture workflow on its own for local examples and preview-only requests.
+
+Follow [AGENTS.md](../../../../AGENTS.md) for App writes, server control, sharing, publication, and release boundaries.

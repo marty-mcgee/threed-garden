@@ -53,7 +53,6 @@ export function CharacterInstancePositionEditor({
   const [physicsUnit, setPhysicsUnit] = useState<number | null>('version' in initialSettings ? initialSettings.metresPerSceneUnit : null);
   const [physics, setPhysics] = useState(() => Object.fromEntries(Object.entries('version' in initialSettings ? initialSettings.values : initialSettings).map(([key, value]) => [key, String(value)])));
   const [physicsError, setPhysicsError] = useState('');
-  const [focusedField, setFocusedField] = useState<string | null>(null);
   const scaleId = useId();
   const calibrationValid = typeof metersPerSceneUnit === 'number' && Number.isFinite(metersPerSceneUnit) && metersPerSceneUnit > 0;
   const fieldFactor = (key: string) => key === 'mass' ? 1 : (physicsUnit ?? 1);
@@ -95,12 +94,6 @@ export function CharacterInstancePositionEditor({
     || position.positionY !== initialPosition.y
     || position.positionZ !== initialPosition.z;
   const editStatus = disabled ? 'Release Control to edit' : updating ? 'Saving…' : dirty ? (valid ? 'Unsaved changes' : 'Check fields') : '';
-  // Format only the display so unrelated edits retain exact placement and physics.
-  const numberDisplay = (field: string, value: string) => ({
-    value: focusedField === field ? value : formatCharacterNumber(value),
-    onFocus: () => setFocusedField(field),
-    onBlur: () => setFocusedField(null),
-  });
   const distanceUnit = physicsUnit === null ? 'Scene Units' : 'm';
   const speedUnit = physicsUnit === null ? 'Scene Units/s' : 'm/s';
 
@@ -138,7 +131,15 @@ export function CharacterInstancePositionEditor({
           Delete Character
         </button>
       </DetailsCardActions>
-      <DetailsCardSection title="Position" storageId="Module / Position" help="Position uses Scene Units." className="order-4">
+      <DetailsCardSection title={movable ? 'Position + Physics' : 'Position'} storageId="Module / Position" className="order-4" help={<>
+        <p>Position uses Scene Units.</p>
+        {movable && <>
+          <p className="mt-1">Walk Speed, Run Speed, and Jump Velocity use {speedUnit}. Ground Clearance uses {distanceUnit}.</p>
+          {calibrationValid && <p className="mt-1">
+            Loaded-model capsule radius {(CHARACTER_CAPSULE_RADIUS * metersPerSceneUnit!).toFixed(4)} m and height {((2 * CHARACTER_CAPSULE_HALF_HEIGHT + 2 * CHARACTER_CAPSULE_RADIUS) * metersPerSceneUnit!).toFixed(4)} m. An unavailable model uses a shorter capsule. World gravity is {(9.81 * metersPerSceneUnit!).toFixed(4)} m/s². The controller increases gravity while falling.
+          </p>}
+        </>}
+      </>}>
         {editStatus && <p role="status" className={`text-[9px] ${valid ? 'text-amber-800 dark:text-amber-200' : 'text-red-800 dark:text-red-300'}`}>{editStatus}</p>}
         <div className="grid grid-cols-3 gap-1.5">
           {([
@@ -151,9 +152,9 @@ export function CharacterInstancePositionEditor({
               <input aria-label={`Position ${axis} (Scene units)`}
                 type="number"
                 step="0.1"
-                {...numberDisplay(axis, value)}
+                value={formatCharacterNumber(value)}
                 disabled={disabled || updating || deleting}
-                onChange={event => setCoordinate(event.target.value)}
+                onChange={event => setCoordinate(formatCharacterNumber(event.target.value))}
                 className="h-7 w-full rounded border border-foreground/10 bg-foreground/5 px-1.5 text-[11px] text-foreground outline-none focus:border-foreground/30 disabled:opacity-50"
               />
             </label>
@@ -165,58 +166,58 @@ export function CharacterInstancePositionEditor({
               <label htmlFor={scaleId} className="text-[9px] text-foreground/50">Scale (Project Multiplier)</label>
               <ModelFieldHelp label="Scale">1 is the original size. Scale changes this Project instance’s appearance. The Library Character and physics capsule keep their existing size.</ModelFieldHelp>
             </div>
-            <input id={scaleId} type="number" min={0.01} max={1000} step="0.01" {...numberDisplay('scale', scale)} aria-invalid={!scaleValid}
-              disabled={disabled || updating || deleting} onChange={event => setScale(event.target.value)}
+            <input id={scaleId} type="number" min={0.01} max={1000} step="0.01" value={formatCharacterNumber(scale)} aria-invalid={!scaleValid}
+              disabled={disabled || updating || deleting} onChange={event => setScale(formatCharacterNumber(event.target.value))}
               className="h-7 w-full rounded border border-foreground/10 bg-foreground/5 px-1.5 text-[11px] text-foreground outline-none focus:border-foreground/30 disabled:opacity-50" />
           </div>
           <label className="block min-w-0 space-y-1">
             <span className="flex min-h-6 items-center text-[9px] text-foreground/50">Facing / Y Rotation (°)</span>
-            <input type="number" min={-360} max={360} step="1" {...numberDisplay('rotation', rotation)}
-              disabled={disabled || updating || deleting} onChange={event => setRotation(event.target.value)}
+            <input type="number" min={-360} max={360} step="1" value={formatCharacterNumber(rotation)}
+              disabled={disabled || updating || deleting} onChange={event => setRotation(formatCharacterNumber(event.target.value))}
               className="h-7 w-full rounded border border-foreground/10 bg-foreground/5 px-1.5 text-[11px] text-foreground outline-none focus:border-foreground/30 disabled:opacity-50" />
           </label>
         </div>
         {!scaleValid && <p role="alert" className="text-[9px] text-red-600 dark:text-red-300">Enter a scale from 0.01 to 1000.</p>}
-      </DetailsCardSection>
-      {movable && <DetailsCardSection title="Character Physics" className="order-6 text-[11px] text-foreground/70" help={<>
-        <p>Mass is measured in kg, speeds and jump velocity in {speedUnit}, and ground clearance in {distanceUnit}.</p>
-        {calibrationValid && <p className="mt-1">
-          Loaded-model capsule radius {(CHARACTER_CAPSULE_RADIUS * metersPerSceneUnit!).toFixed(4)} m and height {((2 * CHARACTER_CAPSULE_HALF_HEIGHT + 2 * CHARACTER_CAPSULE_RADIUS) * metersPerSceneUnit!).toFixed(4)} m. An unavailable model uses a shorter capsule. World gravity is {(9.81 * metersPerSceneUnit!).toFixed(4)} m/s². The controller increases gravity while falling.
-        </p>}
-      </>}>
-        <p>{physicsUnit === null ? 'Legacy Scene Units' : 'Physical Units (Metres and Seconds)'}</p>
-        {physicsUnit === null && <div className="flex items-center">
-          <button type="button" disabled={!calibrationValid || !physicsValid || disabled || updating || deleting}
-          className="rounded border border-foreground/15 px-2 py-1 hover:bg-foreground/10 disabled:opacity-40"
-          onClick={() => {
-            try {
-              const converted = convertCharacterPhysicsToMetres(physicsValues, metersPerSceneUnit!);
-              if ('version' in converted) {
-                setPhysicsUnit(converted.metresPerSceneUnit);
-                setPhysics(Object.fromEntries(Object.entries(converted.values).map(([key, value]) => [key, String(value)])));
-                setPhysicsError('');
-              }
-            } catch (error) { setPhysicsError(error instanceof Error ? error.message : 'Unable to convert settings.'); }
-          }}>Convert to Physical Units</button>
-          <ModelFieldHelp label="Convert to Physical Units">Conversion preserves current motion and size. Save Character to keep the converted settings. Visual scale is separate.</ModelFieldHelp>
+        {movable && <div className="space-y-1.5 text-[11px] text-foreground/70">
+          <p>{physicsUnit === null ? 'Legacy Scene Units' : 'Physical Units (Metres and Seconds)'}</p>
+          {physicsUnit === null && <div className="flex items-center">
+            <button type="button" disabled={!calibrationValid || !physicsValid || disabled || updating || deleting}
+            className="rounded border border-foreground/15 px-2 py-1 hover:bg-foreground/10 disabled:opacity-40"
+            onClick={() => {
+              try {
+                const converted = convertCharacterPhysicsToMetres(physicsValues, metersPerSceneUnit!);
+                if ('version' in converted) {
+                  setPhysicsUnit(converted.metresPerSceneUnit);
+                  setPhysics(Object.fromEntries(Object.entries(converted.values).map(([key, value]) => [key, String(value)])));
+                  setPhysicsError('');
+                }
+              } catch (error) { setPhysicsError(error instanceof Error ? error.message : 'Unable to convert settings.'); }
+            }}>Convert to Physical Units</button>
+            <ModelFieldHelp label="Convert to Physical Units">Conversion preserves current motion and size. Save Character to keep the converted settings. Visual scale is separate.</ModelFieldHelp>
+          </div>}
+          <div className="grid grid-cols-2 gap-2">
+            {([
+              ['walkSpeed', 'Walk Speed'],
+              ['runSpeed', 'Run Speed'],
+              ['jumpSpeed', 'Jump Velocity'],
+              ['clearance', 'Ground Clearance'],
+            ] as const).map(([key, label]) => {
+              const field = CHARACTER_PHYSICS_FIELDS[key];
+              const unit = key === 'clearance' ? distanceUnit : speedUnit;
+              return <label key={key} className="min-w-0">
+                {label}
+                <input className="w-full rounded bg-foreground/5 p-1" type="number" aria-label={`${label} (${unit})`}
+                  min={field.min * fieldFactor(key)} max={field.max * fieldFactor(key)} step="any"
+                  value={formatCharacterNumber(physics[key])} disabled={disabled || updating || deleting}
+                  onChange={event => setPhysics(values => ({ ...values, [key]: formatCharacterNumber(event.target.value) }))} />
+              </label>;
+            })}
+          </div>
+          {physicsError && <p role="alert" className="text-red-800 dark:text-red-300">{physicsError}</p>}
+          {initialPhysicsIssue && <p role="alert" className="text-red-800 dark:text-red-300">{initialPhysicsIssue} Saved settings have been retained.</p>}
+          {!physicsValid && <p className="text-red-800 dark:text-red-300">Check physics values.</p>}
         </div>}
-        <div className="grid grid-cols-2 gap-2">
-          {Object.entries(CHARACTER_PHYSICS_FIELDS).map(([key, field]) => {
-            const label = { mass: 'Mass', walkSpeed: 'Walk Speed', runSpeed: 'Run Speed', jumpSpeed: 'Jump Velocity', clearance: 'Ground Clearance' }[key as keyof CharacterPhysics];
-            const unit = key === 'mass' ? 'kg' : key === 'clearance' ? distanceUnit : speedUnit;
-            return <label key={key} className="min-w-0">
-              {key === 'mass' ? 'Mass (kg)' : label}
-              <input className="w-full rounded bg-foreground/5 p-1" type="number" aria-label={`${label} (${unit})`}
-                min={field.min * fieldFactor(key)} max={field.max * fieldFactor(key)} step="any"
-                {...numberDisplay(key, physics[key])} disabled={disabled || updating || deleting}
-                onChange={event => setPhysics(values => ({ ...values, [key]: event.target.value }))} />
-            </label>;
-          })}
-        </div>
-        {physicsError && <p role="alert" className="text-red-800 dark:text-red-300">{physicsError}</p>}
-        {initialPhysicsIssue && <p role="alert" className="text-red-800 dark:text-red-300">{initialPhysicsIssue} Saved settings have been retained.</p>}
-        {!physicsValid && <p className="text-red-800 dark:text-red-300">Check physics values.</p>}
-      </DetailsCardSection>}
+      </DetailsCardSection>
     </div>
   );
 }

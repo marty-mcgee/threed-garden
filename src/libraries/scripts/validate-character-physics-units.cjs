@@ -75,14 +75,20 @@ function editorHarness(initial, placement = {}) {
   }
   return {props, calls, nodes: () => nodes(render()), render};
 }
-const h = editorHarness(undefined);
-const mass = () => h.nodes().find(n => n.props['aria-label'] === 'Mass (kg)');
-assert.equal(mass().props.value, '0.4523');
-mass().props.onFocus();
-assert.equal(mass().props.value, String(defaults.mass));
-mass().props.onBlur();
+const savedMass = 2.123456;
+const h = editorHarness({ ...plain(defaults), mass: savedMass });
+const physicsFields = ['Walk Speed', 'Run Speed', 'Jump Velocity', 'Ground Clearance'];
+const physicsInputs = () => h.nodes().filter(n => n.type === 'input').slice(-4);
+assert.deepEqual(physicsInputs().map(n => n.props['aria-label'].split(' (')[0]), physicsFields);
+assert.equal(h.nodes().some(n => n.type === 'input' && n.props['aria-label'] === 'Mass (kg)'), false);
+h.nodes().find(n => n.type === 'input' && n.props['aria-label'] === 'Walk Speed (Scene Units/s)').props.onChange({ target: { value: '3' } });
 assert.ok(h.nodes().some(n => n.props.label === 'Scale'));
-assert.ok(h.nodes().some(n => n.props.title === 'Character Physics' && n.props.help));
+const positionPhysics = h.nodes().filter(n => n.props.storageId === 'Module / Position' || n.props.title === 'Character Physics');
+assert.deepEqual(positionPhysics.map(n => n.props.title), ['Position + Physics']);
+assert.ok(positionPhysics[0].props.help);
+const autonomous = editorHarness(undefined, { movable: false });
+assert.equal(autonomous.nodes().find(n => n.props.storageId === 'Module / Position').props.title, 'Position');
+assert.equal(autonomous.nodes().some(n => n.props['aria-label'] === 'Walk Speed (Scene Units/s)'), false);
 const precise = editorHarness(plain(convert({ ...defaults, walkSpeed: 3 }, .3048)), {
   initialPosition: { x: 14.234569, y: 0.052453, z: -21.312349 },
   initialRotation: 287.345698,
@@ -102,6 +108,17 @@ assert.equal(exact.positionZ, -21.312349);
 assert.equal(exact.rotation, 287.345698);
 assert.equal(exact.scaleMultiplier, 1.123456);
 assert.equal(exact.characterPhysics.values.clearance, defaults.clearance * .3048);
+assert.equal(numberField('Walk Speed (m/s)').props.onFocus, undefined, 'Focusing never reveals extra decimals');
+numberField('Walk Speed (m/s)').props.onChange({ target: { value: '1.000' } });
+assert.equal(numberField('Walk Speed (m/s)').props.value, '1.000');
+numberField('Walk Speed (m/s)').props.onChange({ target: { value: '1.0001999' } });
+numberField('Position Z (Scene units)').props.onChange({ target: { value: '-21.371999' } });
+assert.equal(numberField('Walk Speed (m/s)').props.value, '1.0001');
+assert.equal(numberField('Position Z (Scene units)').props.value, '-21.3719');
+precise.nodes().find(n => n.type === 'button' && Array.isArray(n.props.children) && n.props.children.includes('Save Character')).props.onClick({stopPropagation(){}});
+assert.equal(precise.calls[1][1].characterPhysics.values.walkSpeed, 1.0001);
+assert.equal(precise.calls[1][1].positionZ, -21.3719);
+assert.equal(precise.calls[1][1].positionX, 14.234569);
 const convertButton = h.nodes().find(n => n.type === 'button' && n.props.children === 'Convert to Physical Units');
 assert.equal(convertButton.props.disabled, false);
 convertButton.props.onClick();
@@ -109,7 +126,8 @@ assert.ok(h.nodes().some(n => n.props.children === 'Physical Units (Metres and S
 const save = () => h.nodes().find(n => n.type === 'button' && Array.isArray(n.props.children) && n.props.children.includes('Save Character'));
 save().props.onClick({stopPropagation(){}});
 assert.equal(h.calls[0][1].characterPhysics.version, 1);
-assert.equal(h.calls[0][1].characterPhysics.values.mass, defaults.mass, 'Compact mass display preserves full saved precision');
+assert.equal(h.calls[0][1].characterPhysics.values.mass, savedMass, 'Conversion and Save preserve the hidden Mass value');
+near(h.calls[0][1].characterPhysics.values.walkSpeed, 3 * .3048);
 // A rejected Save leaves original props unchanged; the draft remains converted and dirty.
 assert.ok(h.nodes().some(n => n.props.children === 'Unsaved changes'));
 h.props.updating = true; assert.equal(save().props.disabled, true);

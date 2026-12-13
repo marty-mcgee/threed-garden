@@ -1,6 +1,6 @@
 ---
 name: threed-playwright-media-publishing
-description: Record and verify ThreeD Project demos with Playwright and, when requested, save or refresh their Multimedia records, Project relationships, and Learn Guide playback with rollback copies.
+description: Record and verify ThreeD Project demos with Playwright, refresh linked Project Multimedia with rollback copies, and publish new Media or update Learn Guides when requested.
 ---
 
 # ThreeD Playwright Recordings to Multimedia, Learn Guides, and Project Relationships

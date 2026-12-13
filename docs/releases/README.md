@@ -1,12 +1,14 @@
 # ThreeD Garden release history
 
-GitHub verified [v0.43.7](v0.43.7.md) in Production and GitHub Releases. The [v0.43.8 candidate](v0.43.8.md) improves Physics Sensor setup, Scenario goal tracking, Sensor persistence, and the Character DetailsCard.
+GitHub verified [v0.43.8](v0.43.8.md) in Production and GitHub Releases. The [v0.43.9 candidate](v0.43.9.md) simplifies the Character DetailsCard and applies four-decimal precision during editing and documents the Playwright Project Multimedia refresh.
 
 Version-specific scope, checks, acceptance and production confirmations live in the corresponding release file. Preparation is not deployment; follow the evidence recorded in each file. [Current version/status](../../CONTEXT.md) is maintained separately from this index.
 
 [Preserved entry-point history](history/2026-10-17/README.md) retains former README, AGENTS, CONTEXT and documentation-hub narration, including superseded statuses and unique acceptance evidence. [Repository maintenance record](../plans/repository-maintenance-2026-10-17.md).
 
 ## Release records
+
+- [v0.43.9 - ThreeD Character DetailsCard Refinements](v0.43.9.md)
 
 - [v0.43.8 - ThreeD Physics Sensor Setup and Persistence](v0.43.8.md)
 
