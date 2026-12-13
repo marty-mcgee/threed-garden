@@ -28,7 +28,7 @@ const scenario = { scenarioId: 7, threedId: 1, projectId: 16, kind: 'soccer', na
 const launch = { simulation, kickMappings: [{ action: 'custom_foot', points: ['left-foot'] }] };
 const markers = [{ id: 'kate', type: 'characters', isActive: true, isVisible: true, name: 'Kate', data: { id: 9, isMovable: true, model: { filePath: '/kate.fbx' } } },
   { id: 'ball', type: 'models', isActive: true, isVisible: true, name: 'Ball', data: { id: 53 }, metadata: { physicsMode: 'ball' } },
-  { id: 'field', type: 'models', isActive: true, isVisible: true, data: { id: 55 } }];
+  { id: 'field', type: 'models', name: 'Field', isActive: true, isVisible: true, data: { id: 55, instanceId: 55 }, metadata: { source: 'project-marker' } }];
 const context = { projectId: 16, scenario: null, allowed: true, ready: true, busy: false, controlledCharacterId: null, target: null, markers,
   layers: new Set(['characters', 'models']), settledCharacters: new Set(['kate']), groups: [{ id: 'goals', name: 'Goals' }],
   sensorMembers: ['left', 'right'].map(id => ({ ownerMarkerId: 1, id, groupId: 'goals', behavior: 'counter' })),
@@ -125,7 +125,13 @@ function launcherFixture(total = 1, initial = context, options = {}, launches = 
     button: () => find(node => node.type === 'Button' && Object.hasOwn(node.props, 'aria-busy')), scene(next) { scene = next; rt.render(); } };
 }
 function scenarioGuideFixture() {
-  const rt = runtime(), starts = [], selected = [], guides = [], closed = [];
+  const rt = runtime(), starts = [], selected = [], guides = [], closed = [], goalActions = [];
+  const goalTools = {
+    editingDisabled: false,
+    onOpenGroup: id => goalActions.push(['open-group', id]),
+    onOpenSensor: (marker, sensor, group) => goalActions.push(['open-sensor', marker.id, sensor, group]),
+    onWatchGroup: id => goalActions.push(['watch-group', id]),
+  };
   let selection = null, guide = {kind: 'soccer', environmentId: '', groupId: '', farmbotId: ''};
   const props = () => nodes(panelRt.tree).find(node => node.type === 'ScenarioGuidance').props;
   let goalSensors = [];
@@ -152,7 +158,7 @@ function scenarioGuideFixture() {
     assert.equal(url, '/api/threed/scenarios?id=' + copy.id);
     return { ok: true, json: async () => ({ success: true, data: copy }) };
   } });
-  panelRt.mount(() => panel.ProjectScenariosPanel({isOpen: true, projectId: '16', markers, selected: selection, guide, startedScenarioName: null,
+  panelRt.mount(() => panel.ProjectScenariosPanel({isOpen: true, projectId: '16', markers, selected: selection, guide, goalTools, startedScenarioName: null,
     onSelectedChange: next => { selection = next; selected.push(next); }, onGuideChange: next => {guide = next; guides.push(next);},
     onClose: () => closed.push(true), onStartScenario: next => starts.push(next)}));
   const dialogRt = runtime();
@@ -168,7 +174,7 @@ function scenarioGuideFixture() {
   assert.equal(closed.length, 0, 'Opening a Scenario preserves its panel');
   starts.length = 0;
   const find = predicate => nodes(rt.tree).find(predicate);
-  return {rt, panelRt, dialogRt, starts, selected, guides, closed, find, props, render,
+  return {rt, panelRt, dialogRt, starts, selected, guides, closed, goalActions, find, props, render,
     select(next) {nodes(panelRt.tree).find(node => node.type === 'ProjectScenarioLoadDialog').props.onLoad(next); render();},
     async openCopy(next) {
       copy = next;
@@ -176,7 +182,7 @@ function scenarioGuideFixture() {
       render();
     },
     goals(value) { goalSensors = value; },
-    sensors(value) {markers[2].metadata = {testSensors: value}; rt.render();} };
+    sensors(value) {markers[2].metadata = {source: 'project-marker', testSensors: value}; rt.render();} };
 }
 async function verifyUnsavedScenario() {
   const rt = runtime();
@@ -534,13 +540,16 @@ async function verifyScenarioReplay() {
   ui.find(node => node.type === 'ProjectSimulationControls').props.launch.onStatus(false, null, 'Result table is missing. Run db:push.'); ui.rt.render();
   assert(textOf(ui.rt.tree).includes('Result table is missing'), 'Preflight and result errors remain visible outside collapsed details'); ui.rt.cleanup();
   const guided = scenarioGuideFixture();
-  const loadButton = () => guided.find(node => node.type === 'Button' && textOf(node).includes('Open field guide'));
+  const guideButton = label => guided.find(node => node.type === 'Button' && textOf(node).includes(label));
+  const loadButton = () => guideButton('Open field guide');
   assert.equal(loadButton(), undefined);
   const newScenario = () => guided.find(node => node.type === 'Button' && textOf(node).includes('New Scenario'));
   newScenario().props.onClick(); guided.render();
   assert.equal(guided.find(node => node.type === 'ScenarioRunSlot').props.scenarioId, null);
   assert.equal(guided.selected.length, 0, 'A new Scenario does not replace or require a saved selection');
   assert(loadButton().props.disabled, 'The optional field guide has its own readiness checks');
+  guideButton('New Sensor Group').props.onClick();
+  assert.deepEqual(guided.goalActions.pop(), ['open-group', '']);
   guided.find(node => node.props?.['aria-label'] === 'Leave unsaved Scenario').props.onClick(); guided.render();
   guided.select({...chosen, threedName: 'Soccer'}); assert.equal(guided.starts.length, 0, 'Selecting fills guidance without starting or executing');
   assert.equal(guided.props().guide.environmentId, 'field'); assert.equal(guided.props().guide.groupId, 'goals');
@@ -552,8 +561,20 @@ async function verifyScenarioReplay() {
   assert(runSlotIndex >= 0 && editIndex > runSlotIndex && editIndex < guideNodes.indexOf(disclosure));
   assert(!nodes(disclosure).some(node => node.type === 'ScenarioRunSlot'), 'Optional guide checks cannot hide replay');
   assert.equal(loadButton().props.disabled, true); assert(textOf(disclosure).includes('remaining guide checks'));
-  guided.sensors([{id: 'left', behavior: 'counter', detection: 'movable-ball', groupId: 'goals'}, {id: 'right', behavior: 'counter', detection: 'movable-ball', groupId: 'goals'}]);
+  guideButton('Manage Group').props.onClick();
+  guideButton('Add Goal Sensor to Field').props.onClick();
+  guideButton('Watch Live Counts').props.onClick();
+  assert.deepEqual(guided.goalActions, [
+    ['open-group', 'goals'],
+    ['open-sensor', 'field', '__new__', 'goals'],
+    ['watch-group', 'goals'],
+  ]);
+  assert.equal(guided.starts.length, 0, 'Monitoring and editing goals does not start the guide or sequence');
+  guided.sensors([{id: 'left', name: 'Left Goal', behavior: 'counter', detection: 'movable-ball', groupId: 'goals'}, {id: 'right', name: 'Right Goal', behavior: 'counter', detection: 'movable-ball', groupId: 'goals'}]);
   await guided.rt.flush();
+  assert.match(textOf(guided.rt.tree), /2\s+ball-entry\s+counters\s+in\s+Goals/);
+  guided.find(node => node.props?.['aria-label'] === 'Edit Left Goal on Field').props.onClick();
+  assert.deepEqual(guided.goalActions.at(-1), ['open-sensor', 'field', 'left', undefined]);
   assert.equal(loadButton().props.disabled, true, 'Two counters in the group cannot substitute for two explicit selections');
   assert(guided.find(node => node.props?.href === '/admin/threed/simulations/26'), 'Missing assignment links to the member Simulation');
   guided.goals([{ ownerMarkerId: 55, id: 'left' }, { ownerMarkerId: 55, id: 'right' }]);

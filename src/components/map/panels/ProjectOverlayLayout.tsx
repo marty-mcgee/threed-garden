@@ -15,6 +15,7 @@ export function useProjectOverlayPosition(id: keyof ProjectOverlayPositions) {
   const [bounds, setBounds] = useState({ width: 0, height: 0, top: 40, bottom: 0 });
   const drag = useRef<{ pointer: number; x: number; y: number; left: number; top: number } | null>(null);
   const position = layout?.positions[id];
+  const growsDown = id === 'scenarios' || id === 'sensors';
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
@@ -28,8 +29,8 @@ export function useProjectOverlayPosition(id: keyof ProjectOverlayPositions) {
       // only the toolbar's actual overlap, rather than adding another fixed gap.
       const toolbar = document.querySelector('.threed-project-toolbar');
       const toolbarBottom = Math.max(0, (toolbar?.getBoundingClientRect().bottom ?? box.top) - box.top);
-      // Reserve room for the Scenario header and controls independently of expanded content.
-      const height = id === 'scenarios'
+      // Keep the header in place when the panel unfolds, with room to scroll its content.
+      const height = growsDown
         ? Math.min(bottom, Math.max(toolbarBottom, bottom - 144))
         : Math.max(0, bottom - element.offsetHeight);
       const top = Math.min(height, toolbarBottom);
@@ -60,7 +61,7 @@ export function useProjectOverlayPosition(id: keyof ProjectOverlayPositions) {
     ref,
     // Tailwind 4 centering uses the independent translate property; clearing
     // transform alone still leaves the panel shifted by half its own width.
-    style: position ? { left: position.x * bounds.width, top: panelTop, maxHeight: id === 'scenarios' && bounds.bottom ? bounds.bottom - panelTop : undefined, transform: 'none', translate: 'none' } : undefined,
+    style: position ? { left: position.x * bounds.width, top: panelTop, maxHeight: growsDown && bounds.bottom ? bounds.bottom - panelTop : undefined, transform: 'none', translate: 'none' } : undefined,
     handle: {
       role: 'button' as const, tabIndex: 0, 'aria-label': `Move ${id === 'tour' ? 'Project Tour' : id} panel`,
       title: 'Drag to move. Arrow keys move the panel. Save Project to keep its position.',

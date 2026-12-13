@@ -331,6 +331,7 @@ async function checkClientSave(model,view) {
  const scene = { ...view.threeD, designTransparency: false, designTransparencyValue: 37 };
 const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:null,measurementUnits:'imperial'}}},selectedProjectId:'15',canEditProject:true,loading:false,savingProjectMarkers:false,projectSaveBusy:{current:false},saveRequestRef:{current:0},architectureDrafts:drafts,acknowledgeArchitecture:architecture.acknowledgeArchitecture,parseProjectArchitecture:architecture.parseProjectArchitecture,
  placingModelRef:{current:false},unconfirmedModelCopies:{current:new Set()},
+ physicsSensorSaveBusy:{current:false},pendingPhysicsSensorSave:{current:null},placingPhysicsSensor:null,
  projectTerrain:null,confirmsTerrainPlacement:(requested,saved)=>requested===null && saved==null,setSavedTerrainPlacement:()=>{},
  projectMarkerSnapshotProviderRef:{current:()=>[model]},showToastRef:{current:()=>{}},setSavingProjectMarkers:()=>{},setArchitectureSaveError:value=>feedback=value,
  projectThreeDViewStateProviderRef:{current:()=>scene},lastProjectThreeDViewStateRef:{current:null},projectMapViewStateProviderRef:{current:null},lastProjectMapViewStateRef:{current:null},initialProjectViewState:null,
@@ -352,6 +353,15 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  context.placingModelRef.current=false;
  context.unconfirmedModelCopies.current.add('15');await callback();assert.equal(transportCount,0,'Project Save waits for an unconfirmed Model copy.');
  context.unconfirmedModelCopies.current.clear();
+ context.physicsSensorSaveBusy.current = true;
+ await callback();
+ assert.equal(transportCount, 0, 'Project Save waits for an in-flight Sensor update.');
+ context.physicsSensorSaveBusy.current = false;
+ context.pendingPhysicsSensorSave.current = async () => false;
+ await callback();
+ assert.match(feedback, /Sensor edit could not be saved/);
+ assert.equal(transportCount, 0, 'Project Save does not report success or send a snapshot when the Sensor draft fails to save.');
+ context.pendingPhysicsSensorSave.current = null;
  const pending=callback();await callback();assert.equal(transportCount,1,'Duplicate click must not start a second Project Save.');
  assert.equal(body.projectId,15);assert.equal(body.markers[0].data.filePath,model.data.filePath);assert.equal(body.architecture.document.openings[0].id,'door');
  assert.deepEqual(body.viewState.multimedia,{open:true,albumId:28,trackId:71,reference:savedFileOverlay},'Project Save captures the selected Track and the open reference file');
@@ -504,6 +514,29 @@ async function run(){
  const beforeInvalid=JSON.stringify(stored);
  assert.equal((await save(request({...input,groups:[{...mixed,markerIds:['missing']}],expectedConfiguration}))).status,400);
  assert.equal(JSON.stringify(stored),beforeInvalid);
+ const beforeSensorChecks = structuredClone(stored);
+ const goal = {
+  id: 'goal-home',
+  name: 'Goal Home',
+  behavior: 'counter',
+  detection: 'movable-ball',
+  groupId: null,
+  position: { x: -77.871, y: 2.314, z: -20.132 },
+  width: 14.934,
+  height: 4.799,
+  depth: .383,
+  rotationY: 90,
+ };
+ const staleGoal = { ...goal, position: { x: 0, y: 1, z: 0 }, width: 2, height: 2, depth: .35, rotationY: 0 };
+ const staleSensorInput = { ...input, markers: [{ ...model, metadata: { ...model.metadata, physicsSensorCuboids: [staleGoal] } }] };
+ stored.markers[0].metadata.physicsSensorCuboids = [goal];
+ assert.equal((await save(request(staleSensorInput))).status, 200);
+ const sensorReload = await get({url:'http://local/api/map/threed?projectId=15'});
+ assert.deepEqual(JSON.parse(JSON.stringify(sensorReload.body.markerSnapshot[0].metadata.physicsSensorCuboids)), [goal], 'Project Save and Scene reload retain the last saved Sensor dimensions, position and rotation');
+ stored.markers[0].metadata.physicsSensorCuboids = [];
+ assert.equal((await save(request(staleSensorInput))).status, 200);
+ assert.deepEqual(stored.markers[0].metadata.physicsSensorCuboids, [], 'Project Save cannot restore a deleted Sensor from a stale snapshot');
+ stored = beforeSensorChecks;
  const beforeLockChecks=structuredClone(stored);
  stored.markers[0].metadata.transformLocked=true;
  assert.equal((await save(request(input))).status,200);

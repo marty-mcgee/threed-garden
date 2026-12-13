@@ -53,9 +53,9 @@ const hydrated = snapshot.parseProjectThreeDMarkerSnapshot([mockStored])[0];
 assert.deepEqual(plain(hydrated), plain(request));
 near(runtime(hydrated.metadata.characterPhysics).walkSpeed, defaults.walkSpeed);
 
-function editorHarness(initial) {
+function editorHarness(initial, placement = {}) {
   const state = []; let cursor = 0; const calls = [];
-  const react = {...require('react'), useEffect() {}, useState(initialValue) {
+  const react = {...require('react'), useEffect() {}, useId: () => 'character-scale', useState(initialValue) {
     const slot = cursor++;
     if (!(slot in state)) state[slot] = typeof initialValue === 'function' ? initialValue() : initialValue;
     return [state[slot], next => state[slot] = typeof next === 'function' ? next(state[slot]) : next];
@@ -64,8 +64,9 @@ function editorHarness(initial) {
     react,
     './DetailsCardActions': {DetailsCardActions: 'actions'},
     './DetailsCardSection': {DetailsCardSection: 'section'},
+    '@/components/admin/threed/models/ModelFieldHelp': {ModelFieldHelp: 'help'},
   });
-  const props = {markerId:42, initialPosition:{x:0,y:0,z:0}, movable:true, metersPerSceneUnit:.3048, initialPhysics:initial, disabled:false, updating:false, deleting:false, onSave: (...args) => calls.push(args), onDelete() {}};
+  const props = {markerId:42, initialPosition:{x:0,y:0,z:0}, movable:true, metersPerSceneUnit:.3048, initialPhysics:initial, disabled:false, updating:false, deleting:false, onSave: (...args) => calls.push(args), onDelete() {}, ...placement};
   function render() { cursor = 0; return ui.CharacterInstancePositionEditor(props); }
   function nodes(value, out = []) {
     if (Array.isArray(value)) value.forEach(v=>nodes(v,out));
@@ -75,22 +76,49 @@ function editorHarness(initial) {
   return {props, calls, nodes: () => nodes(render()), render};
 }
 const h = editorHarness(undefined);
-const convertButton = h.nodes().find(n => n.type === 'button' && n.props.children === 'Convert to physical units');
+const mass = () => h.nodes().find(n => n.props['aria-label'] === 'Mass (kg)');
+assert.equal(mass().props.value, '0.4523');
+mass().props.onFocus();
+assert.equal(mass().props.value, String(defaults.mass));
+mass().props.onBlur();
+assert.ok(h.nodes().some(n => n.props.label === 'Scale'));
+assert.ok(h.nodes().some(n => n.props.title === 'Character Physics' && n.props.help));
+const precise = editorHarness(plain(convert({ ...defaults, walkSpeed: 3 }, .3048)), {
+  initialPosition: { x: 14.234569, y: 0.052453, z: -21.312349 },
+  initialRotation: 287.345698,
+  initialScaleMultiplier: 1.123456,
+});
+const numberField = name => precise.nodes().find(node => node.type === 'input' && node.props['aria-label'] === name);
+assert.equal(numberField('Position X (Scene units)').props.value, '14.2345');
+assert.equal(numberField('Position Z (Scene units)').props.value, '-21.3123');
+assert.equal(numberField('Walk Speed (m/s)').props.value, '0.9144');
+assert.equal(numberField('Ground Clearance (m)').props.value, '0.0152');
+assert.equal(precise.nodes().some(node => node.props.role === 'status'), false);
+precise.nodes().find(n => n.type === 'button' && Array.isArray(n.props.children) && n.props.children.includes('Save Character')).props.onClick({stopPropagation(){}});
+const exact = precise.calls[0][1];
+assert.equal(exact.positionX, 14.234569);
+assert.equal(exact.positionY, 0.052453);
+assert.equal(exact.positionZ, -21.312349);
+assert.equal(exact.rotation, 287.345698);
+assert.equal(exact.scaleMultiplier, 1.123456);
+assert.equal(exact.characterPhysics.values.clearance, defaults.clearance * .3048);
+const convertButton = h.nodes().find(n => n.type === 'button' && n.props.children === 'Convert to Physical Units');
 assert.equal(convertButton.props.disabled, false);
 convertButton.props.onClick();
-assert.ok(h.nodes().some(n => n.props.children === 'Physical units (metres and seconds)'));
+assert.ok(h.nodes().some(n => n.props.children === 'Physical Units (Metres and Seconds)'));
 const save = () => h.nodes().find(n => n.type === 'button' && Array.isArray(n.props.children) && n.props.children.includes('Save Character'));
 save().props.onClick({stopPropagation(){}});
 assert.equal(h.calls[0][1].characterPhysics.version, 1);
+assert.equal(h.calls[0][1].characterPhysics.values.mass, defaults.mass, 'Compact mass display preserves full saved precision');
 // A rejected Save leaves original props unchanged; the draft remains converted and dirty.
 assert.ok(h.nodes().some(n => n.props.children === 'Unsaved changes'));
 h.props.updating = true; assert.equal(save().props.disabled, true);
 h.props.updating = false;
 h.props.initialPhysics = plain(h.calls[0][1].characterPhysics);
-assert.ok(h.nodes().some(n => n.props.children === 'Ready to save'));
-assert.ok(editorHarness(undefined).nodes().some(n => n.props.children === 'Legacy Scene units'), 'Another instance starts with its own settings');
+assert.equal(h.nodes().some(n => n.props.role === 'status'), false, 'A clean draft has no visible save status');
+assert.ok(editorHarness(undefined).nodes().some(n => n.props.children === 'Legacy Scene Units'), 'Another instance starts with its own settings');
 const future = editorHarness({...valid, version: 2});
-assert.equal(future.nodes().find(n => n.type === 'button' && n.props.children === 'Convert to physical units').props.disabled, true, 'Unknown versions cannot be overwritten with defaults');
+assert.equal(future.nodes().find(n => n.type === 'button' && n.props.children === 'Convert to Physical Units').props.disabled, true, 'Unknown versions cannot be overwritten with defaults');
 console.log('PASS: legacy compatibility, physical conversion, bounds, calibration rejection, snapshot round-trip, metadata preservation, editor conversion/Save/failure/busy/instance isolation.');
 
 async function checkCharacterPlacementPhysics() {

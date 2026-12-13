@@ -329,10 +329,11 @@ async function saveSnapshot(request: NextRequest) {
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtext(${`project-threed-markers:${projectId}`}))`,
       );
+      // Sensor PATCH and Project Save both lock the Project before editing its markers.
+      const [locked] = await tx.select({ config: project.config }).from(project)
+        .where(and(eq(project.id, projectId), eq(project.userId, userId))).limit(1).for('update');
+      if (!locked) throw new ProjectConfigurationConflict();
       if (requestBody.expectedConfiguration !== undefined) {
-        const [locked] = await tx.select({ config: project.config }).from(project)
-          .where(and(eq(project.id, projectId), eq(project.userId, userId))).limit(1).for('update');
-        if (!locked) throw new ProjectConfigurationConflict();
         assertProjectConfigurationCurrent(locked.config, requestBody.expectedConfiguration);
       }
       let savedTerrain: typeof projectTerrainPlacements.$inferSelect | null | undefined;
@@ -385,14 +386,26 @@ async function saveSnapshot(request: NextRequest) {
             : await tx.insert(projectTerrainPlacements).values(values).returning();
         }
       }
-      const currentModels = rows.some(row => row.markerType === 'models')
+      const currentMarkers = rows.length > 0
         ? await tx.select().from(projectThreedMarkers).where(and(
           eq(projectThreedMarkers.projectId, projectId),
           eq(projectThreedMarkers.userId, userId),
-          eq(projectThreedMarkers.markerType, 'models'),
+          inArray(projectThreedMarkers.markerId, rows.map(row => row.markerId)),
         )).for('update')
         : [];
-      await resolveSnapshotPlacements(tx, userId, ownedProject, rows, currentModels);
+      await resolveSnapshotPlacements(tx, userId, ownedProject, rows, currentMarkers.filter(row => row.markerType === 'models'));
+      const currentById = new Map(currentMarkers.map(marker => [marker.markerId, marker]));
+      for (const row of rows) {
+        const current = currentById.get(row.markerId);
+        if (!current || current.markerType !== row.markerType || current.sourceAssetId !== row.sourceAssetId) continue;
+        // An existing marker's attached Sensors are saved by the Sensor editor.
+        // A Project snapshot may still carry an older copy, even after a successful Sensor save.
+        const savedMetadata = current.metadata as Record<string, unknown> | null;
+        for (const key of ['physicsSensorCuboids', 'soccerGoalSensors']) {
+          if (savedMetadata && Object.hasOwn(savedMetadata, key)) row.metadata[key] = savedMetadata[key];
+          else delete row.metadata[key];
+        }
+      }
       let savedRows: (typeof projectThreedMarkers.$inferSelect)[] = [];
       if (rows.length === 0) {
         await tx.delete(projectThreedMarkers).where(and(

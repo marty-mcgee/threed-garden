@@ -17,6 +17,7 @@ import {
   ListTree,
   Loader2,
   Plus,
+  Radio,
   Save,
   Settings,
   Sparkles,
@@ -56,6 +57,9 @@ interface ProjectSceneToolbarProps {
   onToggleSceneAddMenu: () => void;
   onOpenModelLibrary: () => void;
   onOpenAddShape: () => void;
+  onOpenSensorPicker?: () => void;
+  onOpenSensorGroup?: () => void;
+  sensorSetupDisabled?: boolean;
   onOpenAssemblyPlacement: () => void;
   onOpenTerrain: () => void;
   onOpenCharacterLibrary: () => void;
@@ -101,6 +105,9 @@ export function ProjectSceneToolbar({
   onToggleSceneAddMenu,
   onOpenModelLibrary,
   onOpenAddShape,
+  onOpenSensorPicker,
+  onOpenSensorGroup,
+  sensorSetupDisabled = false,
   onOpenAssemblyPlacement,
   onOpenTerrain,
   onOpenCharacterLibrary,
@@ -181,6 +188,12 @@ export function ProjectSceneToolbar({
                 <Button type="button" variant="ghost" size="sm" className="threed-toolbar-menu-item" disabled={!canEditProject} title={!canEditProject ? editHelp : undefined} onClick={canEditProject ? onOpenFarmBotLibrary : undefined}><Settings className="h-3.5 w-3.5" /> FarmBots</Button>
                 <Button type="button" variant="ghost" size="sm" className="threed-toolbar-menu-item" disabled={!canEditProject} title={!canEditProject ? editHelp : undefined} onClick={canEditProject ? onOpenBedPlacement : undefined}><Plus className="h-3.5 w-3.5" /> Beds</Button>
                 <Button type="button" variant="ghost" size="sm" className="threed-toolbar-menu-item" disabled={!canEditProject} title={!canEditProject ? editHelp : undefined} onClick={canEditProject ? onOpenPlantingPlacement : undefined}><Sprout className="h-3.5 w-3.5" /> Plantings</Button>
+              </div>
+              <div className="mt-1 grid gap-0.5 border-t pt-1">
+                <Button type="button" variant="ghost" size="sm" className="threed-toolbar-menu-item"
+                  disabled={!canEditProject || !onOpenSensorPicker || sensorSetupDisabled} onClick={canEditProject ? onOpenSensorPicker : undefined}><Radio className="h-3.5 w-3.5" /> Physics Sensor</Button>
+                <Button type="button" variant="ghost" size="sm" className="threed-toolbar-menu-item"
+                  disabled={!canEditProject || !onOpenSensorGroup || sensorSetupDisabled} onClick={canEditProject ? onOpenSensorGroup : undefined}><ListTree className="h-3.5 w-3.5" /> Sensor Group</Button>
               </div>
             </div>
           )}

@@ -51,7 +51,7 @@ function fixture(props, initialProjectFailure = false) {
     '@/components/admin/shared/AdminRelationshipBadge': proxy,
     react: rt.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'next/navigation': { useRouter: () => router }, 'next/link': { default: 'Link' }, 'lucide-react': proxy,
     '@/components/admin/layout/AdminWorkspaceHeader': proxy, '@/components/ui/button': proxy, '@/components/ui/input': proxy, '@/components/ui/label': proxy, '@/components/ui/textarea': proxy,
-    '@/components/admin/threed/DuplicateSavedObject': proxy, '@/components/ui/table': proxy, '@/components/ui/switch': proxy, '../models/ModelFieldHelp': proxy, './ScenarioEditorSurface': proxy, './ScenarioSimulationSequence': proxy, './ScenarioContinuationDialog': proxy,
+    '@/components/admin/threed/DuplicateSavedObject': proxy, '@/components/ui/table': proxy, '@/components/ui/switch': proxy, '../models/ModelFieldHelp': proxy, './ScenarioEditorSurface': proxy, './ScenarioSimulationSequence': proxy, './ScenarioGoalTracking': proxy, './ScenarioContinuationDialog': proxy,
     '@/components/ui/toast': { useToast: () => ({ showToast: (...args) => notifications.push(args), ToastComponent: null }) },
   };
   const exports = {};
@@ -99,6 +99,17 @@ function inventoryFixture() {
   assert.deepEqual(sequenceBody().simulationIds, [12, 8, 12], 'Order and repeated Simulations are preserved');
   assert.equal(sequenceBody().environmentMarkerId, 'marker-source', 'Sequence editing preserves the field binding');
   assert.equal(sequenceBody().sensorGroupId, 'group-source');
+  const goalTracking = () => sequenceEditor.find(node => node.type === 'ScenarioGoalTracking');
+  assert.equal(goalTracking().props.projectId, '15');
+  assert.equal(goalTracking().props.scenarioId, 9);
+  goalTracking().props.onGroupsSaved([{ id: 'field-goals', name: 'Field Goals' }], 'field-goals');
+  sequenceEditor.rt.render();
+  assert.equal(goalTracking().props.groupId, 'field-goals');
+  const goalSave = sequenceEditor.requests.filter(request => request.method === 'PATCH').length;
+  assert.equal(goalSave, 1, 'A Project group save stages the Scenario binding');
+  await button(sequenceEditor, 'Save Changes').props.onClick(); await sequenceEditor.rt.flush();
+  assert.equal(sequenceBody().sensorGroupId, 'field-goals');
+  assert.deepEqual(sequenceBody().simulationIds, [12, 8, 12], 'Goal setup preserves the saved sequence');
   sequenceField().props.onChange([]); sequenceEditor.rt.render();
   await button(sequenceEditor, 'Save Changes').props.onClick(); await sequenceEditor.rt.flush();
   assert.equal(sequenceBody().kind, 'soccer', 'Clearing an existing saved sequence preserves the setup');

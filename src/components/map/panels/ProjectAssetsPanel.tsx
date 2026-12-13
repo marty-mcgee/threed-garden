@@ -15,7 +15,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { RuntimeMarker } from '@/libraries/types/map';
 import type { ThreeDRuntimeMarkerPositionResolver } from '@/components/map/UnifiedMapView';
-import { readPhysicsSensorCuboids } from '@/libraries/services/threed/physics/sensor-cuboid-core';
+import { physicsSensorOwnerId } from '../details/physics-sensor-owner';
+import { MAX_SENSOR_COUNT, readPhysicsSensorCuboids } from '@/libraries/services/threed/physics/sensor-cuboid-core';
 import { useSceneTransform } from '@/components/threed/transform/SceneTransformWorkspace';
 import { useSensorGroups } from '@/components/threed/physics/SensorGroupsWorkspace';
 import { getThreeDIcon, getThreeDLabel } from '@/libraries/utils/map-helpers';
@@ -45,6 +46,7 @@ export function ProjectAssetsPanel({
   selectedGroupId,
   onSelectGroup,
   onSelectSensor,
+  onOpenSensorPicker,
   groundMapSelected = false,
   onOpenGroundMap,
   terrain,
@@ -86,7 +88,10 @@ export function ProjectAssetsPanel({
   selectedGroupId?: string | null;
   onSelectGroup: (id: string) => void;
   onSelectSensor: (marker: RuntimeMarker, sensorId: string) => void;
+  onOpenSensorPicker?: () => void;
 }) {
+  const selectedSensorOwner = !groundMapSelected && selectedMarker && physicsSensorOwnerId(selectedMarker) !== null
+    && readPhysicsSensorCuboids(selectedMarker.metadata).length < MAX_SENSOR_COUNT ? selectedMarker : null;
   const groups = useSensorGroups();
   const transform = useSceneTransform();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -285,10 +290,12 @@ export function ProjectAssetsPanel({
           </div>
           {canEditProject && <PersistentDetails storageId="sensor-tools" open className="shrink-0 rounded-md border border-foreground/10 p-1 mt-2 max-h-[30%] overflow-y-auto" aria-label="Sensor Tools">
             <summary className="cursor-pointer px-1 py-2 text-xs font-semibold"><Radio aria-hidden="true" className="mr-1 inline h-3.5 w-3.5 text-cyan-600 dark:text-cyan-300" />Sensor Tools<ModelFieldHelp label="Sensor Tools">Select a Sensor Group to inspect its members, or create a new group. Select a Project asset to add and configure its Sensors.</ModelFieldHelp></summary><div className="space-y-2">
-            {!groundMapSelected && selectedMarker && ['project-marker', 'project-snapshot'].includes(String(selectedMarker.metadata?.source)) && ['model', 'models', 'bed', 'beds', 'planting', 'plantings', 'farmbot', 'farmbots'].includes(selectedMarker.type.toLowerCase()) && (
-              <Button disabled={Boolean(transform.session) || readPhysicsSensorCuboids(selectedMarker.metadata).length >= 8} variant="outline" size="sm" className="w-full text-xs truncate" onClick={() => onSelectSensor(selectedMarker, '__new__')}>
-                + Add Sensor to {selectedMarker.name}
+            {selectedSensorOwner ? (
+              <Button disabled={Boolean(transform.session)} variant="outline" size="sm" className="w-full text-xs truncate" onClick={() => onSelectSensor(selectedSensorOwner, '__new__')}>
+                + Add Sensor to {selectedSensorOwner.name}
               </Button>
+            ) : onOpenSensorPicker && (
+              <Button disabled={Boolean(transform.session)} variant="outline" size="sm" className="w-full text-xs" onClick={onOpenSensorPicker}>+ Add Physics Sensor</Button>
             )}
             <PersistentDetails storageId="sensor-groups" className="rounded-md border border-foreground/10 p-1">
               <summary className="cursor-pointer px-1 py-2 text-xs font-semibold">Sensor Groups · {groups?.groups.length ?? 0}</summary>

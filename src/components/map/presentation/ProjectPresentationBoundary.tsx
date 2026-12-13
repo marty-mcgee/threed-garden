@@ -49,7 +49,7 @@ export function ProjectPresentationBoundary({ projectId, mapOnly, children }: {
 
   return <ProjectPresentationReporter.Provider value={report}>
     <ProjectPresentationReleased.Provider value={!preparing}>
-      <div className="relative h-[calc(100dvh-48px)] min-h-0 bg-[var(--threed-surface-color)]" data-testid="project-scene-workspace" aria-busy={preparing}>
+      <div className="relative isolate h-[calc(100dvh-48px)] min-h-0 bg-[var(--threed-surface-color)]" data-testid="project-scene-workspace" aria-busy={preparing}>
         <div className="relative h-full min-h-0" inert={preparing} aria-hidden={preparing || undefined} style={{ opacity: preparing ? 0 : 1 }}>
           {children}
         </div>

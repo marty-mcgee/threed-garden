@@ -146,6 +146,7 @@ export function BedInstanceEditor({
       <DetailsCardActions labels={[`Save ${entityLabel}`, moveActive ? 'Cancel Move' : `Move ${entityLabel}`, `Remove ${entityLabel}`]}>
       <button
         type="button"
+        data-asset-action="save"
         disabled={!valid || !dirty || busy}
         onClick={(event) => {
           event.stopPropagation();
@@ -179,7 +180,7 @@ export function BedInstanceEditor({
         {updating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
         Save {entityLabel}
       </button>
-      <button type="button" disabled={busy || (!moveActive && dirty) || !onMoveToggle} aria-pressed={moveActive}
+      <button type="button" data-asset-action="move" disabled={busy || (!moveActive && dirty) || !onMoveToggle} aria-pressed={moveActive}
         onClick={event=>{event.stopPropagation();onMoveToggle?.(markerId);}}
         className="flex items-center justify-center gap-1 rounded bg-amber-600/30 px-1.5 py-1.5 text-[10px] font-medium text-amber-800 dark:text-amber-100 hover:bg-amber-600/55 disabled:opacity-40">
         <Crosshair className="h-3.5 w-3.5" />{moveActive ? 'Cancel Move' : <>Move {entityLabel}</>}

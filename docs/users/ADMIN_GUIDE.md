@@ -204,9 +204,11 @@ Run the Simulation on its own or in a Scenario. The Character approaches the bal
 
 ### Assign two Goal Sensors to each Character
 
-In the selected Soccer Scenario, expand **Field and goal tracking** and choose the Sensor Group that contains the two goal counters. Each counter must count movable-ball entries on an active goal or field Model. The same counter pair can be used by multiple Characters.
+In **Admin → ThreeD → Scenarios → Edit Scenario**, set the Setup Type to **Soccer** and choose the Field Model. In **Goal Tracking**, select a Sensor Group, create one, or rename the selected group. Saving a group updates the Project immediately. Select **Save Changes** to keep the group with this Scenario.
 
-Under **Character Goal Sensors**, open each Character's **Edit Simulation** link. In **Target Sensors**, add an observation for the Scenario's Sensor Group. Use **Select both goal counters** when the group has exactly two eligible counters. For a larger group, clear **All Sensors in this group** and select exactly two goal counters. Save each Simulation and select **Refresh assignments** in the Scenario. The field guide opens when the field checks and all Character assignments are ready.
+Use **Place Goal Sensors in Scene** to open the Project in another tab. Add one movable-ball entry counter at each goal through **Scenarios → Field and Goal Tracking**, then select **Refresh Goal Setup** in Admin. The card lists the eligible sensors from the Scenario’s ThreeD module and shows each saved kicking Simulation’s observations.
+
+Under **Simulation Goal Observations**, open a Character’s **Edit Simulation** link. In **Target Sensors**, add an observation for the Scenario’s Sensor Group. Use **Select both goal counters** when the group has exactly two eligible counters. For a larger group, clear **All Sensors in this group** and select exactly two Goal Sensors. Save the Simulation and select **Refresh Goal Setup** in Admin. Newly added Simulations appear in the check after you save the Scenario. In the Scene, use **Watch Live Counts** to monitor the group while testing.
 
 ### Run Simulations together in a Scenario
 

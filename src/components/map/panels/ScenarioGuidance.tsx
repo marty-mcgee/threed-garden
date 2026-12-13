@@ -8,23 +8,37 @@ import { Button } from '@/components/ui/button';
 import { isProjectModelMovableBall } from '@/libraries/services/threed/models/project-model-instance-core';
 import type { RuntimeMarker } from '@/libraries/types/map';
 import { evaluateScenario, type ScenarioKind, type ScenarioStart } from '@/libraries/services/threed/scenario-core';
+import { physicsSensorOwnerId } from '../details/physics-sensor-owner';
+import { MAX_SENSOR_COUNT, readPhysicsSensorCuboids } from '@/libraries/services/threed/physics/sensor-cuboid-core';
 import { readSoccerGoalSensors } from '@/libraries/services/threed/physics/soccer-goal-target';
 import { checkScenarioGoalAssignments, type ScenarioGoalAssignment } from '@/libraries/services/threed/scenarios/scenario-goal-requirements';
 import { useSensorGroups } from '@/components/threed/physics/SensorGroupsWorkspace';
 import { useFarmBotLiveState } from '@/components/map/hooks/useFarmBotLiveState';
 import type { ProjectScenarioGuideState, ProjectScenarioSelection } from '@/libraries/services/threed/markers/project-view-state-core';
 
+export interface ScenarioGoalTools {
+  editingDisabled: boolean;
+  onOpenGroup: (groupId: string) => void;
+  onOpenSensor: (marker: RuntimeMarker, sensorId: string | null, newGoalGroupId?: string) => void;
+  onWatchGroup: (groupId: string) => void;
+}
+
+function isPlacedModel(marker: RuntimeMarker) {
+  return marker.type === 'models' && physicsSensorOwnerId(marker) !== null;
+}
+
 function Observation({ marker, projectId }: { marker: RuntimeMarker; projectId: string }) {
   const { state, loading, error } = useFarmBotLiveState({ projectId, farmbotId: Number(marker.data?.id) });
   return <p className="rounded-md bg-sky-500/10 px-2.5 py-2 text-xs" role="status">{marker.name}: {error ? 'Observation unavailable' : state ? state.condition : loading ? 'Reading observation…' : 'No observation available'}.</p>;
 }
 
-export function ScenarioGuidance({ markers, projectId, loadedScenario, editingDraft, guide, onGuideChange, onChooseTemplate, onOpenDraft, onClearLoaded, onStartScenario, duplicateAction }: {
+export function ScenarioGuidance({ markers, projectId, loadedScenario, editingDraft, guide, onGuideChange, onChooseTemplate, onOpenDraft, onClearLoaded, onStartScenario, duplicateAction, goalTools }: {
   markers: RuntimeMarker[];
   projectId: string;
   loadedScenario: ProjectScenarioSelection | null;
   editingDraft: boolean;
   duplicateAction?: ReactNode;
+  goalTools: ScenarioGoalTools;
   guide: ProjectScenarioGuideState;
   onGuideChange: (guide: ProjectScenarioGuideState) => void;
   onChooseTemplate: () => void;
@@ -55,7 +69,8 @@ export function ScenarioGuidance({ markers, projectId, loadedScenario, editingDr
   }, [projectId, soccerScenario, assignmentKey, hasGroup]);
 
   const workspace = useSensorGroups();
-  const groups = workspace && !workspace.loading && !workspace.error ? workspace.groups : [];
+  const groups = workspace && !workspace.loading ? workspace.groups : [];
+  const selectedGroup = groups.find(group => group.id === groupId);
   const active = markers.filter(marker => marker.isActive);
   const checks = evaluateScenario({ kind, environmentId, groupId, groupIds: groups.map(group => group.id),
     assets: markers.map(marker => ({ id: marker.id, type: marker.type, active: marker.isActive && (kind !== 'soccer' || marker.isVisible !== false),
@@ -65,11 +80,16 @@ export function ScenarioGuidance({ markers, projectId, loadedScenario, editingDr
     if (!Number.isSafeInteger(ownerMarkerId) || ownerMarkerId < 1) return [];
     return readSoccerGoalSensors(marker.type, marker.metadata).map(sensor => ({
       ownerMarkerId,
+      marker,
       id: sensor.id,
       name: sensor.name,
       groupId: sensor.groupId,
     }));
   });
+  const goals = selectedGroup ? counterChoices.filter(counter => counter.groupId === selectedGroup.id) : [];
+  const field = active.find(marker => marker.id === environmentId && isPlacedModel(marker)
+    && marker.isVisible !== false && !isProjectModelMovableBall(marker.metadata));
+  const fieldAtCapacity = !!field && readPhysicsSensorCuboids(field.metadata).length >= MAX_SENSOR_COUNT;
   const currentAssignments = savedAssignments?.key === assignmentKey ? savedAssignments : null;
   const assignmentChecks = checkScenarioGoalAssignments(currentAssignments?.rows ?? [], groupId, counterChoices).map(row => {
     const actor = active.find(marker => marker.id === row.actorMarkerId && marker.type === 'characters' && marker.isVisible !== false);
@@ -120,18 +140,48 @@ export function ScenarioGuidance({ markers, projectId, loadedScenario, editingDr
             </select>
           </label>
           {kind === 'soccer' && <label className="block text-xs font-medium">Sensor Group
-            <select className={inputClass} value={groupId} onChange={event => onGuideChange({ ...guide, groupId: event.target.value })} disabled={!workspace || workspace.loading || !!workspace.error}>
-              <option value="">{workspace?.loading ? 'Loading groups…' : workspace?.error || !workspace ? 'Groups unavailable' : 'Choose a group'}</option>
+            <select className={inputClass} value={groupId} onChange={event => onGuideChange({ ...guide, groupId: event.target.value })} disabled={!workspace || workspace.loading}>
+              <option value="">{workspace?.loading ? 'Loading groups…' : !workspace ? 'Groups unavailable' : 'Choose a group'}</option>
               {groupId && !groups.some(group => group.id === groupId) && <option value={groupId}>Missing group ({groupId})</option>}
               {groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
             </select>
           </label>}
         </div>
+        {kind === 'soccer' && <section aria-label="Goal Sensors" className="space-y-2 rounded-lg border border-foreground/10 bg-background/30 p-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="flex items-center gap-1.5 font-semibold"><Goal aria-hidden="true" className="h-4 w-4 text-cyan-700 dark:text-cyan-300" />Goal Sensors</h4>
+            <div className="flex flex-wrap gap-1">
+              <Button type="button" variant="outline" size="sm" className="h-7 text-xs"
+                disabled={goalTools.editingDisabled || !workspace || workspace.loading}
+                onClick={() => goalTools.onOpenGroup(selectedGroup?.id ?? '')}>{selectedGroup ? 'Manage Group' : 'New Sensor Group'}</Button>
+              {selectedGroup && <Button type="button" variant="outline" size="sm" className="h-7 text-xs"
+                onClick={() => goalTools.onWatchGroup(selectedGroup.id)}>Watch Live Counts</Button>}
+            </div>
+          </div>
+          {workspace?.error && <p role="alert" className="text-amber-700 dark:text-amber-300">{workspace.error}</p>}
+          {selectedGroup ? <>
+            <p className="text-muted-foreground">{goals.length} ball-entry {goals.length === 1 ? 'counter' : 'counters'} in {selectedGroup.name}.</p>
+            {!!goals.length && <ul className="divide-y divide-foreground/10">{goals.map(goal => <li key={goal.ownerMarkerId + ':' + goal.id} className="flex items-center justify-between gap-2 py-1.5">
+              <span className="min-w-0 break-words"><span className="font-medium">{goal.name}</span><span className="block text-muted-foreground">{goal.marker.name}</span></span>
+              {isPlacedModel(goal.marker) && <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 text-xs"
+                disabled={goalTools.editingDisabled} aria-label={'Edit ' + goal.name + ' on ' + goal.marker.name}
+                onClick={() => goalTools.onOpenSensor(goal.marker, goal.id === 'model-volume' ? null : goal.id)}>Edit</Button>}
+            </li>)}</ul>}
+            {field && !fieldAtCapacity ? <Button type="button" variant="outline" size="sm" className="h-7 gap-1 text-xs"
+              disabled={goalTools.editingDisabled} onClick={() => goalTools.onOpenSensor(field, '__new__', selectedGroup.id)}>
+              <Plus aria-hidden="true" className="h-3.5 w-3.5" /> Add Goal Sensor to Field
+            </Button> : <p className="text-muted-foreground">{fieldAtCapacity
+              ? 'The field has reached its Sensor limit. Edit an existing Sensor, or add one to a goal Model.'
+              : 'Choose a visible, placed Field Model to add a Goal Sensor here.'}</p>}
+          </> : <p className="text-muted-foreground">Choose a Sensor Group to set up the field’s goals.</p>}
+          {loadedScenario?.setup?.kind === 'soccer' && loadedScenario.setup.sensorGroupId !== (groupId || null) &&
+            <p className="text-muted-foreground">To keep this group with the saved Scenario, select it in Edit Scenario.</p>}
+        </section>}
         <div className="rounded-lg border border-foreground/10 bg-background/30 p-2.5">
           <div className="mb-2 flex items-center justify-between gap-2"><span className="flex items-center gap-1.5 text-xs font-semibold"><Goal aria-hidden="true" className="h-4 w-4 text-sky-700 dark:text-sky-300" /> {kind === 'soccer' ? 'Goal tracking checks' : 'Farm guide checks'}</span><span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300">{completed} / {checks.length} ready</span></div>
           <ul className="space-y-1.5 text-xs">{checks.map(check => <li key={check.id} className="flex items-start gap-2"><span className="sr-only">{check.complete ? 'Ready: ' : 'Needed: '}</span>{check.complete ? <CheckCircle2 aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" /> : <Circle aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" />}<div className={check.complete ? 'text-foreground/75' : 'text-foreground'}>{check.label}{check.id === 'counters' && <details className="mt-1">
               <summary className="cursor-pointer underline">How to set up goal counters</summary>
-              <p className="mt-1">Choose a Sensor Group here. In Project Assets, select the stationary Soccer Field. Under Sensor Tools, add a sensor or edit an existing box. Set Count Entries, Detect → Movable balls and the same Sensor Group. Position and size the box across one goal mouth, then choose Save Sensor. Repeat for the other goal. Test each by rolling the ball into the box and checking its count.</p>
+              <p className="mt-1">Add a Goal Sensor to the field, then place and size it across one goal mouth. Add another at the opposite end. Use Watch Live Counts to test each goal by rolling the ball through it.</p>
             </details>}</div></li>)}</ul>
         </div>
         {needsAssignments && <section aria-label="Character Goal Sensors" className="rounded-lg border border-foreground/10 p-2.5 text-xs">
@@ -139,6 +189,7 @@ export function ScenarioGuidance({ markers, projectId, loadedScenario, editingDr
             <h4 className="font-semibold">Character Goal Sensors</h4>
             {groupId && currentAssignments && <Button type="button" variant="outline" size="sm" className="h-7" onClick={() => setRefresh(value => value + 1)}>Refresh assignments</Button>}
           </div>
+          <p className="mt-1 text-muted-foreground">In each Simulation, choose the two Goal Sensors under Target Sensors to include their readings in its saved Result. With simultaneous runs, readings can overlap.</p>
           {!groupId ? <p className="mt-1 text-muted-foreground">Choose the Sensor Group to check each Character.</p>
             : !currentAssignments ? <p role="status" className="mt-1 text-muted-foreground">Checking saved assignments...</p>
               : currentAssignments.error ? <p role="alert" className="mt-1 text-amber-700 dark:text-amber-300">{currentAssignments.error}</p>

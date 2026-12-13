@@ -69,8 +69,8 @@ function verifyModeUpdates(node) {
  ts.forEachChild(node, verifyModeUpdates);
 }
 verifyModeUpdates(source);
-assert.equal(guardedActions, 9, 'All nine viewport-requiring action paths are covered');
-console.log('PASS: all nine action paths preserve visible 3D modes, including DetailsCard Move Placement and Assembly placement.');
+assert.equal(guardedActions, 10, 'All ten viewport-requiring action paths are covered, including Watch Live Counts');
+console.log('PASS: all ten action paths preserve visible 3D modes, including Assembly placement and Sensor Group monitoring.');
 
 const accessCore = { exports: {} };
 vm.runInNewContext(compile(fs.readFileSync('src/libraries/services/threed/characters/character-library-access-core.ts', 'utf8')), accessCore);

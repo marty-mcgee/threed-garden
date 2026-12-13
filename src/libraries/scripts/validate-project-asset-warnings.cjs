@@ -14,6 +14,7 @@ const mocks = {
   '@/libraries/services/project/measurement-units': loadUnits('src/libraries/services/project/measurement-units.ts', {
     '../threed/scene-units': loadUnits('src/libraries/services/threed/scene-units.ts'),
   }),
+  '../details/physics-sensor-owner': loadUnits('src/components/map/details/physics-sensor-owner.ts'),
   './ArchitectureAssetsSection': { ArchitectureAssetsSection: 'Architecture' },
   './ProjectMultimediaAssets': { ProjectMultimediaAssets: 'Multimedia' },
   '@/libraries/services/threed/design/asset-inventory': { architectureAssets() { throw new Error('Model warnings fixture has no architecture document'); } },

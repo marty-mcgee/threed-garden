@@ -9,7 +9,7 @@ import { DesignSceneObjects } from '@/components/threed/design/DesignSceneObject
 import { DesignScenePhysics } from '@/components/threed/design/DesignScenePhysics';
 import type { DesignDocument } from '@/libraries/services/threed/design/document';
 
-import { PhysicsSensorsPanel } from './panels/PhysicsSensorsPanel';
+import { PhysicsSensorsPanel, type PhysicsSensorSetupActions } from './panels/PhysicsSensorsPanel';
 import { SceneViewPresetDialog } from './panels/SceneViewPresetDialog';
 import { SceneViewPresetsMenu } from './panels/SceneViewPresetsMenu';
 import { useToolbarMenuBounds } from './header/useToolbarMenuBounds';
@@ -25,7 +25,7 @@ import { terrainSpawnFloorY, type ProjectTerrainSurface } from '@/libraries/serv
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { useProjectOverlayPosition } from './panels/ProjectOverlayLayout';
 
-import type { ScenarioStartRequest } from '@/libraries/services/threed/scenario-core';
+import type { ScenarioStartRequest, SensorGroupMonitorRequest } from '@/libraries/services/threed/scenario-core';
 import { ProjectSimulationLauncher, type ScenarioActor } from './panels/ProjectSimulationLauncher';
 import { simulationLaunchParticipants } from '@/libraries/services/threed/simulations/simulation-launch';
 import { SceneResourceStatus, useSceneResourceStatus, SceneResourceIssues, useSceneResourceIssueReporter, type SceneResourceIssue, type SceneResourceState } from '@/components/threed/shared/SceneResourceStatus';
@@ -37,6 +37,7 @@ import { placeHoverTitle } from '@/libraries/services/threed/markers/hover-title
 import { SceneHoverTitleContext } from '@/components/threed/shared/SceneHoverTitleContext';
 import { useOptionalSceneTransform } from '@/components/threed/transform/SceneTransformWorkspace';
 import { SceneTransformGizmo } from '@/components/threed/transform/SceneTransformGizmo';
+import { SensorBoxOutline } from '@/components/threed/physics/SensorBoxOutline';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { SensorOccupancySync } from '@/components/threed/shared/SensorOccupancySync';
@@ -54,6 +55,8 @@ import { kickFootBallGap } from '@/libraries/services/threed/physics/posed-foot-
 
 
 import {
+  createContext,
+  useContext,
   useRef,
   useState,
   useEffect,
@@ -91,6 +94,7 @@ import {
   Target,
   RotateCw,
   Grid3X3,
+  BoxSelect,
   BrickWall,
   Move3D,
   Siren,
@@ -311,6 +315,7 @@ interface ThreeDSceneProps {
   /** Called with the ground point selected for a new Planting. */
   onPlantingPlacement?: (position: { x: number; y: number; z: number }) => void;
   /** Physics Sensor Cuboid currently awaiting a Scene surface click. */
+  selectedSensorId?: string | null;
   placementPhysicsSensor?: { name: string; width: number; height: number; depth: number; rotationY: number } | null;
   /** Called with the selected Scene coordinate for the Sensor Cuboid base. */
   onPhysicsSensorPlacement?: (position: { x: number; y: number; z: number }) => void;
@@ -320,6 +325,8 @@ interface ThreeDSceneProps {
   /** Incremented by the Project toolbar when another mutually exclusive menu opens. */
   environmentControlsCloseRequest?: number;
   scenarioStartRequest?: ScenarioStartRequest | null;
+  sensorGroupMonitorRequest?: SensorGroupMonitorRequest | null;
+  sensorSetupActions?: PhysicsSensorSetupActions;
   canRunSimulations?: boolean;
   saveSimulationResults?: boolean;
   onSimulationParticipantsChange?: (characterId: number, target: ThreeDActionTarget) => void;
@@ -1101,11 +1108,18 @@ function SensorDirectionArrow({ sensor }: { sensor: PhysicsSensorCuboid }) {
   });
   const normal = sensorEntryNormal(sensor.entrySide);
   const outward = new THREE.Vector3(normal.x, normal.y, normal.z);
-  const span = normal.x ? sensor.width : sensor.depth;
+  // Keep the direction marker readable without spanning a wide goal sensor.
+  const length = 2.65;
   return <group ref={ref} position={[sensor.position.x, sensor.position.y, sensor.position.z]}>
-    <arrowHelper args={[outward.clone().negate(), outward.multiplyScalar(span / 2 + 0.8), span + 1.6, 0x22d3ee, 0.4, 0.25]} />
+    <arrowHelper args={[outward.clone().negate(), outward.multiplyScalar(length - 0.25), length, 0x22d3ee, 0.52, 0.32]} />
   </group>;
 }
+
+const SceneSensorVisibility = createContext<{
+  showAll: boolean;
+  ownerId: string | null;
+  sensorId: string | null;
+}>({ showAll: false, ownerId: null, sensorId: null });
 
 function PhysicsSensorCuboidChildren({
   marker,
@@ -1122,6 +1136,8 @@ function PhysicsSensorCuboidChildren({
 }) {
   const transform = useOptionalSceneTransform();
   const sensors = useMemo(() => readPhysicsSensorCuboids(marker.metadata), [marker.metadata]);
+  const { showAll, ownerId, sensorId } = useContext(SceneSensorVisibility);
+  const focusedSensorId = ownerId === marker.id ? sensorId : null;
   const target = useMemo<ThreeDRuntimeMarkerIdentity | null>(() => {
     const assetId = Number(marker.data?.id);
     const moduleType = normalizeThreeDRuntimeMarkerModuleType(marker.type);
@@ -1183,20 +1199,21 @@ function PhysicsSensorCuboidChildren({
       onIntersectionEnter={(payload) => emit('sensor-enter', payload, sensor)}
       onIntersectionExit={(payload) => emit('sensor-exit', payload, sensor)}
     />)}
-    {physicsDebug && sensors.filter(sensor => sensor.direction === 'unidirectional').map(sensor =>
-      <SensorDirectionArrow key={`sensor-direction-${sensor.id}`} sensor={sensor} />)}
-    {physicsDebug && sensors.filter(sensor => transform?.session?.objectKey !== `${projectId}:${marker.id}:${sensor.id}`).map((sensor) => <mesh
-      key={`physics-sensor-debug-${sensor.id}`}
-      position={[sensor.position.x, sensor.position.y, sensor.position.z]}
-      rotation={[0, sensor.rotationY * Math.PI / 180, 0]}
-      raycast={() => null}
-    >
-      <boxGeometry args={[sensor.width, sensor.height, sensor.depth]} />
-      <meshBasicMaterial
-        color={sensor.behavior === 'counter' ? '#22d3ee' : '#fbbf24'}
-        wireframe transparent opacity={0.9}
-      />
-    </mesh>)}
+    {enabled && sensors.map(sensor => {
+      const focused = sensor.id === focusedSensorId;
+      const transforming = transform?.session?.objectKey === `${projectId}:${marker.id}:${sensor.id}`;
+      if ((!focused && !showAll && !physicsDebug) || transforming) return null;
+      return <group key={sensor.id}>
+        <SensorBoxOutline
+          name={`threed-sensor-outline:${sensor.id}`}
+          color={sensor.behavior === 'counter' ? '#22d3ee' : '#fbbf24'}
+          position={[sensor.position.x, sensor.position.y, sensor.position.z]}
+          rotation={[0, sensor.rotationY * Math.PI / 180, 0]}
+          scale={[sensor.width, sensor.height, sensor.depth]}
+        />
+        {sensor.direction === 'unidirectional' && <SensorDirectionArrow sensor={sensor} />}
+      </group>;
+    })}
   </>;
 }
 
@@ -1225,6 +1242,7 @@ function ProjectModelMarkerBody({
   scale,
   onClick,
   isSelected,
+  showModelSelectionOutline,
   isActionTarget,
   groupBallTarget,
   isLayerEnabled,
@@ -1248,6 +1266,7 @@ function ProjectModelMarkerBody({
   scale: number;
   onClick?: () => void;
   isSelected: boolean;
+  showModelSelectionOutline: boolean;
   isActionTarget: boolean;
   groupBallTarget?: boolean;
   isLayerEnabled: boolean;
@@ -1578,7 +1597,7 @@ function ProjectModelMarkerBody({
           onRuntimeSettled={handleModelVisualSettled}
           onRuntimeError={handleModelRuntimeError}
         />
-        {isSelected && !isMovableBall && collisionBounds && selectionBox && (
+        {isSelected && showModelSelectionOutline && !isMovableBall && collisionBounds && selectionBox && (
           <lineSegments position={collisionBounds.center} raycast={() => null}>
             <edgesGeometry args={[selectionBox]} />
             <lineBasicMaterial color="#22d3ee" transparent opacity={0.65} depthTest />
@@ -1776,7 +1795,7 @@ const CharacterSceneInstance = memo(function CharacterSceneInstance({
 ));
 
 // ✅ ThreeD Marker Component
-const ThreeDMarkerComponent = memo(function ThreeDMarkerComponent({ marker, terrain, metersPerSceneUnit, onClick, isSelected, isActionTarget, isLayerEnabled, placementActive, onPlacementHover, onPlacementClick, actionTarget, soccerBallTargeted, controlledCharacterId, scenarioActor, canStartScenarioKick, groupBallTarget, characterLayerEnabled, soccerKickActorPosition, onControlChange, cameraFollowRef, livePositionsRef, physicsDebug, onModelRuntimeSettled, onCharacterRuntimeSettled, characterSpawnPositions, projectId, onSensorPhysicsEvent, onModelPlanImage }: any) {
+const ThreeDMarkerComponent = memo(function ThreeDMarkerComponent({ marker, terrain, metersPerSceneUnit, onClick, isSelected, showModelSelectionOutline, isActionTarget, isLayerEnabled, placementActive, onPlacementHover, onPlacementClick, actionTarget, soccerBallTargeted, controlledCharacterId, scenarioActor, canStartScenarioKick, groupBallTarget, characterLayerEnabled, soccerKickActorPosition, onControlChange, cameraFollowRef, livePositionsRef, physicsDebug, onModelRuntimeSettled, onCharacterRuntimeSettled, characterSpawnPositions, projectId, onSensorPhysicsEvent, onModelPlanImage }: any) {
   const [hovered, setHovered] = useState(false);
   const color = marker.color || getMarkerColor(marker.type);
   const size = isSelected ? 1.0 : 0.6;
@@ -1989,6 +2008,7 @@ const ThreeDMarkerComponent = memo(function ThreeDMarkerComponent({ marker, terr
       scale={instanceScale}
       onClick={selectMarker}
       isSelected={isSelected}
+      showModelSelectionOutline={showModelSelectionOutline}
       isActionTarget={isActionTarget}
       isLayerEnabled={isLayerEnabled}
       physicsDebug={physicsDebug}
@@ -2268,12 +2288,15 @@ export function ThreeDScene({
   onBedPlacement,
   placementPlantingName,
   onPlantingPlacement,
+  selectedSensorId,
   placementPhysicsSensor,
   onPhysicsSensorPlacement,
   onPresentationComplete,
   onResourceIssuesChange,
   environmentControlsCloseRequest = 0,
   scenarioStartRequest = null,
+  sensorGroupMonitorRequest = null,
+  sensorSetupActions,
   canRunSimulations = false,
   saveSimulationResults = false,
   onSimulationParticipantsChange,
@@ -2311,6 +2334,14 @@ export function ThreeDScene({
   const compassNeedleRef = useRef<HTMLDivElement | null>(null);
   const [showGrid, setShowGrid] = useState(false);
   const [showSensors, setShowSensors] = useState(false);
+  const [showModelSelectionOutlines, setShowModelSelectionOutlines] = useState(true);
+  const sensorOwnerId = selectedMarker?.id ?? null;
+  const sensorVisibility = useMemo(() => ({
+    showAll: showSensors,
+    ownerId: sensorOwnerId,
+    sensorId: selectedSensorId ?? null,
+  }), [showSensors, sensorOwnerId, selectedSensorId]);
+  const [counterMonitor, setCounterMonitor] = useState<SensorGroupMonitorRequest | null>(null);
   const [showSimulations, setShowSimulations] = useState(true);
   const savedDesignTransparencyValue = initialViewState?.designTransparencyValue ?? 50;
   const [designTransparencyValue, setDesignTransparencyValue] = useState(savedDesignTransparencyValue);
@@ -2325,6 +2356,7 @@ export function ThreeDScene({
   useEffect(() => {
     if (!scenarioStartRequest || scenarioStartRequest.projectId !== projectId) return;
     setShowSensors(scenarioStartRequest.kind === 'soccer');
+    setCounterMonitor(null);
     setActiveScenario(scenarioStartRequest);
     setScenarioInstructionVisible(true);
   }, [scenarioStartRequest, projectId]);
@@ -2513,9 +2545,14 @@ export function ThreeDScene({
     }
     return [...groups.entries()];
   }, [sensorMembers, sensorGroups?.groups]);
-  const visibleCounterGroups = activeScenario && activeScenario.projectId === projectId && activeScenario.kind === 'soccer'
-    ? counterGroups.filter(([id]) => id === activeScenario.groupId)
-    : counterGroups;
+  const manualCounterFilter = counterMonitor?.projectId === projectId ? counterMonitor : null;
+  const guideCounterGroup = activeScenario?.projectId === projectId && activeScenario?.kind === 'soccer' ? activeScenario : null;
+  const counterGroupId = manualCounterFilter?.groupId ?? guideCounterGroup?.groupId;
+  const counterGroupName = counterGroupId
+    ? sensorGroups?.groups.find(group => group.id === counterGroupId)?.name
+      ?? (manualCounterFilter ? 'Unavailable Sensor Group' : guideCounterGroup?.groupName)
+    : undefined;
+  const visibleCounterGroups = counterGroupId === undefined ? counterGroups : counterGroups.filter(([id]) => id === counterGroupId);
   const requiredModelMarkerIds = useMemo(() => sceneMarkers
     .filter((marker) => normalizeSceneLayerType(marker.type) === 'models'
       && !isProjectModelMovableBall(marker.metadata))
@@ -3297,6 +3334,12 @@ export function ThreeDScene({
     updateGeographicCompass();
   }, [autoRotate, availableLayers, bounds, maxOrbitDistance, centerX, centerZ, controlsReady, initialViewState, projectAppearance, onAutoRotateToggle, projectId, updateGeographicCompass]);
 
+  useEffect(() => {
+    if (!controlsReady || !sensorGroupMonitorRequest || sensorGroupMonitorRequest.projectId !== projectId) return;
+    setCounterMonitor(sensorGroupMonitorRequest);
+    setShowSensors(true);
+  }, [sensorGroupMonitorRequest, projectId, controlsReady]);
+
   const showNorthUpView = useCallback(() => {
     const controls = controlsRef.current;
     if (!controls?.object || !controls?.target) return;
@@ -3802,7 +3845,11 @@ export function ThreeDScene({
           onSimulationParticipantsChange(participants.characterId, participants.target);
         }} />}
           {sceneProductionStarted && showSensors && (
-            <PhysicsSensorsPanel sensorsOverlay={sensorsOverlay} visibleCounterGroups={visibleCounterGroups} sensorCounterState={sensorCounterState} resetSensorCounterState={resetSensorCounterState} onClose={() => setShowSensors(false)} />
+            <PhysicsSensorsPanel sensorsOverlay={sensorsOverlay} visibleCounterGroups={visibleCounterGroups}
+              counterGroupName={counterGroupName} counterGroupId={counterGroupId} setup={sensorSetupActions}
+              onClearFilter={manualCounterFilter ? () => setCounterMonitor(null) : undefined}
+              clearFilterLabel={guideCounterGroup ? 'Back to Guide' : 'All Sensor Groups'}
+              sensorCounterState={sensorCounterState} resetSensorCounterState={resetSensorCounterState} onClose={() => setShowSensors(false)} />
           )}
 
       {/* Scene-owned controls are presented from the shared Project toolbar. */}
@@ -3854,6 +3901,10 @@ export function ThreeDScene({
             <button onClick={() => { setShowSensors(value => !value); setShowControls(false); }} aria-pressed={showSensors} className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs transition-colors ${showSensors ? 'bg-foreground/10 text-foreground' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`}>
               <Target className="h-3.5 w-3.5" />
               {showSensors ? 'Hide Sensors' : 'Show Sensors'}
+            </button>
+            <button type="button" onClick={() => setShowModelSelectionOutlines(value => !value)} aria-pressed={showModelSelectionOutlines} className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs text-foreground/70 hover:bg-foreground/10 hover:text-foreground">
+              <BoxSelect className="h-3.5 w-3.5" />
+              {showModelSelectionOutlines ? 'Hide Model Selection Outlines' : 'Show Model Selection Outlines'}
             </button>
             <button
               onClick={() => setPhysicsDebug(!physicsDebug)}
@@ -4122,6 +4173,7 @@ export function ThreeDScene({
           metersPerSceneUnit={metersPerSceneUnit}
         />
 
+        <SceneSensorVisibility.Provider value={sensorVisibility}>
         <Physics
           gravity={[0, -9.81, 0]}
           debug={physicsDebug}
@@ -4198,12 +4250,13 @@ export function ThreeDScene({
               placementPreviewPosition.y + (placementPhysicsSensor?.height ?? 0.5) / 2,
               placementPreviewPosition.z,
             ]} rotation={[0, (placementPhysicsSensor?.rotationY ?? 0) * Math.PI / 180, 0]}>
-              <mesh raycast={() => null}>
-                <boxGeometry args={placementPhysicsSensor
-                  ? [placementPhysicsSensor.width, placementPhysicsSensor.height, placementPhysicsSensor.depth]
-                  : [0.5, 0.5, 0.5]} />
+              {placementPhysicsSensor ? <SensorBoxOutline
+                name="threed-sensor-placement-outline"
+                scale={[placementPhysicsSensor.width, placementPhysicsSensor.height, placementPhysicsSensor.depth]}
+              /> : <mesh raycast={() => null}>
+                <boxGeometry args={[0.5, 0.5, 0.5]} />
                 <meshBasicMaterial color="#22d3ee" wireframe transparent opacity={0.9} depthTest={false} />
-              </mesh>
+              </mesh>}
               <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -(placementPhysicsSensor?.height ?? 0.5) / 2 + 0.01, 0]} raycast={() => null}>
                 <ringGeometry args={[0.45, 0.6, 32]} />
                 <meshBasicMaterial color="#22d3ee" transparent opacity={0.8} side={THREE.DoubleSide} />
@@ -4296,6 +4349,7 @@ export function ThreeDScene({
                   metersPerSceneUnit={metersPerSceneUnit}
                   onClick={handleMarkerClick}
                   isSelected={selectedMarker?.id === marker.id && selectedMarker?.type === marker.type}
+                  showModelSelectionOutline={showModelSelectionOutlines && !selectedSensorId}
                   isLayerEnabled={activeLayers.has(normalizeSceneLayerType(marker.type))}
                   placementActive={Boolean(placementLabel)}
                   onPlacementHover={setPlacementPreviewPosition}
@@ -4343,6 +4397,7 @@ export function ThreeDScene({
             );
           })}
         </Physics>
+        </SceneSensorVisibility.Provider>
 
         </SceneGrassRoughness.Provider>
       </Canvas>

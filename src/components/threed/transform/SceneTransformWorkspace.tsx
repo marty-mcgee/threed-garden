@@ -45,15 +45,15 @@ function useWorkspaceState() {
   const releaseOwner = useCallback((ownerKey: string) => {
     setSession(current => current?.ownerKey === ownerKey ? null : current);
   }, []);
-  const update = useCallback((draft: SceneTransformDraft) => {
+  const update = useCallback((patch: Partial<SceneTransformDraft>) => {
     if (busy.current) return;
-    setSession(current => current ? { ...current, draft } : null);
+    setSession(current => current ? { ...current, draft: { ...current.draft, ...patch } } : null);
   }, []);
   const save = async () => {
-    if (!session || busy.current) return;
+    if (!session || busy.current) return false;
     if (!validSceneTransform(session.draft)) {
       setError('Keep coordinates within −10,000 to 10,000 and dimensions between 0.05 and 10,000.');
-      return;
+      return false;
     }
     busy.current = true;
     setSaving(true);
@@ -61,9 +61,13 @@ function useWorkspaceState() {
     try {
       if (await session.commit(session.draft)) {
         setSession(current => current?.objectKey === session.objectKey ? null : current);
-      } else setError('Could not save. Your transform is still here; retry or cancel.');
+        return true;
+      }
+      setError('Could not save. Your transform is still here; retry or cancel.');
+      return false;
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Could not save. Your transform is still here; retry or cancel.');
+      return false;
     } finally {
       busy.current = false;
       setSaving(false);

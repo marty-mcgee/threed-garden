@@ -18,7 +18,10 @@ export interface PhysicsSensorCuboid {
   rotationY: number;
 }
 
-const MAX_SENSOR_COUNT = 8;
+export type PhysicsSensorDraftOptions = { groupId?: string; goal?: boolean };
+
+export const MAX_SENSOR_COUNT = 8;
+export const MAX_SENSOR_NAME_LENGTH = 80;
 const MAX_SENSOR_VALUE = 10_000;
 
 function boundedNumber(value: unknown, minimum: number): number | null {
@@ -63,7 +66,7 @@ export function validatePhysicsSensorCuboids(sensors: unknown): PhysicsSensorVal
     const label = name ? `Sensor ${index + 1} (“${name.slice(0, 80)}”)` : `Sensor ${index + 1}`;
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id)) return fail(`${label}: invalid sensor ID.`);
     if (ids.has(id)) return fail(`${label}: duplicate sensor ID.`);
-    if (!name || name.length > 80) return fail(`${label}: name must contain 1–80 characters.`);
+    if (!name || name.length > MAX_SENSOR_NAME_LENGTH) return fail(`${label}: name must contain 1–80 characters.`);
     if (!PHYSICS_SENSOR_BEHAVIORS.includes(behavior)) return fail(`${label}: invalid sensor behavior.`);
     if (!['movable-ball', 'model'].includes(detection)) return fail(`${label}: invalid detection filter.`);
     if (!['bidirectional', 'unidirectional'].includes(direction)) return fail(`${label}: invalid direction.`);

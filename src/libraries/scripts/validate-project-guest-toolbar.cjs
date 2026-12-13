@@ -44,11 +44,13 @@ const base = {
   onToggleMultimedia: () => calls.push('multimedia'),
   onToggleWeather: () => calls.push('weather'),
   onOpenAssemblyPlacement: () => calls.push('assembly-placement'),
+  onOpenSensorPicker: () => calls.push('add-sensor'),
+  onOpenSensorGroup: () => calls.push('new-sensor-group'),
   sceneAddMenuOpen: true,
 };
 for (const mode of ['design', '3d', '2d', 'combined']) {
   const guest = nodes(exportsValue.ProjectSceneToolbar({ ...base, canEditProject: false, viewMode: mode }));
-  for (const restricted of ['Project Tour', 'Scenarios', ...(mode === '2d' ? ['Add Model'] : ['Shapes', 'Models', 'Assembly Group', 'Characters', 'FarmBots', 'Beds', 'Plantings'])]) {
+  for (const restricted of ['Project Tour', 'Scenarios', ...(mode === '2d' ? ['Add Model'] : ['Shapes', 'Models', 'Assembly Group', 'Characters', 'FarmBots', 'Beds', 'Plantings', 'Physics Sensor', 'Sensor Group'])]) {
     const action = guest.find(node => ['Button', 'DropdownMenuItem'].includes(node.type) && text(node).trim() === restricted);
     assert(action, `Guest can discover ${restricted}`);
     assert.equal(action.props.disabled, true, `${restricted} requires edit access`);
@@ -82,6 +84,14 @@ for (const label of ['Add', 'Tools', 'Project Tour', 'Scenarios', 'Weather']) {
 assert(owner.some(node => node.props['aria-label'] === 'Save ThreeD Project'));
 owner.find(node => node.type === 'Button' && text(node).trim() === 'Assembly Group').props.onClick();
 assert.deepEqual(calls.splice(0), ['assembly-placement']);
+for (const label of ['Physics Sensor', 'Sensor Group']) {
+  const button = owner.find(node => node.type === 'Button' && text(node).trim() === label);
+  assert.equal(button.props.disabled, false);
+  button.props.onClick();
+  const busyOwner = nodes(exportsValue.ProjectSceneToolbar({ ...base, canEditProject: true, sensorSetupDisabled: true }));
+  assert.equal(busyOwner.find(node => node.type === 'Button' && text(node).trim() === label).props.disabled, true);
+}
+assert.deepEqual(calls.splice(0), ['add-sensor', 'new-sensor-group']);
 assert(!owner.some(node => node.type === 'DropdownMenuItem' && text(node).includes('Assembly')));
 const headerExports = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/map/header/ProjectHeaderMenu.tsx', 'utf8'), {

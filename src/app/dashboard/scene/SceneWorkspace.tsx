@@ -10,6 +10,7 @@ import type { SceneMarkerContextActions } from '@/components/map/panels/SceneCon
 import type { SceneResourceIssue } from '@/components/threed/shared/SceneResourceStatus';
 import { SceneSurfaceModeContext, useSceneSurfaceMode } from '@/components/threed/shared/SceneSurfaceViewport';
 import { GroundMapInspectorWorkspace, GroundMapInspector, useGroundMapInspector } from '@/components/map/details/GroundMapInspectorWorkspace';
+import { ProjectSensorPicker } from '@/components/map/panels/ProjectSensorPicker';
 import { SensorGroupInspector } from '@/components/map/details/SensorGroupInspector';
 
 import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
@@ -78,7 +79,7 @@ import {
 } from '@/components/map/panels/ThreeDPlantingPlacementPanel';
 import { ScenarioRunSlotProvider } from '@/components/map/panels/ScenarioRunSlot';
 import { ProjectScenariosPanel } from '@/components/map/panels/ProjectScenariosPanel';
-import type { ScenarioStartRequest } from '@/libraries/services/threed/scenario-core';
+import type { ScenarioStartRequest, SensorGroupMonitorRequest } from '@/libraries/services/threed/scenario-core';
 import { THREED_SOCCER_KICK_RESULT_EVENT, type SoccerKickResult, type SoccerBallCenterSource } from '@/libraries/services/threed/physics/soccer-kick-core';
 import { ProjectSetupPanel } from '@/components/map/panels/ProjectSetupPanel';
 import { ThreeDProjectLoadingPresentation } from '@/components/map/presentation/ThreeDProjectLoadingPresentation';
@@ -129,7 +130,7 @@ import { ProjectDetailsSections } from '@/components/map/details/PersistentDetai
 import { SensorGroupsWorkspace, useSensorGroups } from '@/components/threed/physics/SensorGroupsWorkspace';
 import { SceneTransformWorkspace, useSceneTransform } from '@/components/threed/transform/SceneTransformWorkspace';
 import { sceneOwnerPose, sceneLocalToWorld, sceneWorldToLocal } from '@/libraries/services/threed/transforms/scene-transform-core';
-import { readPhysicsSensorCuboids, validatePhysicsSensorCuboids, type PhysicsSensorCuboid } from '@/libraries/services/threed/physics/sensor-cuboid-core';
+import { readPhysicsSensorCuboids, validatePhysicsSensorCuboids, type PhysicsSensorCuboid, type PhysicsSensorDraftOptions } from '@/libraries/services/threed/physics/sensor-cuboid-core';
 import type { PhysicsSensorPlacementResult } from '@/components/map/details/PhysicsSensorCuboidsEditor';
 import {
   createProjectCharacterLibraryPlacementRequest,
@@ -292,6 +293,8 @@ function UnifiedMapPageInner() {
     setSavingProjectMarkers(false);
     setScenarioPanelState(emptyProjectScenarioPanelState());
     setScenarioStartRequest(null);
+    setSensorGroupMonitorRequest(null);
+    setSensorPicker(null);
     setIsScenariosOpen(false);
   }, [selectedProjectId]);
   const [projectInfo, setProjectInfo] = useState<{ name: string; hasData: boolean } | null>(null);
@@ -321,6 +324,7 @@ function UnifiedMapPageInner() {
   const [isScenariosOpen, setIsScenariosOpen] = useState(false);
   const [scenarioPanelState, setScenarioPanelState] = useState(emptyProjectScenarioPanelState);
   const [scenarioStartRequest, setScenarioStartRequest] = useState<ScenarioStartRequest | null>(null);
+  const [sensorGroupMonitorRequest, setSensorGroupMonitorRequest] = useState<SensorGroupMonitorRequest | null>(null);
   const [isSetupMenuOpen, setIsSetupMenuOpen] = useState(false);
   const [projectSetupSessionProjectId, setProjectSetupSessionProjectId] = useState<string | null>(null);
   const [dismissedProjectSetupProjectId, setDismissedProjectSetupProjectId] = useState<string | null>(null);
@@ -416,12 +420,18 @@ function UnifiedMapPageInner() {
   const [updatingCharacterMarkerId, setUpdatingCharacterMarkerId] = useState<number | null>(null);
   const [deletingCharacterMarkerId, setDeletingCharacterMarkerId] = useState<number | null>(null);
   const [updatingPhysicsSensorMarkerId, setUpdatingPhysicsSensorMarkerId] = useState<number | null>(null);
+  const physicsSensorSaveBusy = useRef(false);
+  const pendingPhysicsSensorSave = useRef<(() => Promise<boolean>) | null>(null);
+  const registerPendingPhysicsSensorSave = useCallback((save: (() => Promise<boolean>) | null) => {
+    pendingPhysicsSensorSave.current = save;
+  }, []);
   const [placingPhysicsSensor, setPlacingPhysicsSensor] = useState<{
     marker: RuntimeMarker;
     markerId: number;
     sensor: PhysicsSensorCuboid;
     operation: 'place' | 'move';
   } | null>(null);
+  const sensorPlacementRequestId = useRef(0);
   const [physicsSensorPlacementResult, setPhysicsSensorPlacementResult] = useState<PhysicsSensorPlacementResult | null>(null);
   const [sensorFocusRequest, setSensorFocusRequest] = useState(0);
   const [sensorFocusPosition, setSensorFocusPosition] = useState<{ x: number; y: number; z: number } | null>(null);
@@ -686,7 +696,8 @@ function UnifiedMapPageInner() {
   const [selectedIncident, setSelectedIncident] = useState<any>(null);
   const [selectedMarker, setSelectedMarker] = useState<any>(null);
   const [groupInspector, setGroupInspector] = useState<string | null>(null);
-  const [sensorInspector, setSensorInspector] = useState<{ ownerId: string; sensorId: string } | null>(null);
+  const [sensorInspector, setSensorInspector] = useState<{ ownerId: string; sensorId: string; draftOptions?: PhysicsSensorDraftOptions } | null>(null);
+  const [sensorPicker, setSensorPicker] = useState<{ projectId: string; groupId: string } | null>(null);
   useEffect(() => { setSensorInspector(null); setGroupInspector(null); setIsTerrainDetailsOpen(false); groundMapInspector?.setOpen(false); }, [selectedProjectId, groundMapInspector?.setOpen]);
 
   const [controlledCharacterId, setControlledCharacterId] = useState<number | null>(null);
@@ -1167,6 +1178,10 @@ function UnifiedMapPageInner() {
 
   const handleSaveThreeDProject = useCallback(async () => {
     if (!selectedProjectId || !canEditProject || savingProjectMarkers || projectSaveBusy.current || placingModelRef.current) return;
+    if (physicsSensorSaveBusy.current || placingPhysicsSensor) {
+      showToastRef.current('Finish placing or saving the Sensor before saving the Project.', 'error');
+      return;
+    }
     if (unconfirmedModelCopies.current.has(selectedProjectId)) {
       showToastRef.current('Reload this Project before saving so the Model copy can be confirmed.', 'error');
       return;
@@ -1175,6 +1190,11 @@ function UnifiedMapPageInner() {
     projectSaveBusy.current = true; setArchitectureSaveError('');
     setSavingProjectMarkers(true);
     try {
+      const saveSensor = pendingPhysicsSensorSave.current;
+      if (saveSensor && !await saveSensor()) {
+        throw new Error('The Sensor edit could not be saved. Your draft is still open.');
+      }
+      if (saveRequestRef.current !== requestId) return;
       const { capturedDraft, groups, snapshot } = captureProjectSnapshot();
       const { architecture, viewState } = snapshot;
       const response = await fetch('/api/project/threed-markers', {
@@ -1243,7 +1263,7 @@ function UnifiedMapPageInner() {
     } finally {
       if (saveRequestRef.current === requestId) { projectSaveBusy.current = false; setSavingProjectMarkers(false); }
     }
-  }, [captureProjectSnapshot, workspaceFeedback.acknowledge, canEditProject, savingProjectMarkers, selectedProjectId, projectTerrain]);
+  }, [captureProjectSnapshot, workspaceFeedback.acknowledge, canEditProject, savingProjectMarkers, selectedProjectId, projectTerrain, placingPhysicsSensor]);
 
   // Phase 5A compatibility bridge: establish the orchestration request
   // lifecycle while preserving immediate animation until proximity is gated.
@@ -2385,12 +2405,13 @@ function UnifiedMapPageInner() {
     markerId: number,
     sensors: readonly PhysicsSensorCuboid[],
   ) => {
-    if (updatingPhysicsSensorMarkerId !== null) return false;
+    if (physicsSensorSaveBusy.current) return false;
     const validation = validatePhysicsSensorCuboids(sensors);
     if (!validation.success) {
       showToastRef.current(validation.error, 'error');
       return false;
     }
+    physicsSensorSaveBusy.current = true;
     setPhysicsSensorPlacementResult(null);
     setUpdatingPhysicsSensorMarkerId(markerId);
     try {
@@ -2405,6 +2426,11 @@ function UnifiedMapPageInner() {
       const result = await response.json().catch(() => null);
       if (!response.ok || !result?.success) {
         throw new Error(result?.error || `Physics Sensor update failed (${response.status})`);
+      }
+      if (Number(result.data?.id) !== markerId
+        || !Array.isArray(result.data?.metadata?.physicsSensorCuboids)
+        || JSON.stringify(readPhysicsSensorCuboids(result.data?.metadata)) !== JSON.stringify(validation.sensors)) {
+        throw new Error('The server did not confirm the Sensor settings. Your draft is retained.');
       }
       setData((current) => applyThreeDProjectClientTransaction(current, {
         markers: { upsert: [result.data as ProjectThreeDMarkerRecord] },
@@ -2427,9 +2453,10 @@ function UnifiedMapPageInner() {
       );
       return false;
     } finally {
+      physicsSensorSaveBusy.current = false;
       setUpdatingPhysicsSensorMarkerId(null);
     }
-  }, [updatingPhysicsSensorMarkerId]);
+  }, []);
 
   const handleZoomToPhysicsSensor = useCallback((owner: RuntimeMarker, sensor: PhysicsSensorCuboid) => {
     const ownerAssetId = Number(owner.data?.id);
@@ -2448,8 +2475,8 @@ function UnifiedMapPageInner() {
       ? resolveRuntimeMarkerPosition(owner.type, ownerAssetId) ?? owner.position
       : owner.position;
     const local = sceneWorldToLocal(world, sceneOwnerPose(owner, currentOwnerPosition));
-    setPhysicsSensorPlacementResult((current) => ({
-      requestId: (current?.requestId ?? 0) + 1,
+    setPhysicsSensorPlacementResult({
+      requestId: ++sensorPlacementRequestId.current,
       markerId: placingPhysicsSensor.markerId,
       sensorId: placingPhysicsSensor.sensor.id,
       position: {
@@ -2457,7 +2484,7 @@ function UnifiedMapPageInner() {
         y: Number((local.y + placingPhysicsSensor.sensor.height / 2).toFixed(3)),
         z: Number(local.z.toFixed(3)),
       },
-    }));
+    });
     setPlacingPhysicsSensor(null);
   }, [placingPhysicsSensor, resolveRuntimeMarkerPosition]);
 
@@ -3002,6 +3029,38 @@ function UnifiedMapPageInner() {
     return true;
   }, [resolveRuntimeMarkerPosition, groundMapInspector?.setOpen, selectArchitecture]);
 
+  const openSensorGroup = (groupId: string) => {
+    if (!canEditProject || transform.session) return;
+    groundMapInspector?.setOpen(false);
+    setIsTerrainDetailsOpen(false);
+    setGroupInspector(groupId);
+    setSensorInspector(null);
+  };
+
+  const openProjectSensor = (marker: RuntimeMarker, sensorId: string | null, draftOptions?: PhysicsSensorDraftOptions) => {
+    if (!canEditProject || transform.session || !selectProjectAsset(marker)) return;
+    if (sensorId) setSensorInspector({ ownerId: marker.id, sensorId, draftOptions });
+  };
+
+  const goalGuide = scenarioPanelState.guide.kind === 'soccer' ? scenarioPanelState.guide : null;
+  const sensorSetupDisabled = Boolean(transform.session || activeSceneOperation);
+  const openSensorPicker = (groupId?: string) => {
+    if (!canEditProject || !selectedProjectId || sensorSetupDisabled) return;
+    setIsSceneAddMenuOpen(false);
+    setSensorPicker({ projectId: selectedProjectId, groupId: groupId ?? goalGuide?.groupId ?? '' });
+  };
+  const openNewSensorGroup = () => {
+    if (!canEditProject || sensorSetupDisabled) return;
+    setIsSceneAddMenuOpen(false);
+    openSensorGroup('');
+  };
+
+  const watchSensorGroup = (groupId: string) => {
+    if (!selectedProjectId) return;
+    setViewMode(current => current === '2d' ? '3d' : current);
+    setSensorGroupMonitorRequest({ projectId: Number(selectedProjectId), groupId });
+  };
+
   const modelCopyBusy = placingModel || savingProjectMarkers || updatingModelInstanceId != null
     || deletingModelInstanceId != null || Boolean(transform.session || movingModelInstance);
   const placedMarkers = data.threed.raw?.projectThreedMarkers;
@@ -3443,8 +3502,8 @@ function UnifiedMapPageInner() {
       {!loading && selectedProjectId && weatherProjectId === selectedProjectId && <ProjectWeatherOverlay key={`weather:${selectedProjectId}`} canEdit={canEditProject} projectId={selectedProjectId} onClose={() => { setWeatherProjectId(null); weatherTriggerRef.current?.focus(); }} />}
       {!loading && selectedProjectId && <ProjectMultimediaOverlay key={`multimedia:${selectedProjectId}`} canEdit={canEditProject} projectId={selectedProjectId} open={multimediaProjectId === selectedProjectId} onClose={() => { setMultimediaProjectId(null); multimediaTriggerRef.current?.focus(); }} />}
 
-      {/* Project controls overlay the persistent Scene canvas. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-50">
+      {/* Keep toolbar dropdowns above workspace panels in the Project stacking context. */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[70]">
       <div inert={viewMode !== 'design' && viewMode !== '2d' && !isThreeDPresentationComplete}
         style={{ ...(viewMode !== 'design' && viewMode !== '2d' && !isThreeDPresentationComplete ? { visibility: 'hidden' as const, height: 37, overflow: 'hidden' } : {}) }}
         className="threed-project-toolbar pointer-events-auto m-0 flex flex-wrap items-center justify-between gap-2 px-1 py-1">
@@ -3550,6 +3609,9 @@ function UnifiedMapPageInner() {
           }}
           onOpenModelLibrary={() => void openModelLibrary()}
           onOpenAddShape={() => { setIsSceneAddMenuOpen(false); setIsAddShapeOpen(true); }}
+          onOpenSensorPicker={() => openSensorPicker()}
+          onOpenSensorGroup={openNewSensorGroup}
+          sensorSetupDisabled={sensorSetupDisabled}
           onOpenAssemblyPlacement={() => {
             if (!canEditProject || !selectedProjectId) return;
             cancelActiveSceneOperation();
@@ -3648,21 +3710,25 @@ function UnifiedMapPageInner() {
         onSelectTerrain={openTerrainDetails}
         onChooseTerrain={canEditProject ? () => setIsTerrainOpen(true) : undefined}
         selectedGroupId={groupInspector}
-        onSelectGroup={groupId => {
-          if (transform.session) return;
-          groundMapInspector?.setOpen(false);
-          setGroupInspector(groupId);
-          setSensorInspector(null);
-        }}
+        onSelectGroup={openSensorGroup}
         onSelectAsset={selectProjectAsset}
         selectedSensorId={sensorInspector?.ownerId === selectedMarker?.id ? sensorInspector?.sensorId : null}
-        onSelectSensor={(marker, sensorId) => {
-          if (transform.session) return;
-          selectProjectAsset(marker);
-          setSensorInspector({ ownerId: marker.id, sensorId });
-        }}
+        onSelectSensor={openProjectSensor}
+        onOpenSensorPicker={() => openSensorPicker()}
       />
       </div>
+      {canEditProject && sensorPicker && sensorPicker.projectId === selectedProjectId && <ProjectSensorPicker
+        markers={projectRuntimeMarkers}
+        preferredIds={[selectedMarker?.id ?? '', goalGuide?.environmentId ?? '']}
+        initialGroupId={sensorPicker.groupId}
+        disabled={sensorSetupDisabled}
+        onClose={() => setSensorPicker(null)}
+        onConfigure={(marker, groupId) => {
+          if (sensorSetupDisabled) return;
+          setSensorPicker(null);
+          openProjectSensor(marker, '__new__', { groupId: groupId || undefined, goal: marker.id === goalGuide?.environmentId });
+        }}
+      />}
       <ProjectScenariosPanel
         key={selectedProjectId ?? 'none'}
         isOpen={canEditProject && Boolean(selectedProjectId) && isThreeDPresentationComplete && isScenariosOpen}
@@ -3670,6 +3736,12 @@ function UnifiedMapPageInner() {
         markers={projectRuntimeMarkers}
         selected={scenarioPanelState.selected}
         guide={scenarioPanelState.guide}
+        goalTools={{
+          editingDisabled: Boolean(transform.session),
+          onOpenGroup: openSensorGroup,
+          onOpenSensor: (marker, sensorId, groupId) => openProjectSensor(marker, sensorId, groupId ? { groupId, goal: true } : undefined),
+          onWatchGroup: watchSensorGroup,
+        }}
         startedScenarioName={scenarioStartRequest?.projectId === Number(selectedProjectId) ? scenarioStartRequest.name
           : initialProjectViewState?.threeD?.scenarioRuntime?.active?.projectId === Number(selectedProjectId)
             ? initialProjectViewState.threeD.scenarioRuntime.active.name : null}
@@ -3923,6 +3995,13 @@ function UnifiedMapPageInner() {
                 onThreeDPresentationComplete={handleThreeDPresentationComplete}
                 environmentControlsCloseRequest={environmentControlsCloseRequest}
                 scenarioStartRequest={scenarioStartRequest}
+                sensorGroupMonitorRequest={sensorGroupMonitorRequest}
+                sensorSetupActions={canEditProject ? {
+                  disabled: sensorSetupDisabled,
+                  addSensor: openSensorPicker,
+                  newGroup: openNewSensorGroup,
+                  openScenarios: () => setIsScenariosOpen(true),
+                } : undefined}
                 canRunSimulations={projectAccess?.projectId === String(selectedProjectId)}
                 saveSimulationResults={canEditProject}
                 onSimulationParticipantsChange={(id, target) => {
@@ -3980,6 +4059,7 @@ function UnifiedMapPageInner() {
                   ? plantingOptions.find((plant) => String(plant.id) === plantingPlacementDraft.plantId)?.commonName ?? 'Planting'
                   : null}
                 onPlantingPlacement={handlePlantingPlacement}
+                selectedSensorId={sensorInspector?.ownerId === selectedMarker?.id ? sensorInspector?.sensorId : null}
                 placementPhysicsSensor={placementPhysicsSensorPreview}
                 onPhysicsSensorPlacement={handlePhysicsSensorPlacement}
                 onProjectMarkerSnapshotProviderChange={handleProjectMarkerSnapshotProviderChange}
@@ -4056,7 +4136,9 @@ function UnifiedMapPageInner() {
         leftOffsetRem={isLeftSceneWorkspaceOpen ? 18.75 : 0.75}
         onClose={() => setGroupInspector(null)}
         onSelectGroup={setGroupInspector}
-        onSelectSensor={(marker, sensorId) => { selectProjectAsset(marker); setSensorInspector({ ownerId: marker.id, sensorId }); }}
+        onSelectSensor={openProjectSensor}
+        onWatchGroup={watchSensorGroup}
+        editingDisabled={Boolean(transform.session)}
       />}
       <div hidden={groupInspector !== null || Boolean(groundMapInspector?.open && viewMode !== '2d')}>
       <DetailsCard
@@ -4066,7 +4148,9 @@ function UnifiedMapPageInner() {
         projectMarkers={projectRuntimeMarkers}
         onSelectProjectMarker={selectProjectAsset}
         selectedSensorId={sensorInspector?.ownerId === selectedMarker?.id ? sensorInspector?.sensorId : null}
+        sensorDraftOptions={sensorInspector?.ownerId === selectedMarker?.id ? sensorInspector?.draftOptions : undefined}
         onSelectSensor={(sensorId) => setSensorInspector(sensorId && selectedMarker ? { ownerId: selectedMarker.id, sensorId } : null)}
+        onOpenSensorGroup={openSensorGroup}
         projectId={selectedProjectId}
         leftOffsetRem={isLeftSceneWorkspaceOpen ? 18 : 0}
         onClose={() => { setSelectedMarker(null); setSelectedIncident(null); }}
@@ -4129,6 +4213,8 @@ function UnifiedMapPageInner() {
         onDeletePlantingInstance={handleDeletePlantingInstance}
         deletingPlantingMarkerId={deletingPlantingMarkerId}
         onUpdatePhysicsSensors={handleUpdatePhysicsSensors}
+        onRegisterPendingPhysicsSensorSave={registerPendingPhysicsSensorSave}
+        savingProjectSensors={savingProjectMarkers}
         updatingPhysicsSensorMarkerId={updatingPhysicsSensorMarkerId}
         placingPhysicsSensor={placingPhysicsSensor ? {
           markerId: placingPhysicsSensor.markerId,

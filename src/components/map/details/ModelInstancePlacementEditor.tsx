@@ -98,6 +98,7 @@ export function ModelInstancePlacementEditor({
       <DetailsCardActions labels={['Save Model', initialTransformLocked ? 'Unlock Model' : 'Lock Model', moveActive ? 'Cancel Move' : 'Move Model', 'Delete Model']}>
         <button
           type="button"
+          data-asset-action="save"
           disabled={!valid || !dirty || busy}
           onClick={(event) => {
             event.stopPropagation();
@@ -127,7 +128,7 @@ export function ModelInstancePlacementEditor({
           {updating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
           Save Model
         </button>
-        <button type="button" disabled={busy} aria-pressed={initialTransformLocked}
+        <button type="button" data-asset-action="lock" disabled={busy} aria-pressed={initialTransformLocked}
           onClick={event => {
             event.stopPropagation();
             if (busy) return;
@@ -140,6 +141,7 @@ export function ModelInstancePlacementEditor({
         </button>
         <button
           type="button"
+          data-asset-action="move"
           disabled={busy || (canvasLocked && !moveActive)}
           onClick={(event) => {
             event.stopPropagation();

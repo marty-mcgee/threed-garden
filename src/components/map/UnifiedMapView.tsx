@@ -8,7 +8,8 @@ import type { ProjectTerrainSurface } from '@/libraries/services/threed/terrains
 import { entityPoints } from '@/libraries/services/threed/design/object-properties';
 import { stairFootprint, type PlanPoint, type DesignDocument } from '@/libraries/services/threed/design/document';
 import type { ArchitectureMapLine } from '@/components/map/LeafletMap';
-import type { ScenarioStartRequest } from '@/libraries/services/threed/scenario-core';
+import type { PhysicsSensorSetupActions } from './panels/PhysicsSensorsPanel';
+import type { ScenarioStartRequest, SensorGroupMonitorRequest } from '@/libraries/services/threed/scenario-core';
 import type { SceneResourceIssue } from '@/components/threed/shared/SceneResourceStatus';
 import type { SceneMarkerContextActions } from '@/components/map/panels/SceneContextMenu';
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
@@ -159,6 +160,7 @@ interface UnifiedMapViewProps {
   /** Receives the selected ThreeD ground coordinate for a new Planting. */
   onPlantingPlacement?: (position: { x: number; y: number; z: number }) => void;
   /** Physics Sensor Cuboid currently awaiting a Scene surface click. */
+  selectedSensorId?: string | null;
   placementPhysicsSensor?: { name: string; width: number; height: number; depth: number; rotationY: number } | null;
   /** Receives the selected Scene coordinate for the Sensor Cuboid base. */
   onPhysicsSensorPlacement?: (position: { x: number; y: number; z: number }) => void;
@@ -171,6 +173,8 @@ interface UnifiedMapViewProps {
   onResourceIssuesChange?: (projectId: number | undefined, issues: SceneResourceIssue[]) => void;
   environmentControlsCloseRequest?: number;
   scenarioStartRequest?: ScenarioStartRequest | null;
+  sensorGroupMonitorRequest?: SensorGroupMonitorRequest | null;
+  sensorSetupActions?: PhysicsSensorSetupActions;
   canRunSimulations?: boolean;
   saveSimulationResults?: boolean;
   onSimulationParticipantsChange?: (characterId: number, target: ThreeDActionTarget) => void;
@@ -271,6 +275,7 @@ export function UnifiedMapView({
   onBedPlacement,
   placementPlantingName,
   onPlantingPlacement,
+  selectedSensorId,
   placementPhysicsSensor,
   onPhysicsSensorPlacement,
   onRejectedProjectMarkerDelete,
@@ -279,6 +284,8 @@ export function UnifiedMapView({
   onResourceIssuesChange,
   environmentControlsCloseRequest,
   scenarioStartRequest,
+  sensorGroupMonitorRequest,
+  sensorSetupActions,
   canRunSimulations = false,
   saveSimulationResults = false,
   onSimulationParticipantsChange,
@@ -777,12 +784,15 @@ export function UnifiedMapView({
         onBedPlacement={onBedPlacement}
         placementPlantingName={placementPlantingName}
         onPlantingPlacement={onPlantingPlacement}
+        selectedSensorId={selectedSensorId}
         placementPhysicsSensor={placementPhysicsSensor}
         onPhysicsSensorPlacement={onPhysicsSensorPlacement}
         onPresentationComplete={onThreeDPresentationComplete}
         onResourceIssuesChange={onResourceIssuesChange}
         environmentControlsCloseRequest={environmentControlsCloseRequest}
         scenarioStartRequest={scenarioStartRequest}
+        sensorGroupMonitorRequest={sensorGroupMonitorRequest}
+        sensorSetupActions={sensorSetupActions}
         canRunSimulations={canRunSimulations}
         saveSimulationResults={saveSimulationResults}
         onSimulationParticipantsChange={onSimulationParticipantsChange}

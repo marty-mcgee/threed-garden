@@ -46,7 +46,7 @@ The Developer accepted the v0.26.4 Simulation list, editor and Results workflow 
 - `src/components/admin/threed/simulations/SimulationsList.tsx`: searchable server-paged inventory, Project/availability filters, Refresh/Reset, readable status, scoped navigation and page-local bulk selection.
 - `src/components/admin/threed/simulations/SimulationEditor.tsx` and `SimulationDefinitionEditor.tsx`: typed draft validation, contextual disabled-Save explanation, guarded navigation and reference refresh that preserves the draft.
 - The Kick ball Action has a Project-scoped Goal Sensor and an optional Towards or Away From direction. The same saved Action runs from the Scene and from a Scenario.
-- Each Soccer Scenario checks the two explicit Goal Sensor observations saved on each Character Simulation. The Scene links incomplete assignments directly to Edit Simulation.
+- The Soccer Scenario editor’s Goal Tracking card binds an existing Project Sensor Group, can create or rename groups through the Project’s existing controls, and checks the two explicit Goal Sensor observations saved on each kicking Simulation. Geometry is edited in the Project Scene. Both Scene and Admin link incomplete assignments to Edit Simulation.
 - `src/components/admin/threed/simulations/SimulationResultsList.tsx` and `SimulationResultDetail.tsx`: read-only history with filters, retained snapshots, explicit unfinished states and bounded report export.
 - `src/app/api/threed/simulations/route.ts` and `simulation-results/route.ts`: existing authenticated owner scope, bounded query parsing, reference checks and Simulation-specific revision/idempotency rules. Keep authorization on the server; route/filter IDs are navigation context, never access authority.
 

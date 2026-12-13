@@ -68,13 +68,13 @@ export function PlantingInstanceEditor({
   return (
     <div className="contents">
       <DetailsCardActions labels={['Save Planting', moveActive ? 'Cancel Move' : 'Move Planting', 'Delete Planting']}>
-        <button type="button" disabled={!valid || !dirty || updating || deleting}
+        <button type="button" data-asset-action="save" disabled={!valid || !dirty || updating || deleting}
           onClick={(event) => { event.stopPropagation(); onSave(markerId, parsed); }}
           className="flex w-full items-center justify-center gap-1.5 rounded bg-emerald-600/35 px-2 py-1.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-100 transition-colors hover:bg-emerald-600/60 hover:text-white disabled:cursor-not-allowed disabled:bg-foreground/5 disabled:text-foreground/30">
           {updating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
           Save Planting
         </button>
-        <button type="button" disabled={!valid || updating || deleting || !onMoveToggle} aria-pressed={moveActive}
+        <button type="button" data-asset-action="move" disabled={!valid || updating || deleting || !onMoveToggle} aria-pressed={moveActive}
           onClick={event=>{event.stopPropagation(); onMoveToggle?.(markerId,{bedId:parsed.bedId,modelScale:parsed.modelScale});}}
           className="flex items-center justify-center gap-1 rounded bg-amber-600/30 px-1.5 py-1.5 text-[10px] font-medium text-amber-800 dark:text-amber-100 hover:bg-amber-600/55 hover:text-white disabled:cursor-not-allowed disabled:bg-foreground/5 disabled:text-foreground/30">
           <Crosshair className="h-3.5 w-3.5" />{moveActive ? 'Cancel Move' : 'Move Planting'}

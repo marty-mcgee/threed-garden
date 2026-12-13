@@ -21,6 +21,8 @@ import { Switch } from '@/components/ui/switch';
 import { ModelFieldHelp } from '../models/ModelFieldHelp';
 import { ScenarioEditorSurface } from './ScenarioEditorSurface';
 import { ScenarioSimulationSequence } from './ScenarioSimulationSequence';
+import { ScenarioGoalTracking, type ScenarioGoalMarker } from './ScenarioGoalTracking';
+import type { SensorGroup } from '@/libraries/services/threed/physics/sensor-group-core';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ScenarioContinuationDialog } from './ScenarioContinuationDialog';
 import type { ScenarioSetup } from '@/libraries/services/threed/scenarios/scenario-input';
@@ -30,7 +32,6 @@ type Project = { id: number; name: string };
 type Module = { id: number; name: string };
 type AssignedAsset = { assetType: string; assetId: number; moduleId: number };
 type ModelChoice = { id: string; name: string };
-type GroupChoice = { id: string; name: string };
 type Form = { kickHandoff?: SoccerKickHandoff; projectId: string; threedId: string; name: string; slug: string; description: string; isActive: boolean; setupKind: '' | 'soccer' | 'farming'; environmentMarkerId: string; sensorGroupId: string; simulationIds: number[]; parallelWithPrevious: number[] };
 const emptyForm: Form = { projectId: '', threedId: '', name: '', slug: '', description: '', isActive: true, setupKind: '', environmentMarkerId: '', sensorGroupId: '', simulationIds: [], parallelWithPrevious: [] };
 const pageSizes = [25, 50, 100];
@@ -110,7 +111,8 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
   const [form, setForm] = useState<Form>({ ...emptyForm, projectId: projectId ?? '' });
   const [formError, setFormError] = useState('');
   const [modelChoices, setModelChoices] = useState<ModelChoice[]>([]);
-  const [groupChoices, setGroupChoices] = useState<GroupChoice[]>([]);
+  const [groupChoices, setGroupChoices] = useState<SensorGroup[]>([]);
+  const [goalMarkers, setGoalMarkers] = useState<ScenarioGoalMarker[]>([]);
   const [choicesLoading, setChoicesLoading] = useState(false);
   const [choicesError, setChoicesError] = useState('');
   const [choicesRevision, setChoicesRevision] = useState(0);
@@ -213,9 +215,9 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
   }, [dialogOpen, choosingPurpose, form.projectId, view]);
 
   useEffect(() => {
-    if (view === 'detail' || !dialogOpen || choosingPurpose || !form.projectId) { setModelChoices([]); setGroupChoices([]); return; }
+    if (view === 'detail' || !dialogOpen || choosingPurpose || !form.projectId) { setModelChoices([]); setGroupChoices([]); setGoalMarkers([]); return; }
     const controller = new AbortController();
-    setChoicesLoading(true); setChoicesError(''); setModelChoices([]); setGroupChoices([]);
+    setChoicesLoading(true); setChoicesError(''); setModelChoices([]); setGroupChoices([]); setGoalMarkers([]);
     const suffix = `projectId=${encodeURIComponent(form.projectId)}`;
     Promise.all([
       fetch(`/api/project/assets?${suffix}&moduleType=threed&assetType=threed_models`, { signal: controller.signal }),
@@ -226,7 +228,7 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
       if (results.some(result => !result.ok || !result.body.success)) throw new Error('Could not load Project setup choices.');
       if (controller.signal.aborted) return;
       const assets: AssignedAsset[] = results[0].body.data;
-      const markers: { markerId: string; markerType: string; sourceAssetId: number; threedId: number; name: string; isActive: boolean }[] = results[1].body.data;
+      const markers: (ScenarioGoalMarker & { sourceAssetId: number })[] = results[1].body.data;
       const models = new Map<string, ModelChoice>();
       for (const asset of assets) {
         if (asset.assetType !== 'threed_models') continue;
@@ -236,6 +238,7 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
       }
       setModelChoices([...models.values()]);
       setGroupChoices(results[2].body.data);
+      setGoalMarkers(markers);
     }).catch(error => { if (!controller.signal.aborted) setChoicesError(error instanceof Error ? error.message : 'Could not load Project setup choices.'); })
       .finally(() => { if (!controller.signal.aborted) setChoicesLoading(false); });
     return () => controller.abort();
@@ -467,8 +470,27 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="admin-editor-panel rounded-md border p-3"><Label htmlFor="scenario-setup-kind">Setup type</Label><select id="scenario-setup-kind" className="mt-1 w-full rounded border bg-background p-2 text-xs" value={form.setupKind} onChange={event => setForm(value => ({ ...value, setupKind: event.target.value as Form['setupKind'], sensorGroupId: event.target.value === 'soccer' ? value.sensorGroupId : '' }))}><option value="">Outline only</option><option value="soccer">Soccer</option><option value="farming">Farming</option></select></div>
           {form.setupKind && <div className="admin-editor-panel rounded-md border p-3"><Label htmlFor="scenario-environment">{form.setupKind === 'soccer' ? 'Field Model' : 'Environment Model'}</Label><select id="scenario-environment" className="mt-1 w-full rounded border bg-background p-2 text-xs" value={form.environmentMarkerId} onChange={event => setForm(value => ({ ...value, environmentMarkerId: event.target.value }))}><option value="">Choose an assigned Model</option>{form.environmentMarkerId && !modelChoices.some(choice => choice.id === form.environmentMarkerId) && <option value={form.environmentMarkerId}>Missing Model ({form.environmentMarkerId})</option>}{modelChoices.map(choice => <option key={choice.id} value={choice.id}>{choice.name}</option>)}</select></div>}
-          {form.setupKind === 'soccer' && <div className="admin-editor-panel rounded-md border p-3"><Label htmlFor="scenario-sensor-group">Sensor Group</Label><select id="scenario-sensor-group" className="mt-1 w-full rounded border bg-background p-2 text-xs" value={form.sensorGroupId} onChange={event => setForm(value => ({ ...value, sensorGroupId: event.target.value }))}><option value="">Choose a group</option>{form.sensorGroupId && !groupChoices.some(choice => choice.id === form.sensorGroupId) && <option value={form.sensorGroupId}>Missing group ({form.sensorGroupId})</option>}{groupChoices.map(choice => <option key={choice.id} value={choice.id}>{choice.name}</option>)}</select></div>}
         </div>
+        {form.setupKind === 'soccer' && form.projectId && form.threedId && <ScenarioGoalTracking
+          key={[editing?.id, form.projectId, form.threedId].join(':')}
+          projectId={form.projectId}
+          threedId={form.threedId}
+          scenarioId={editing?.id}
+          savedSimulationIds={editing?.setup?.simulationIds ?? []}
+          simulationIds={form.simulationIds}
+          markers={goalMarkers}
+          groups={groupChoices}
+          groupId={form.sensorGroupId}
+          loading={choicesLoading}
+          error={choicesError}
+          revision={choicesRevision}
+          onRefresh={() => setChoicesRevision(value => value + 1)}
+          onGroupChange={sensorGroupId => setForm(value => ({ ...value, sensorGroupId }))}
+          onGroupsSaved={(groups, sensorGroupId) => {
+            setGroupChoices(groups);
+            setForm(value => ({ ...value, sensorGroupId }));
+          }}
+        />}
         {form.projectId && form.threedId && <ScenarioSimulationSequence
           key={`${form.projectId}-${form.threedId}`}
           projectId={form.projectId}

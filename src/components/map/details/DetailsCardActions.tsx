@@ -13,9 +13,9 @@ export function DetailsCardActionsProvider({ children }: { children: ReactNode }
   return <ActionHost.Provider value={{ host, setHost }}>{children}</ActionHost.Provider>;
 }
 
-export function DetailsCardActionsSlot() {
+export function DetailsCardActionsSlot({ className = 'ml-auto' }: { className?: string }) {
   const context = useContext(ActionHost);
-  return <div ref={context?.setHost} className="ml-auto flex shrink-0 items-center gap-1 empty:hidden" />;
+  return <div ref={context?.setHost} className={`flex shrink-0 items-center gap-1 empty:hidden ${className}`} />;
 }
 
 // Editors keep ownership of their drafts, validation, and action handlers.

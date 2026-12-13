@@ -2,7 +2,8 @@
 import { DetailsSectionScope, PersistentDetails } from './PersistentDetails';
 import { DetailsCardActionsProvider, DetailsCardActionsSlot } from './DetailsCardActions';
 import { SceneMultimediaDetails } from '../multimedia/SceneMultimediaDetails';
-import { readPhysicsSensorCuboids } from '@/libraries/services/threed/physics/sensor-cuboid-core';
+import { readPhysicsSensorCuboids, type PhysicsSensorDraftOptions } from '@/libraries/services/threed/physics/sensor-cuboid-core';
+import { physicsSensorOwnerId } from './physics-sensor-owner';
 import { readModelVolumeSensor } from '@/libraries/services/threed/physics/sensor-legacy-compat';
 
 import { Button } from '@/components/ui/button';
@@ -41,6 +42,7 @@ import { isSoccerFootKickSlot, soccerKickInRange, THREED_SOCCER_KICK_REQUEST_EVE
 import { defaultKickCollisionPoints } from '@/libraries/services/threed/physics/action-collision-core';
 import { PlantingInstanceEditor } from './PlantingInstanceEditor';
 import { DetailsCardSection } from './DetailsCardSection';
+import { formatCharacterNumber } from './character-number';
 import { sceneOwnerPose } from '@/libraries/services/threed/transforms/scene-transform-core';
 import { FarmBotMqttStatusSummary } from './FarmBotMqttStatusSummary';
 import { KvRow } from './DetailsCardRow';
@@ -106,13 +108,15 @@ function ModelFileNotice({ type, data }: { type: string; data: Record<string, an
   );
 }
 
-export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSensor, selected, projectId, projectMarkers, onSelectProjectMarker, leftOffsetRem = 0.75, onClose, sceneAvailable, ballCenterSource, controlledCharacterId, liveControlledCharacterPosition, liveCharacterRotation, onTakeControl, onReleaseControl, cameraMode, onCameraModeChange, onZoomCenter, actionTarget, orchestrationStatus, onSetActionTarget, onClearActionTarget, onFocusActionTarget, resolveRuntimeMarkerPosition, onUpdateModelInstance, updatingModelInstanceId, onDeleteModelInstance, deletingModelInstanceId, onDuplicateModel, modelCopyBusy, onDuplicateCharacter, characterCopyBusy, movingModelInstanceId, onMoveModelToggle, onUpdateBedInstance, updatingBedMarkerId, onDeleteBedInstance, deletingBedMarkerId, onUpdateFarmBotInstance, updatingFarmBotMarkerId, onDeleteFarmBotInstance, deletingFarmBotMarkerId, onUpdatePlantingInstance, updatingPlantingMarkerId, onDeletePlantingInstance, deletingPlantingMarkerId, movingPlantingMarkerId, onMovePlantingToggle, movingModuleMarkerId, onMoveModuleToggle, onUpdatePhysicsSensors, updatingPhysicsSensorMarkerId, placingPhysicsSensor, physicsSensorPlacementResult, onBeginPhysicsSensorPlacement, onCancelPhysicsSensorPlacement, onZoomToPhysicsSensor, onUpdateCharacterPosition, updatingCharacterMarkerId, onDeleteCharacterInstance, deletingCharacterMarkerId }: {
+export function DetailsCard({ metersPerSceneUnit, selectedSensorId, sensorDraftOptions, onSelectSensor, onOpenSensorGroup, selected, projectId, projectMarkers, onSelectProjectMarker, leftOffsetRem = 0.75, onClose, sceneAvailable, ballCenterSource, controlledCharacterId, liveControlledCharacterPosition, liveCharacterRotation, onTakeControl, onReleaseControl, cameraMode, onCameraModeChange, onZoomCenter, actionTarget, orchestrationStatus, onSetActionTarget, onClearActionTarget, onFocusActionTarget, resolveRuntimeMarkerPosition, onUpdateModelInstance, updatingModelInstanceId, onDeleteModelInstance, deletingModelInstanceId, onDuplicateModel, modelCopyBusy, onDuplicateCharacter, characterCopyBusy, movingModelInstanceId, onMoveModelToggle, onUpdateBedInstance, updatingBedMarkerId, onDeleteBedInstance, deletingBedMarkerId, onUpdateFarmBotInstance, updatingFarmBotMarkerId, onDeleteFarmBotInstance, deletingFarmBotMarkerId, onUpdatePlantingInstance, updatingPlantingMarkerId, onDeletePlantingInstance, deletingPlantingMarkerId, movingPlantingMarkerId, onMovePlantingToggle, movingModuleMarkerId, onMoveModuleToggle, onUpdatePhysicsSensors, onRegisterPendingPhysicsSensorSave, savingProjectSensors, updatingPhysicsSensorMarkerId, placingPhysicsSensor, physicsSensorPlacementResult, onBeginPhysicsSensorPlacement, onCancelPhysicsSensorPlacement, onZoomToPhysicsSensor, onUpdateCharacterPosition, updatingCharacterMarkerId, onDeleteCharacterInstance, deletingCharacterMarkerId }: {
   selected: any;
   metersPerSceneUnit?: number;
   projectId: string | null;
   projectMarkers?: readonly RuntimeMarker[];
   selectedSensorId?: string | null;
+  sensorDraftOptions?: PhysicsSensorDraftOptions;
   onSelectSensor?: (sensorId: string | null) => void;
+  onOpenSensorGroup?: (groupId: string) => void;
   onSelectProjectMarker?: (marker: RuntimeMarker) => void;
   leftOffsetRem?: number;
   onClose: () => void;
@@ -189,6 +193,8 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSens
   movingPlantingMarkerId?: number | null;
   onMovePlantingToggle?: (markerId:number, input:{bedId:number|null;modelScale:number}) => void;
   onUpdatePhysicsSensors?: (markerId: number, sensors: readonly PhysicsSensorCuboid[]) => Promise<boolean>;
+  onRegisterPendingPhysicsSensorSave?: (save: (() => Promise<boolean>) | null) => void;
+  savingProjectSensors?: boolean;
   updatingPhysicsSensorMarkerId?: number | null;
   placingPhysicsSensor?: { markerId: number; sensorId: string } | null;
   physicsSensorPlacementResult?: PhysicsSensorPlacementResult | null;
@@ -331,15 +337,7 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSens
     && (selected.metadata?.source === 'project-marker' || selected.metadata?.source === 'project-snapshot')
     && Number.isSafeInteger(farmBotMarkerId)
     && farmBotMarkerId > 0;
-  const physicsSensorMarkerId = isProjectModelInstance
-    ? modelInstanceId
-    : isProjectBedInstance
-      ? bedMarkerId
-      : isProjectPlantingInstance
-        ? plantingMarkerId
-        : isProjectFarmBotInstance
-          ? farmBotMarkerId
-          : null;
+  const physicsSensorMarkerId = physicsSensorOwnerId(selected);
   const selectedTargetCapabilities = getThreeDActionTargetCapabilities(normalizedType);
   const actionTargetCapabilities = actionTarget
     ? getThreeDActionTargetCapabilities(actionTarget.type)
@@ -508,8 +506,9 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSens
         </button>
       </div>
 
+      {selectedSensorId && <DetailsCardActionsSlot className="flex-wrap justify-end border-b border-foreground/10 px-3 py-2 [&>[data-asset-action=move]]:hidden [&>[data-asset-action=lock]]:order-2 [&>[data-asset-action=save]]:hidden" />}
+
       <div className="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-2 pb-2 [scrollbar-width:thin]">
-      {selectedSensorId && <button type="button" onClick={() => onSelectSensor?.(null)} className="mb-2 text-left text-xs text-cyan-800 dark:text-cyan-200">← {selected.name} · Parent asset</button>}
       <div className={selectedSensorId ? 'hidden' : 'contents'}>
       {!isIncident && <ModelFileNotice type={normalizedType} data={d} />}
 
@@ -582,7 +581,7 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSens
             <Copy aria-hidden="true" className="h-3.5 w-3.5" />
           </button>
         )}
-        <DetailsCardActionsSlot />
+        {!selectedSensorId && <DetailsCardActionsSlot />}
       </div>
 
       {projectId && ['models', 'model', 'characters', 'character', 'beds', 'bed', 'farmbots', 'farmbot', 'plantings', 'planting'].includes(normalizedType)
@@ -604,26 +603,32 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSens
       )}
 
       {isCharacterMarker && (
-        <>
-          <DetailsCardSection title="Model + Mesh" className="order-7">
-              <KvRow label="Assigned Model" value={String(d.model?.modelName || ((d.model?.id ?? d.modelId) ? `Model #${d.model?.id ?? d.modelId}` : 'Basic shape'))} />
-              {d.model?.modelType && <KvRow label="Format" value={String(d.model.modelType).toUpperCase()} />}
-              <KvRow label="Model source" value={d.model?.filePath ? 'File configured' : 'No Model file configured'} />
-              <p className="text-[10px] text-muted-foreground">A basic shape represents Characters without a usable Model. The visible mesh and physics capsule are separate.</p>
-              {Number(d.model?.id ?? d.modelId) > 0 && (
-                <a className="inline-flex min-h-8 items-center text-xs text-cyan-800 dark:text-cyan-200 underline underline-offset-2" href={`/admin/threed/models/${Number(d.model?.id ?? d.modelId)}`} target="_blank" rel="noopener noreferrer">View Model in Admin</a>
-              )}
-          </DetailsCardSection>
-          <DetailsCardSection title="Character Defaults" className="order-8">
-              <KvRow label="Type" value={String(d.type ?? d.characterType ?? 'Unspecified')} />
-              <KvRow label="Control" value={d.isMovable === true ? 'User controllable' : 'Autonomous'} />
-              <KvRow label="Movement" value={String(d.movementType ?? 'stationary')} />
-              {d.movementSpeed != null && <KvRow label="Movement speed" value={String(d.movementSpeed)} />}
-              <KvRow label="Default emote" value={String(d.defaultEmote ?? 'none')} />
-              {(d.notes || d.description) && <p className="text-[10px] text-muted-foreground">{String(d.notes || d.description)}</p>}
-              <p className="text-[10px] text-muted-foreground">Manage reusable defaults in Character Admin. Save placement and physics below for this Project instance.</p>
-          </DetailsCardSection>
-        </>
+        <DetailsCardSection title="Character + Model Details" storageId="Model + Mesh" className="order-7" help={<>
+          <p>A basic shape represents Characters without a usable Model. The visible mesh and physics capsule are separate.</p>
+          <p className="mt-1">Manage reusable defaults in Character Admin. Position and Character Physics apply to this Project instance.</p>
+          {(d.notes || d.description) && <p className="mt-1">{String(d.notes || d.description)}</p>}
+        </>}>
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+            {[
+              ['Assigned Model', String(d.model?.modelName || ((d.model?.id ?? d.modelId) ? `Model #${d.model?.id ?? d.modelId}` : 'Basic shape'))],
+              ['Format', d.model?.modelType ? String(d.model.modelType).toUpperCase() : null],
+              ['Model Source', d.model?.filePath ? 'File configured' : 'No Model file configured'],
+              ['Type', String(d.type ?? d.characterType ?? 'Unspecified')],
+              ['Control', d.isMovable === true ? 'User controllable' : 'Autonomous'],
+              ['Movement', String(d.movementType ?? 'stationary')],
+              ['Movement Speed', d.movementSpeed != null ? formatCharacterNumber(d.movementSpeed) : null],
+              ['Default Emote', String(d.defaultEmote ?? 'none')],
+            ].map(([label, value]) => value !== null && (
+              <div key={label} className={label === 'Assigned Model' ? 'col-span-2 min-w-0' : 'min-w-0'}>
+                <dt className="text-[10px] text-foreground/50">{label}</dt>
+                <dd className="break-words text-[11px] text-foreground/80">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {Number(d.model?.id ?? d.modelId) > 0 && (
+            <a className="inline-flex min-h-8 items-center text-xs text-cyan-800 dark:text-cyan-200 underline underline-offset-2" href={`/admin/threed/models/${Number(d.model?.id ?? d.modelId)}`} target="_blank" rel="noopener noreferrer">View Model in Admin</a>
+          )}
+        </DetailsCardSection>
       )}
 
       {isFarmBotMarker && (
@@ -647,9 +652,6 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSens
         const isControlling = isSelectedCharacterControlled;
         return (
           <DetailsCardSection title="Character Control" defaultOpen className="order-2" >
-            <p role="status" className={`text-[11px] font-medium ${isControlling ? 'text-cyan-800 dark:text-cyan-200' : 'text-muted-foreground'}`}>
-              {isControlling ? 'Controlling this Character' : controlledCharacterId != null ? 'Selected · Another Character is controlled' : 'Selected · Control available'}
-            </p>
             {isControlling ? (
               <>
                 {/* <div className="text-[10px] text-blue-800 dark:text-blue-300 flex items-center gap-1.5">
@@ -1030,18 +1032,22 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSens
         <PhysicsSensorCuboidsEditor
           key={`physics-sensors:${physicsSensorMarkerId}:${String(selected.metadata?.placementRevision ?? '')}`}
           selectedSensorId={selectedSensorId ?? null}
+          parentAssetName={selected.name || selected.title || selected.label || 'Asset'}
+          sensorDraftOptions={sensorDraftOptions}
           onSelectSensor={onSelectSensor}
+          onOpenGroup={onOpenSensorGroup}
           markerId={physicsSensorMarkerId}
           ownerKey={`${projectId}:${selected.id}`}
           ownerPose={sceneOwnerPose(selected, resolveRuntimeMarkerPosition?.(selected.type, Number(selected.data?.id)))}
           initialMetadata={selected.metadata}
-          saving={updatingPhysicsSensorMarkerId === physicsSensorMarkerId}
+          saving={Boolean(savingProjectSensors) || updatingPhysicsSensorMarkerId === physicsSensorMarkerId}
           placementSensorId={placingPhysicsSensor?.markerId === physicsSensorMarkerId ? placingPhysicsSensor.sensorId : null}
           placementResult={physicsSensorPlacementResult ?? null}
           onBeginPlacement={(sensor, operation) => onBeginPhysicsSensorPlacement(selected, physicsSensorMarkerId, sensor, operation)}
           onCancelPlacement={onCancelPhysicsSensorPlacement}
           onZoomToSensor={(sensor) => onZoomToPhysicsSensor?.(selected, sensor)}
           onSave={onUpdatePhysicsSensors}
+          onRegisterPendingSave={onRegisterPendingPhysicsSensorSave}
         />
       )}
 
@@ -1051,7 +1057,6 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, onSelectSens
           moveActive={movingModuleMarkerId === characterMarkerId}
           onMoveToggle={onMoveModuleToggle}
           markerId={characterMarkerId}
-          metadata={<>{metaRows.filter(row => row.label !== 'Position').map((row, i) => <KvRow key={i} label={row.label} value={row.value} />)}</>}
           movable={d.isMovable === true}
           initialRotation={liveCharacterRotation ?? Number(d.rotation ?? 0)}
           initialScaleMultiplier={Number(d.scaleMultiplier ?? 1)}
