@@ -51,20 +51,68 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
 
 
 (async()=>{
- const h=harness();let posts=[],signins=[],navigated=false;
- const form=load('src/app/auth/sign-up/page.tsx',{
+ const h=harness();let posts=[],signins=[],navigated=false, rejectChallenge=true;
+ const form=load('src/components/auth/SignUpForm.tsx',{
  react:h.react,'react/jsx-runtime':{jsx:element,jsxs:element},'next/navigation':{useRouter:()=>({push(){navigated=true},refresh(){}})},'next-auth/react':{signIn:async(provider,input)=>{signins.push(input);return {error:'failed',ok:false}}},
  '@/components/auth/AuthBrand':{AuthBrand:'auth-brand'},
+ '@/components/auth/SignupTurnstile':{SignupTurnstile:'challenge'},
  '@/components/ui/card':{Card:'card',CardContent:'content',CardHeader:'header',CardTitle:'title'},'@/components/ui/button':{Button:'button'},'@/components/ui/input':{Input:'input'},'@/components/ui/label':{Label:'label'},'next/link':{default:'link'}
- },{fetch:async(url,init)=>{posts.push({url,init});return {ok:true,json:async()=>({created:true})}}});
- const render=()=>h.render(()=>form.default());let tree=render();
+ },{fetch:async(url,init)=>{posts.push({url,init});return {ok:!rejectChallenge,json:async()=>rejectChallenge?{error:'Try the security check again.'}:{created:true}}}});
+ const render=()=>h.render(()=>form.default({siteKey:'public-site-key'}));let tree=render();
  assert(find(tree,n=>n.type==='auth-brand'));
  for(const [id,value] of Object.entries({name:'New',email:'NEW@example.test',password:'password123',confirmPassword:'password123'})){find(tree,n=>n.type==='input'&&n.props.id===id).props.onChange({target:{value}});tree=render();}
+ await find(tree,n=>n.type==='form').props.onSubmit({preventDefault(){}});
+ assert.equal(posts.length,0);
+ assert(find(tree,n=>n.type==='button').props.disabled);
+ find(tree,n=>n.type==='challenge').props.onToken('first-token');
+ tree=render();
  await find(tree,n=>n.type==='form').props.onSubmit({preventDefault(){}});tree=render();
- assert.equal(posts.length,1);assert.equal(posts[0].url,'/api/auth/register');assert(!('role' in JSON.parse(posts[0].init.body)));assert.equal(signins.length,1);assert.equal(signins[0].email,'new@example.test');assert(!('action' in signins[0]));assert(!navigated);assert(text(tree).includes('account was created'));assert(find(tree,n=>n.type==='button').props.disabled);
- await find(tree,n=>n.type==='form').props.onSubmit({preventDefault(){}});assert.equal(posts.length,1);
+ assert.equal(posts.length,1);assert.equal(signins.length,0);
+ assert(find(tree,n=>n.type==='button').props.disabled);
+ assert(text(tree).includes('Try the security check again.'));
+ rejectChallenge=false;
+ for (const id of ['password','confirmPassword']) {
+   find(tree,n=>n.type==='input'&&n.props.id===id).props.onChange({target:{value:'password123'}});tree=render();
+ }
+ find(tree,n=>n.type==='challenge').props.onToken('fresh-token');
+ tree=render();
+ await find(tree,n=>n.type==='form').props.onSubmit({preventDefault(){}});tree=render();
+ assert.equal(posts.length,2);assert.equal(posts[1].url,'/api/auth/register');assert(!('role' in JSON.parse(posts[1].init.body)));assert.equal(JSON.parse(posts[1].init.body).challengeToken,'fresh-token');assert.equal(signins.length,1);assert.equal(signins[0].email,'new@example.test');assert(!('action' in signins[0]));assert(!navigated);assert(text(tree).includes('account was created'));assert(find(tree,n=>n.type==='button').props.disabled);
+ await find(tree,n=>n.type==='form').props.onSubmit({preventDefault(){}});assert.equal(posts.length,2);
  registrationPolicy.registrationEnabled=false;tree=render();
- assert(!find(tree,n=>n.type==='form'));assert(!find(tree,n=>n.type==='input'));assert(text(tree).includes(registrationPolicy.registrationPausedMessage));assert(find(tree,n=>n.type==='link'&&n.props.href==='/auth/sign-in'));assert.equal(posts.length,1);
+ assert(!find(tree,n=>n.type==='form'));assert(!find(tree,n=>n.type==='input'));assert(text(tree).includes(registrationPolicy.registrationPausedMessage));assert(find(tree,n=>n.type==='link'&&n.props.href==='/auth/sign-in'));assert.equal(posts.length,2);
+
+ const widgetHarness = harness();
+ const tokens = [];
+ const removed = [];
+ let widgetOptions;
+ const widget = load('src/components/auth/SignupTurnstile.tsx', {
+   react: widgetHarness.react,
+   'react/jsx-runtime': { jsx: element, jsxs: element },
+   'next/script': { default: 'turnstile-script' },
+   '@/libraries/auth/signup-contract': { signupChallengeAction: 'signup' },
+ }, { window: { turnstile: {
+   render(container, options) { widgetOptions = options; return options.sitekey; },
+   remove(id) { removed.push(id); },
+ } } });
+ const onToken = value => tokens.push(value);
+ let widgetTree = widgetHarness.render(() => widget.SignupTurnstile({ siteKey: 'site-key', onToken }));
+ find(widgetTree, node => node.props['aria-label'] === 'Signup Security Check').props.ref.current = {};
+ find(widgetTree, node => node.type === 'turnstile-script').props.onReady();
+ widgetTree = widgetHarness.render();
+ assert.equal(widgetOptions.action, 'signup');
+ widgetOptions.callback('verified');
+ widgetOptions['expired-callback']();
+ widgetOptions['error-callback']();
+ widgetTree = widgetHarness.render();
+ assert.deepEqual(tokens, ['verified', undefined, undefined]);
+ assert(text(widgetTree).includes('Reload the page'));
+ const replacedWidget = widgetOptions;
+ widgetHarness.render(() => widget.SignupTurnstile({ siteKey: 'other-key', onToken }));
+ assert.deepEqual(removed, ['site-key']);
+ replacedWidget.callback('stale-token');
+ assert.equal(tokens.length, 3);
  console.log('PASS paused signup has message/sign-in link and no creation fields or requests.');
  console.log('PASS signup form: registration precedes sign-in, role-free payload, normalized email, login-failure recovery and duplicate-submit guard (mock network/hooks).');
+ console.log('PASS signup widget: callbacks clear expired or failed tokens, and replaced widgets cannot submit a stale token (mock script and hooks).');
 })().catch(error=>{console.error(error);process.exitCode=1});

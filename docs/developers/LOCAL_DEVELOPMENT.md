@@ -60,6 +60,26 @@ October 5, 2026: the Developer requested this native npm workflow for v0.22.27, 
 
 `npm run traffic:import -- --user-id=<existing-user-id>` validates `src/libraries/data/traffic/seed-data.json` and previews its module and Project-assignment counts without opening a database connection. An optional `--file <path>` selects another version-1 JSON file. Add `--commit` to create missing Traffic modules and their explicitly listed `projectIds` in one database transaction. Every requested Project must belong to the target user. Existing modules and assignments are preserved on rerun; an existing slug owned by another user causes the import to fail. The included seed creates the private, active `ThreeD Traffic` module with no Project assignments. The checkout's database is shared with Vercel Production, so `--commit` writes live data.
 
+## Public Signup Protection
+
+Public signup requires a Cloudflare Turnstile widget and an Upstash Redis REST database. Configure these App server environment variables before deployment. Use keys and a Redis database for the environment you are deploying.
+
+| Variable | Value |
+| --- | --- |
+| `TURNSTILE_SITE_KEY` | Site key for the Turnstile widget. The signup page sends this public key to the browser. |
+| `TURNSTILE_SECRET_KEY` | Server-side secret for the same widget. |
+| `TURNSTILE_HOSTNAME` | The signup hostname authorized in the Cloudflare widget. For production, use `threedgarden.com`. Omit the scheme and port. |
+| `UPSTASH_REDIS_REST_URL` | The HTTPS origin for the Upstash Redis REST endpoint. |
+| `UPSTASH_REDIS_REST_TOKEN` | Server-side REST token with permission to update counters and claim challenge tokens. |
+
+The signup API allows 20 requests per client address every 10 minutes and five verified attempts per normalized email every hour. These limits apply across App instances and return HTTP 429 with `Retry-After`. The API trusts Vercel's forwarded client address only in a Vercel deployment. Requests without a trusted client address share a limit. Redis keys contain keyed digests. Each successful Turnstile token can be claimed once.
+
+Incomplete provider settings or provider failures keep public account creation closed. Existing sign-in and authorized Super Admin account creation use their existing workflows.
+
+For isolated development on loopback, leave the five provider variables unset and set `THREED_SIGNUP_ALLOW_UNPROTECTED_LOCAL=1`. This setting applies only to the Next.js development server outside Vercel. Run `npm run validate -- signup` for offline checks with mocked providers. To exercise the real widget locally or on a preview, use a development Turnstile widget configured for that environment’s hostname.
+
+In Vercel Firewall, scope a rate-limit rule to `POST /api/auth/register` on the production hostname. The App limits also run inside the API. Use the [Firewall documentation](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting) to configure and review the edge rule.
+
 ## Browser Captures
 
 Use Node 24 and the repository's npm version. Install the Playwright browser explicitly, then run the server-free recording smoke test:

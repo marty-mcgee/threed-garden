@@ -1,5 +1,7 @@
 import { InputValidationError, readEmail, readStrictObject, readString } from '@/libraries/utils/input-validation';
 
+export const signupChallengeAction = 'signup';
+
 export interface SignupInput {
   name: string;
   email: string;
@@ -20,5 +22,13 @@ export function parseSignupInput(value: unknown): SignupInput {
     name: readString(input.name, 1, 100, true),
     email: readEmail(readString(input.email).trim()).toLowerCase(),
     password,
+  };
+}
+
+export function parsePublicSignupInput(value: unknown) {
+  const { name, email, password, challengeToken } = readStrictObject(value, ['name', 'email', 'password', 'challengeToken']);
+  return {
+    account: parseSignupInput({ name, email, password }),
+    challengeToken: challengeToken === undefined ? undefined : readString(challengeToken, 1, 2048),
   };
 }

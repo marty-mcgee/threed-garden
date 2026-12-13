@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.43.9 candidate](docs/releases/v0.43.9.md) merges placement and controller settings under Position + Physics, removes the toolbar dividers, and moves Multimedia to the bottom of the Character DetailsCard. Numeric fields truncate at four decimal places while focused and during edits. Untouched fields keep their saved precision. The layout and numeric editing passed isolated Edge checks at desktop and mobile widths. Production deployment is pending. The Playwright capture skill now includes Project Multimedia refresh and rollback. The three Project #20 and #21 recordings were verified live separately.
+[v0.43.10 candidate](docs/releases/v0.43.10.md) protects public signup with Cloudflare Turnstile and shared Upstash Redis limits. Marty confirmed local and production provider setup. The isolated release gates passed and the patch awaits manual deployment.
+
+[v0.43.9](docs/releases/v0.43.9.md) merges placement and controller settings under Position + Physics, removes the toolbar dividers, and moves Multimedia to the bottom of the Character DetailsCard. Numeric fields truncate at four decimal places while focused and during edits. Untouched fields keep their saved precision. The layout and numeric editing passed isolated Edge checks at desktop and mobile widths. GitHub verified Production at `aaeb3eae` on December 13, 2026. The Playwright capture skill now includes Project Multimedia refresh and rollback. The three Project #20 and #21 recordings were verified live separately.
 
 GitHub verified [v0.43.8](docs/releases/v0.43.8.md) in Production at `7a3ce9ba` on December 12, 2026. This patch improves Physics Sensor setup, Scenario goal tracking, and Sensor persistence. Sensor outlines stay visible through Scene geometry, and the Character DetailsCard uses fewer sections and more compact numeric fields.
 
