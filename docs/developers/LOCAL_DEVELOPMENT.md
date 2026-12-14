@@ -80,6 +80,26 @@ For isolated development on loopback, leave the five provider variables unset an
 
 In Vercel Firewall, scope a rate-limit rule to `POST /api/auth/register` on the production hostname. The App limits also run inside the API. Use the [Firewall documentation](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting) to configure and review the edge rule.
 
+### Email Ownership Verification
+
+ThreeD can require an emailed code before creating a new public account. Create a verified sender domain in [Resend](https://resend.com/docs/dashboard/domains/introduction) and use an API key with Sending Access scoped to that domain. Keep the existing Turnstile and Upstash configuration enabled.
+
+| Variable | Value |
+| --- | --- |
+| `RESEND_API_KEY` | Server-side Resend sending key. |
+| `THREED_SIGNUP_FROM_EMAIL` | Verified sender, such as `ThreeD Garden <signup@example.com>`. |
+| `THREED_SIGNUP_REQUIRE_EMAIL_VERIFICATION` | Set to `1` after verifying email delivery in a development or preview environment. |
+
+The app sends a 15-minute code after the visitor completes Turnstile. The visitor enters the code, their name, and a new password in the signup form. Code consumption and account creation share one database transaction. Sign-in for existing users and account creation by Super Admins use their existing paths. The feature uses the existing Auth schema.
+
+An unset rollout flag keeps the current Turnstile signup flow. With the flag enabled, missing mail configuration closes public signup. In the preview environment, send a code to a mailbox you control and verify account creation before enabling the flag in Production.
+
+### Signup Abuse Checks
+
+Run `npm run validate -- signup` for the bounded offline traffic fixture. It checks both rate limits, recovery in the next window, and legitimate signup requests continuing from a separate source. Turnstile, Redis and mail delivery are simulated. The verification and account writes use an in-memory PostgreSQL database.
+
+In Production, use Vercel Firewall traffic and Function logs for `POST /api/auth/register` to observe real demand and distinguish edge rate limits from application responses. Begin with a scoped rate-limit rule in Log mode, then review legitimate traffic before enforcing an edge limit. Track 429 responses, 5xx responses, and signup latency. Use an isolated preview with a separate database, Redis instance, and mail credentials for traffic replays. [Vercel rate limiting](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting)
+
 ## Browser Captures
 
 Use Node 24 and the repository's npm version. Install the Playwright browser explicitly, then run the server-free recording smoke test:

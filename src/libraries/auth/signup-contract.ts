@@ -1,4 +1,4 @@
-import { InputValidationError, readEmail, readStrictObject, readString } from '@/libraries/utils/input-validation';
+import { InputValidationError, readEmail, readObject, readStrictObject, readString } from '@/libraries/utils/input-validation';
 
 export const signupChallengeAction = 'signup';
 
@@ -20,7 +20,7 @@ export function parseSignupInput(value: unknown): SignupInput {
   }
   return {
     name: readString(input.name, 1, 100, true),
-    email: readEmail(readString(input.email).trim()).toLowerCase(),
+    email: normalizeSignupEmail(input.email),
     password,
   };
 }
@@ -31,4 +31,29 @@ export function parsePublicSignupInput(value: unknown) {
     account: parseSignupInput({ name, email, password }),
     challengeToken: challengeToken === undefined ? undefined : readString(challengeToken, 1, 2048),
   };
+}
+
+function normalizeSignupEmail(value: unknown) {
+  return readEmail(readString(value).trim()).toLowerCase();
+}
+
+export function parseSignupSubmission(value: unknown, requiresVerification: boolean) {
+  if (!requiresVerification) return { step: 'register' as const, ...parsePublicSignupInput(value) };
+
+  const { step } = readObject(value);
+  if (step === 'request') {
+    const { email, challengeToken } = readStrictObject(value, ['step', 'email', 'challengeToken']);
+    return {
+      step: 'request' as const,
+      email: normalizeSignupEmail(email),
+      challengeToken: challengeToken === undefined ? undefined : readString(challengeToken, 1, 2048),
+    };
+  }
+  if (step === 'complete') {
+    const { name, email, password, code } = readStrictObject(value, ['step', 'name', 'email', 'password', 'code']);
+    const cleanedCode = readString(code, 12, 12, true);
+    if (!/^[A-Za-z0-9_-]{12}$/.test(cleanedCode)) throw new InputValidationError('Enter the verification code from your email.');
+    return { step: 'complete' as const, code: cleanedCode, account: parseSignupInput({ name, email, password }) };
+  }
+  throw new InputValidationError('Start signup by requesting an email verification code.');
 }

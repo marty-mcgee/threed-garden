@@ -100,6 +100,7 @@ const tasks = {
     node('validate-registration-pause.cjs'),
     node('validate-signup.cjs'),
     node('validate-signup-ui.cjs'),
+    node('validate-signup-email-verification.cjs'),
     node('validate-signin-ui.cjs'),
   ],
   'users-admin': [node('validate-super-admin-bootstrap.cjs'),node('validate-user-roles.cjs'),node('validate-users-admin.cjs'),node('validate-users-admin-ui.cjs'),node('validate-user-access.cjs')],

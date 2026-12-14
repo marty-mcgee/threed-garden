@@ -12,7 +12,15 @@ import Link from 'next/link';
 import { registrationEnabled, registrationPausedMessage } from '@/libraries/auth/registration-policy';
 import { SignupTurnstile } from '@/components/auth/SignupTurnstile';
 
-export default function SignUpForm({ siteKey, unavailableMessage }: { siteKey?: string; unavailableMessage?: string }) {
+export default function SignUpForm({
+  siteKey,
+  unavailableMessage,
+  requireEmailVerification = false,
+}: {
+  siteKey?: string;
+  unavailableMessage?: string;
+  requireEmailVerification?: boolean;
+}) {
   const router = useRouter();
   const submitting = useRef(false);
   const [created, setCreated] = useState(false);
@@ -20,6 +28,10 @@ export default function SignUpForm({ siteKey, unavailableMessage }: { siteKey?: 
   const [error, setError] = useState<string | null>(null);
   const [challengeToken, setChallengeToken] = useState<string | undefined>();
   const [challengeAttempt, setChallengeAttempt] = useState(0);
+  const [verificationCode, setVerificationCode] = useState('');
+  const [codeRequested, setCodeRequested] = useState(false);
+  const requestingCode = requireEmailVerification && !codeRequested;
+  const needsChallenge = Boolean(siteKey && (!requireEmailVerification || requestingCode));
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -29,18 +41,18 @@ export default function SignUpForm({ siteKey, unavailableMessage }: { siteKey?: 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!registrationEnabled || unavailableMessage || siteKey && !challengeToken) return;
+    if (!registrationEnabled || unavailableMessage || needsChallenge && !challengeToken) return;
     if (submitting.current || created) return;
     setError(null);
     setLoading(true);
 
-    if (formData.password !== formData.confirmPassword) {
+    if (!requestingCode && formData.password !== formData.confirmPassword) {
       setError('Passwords do not match');
       setLoading(false);
       return;
     }
 
-    if (formData.password.length < 8) {
+    if (!requestingCode && formData.password.length < 8) {
       setError('Password must be at least 8 characters');
       setLoading(false);
       return;
@@ -49,16 +61,28 @@ export default function SignUpForm({ siteKey, unavailableMessage }: { siteKey?: 
     submitting.current = true;
     let accountCreated = false;
     try {
+      const account = { name: formData.name, email: formData.email, password: formData.password };
+      const submission = requestingCode
+        ? { step: 'request', email: formData.email, challengeToken }
+        : requireEmailVerification
+          ? { step: 'complete', ...account, code: verificationCode }
+          : { ...account, challengeToken };
       const response = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: formData.name, email: formData.email, password: formData.password, challengeToken }),
+        body: JSON.stringify(submission),
       });
       if (!response.ok) {
         const body = await response.json();
-        setError(body.error || 'Failed to create account');
+        setError(body.error || 'Signup could not be completed. Please try again.');
         return;
       }
+      if (requestingCode) {
+        if (response.status !== 202) throw new Error('Unexpected verification response');
+        setCodeRequested(true);
+        return;
+      }
+      if (response.status !== 201) throw new Error('Unexpected registration response');
       accountCreated = true;
       setCreated(true);
       const result = await signIn('credentials', {
@@ -76,10 +100,10 @@ export default function SignUpForm({ siteKey, unavailableMessage }: { siteKey?: 
       router.push('/admin');
       router.refresh();
     } catch {
-      setError(accountCreated ? 'Your account was created. Please use Sign in below to continue.' : 'Failed to create account');
+      setError(accountCreated ? 'Your account was created. Please use Sign In below to continue.' : 'Signup could not be completed. Please try again.');
     } finally {
       submitting.current = false;
-      if (siteKey && !accountCreated) {
+      if (needsChallenge && !accountCreated) {
         setChallengeToken(undefined);
         setChallengeAttempt(attempt => attempt + 1);
       }
@@ -120,7 +144,12 @@ export default function SignUpForm({ siteKey, unavailableMessage }: { siteKey?: 
             </div>
           )}
           <form onSubmit={handleSubmit} className="space-y-4" aria-busy={loading}>
-            <div className="space-y-2">
+            {codeRequested && (
+              <p role="status" className="text-sm text-muted-foreground">
+                Check your email for a verification code. If you already have an account, use Sign In.
+              </p>
+            )}
+            {!requestingCode && <div className="space-y-2">
               <Label htmlFor="name">Name</Label>
               <Input
                 id="name"
@@ -133,7 +162,7 @@ export default function SignUpForm({ siteKey, unavailableMessage }: { siteKey?: 
                 required
                 disabled={loading || created}
               />
-            </div>
+            </div>}
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <Input
@@ -146,42 +175,83 @@ export default function SignUpForm({ siteKey, unavailableMessage }: { siteKey?: 
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 required
-                disabled={loading}
+                readOnly={codeRequested}
+                disabled={loading || created}
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                className="h-12 rounded-lg bg-background"
-                type="password"
-                autoComplete="new-password"
-                placeholder="••••••••"
-                value={formData.password}
-                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                required
-                minLength={8}
-                disabled={loading}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="confirmPassword">Confirm Password</Label>
-              <Input
-                id="confirmPassword"
-                className="h-12 rounded-lg bg-background"
-                type="password"
-                autoComplete="new-password"
-                placeholder="••••••••"
-                value={formData.confirmPassword}
-                onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-                required
-                disabled={loading}
-              />
-            </div>
-            {siteKey && !created && <SignupTurnstile key={challengeAttempt} siteKey={siteKey} onToken={setChallengeToken} />}
-            <Button type="submit" className="h-12 w-full rounded-lg bg-emerald-700 font-medium text-white hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700" disabled={loading || created || Boolean(siteKey && !challengeToken)}>
-              {loading ? 'Creating account...' : 'Create New User'}
+            {codeRequested && (
+              <div className="space-y-2">
+                <Label htmlFor="verification-code">Verification Code</Label>
+                <Input
+                  id="verification-code"
+                  className="h-12 rounded-lg bg-background"
+                  value={verificationCode}
+                  onChange={event => setVerificationCode(event.target.value)}
+                  autoComplete="one-time-code"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  maxLength={12}
+                  required
+                  disabled={loading || created}
+                />
+              </div>
+            )}
+            {!requestingCode && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="password">Password</Label>
+                  <Input
+                    id="password"
+                    className="h-12 rounded-lg bg-background"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="••••••••"
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    required
+                    minLength={8}
+                    disabled={loading}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="confirmPassword">Confirm Password</Label>
+                  <Input
+                    id="confirmPassword"
+                    className="h-12 rounded-lg bg-background"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="••••••••"
+                    value={formData.confirmPassword}
+                    onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
+                    required
+                    disabled={loading}
+                  />
+                </div>
+              </>
+            )}
+            {siteKey && needsChallenge && !created && <SignupTurnstile key={challengeAttempt} siteKey={siteKey} onToken={setChallengeToken} />}
+            <Button type="submit" className="h-12 w-full rounded-lg bg-emerald-700 font-medium text-white hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700" disabled={loading || created || needsChallenge && !challengeToken}>
+              {requestingCode
+                ? loading ? 'Sending Code…' : 'Send Verification Code'
+                : loading ? 'Creating Account…' : 'Create New User'}
             </Button>
+            {codeRequested && !created && (
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                disabled={loading}
+                onClick={() => {
+                  setCodeRequested(false);
+                  setVerificationCode('');
+                  setChallengeToken(undefined);
+                  setError(null);
+                  setFormData(previous => ({ ...previous, password: '', confirmPassword: '' }));
+                }}
+              >
+                Use a Different Email or Request a New Code
+              </Button>
+            )}
           </form>
           <div className="mt-4 text-center text-sm text-muted-foreground">
             Already have an account?{' '}

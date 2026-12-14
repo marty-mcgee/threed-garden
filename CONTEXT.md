@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.43.10 candidate](docs/releases/v0.43.10.md) protects public signup with Cloudflare Turnstile and shared Upstash Redis limits. Marty confirmed local and production provider setup. The isolated release gates passed and the patch awaits manual deployment.
+[v0.43.11 candidate](docs/releases/v0.43.11.md) adds Resend codes before new public accounts are created. Marty confirmed production configuration and one successful local signup using a delivered code. The isolated release gates passed. Production deployment and a live verification signup are pending.
+
+[v0.43.10](docs/releases/v0.43.10.md#production-status) protects public signup with Cloudflare Turnstile and shared Upstash Redis limits. GitHub verified Production at `4b18cfb4` on December 13, 2026. Marty confirmed Turnstile loaded and two production test signups completed.
 
 [v0.43.9](docs/releases/v0.43.9.md) merges placement and controller settings under Position + Physics, removes the toolbar dividers, and moves Multimedia to the bottom of the Character DetailsCard. Numeric fields truncate at four decimal places while focused and during edits. Untouched fields keep their saved precision. The layout and numeric editing passed isolated Edge checks at desktop and mobile widths. GitHub verified Production at `aaeb3eae` on December 13, 2026. The Playwright capture skill now includes Project Multimedia refresh and rollback. The three Project #20 and #21 recordings were verified live separately.
 

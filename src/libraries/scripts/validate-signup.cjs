@@ -90,7 +90,7 @@ async function fetchStub(url, init) {
 const protection=load('src/libraries/auth/signup-protection.ts', {'server-only':{},'./signup-contract':contract},
   { process:{env}, fetch:fetchStub, URLSearchParams, AbortSignal });
 const route=load('src/app/api/auth/register/route.ts',{'@/libraries/auth/signup-contract':contract,'@/libraries/auth/register':service,
-  '@/libraries/auth/signup-protection':protection},{Buffer});
+  '@/libraries/auth/signup-protection':protection, '@/libraries/auth/signup-email-verification':{getSignupEmailVerification:()=>({mode:'disabled'}),SignupCodeInvalid:class extends Error {}}},{Buffer});
 const input={name:' New User ',email:'NEW@example.test',password:'safe-password'};
 const request=(body,origin='https://example.test',ip='192.0.2.1',host='https://example.test')=>new Request(host+'/api/auth/register',{
   method:'POST',headers:{origin,'x-vercel-forwarded-for':ip,'x-forwarded-for':'ignored'},body:JSON.stringify(body)});

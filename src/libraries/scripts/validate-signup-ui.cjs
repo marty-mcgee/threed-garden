@@ -57,7 +57,7 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  '@/components/auth/AuthBrand':{AuthBrand:'auth-brand'},
  '@/components/auth/SignupTurnstile':{SignupTurnstile:'challenge'},
  '@/components/ui/card':{Card:'card',CardContent:'content',CardHeader:'header',CardTitle:'title'},'@/components/ui/button':{Button:'button'},'@/components/ui/input':{Input:'input'},'@/components/ui/label':{Label:'label'},'next/link':{default:'link'}
- },{fetch:async(url,init)=>{posts.push({url,init});return {ok:!rejectChallenge,json:async()=>rejectChallenge?{error:'Try the security check again.'}:{created:true}}}});
+ },{fetch:async(url,init)=>{posts.push({url,init});return {ok:!rejectChallenge,status:rejectChallenge?403:JSON.parse(init.body).step==='request'?202:201,json:async()=>rejectChallenge?{error:'Try the security check again.'}:{created:true}}}});
  const render=()=>h.render(()=>form.default({siteKey:'public-site-key'}));let tree=render();
  assert(find(tree,n=>n.type==='auth-brand'));
  for(const [id,value] of Object.entries({name:'New',email:'NEW@example.test',password:'password123',confirmPassword:'password123'})){find(tree,n=>n.type==='input'&&n.props.id===id).props.onChange({target:{value}});tree=render();}
@@ -81,6 +81,74 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  await find(tree,n=>n.type==='form').props.onSubmit({preventDefault(){}});assert.equal(posts.length,2);
  registrationPolicy.registrationEnabled=false;tree=render();
  assert(!find(tree,n=>n.type==='form'));assert(!find(tree,n=>n.type==='input'));assert(text(tree).includes(registrationPolicy.registrationPausedMessage));assert(find(tree,n=>n.type==='link'&&n.props.href==='/auth/sign-in'));assert.equal(posts.length,2);
+
+ registrationPolicy.registrationEnabled = true;
+ const verifyHarness = harness();
+ const verificationForm = load('src/components/auth/SignUpForm.tsx', {
+   react: verifyHarness.react,
+   'react/jsx-runtime': { jsx: element, jsxs: element },
+   'next/navigation': { useRouter: () => ({ push() {}, refresh() {} }) },
+   'next-auth/react': { signIn: async (_, input) => { signins.push(input); return { ok: true }; } },
+   '@/components/auth/AuthBrand': { AuthBrand: 'auth-brand' },
+   '@/components/auth/SignupTurnstile': { SignupTurnstile: 'challenge' },
+   '@/components/ui/card': { Card: 'card', CardContent: 'content', CardHeader: 'header', CardTitle: 'title' },
+   '@/components/ui/button': { Button: 'button' },
+   '@/components/ui/input': { Input: 'input' },
+   '@/components/ui/label': { Label: 'label' },
+   'next/link': { default: 'link' },
+ }, { fetch: async (url, init) => {
+   const body = JSON.parse(init.body);
+   posts.push({ url, body });
+   return { ok: true, status: body.step === 'request' ? 202 : 201 };
+ } });
+ const renderVerification = () => verifyHarness.render(() => verificationForm.default({
+   siteKey: 'public-site-key',
+   requireEmailVerification: true,
+ }));
+ let verificationTree = renderVerification();
+ const getField = id => find(verificationTree, node => node.type === 'input' && node.props.id === id);
+ const fill = (id, value) => {
+   getField(id).props.onChange({ target: { value } });
+   verificationTree = renderVerification();
+ };
+ const submit = async () => {
+   await find(verificationTree, node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+   verificationTree = renderVerification();
+ };
+ assert(!getField('password'));
+ fill('email', 'NEW@example.test');
+ find(verificationTree, node => node.type === 'challenge').props.onToken('email-challenge');
+ verificationTree = renderVerification();
+ await submit();
+ const sent = posts.at(-1).body;
+ assert.equal(sent.step, 'request');
+ assert.equal(sent.email, 'NEW@example.test');
+ assert.equal(sent.challengeToken, 'email-challenge');
+ assert.equal(Object.keys(sent).length, 3);
+ assert.equal(signins.length, 1);
+ assert(getField('email').props.readOnly);
+ assert(!find(verificationTree, node => node.type === 'challenge'));
+ assert(text(verificationTree).includes('Check your email'));
+ find(verificationTree, node => node.type === 'button' && node.props.type === 'button').props.onClick();
+ verificationTree = renderVerification();
+ assert(!getField('email').props.readOnly);
+ assert(!getField('password'));
+ assert(find(verificationTree, node => node.type === 'button' && node.props.type === 'submit').props.disabled);
+ find(verificationTree, node => node.type === 'challenge').props.onToken('retry-challenge');
+ verificationTree = renderVerification();
+ await submit();
+ for (const [id, value] of Object.entries({
+   name: 'New',
+   'verification-code': 'VvnEJcT6eWr_',
+   password: 'password123',
+   confirmPassword: 'password123',
+ })) fill(id, value);
+ await submit();
+ assert.equal(posts.at(-1).body.step, 'complete');
+ assert.equal(posts.at(-1).body.code, 'VvnEJcT6eWr_');
+ assert.equal(signins.length, 2);
+ assert.equal(signins.at(-1).email, 'new@example.test');
+ console.log('PASS signup email verification UI: challenge, email-only request, resend reset, code submission, and sign-in after verified creation.');
 
  const widgetHarness = harness();
  const tokens = [];

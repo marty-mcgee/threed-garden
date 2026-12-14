@@ -1,12 +1,14 @@
 # ThreeD Garden release history
 
-The [v0.43.10 candidate](v0.43.10.md) adds public signup protection. GitHub verified [v0.43.9](v0.43.9.md) in Production and GitHub Releases.
+The [v0.43.11 candidate](v0.43.11.md) adds signup email verification. GitHub verified [v0.43.10](v0.43.10.md#production-status) in Production and GitHub Releases. Marty confirmed Turnstile loaded and two test signups completed.
 
 Version-specific scope, checks, acceptance and production confirmations live in the corresponding release file. Preparation is not deployment; follow the evidence recorded in each file. [Current version/status](../../CONTEXT.md) is maintained separately from this index.
 
 [Preserved entry-point history](history/2026-10-17/README.md) retains former README, AGENTS, CONTEXT and documentation-hub narration, including superseded statuses and unique acceptance evidence. [Repository maintenance record](../plans/repository-maintenance-2026-10-17.md).
 
 ## Release records
+
+- [v0.43.11 - ThreeD Signup Email Verification](v0.43.11.md)
 
 - [v0.43.10 - ThreeD Public Signup Protection](v0.43.10.md)
 
