@@ -73,10 +73,29 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  request.resolve({ok:false,json:async()=>({error:'Audit unavailable'})});await flush();tree=render();assert(text(tree).includes('Audit unavailable'));assert.equal(find(tree,n=>n.type==='select').props.value,'super_admin');
  button(tree,'Discard').props.onClick();tree=render();assert.equal(find(tree,n=>n.type==='select').props.value,'admin');assert(button(tree,'Save Changes').props.disabled);
  session={status:'authenticated',data:{user:{id:'ordinary'}}};tree=render();assert(!text(tree).includes(row.email));tick();request=requests.shift();request.resolve({ok:false,json:async()=>({error:'An active Super Admin account is required.'})});await flush();tree=render();assert(!text(tree).includes(row.email));assert(text(tree).includes('active Super Admin'));
- targetId=undefined;session={status:'authenticated',data:{user:{id:'a'}}};render();tick();request=requests.shift();request.resolve({ok:true,json:async()=>({data:[row],total:1,page:1})});await flush();tree=render();
+ targetId=undefined;session={status:'authenticated',data:{user:{id:'a'}}};render();tick();request=requests.shift();
+ request.resolve({ok:true,json:async()=>({
+  data:[
+   {...row,signupAuthenticated:true,emailVerified:true},
+   {...row,id:'legacy',email:'legacy@example.test',signupAuthenticated:false,emailVerified:false},
+  ],
+  total:2,
+  page:1,
+ })});await flush();tree=render();
  const filter=find(tree,n=>n.type==='select'&&n.props['aria-label']==='Filter by role');
  assert.deepEqual(Array.from(filter.props.children,option=>option.props.value),['all','admin','super_admin','user']);
  assert(find(tree,n=>n.type==='Table'));assert(find(tree,n=>n.type==='module-icon'));assert(!text(tree).includes('No Users found.'));
+ for(const title of ['Signup Authentication','Email Verification']){
+  assert(find(tree,n=>n.type==='TableHead'&&text(n).startsWith(title)));
+  assert(find(tree,n=>n.type==='help'&&n.props.label===title));
+ }
+ const body=find(tree,n=>n.type==='TableBody');
+ const statusLabels=userRow=>userRow.props.children.slice(4,6).map(cell=>{
+  const status=cell.props.children;
+  return text(status.type(status.props));
+ });
+ assert.deepEqual(Array.from(statusLabels(body.props.children[0])),['Yes','Yes']);
+ assert.deepEqual(Array.from(statusLabels(body.props.children[1])),['No','No']);
 
  // Existing User deletion: typed confirmation, server failure retention, and read-only result.
  targetId='b';render();tick();request=requests.shift();request.resolve({ok:true,json:async()=>row});await flush();tree=render();

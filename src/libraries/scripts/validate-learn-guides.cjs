@@ -23,7 +23,9 @@ const contracts = load('src/libraries/services/learn/contracts.ts');
 const input = load('src/libraries/services/learn/input.ts', { './contracts': contracts });
 const diagnostics = load('src/libraries/services/learn/database-failure.ts');
 const http = load('src/libraries/services/learn/http.ts', { './input': input, './database-failure': diagnostics });
-const User = pg.pgTable('user', { id: pg.text('id').primaryKey(), role: pg.text('role'), isActive: pg.boolean('is_active'), isDeleted: pg.boolean('is_deleted') });
+const User = pg.pgTable('user', { id: pg.text('id').primaryKey(), role: pg.text('role'), isActive: pg.boolean('is_active'), isDeleted: pg.boolean('is_deleted'), emailVerified: pg.timestamp('email_verified') });
+const superAdmin = load('src/libraries/auth/super-admin.ts', { 'server-only': {}, '@/libraries/schema/auth': { User } });
+const roles = load('src/libraries/config/user-roles.ts');
 const schema = load('src/libraries/schema/learn/index.ts', { '../auth': { User } });
 const table = schema.learnGuides;
 const tableConfig = pg.getTableConfig(table);
@@ -139,8 +141,8 @@ assert.throws(() => input.parseLearnImport({ overwrite: true }));
 
 const memory = new DatabaseSync(':memory:');
 memory.exec(`PRAGMA foreign_keys=ON;
-CREATE TABLE user (id TEXT PRIMARY KEY, role TEXT, is_active INTEGER, is_deleted INTEGER);
-INSERT INTO user VALUES ('editor-a','super_admin',1,0),('editor-b','super_admin',1,0),('ordinary','admin',1,0);
+CREATE TABLE user (id TEXT PRIMARY KEY, role TEXT, is_active INTEGER, is_deleted INTEGER, email_verified TEXT);
+INSERT INTO user VALUES ('editor-a','super_admin',1,0,CURRENT_TIMESTAMP),('editor-b','super_admin',1,0,CURRENT_TIMESTAMP),('ordinary','admin',1,0,NULL);
 CREATE TABLE learn_guides (
  id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, slug TEXT NOT NULL UNIQUE, summary TEXT NOT NULL,
  content TEXT NOT NULL, sort_order INTEGER NOT NULL, is_active INTEGER NOT NULL, is_published INTEGER NOT NULL,
@@ -237,6 +239,7 @@ const database = {
 const createDiagnostics = [];
 const serviceModule = load('src/libraries/services/learn/service.ts', {
   'server-only': {}, '@/libraries/schema/auth': { User }, '@/libraries/schema/learn': schema,
+  '@/libraries/auth/super-admin': superAdmin, '@/libraries/config/user-roles': roles,
   '@/libraries/data/learn/starter-guides': starters, './input': input, './database-failure': diagnostics,
 }, { console: { error: (...args) => createDiagnostics.push(plain(args)) } });
 const service = serviceModule.learnGuideService(database);
@@ -420,6 +423,11 @@ const statusError = status => error => error instanceof input.LearnError && erro
   changeOwnerState.run('user', 1, 1);
   await checkReader('editor-a', []);
   changeOwnerState.run('super_admin', 1, 0);
+  const setVerification = memory.prepare("UPDATE user SET email_verified=? WHERE id='editor-a'");
+  setVerification.run(null);
+  await checkReader('editor-a', [privateGuide.slug]);
+  await assert.rejects(serviceModule.requireLearnEditor(database, 'editor-a'), { status: 403 });
+  setVerification.run('2026-12-14 00:00:00');
   await checkReader(null, []);
   await service.remove('editor-b', privateUnpublished.id, privateUnpublished.revision);
   privateGuide = await service.update('editor-a', { ...fields(privateGuide), id: privateGuide.id, revision: privateGuide.revision, isPublic: undefined, summary: 'Older editorial client' });

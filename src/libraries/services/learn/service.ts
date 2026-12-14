@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { and, asc, count, desc, eq, exists, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { db as appDatabase } from '@/libraries/db/client';
 import { User } from '@/libraries/schema/auth';
+import { accountRoleFields, activeSuperAdminScope } from '@/libraries/auth/super-admin';
+import { isActiveSuperAdmin } from '@/libraries/config/user-roles';
 import { learnCategories as categories, learnGuideCategoryAssignments as assignments, learnGuides as guides } from '@/libraries/schema/learn';
 import { starterLearnGuides } from '@/libraries/data/learn/starter-guides';
 import { databaseFailure } from './database-failure';
@@ -46,11 +48,11 @@ function missingGuideOwnerColumn(error: unknown): boolean {
 }
 
 export async function requireLearnEditor(client: Pick<typeof appDatabase, 'select'>, actorId: string, lock = false, resource: 'guides' | 'categories' = 'guides') {
-  const query = client.select({ role: User.role, isActive: User.isActive, isDeleted: User.isDeleted })
+  const query = client.select(accountRoleFields)
     .from(User).where(eq(User.id, actorId)).limit(1);
   const [actor] = await (lock ? query.for('share') : query);
-  if (actor?.role !== 'super_admin' || actor.isActive !== true || actor.isDeleted !== false) {
-    throw new LearnError(403, `An active Super Admin account is required to manage Learn ${resource}.`);
+  if (!isActiveSuperAdmin(actor)) {
+    throw new LearnError(403, `An active Super Admin account with a verified email is required to manage Learn ${resource}.`);
   }
 }
 
@@ -89,7 +91,7 @@ export function learnGuideService(database: typeof appDatabase) {
       eq(User.id, viewerId),
       eq(User.isActive, true),
       eq(User.isDeleted, false),
-      or(eq(User.role, 'super_admin'), eq(User.id, owner)),
+      or(activeSuperAdminScope(), eq(User.id, owner)),
     ));
     return or(publicScope(), exists(eligibleUser));
   }

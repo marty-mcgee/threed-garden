@@ -39,6 +39,10 @@ Billing and Plans follow the standalone Harvests header. The Admin layout suppli
 
 Billing uses the shared workspace header and compact row actions at `/admin/billing` and `/admin/billing/plans`. Paid Accounts support page selection. Plans use a sticky sortable table with one Stripe Product per row. Search and sorting apply to the full catalog for the selected environment and status before pagination. Expand a Plan to manage its recurring Prices. Both levels provide labeled icon buttons for eligible actions.
 
+The Super Admin Users list shows read-only **Signup Authentication** and **Email Verification** badges with help at each column heading. See [Manage Users as a Super Admin](../users/ADMIN_GUIDE.md#manage-users-as-a-super-admin) for how the list interprets the saved evidence.
+
+Session roles and server-side Super Admin checks use the current account's active status, deletion status and saved email verification. Users mutations protect the last eligible Super Admin when changing a role or email or deleting an account.
+
 ### Accepted Simulation reference — October 15, 2026
 
 The Developer accepted the v0.26.4 Simulation list, editor and Results workflow as a reference for Admin pages, API routes, CRUD forms and front-end UX, and authorized applying its conventions where they fit. This extends the existing Models/Characters blueprint; it does not replace module-specific contracts or introduce a generic CRUD framework.

@@ -17,6 +17,8 @@ import Credentials from 'next-auth/providers/credentials';
 import { eq, and } from 'drizzle-orm';
 import bcrypt from 'bcryptjs';
 import { withAccountDefaults } from './account-defaults';
+import { effectiveAccountRole } from '@/libraries/config/user-roles';
+import { accountRoleFields } from './super-admin';
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: withAccountDefaults(DrizzleAdapter(db, {
@@ -97,10 +99,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       // JWT cookies outlive account edits. Recheck the DB on every session read,
       // including flags changed by an external SQL editor. Fail closed on missing rows.
       if (typeof token.id !== 'string') return null;
-      const [account] = await db.select({ isDeleted: User.isDeleted, isActive: User.isActive, role: User.role, name: User.name, email: User.email })
+      const [account] = await db.select({ ...accountRoleFields, name: User.name, email: User.email })
         .from(User).where(eq(User.id, token.id)).limit(1);
       if (!account || account.isDeleted !== false) return null;
-      token.role = account.isActive ? account.role : undefined;
+      token.role = effectiveAccountRole(account);
       token.name = account.name;
       token.email = account.email;
       return token;

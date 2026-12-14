@@ -8,7 +8,7 @@ In Model Textures, choose **Duplicate** beside Rename and enter a name. Uploaded
 
 In a standalone Model, Character or Terrain editor, choose **Duplicate saved Model**, **Duplicate saved Character** or **Duplicate saved Terrain**. Give the copy a name, choose **Create copy**, then open its editor in a new tab. Save any edits you want included before duplicating. A Terrain copy begins at revision 1 using its latest saved surface.
 
-Use Admin at `/admin` to manage your Projects and reusable content. Users can sign in at `/auth/sign-in` or register at `/auth/sign-up`. New accounts start with the **User** role, including public signups and accounts created by a Super Admin through **Add User**. An active, non-deleted Super Admin can also manage Users and global Module appearance. That role does not grant ownership of another User's private content.
+Use Admin at `/admin` to manage your Projects and reusable content. Users can sign in at `/auth/sign-in` or register at `/auth/sign-up`. New accounts start with the **User** role, including public signups and accounts created by a Super Admin through **Add User**. Managing Users and global Module appearance requires an active, non-deleted **Super Admin** account with a verified email.
 
 ## Find your workspace
 
@@ -128,14 +128,16 @@ For generated geometry, open **ThreeD > Models > Model Builder**. Adjust the Cot
 
 Open **Users > All Users** at `/admin/users`. Search by name/email or filter by role and **Current Users**, **Deleted Users** or **All Users**.
 
+**Email Verification** shows whether the current email address has a saved verification timestamp. **Signup Authentication** uses that timestamp as evidence of Turnstile because the current verified signup flow requires the challenge before sending a code. A **No** in either column means the corresponding evidence is missing. Earlier Turnstile-only signups and Super Admin-created accounts have no such evidence. An email change clears the timestamp. The app keeps temporary rate-limit and replay counters, and saves no permanent history of signup attempts.
+
 **Add User** becomes available for account creation when registration reopens. You can continue to edit existing accounts during the pause.
 
 1. Choose **Add User** to open `/admin/users/new`.
 2. Enter **Name**, **Email** and **Initial password**. The password needs at least eight characters and at most 72 UTF-8 bytes.
 3. Choose **Create User**. The new User is an Admin of their own content; save first before changing their role. Share the initial credentials securely. No invitation email is sent, and your own session stays signed in.
-4. Use **Edit** to change name, email or role, then **Save Changes**. **Discard** restores saved values. Account activity is read-only. Role changes are audited; the last active Super Admin cannot be demoted.
+4. Use **Edit** to change name, email or role, then **Save Changes**. **Discard** restores saved values. Promotion to **Super Admin** requires an active account with a verified email. Role changes are audited. An edit that would remove the last eligible Super Admin is blocked.
 
-To remove account access, save or discard pending edits, choose **Delete User**, type the saved email exactly, and choose **Confirm Delete User**. This retains the User record and blocks sign-in/session access. You cannot delete yourself, the last active Super Admin, or a User who owns content.
+To remove account access, save or discard pending edits, choose **Delete User**, type the saved email exactly, and choose **Confirm Delete User**. This retains the User record and blocks sign-in/session access. You cannot delete yourself, the last eligible Super Admin, or a User who owns content.
 
 Choose **Deleted Users** in the account filter to inspect retained accounts. Their fields are read-only and their email addresses remain reserved. There is no Restore, invitation or password-reset workflow here. Installation prerequisites belong to the [developer account-management guide](../developers/SUPER_ADMIN_BOOTSTRAP.md#users-crud-and-deletion).
 

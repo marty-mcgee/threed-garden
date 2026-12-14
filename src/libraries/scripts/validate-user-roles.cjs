@@ -37,12 +37,20 @@ assert(tryParseInput(roles.parseAppRole, 'admin').success);
 assert(tryParseInput(roles.parseAppRole, 'super_admin').success);
 for(const role of ['user','Admin','superadmin','super_admin ',null,undefined])assert(!tryParseInput(roles.parseAppRole, role).success);
 assert(tryParseInput(roles.parseAuditedRole, 'user').success);
-for(const role of ['user','admin','super_admin',null,'unknown'])for(const isActive of [true,false,null])assert.equal(roles.isActiveSuperAdmin({role,isActive,isDeleted:false}),role==='super_admin'&&isActive===true);
+for (const role of ['user', 'admin', 'super_admin', null, 'unknown']) {
+  for (const isActive of [true, false, null]) {
+    for (const isDeleted of [true, false]) {
+      for (const emailVerified of [null, new Date()]) {
+        assert.equal(roles.isActiveSuperAdmin({ role, isActive, isDeleted, emailVerified }),
+          role === 'super_admin' && isActive === true && isDeleted === false && emailVerified !== null);
+      }
+    }
+  }
+}
 assert.equal(roles.isActiveSuperAdmin(null),false);
 assert.equal(roles.isActiveSuperAdmin(undefined),false);
 console.log('PASS staged role contract: exact roles, User default for new accounts, historical audit compatibility and active Super Admin predicate.');
 
-assert.equal(roles.isActiveSuperAdmin({role:'super_admin',isActive:true,isDeleted:true}),false);
 assert.equal(inserted.isDeleted,false);
 
 assert.rejects(()=>wrapped.deleteUser('any'),/soft-delete/).catch(error=>{console.error(error);process.exitCode=1;});

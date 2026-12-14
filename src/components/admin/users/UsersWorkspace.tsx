@@ -10,17 +10,28 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ModuleIcon } from '@/components/settings/ModuleAppearanceProvider';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
-import type { AdminUserRecord } from '@/libraries/services/users/contracts';
+import type { AdminUserListRecord, AdminUserRecord } from '@/libraries/services/users/contracts';
 import { registrationEnabled, registrationPausedMessage } from '@/libraries/auth/registration-policy';
 
 const selectStyle='h-7 min-w-0 rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11';
 const actionStyle='h-7 gap-1.5 px-2 text-xs [@media(pointer:coarse)]:min-h-11';
 const roleLabel=(value:string|null)=>value==='super_admin'?'Super Admin':value==='admin'?'Admin':value==='user'?'User':value||'Unassigned';
+
+function VerificationStatus({ verified }: { verified: boolean }) {
+ return (
+  <Badge variant="outline" className={'text-[10px] ' + (verified
+   ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+   : 'text-muted-foreground')}>
+   {verified ? 'Yes' : 'No'}
+  </Badge>
+ );
+}
+
 export function UsersWorkspace({userId,createNew=false}:{userId?:string;createNew?:boolean}) {
  const editing=!!userId||createNew;
  const {data:session,status}=useSession();
  const owner=session?.user?.id;
- const [storedRecords,setRecords]=useState<AdminUserRecord[]>([]);
+ const [storedRecords,setRecords]=useState<AdminUserListRecord[]>([]);
  const [storedRecord,setRecord]=useState<AdminUserRecord|null>(null);
  const [loadedKey,setLoadedKey]=useState('');
  const viewKey=String(owner)+':'+(createNew?'new':userId??'list');
@@ -84,7 +95,7 @@ export function UsersWorkspace({userId,createNew=false}:{userId?:string;createNe
    setPassword('');
    if(createNew){leaving.current=true;window.location.assign('/admin/users/'+encodeURIComponent(value.id));return;}
    setRecord(value);setRole(value.role);setName(value.name??'');setEmail(value.email);setMessage('User saved.');
-   if(value.id===currentOwner&&value.role!=='super_admin'){leaving.current=true;window.location.assign('/admin');}
+   if(value.id===currentOwner&&(value.role!=='super_admin'||value.email!==record?.email)){leaving.current=true;window.location.assign('/admin');}
   }catch(reason){if(generation===sequence.current&&identity.current===currentOwner)setError(reason instanceof Error?reason.message:'User could not be saved.');}
   finally{mutation.current=false;if(generation===sequence.current&&identity.current===currentOwner)setSaving(false);}
  }
@@ -127,7 +138,7 @@ export function UsersWorkspace({userId,createNew=false}:{userId?:string;createNe
 
      </section>
      <section className="admin-editor-panel space-y-3 rounded-md border border-border/60 bg-muted/10 p-3 text-xs">
-      <h2 className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck aria-hidden="true" className="h-4 w-4 text-violet-500" />Role and access<ModelFieldHelp label="Role and access">An active Super Admin can manage global settings and User roles. The last active Super Admin cannot be demoted. Deleted accounts cannot sign in. Account activity is read-only here.</ModelFieldHelp></h2>
+      <h2 className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck aria-hidden="true" className="h-4 w-4 text-violet-500" />Role and access<ModelFieldHelp label="Role and access">Super Admin access requires an active account and a verified email. Changing the email clears verification. Changes that would remove the last eligible Super Admin are blocked. Deleted accounts cannot sign in.</ModelFieldHelp></h2>
       {createNew?<p>New accounts start with the User role. Save the account to change its role.</p>:<label className="flex flex-col gap-1.5">Role<select className={selectStyle+' w-full'} value={role} disabled={saving||record?.isDeleted} onChange={event=>setRole(event.target.value)}>
        {role!=='admin'&&role!=='super_admin'&&<option value={role} disabled>{roleLabel(role)}</option>}
        <option value="admin">Admin</option><option value="super_admin">Super Admin</option>
@@ -149,12 +160,34 @@ export function UsersWorkspace({userId,createNew=false}:{userId?:string;createNe
    </div>
   </>):<>
    <div className="min-h-0 flex-1 overflow-auto rounded-md border border-border/60" aria-busy={loading}>
-    <Table className="text-xs"><TableHeader className="bg-muted/20"><TableRow>{['Name','Email','Role','Account','Actions'].map(title=><TableHead key={title} className="h-8 px-3 text-xs last:text-right">{title}</TableHead>)}</TableRow></TableHeader>
+    <Table className="text-xs">
+     <TableHeader className="bg-muted/20">
+      <TableRow>
+       {['Name', 'Email', 'Role', 'Account'].map(title => (
+        <TableHead key={title} className="h-8 px-3 text-xs">{title}</TableHead>
+       ))}
+       <TableHead className="h-8 px-3 text-xs">
+        <span className="inline-flex items-center">
+         Signup Authentication
+         <ModelFieldHelp label="Signup Authentication">Yes means the saved email verification provides evidence that signup passed Turnstile. No means there is no saved evidence of the signup check.</ModelFieldHelp>
+        </span>
+       </TableHead>
+       <TableHead className="h-8 px-3 text-xs">
+        <span className="inline-flex items-center">
+         Email Verification
+         <ModelFieldHelp label="Email Verification">Yes means the current email address has a saved verification timestamp. Changing the email address clears that timestamp.</ModelFieldHelp>
+        </span>
+       </TableHead>
+       <TableHead className="h-8 px-3 text-right text-xs">Actions</TableHead>
+      </TableRow>
+     </TableHeader>
      <TableBody>{records.map(user=><TableRow key={user.id}>
       <TableCell className="px-3 py-2"><Link className="inline-flex items-center gap-2 font-medium hover:underline" href={'/admin/users/'+encodeURIComponent(user.id)}><ModuleIcon moduleKey="users" className="h-3.5 w-3.5 shrink-0" />{user.name||'Unnamed User'}</Link></TableCell>
       <TableCell className="px-3 py-2 text-muted-foreground">{user.email}</TableCell>
       <TableCell className="px-3 py-2"><Badge variant="outline" className={'text-[10px] '+(user.role==='super_admin'?'border-violet-500/25 bg-violet-500/10 text-violet-700 dark:text-violet-300':'')}>{roleLabel(user.role)}</Badge></TableCell>
       <TableCell className="px-3 py-2"><Badge variant="outline" className={'text-[10px] '+(user.isActive===true?'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300':'text-muted-foreground')}>{user.isDeleted?'Deleted':user.isActive===true?'Active':'Inactive'}</Badge></TableCell>
+      <TableCell className="px-3 py-2"><VerificationStatus verified={user.signupAuthenticated} /></TableCell>
+      <TableCell className="px-3 py-2"><VerificationStatus verified={user.emailVerified} /></TableCell>
       <TableCell className="px-3 py-2 text-right"><Button asChild variant="ghost" className={actionStyle}><Link aria-label={'Edit User '+(user.name||user.email)} href={'/admin/users/'+encodeURIComponent(user.id)}><Pencil aria-hidden="true" className="h-3 w-3" />{user.isDeleted?'View':'Edit'}</Link></Button></TableCell>
      </TableRow>)}</TableBody>
     </Table>

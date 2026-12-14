@@ -32,16 +32,17 @@ async function verify(pg) {
     );
     CREATE TABLE "user" (
       id text PRIMARY KEY, name text, email text NOT NULL, role text NOT NULL,
-      is_active boolean DEFAULT true, is_deleted boolean DEFAULT false, updated_at timestamptz
+      is_active boolean DEFAULT true, is_deleted boolean DEFAULT false, updated_at timestamptz, email_verified timestamp
     );
     INSERT INTO "user"(id,name,email,role) VALUES
       ('root','Root','root@example.test','super_admin'),
       ('admin','Admin','admin@example.test','admin'),
       ('a','Alice','a@example.test','user'),('b','Zed','b@example.test','user'),
       ('c','Percent %','c@example.test','user');
-    INSERT INTO "user" VALUES
+    INSERT INTO "user"(id,name,email,role,is_active,is_deleted,updated_at) VALUES
       ('disabled',null,'off@example.test','super_admin',false,false,null),
       ('deleted',null,'deleted@example.test','super_admin',true,true,null);
+    UPDATE "user" SET email_verified = CURRENT_TIMESTAMP WHERE id IN ('root','disabled','deleted');
   `);
   await pg.exec(fs.readFileSync('docs/developers/sql/billing.sql', 'utf8'));
   const upgrade = fs.readFileSync('docs/developers/sql/billing-unique-owner.sql', 'utf8');
@@ -76,6 +77,7 @@ async function verify(pg) {
     './content': {},
     './stripe-config': config,
   };
+  mocks['@/libraries/auth/super-admin'] = load('src/libraries/auth/super-admin.ts', mocks);
   const users = load('src/libraries/services/users/admin.ts', mocks);
   mocks['@/libraries/services/users/admin'] = users;
   const mode = load('src/libraries/services/billing/stripe-mode.ts', mocks);
@@ -121,6 +123,11 @@ async function verify(pg) {
     await call('DELETE', 403, {});
   }
   viewer = 'root';
+  await pg.exec('UPDATE "user" SET email_verified = NULL WHERE id = \'root\'');
+  await call('GET', 403);
+  await call('POST', 403, { userId: 'a' });
+  await setMode(true, 403);
+  await pg.exec('UPDATE "user" SET email_verified = CURRENT_TIMESTAMP WHERE id = \'root\'');
   await setMode(true, 403, 'http://other.test');
   await setMode('true', 400);
   await setMode(true, 409);

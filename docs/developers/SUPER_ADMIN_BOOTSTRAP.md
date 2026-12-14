@@ -1,19 +1,22 @@
 # First Super Admin bootstrap
 
-The existing Users Module distinguishes Admin (owned content through user_id) from Super Admin (installation-wide settings and User roles). The Users Module requires a current active, non-deleted super_admin account. JWT role values do not grant access. Other content authorization remains unchanged; Super Admin does not implicitly bypass private-content ownership.
+The Users Module requires the current PostgreSQL account to have the `super_admin` role, `is_active = true`, `is_deleted = false`, and a saved `email_verified` timestamp. The App checks these values when it refreshes a session and again for protected database operations.
 
 Developer confirmed the audit SQL and first-Super-Admin bootstrap succeeded on October 27, 2026. Do not rerun bootstrap on that initialized database. The instructions below apply to another installation or database. Browser permission checks remain separate.
 
 ## Manual activation order
 
 1. For a new database, run the [fresh Drizzle bootstrap](LOCAL_DEVELOPMENT.md#fresh-developer-database). It creates the Users and role audit tables. On an older installation, check the [audit upgrade](sql/user-role-audit-super-admin.sql) and [User soft-delete upgrade](sql/user-soft-delete.sql) against the existing schema before promoting anyone.
-2. Start the App against the intended database and create your User through the sign-up form.
-3. Identify your existing active account by its immutable User ID. If needed, run a manual read-only query in your database console: SELECT id, email, role, is_active, is_deleted FROM public."user" WHERE email = 'YOUR_ACCOUNT_EMAIL';. Confirm exactly the intended account. The command never creates an account or chooses the first registrant.
+2. Start the App against the intended database with signup email verification enabled. Create your User through the sign-up form and complete the emailed code.
+3. Identify the verified account by its immutable User ID. A read-only query can confirm the intended row and its eligibility.
 4. From the repository root, run the eligibility check below. It connects to the configured database but makes no writes.
 5. After confirming the database target and schema prerequisites, run with --apply. This is a live database write performed by the installing developer.
 6. Reload App Settings and Admin > Users. Confirm Super Admin controls work and ordinary Admin accounts cannot access User records.
 
 Read-only eligibility check:
+
+    SELECT id, email, role, is_active, is_deleted, email_verified
+    FROM public."user" WHERE email = 'YOUR_ACCOUNT_EMAIL';
 
     node src/libraries/scripts/bootstrap-super-admin.cjs --user-id "YOUR_EXISTING_USER_ID"
 
@@ -25,11 +28,13 @@ The command reads DATABASE_URL from the existing environment or local Next.js de
 
 ## Safeguards and audit meaning
 
-The command permits only an existing active, non-deleted account whose role is user or admin. Any existing Super Admin, including inactive ones, closes bootstrap. A shared transaction advisory lock serializes bootstrap with current App role writes. Promotion and audit insert commit together; a missing audit table or incompatible constraint rolls back the promotion. Repeated/concurrent bootstrap cannot appoint another Super Admin through this command.
+The command permits only an existing active, non-deleted account with a verified email and the User or Admin role. Any existing Super Admin closes bootstrap. A shared transaction lock serializes bootstrap with App role writes. Promotion and audit insert commit together.
 
 For this developer-operated bootstrap, actor_user_id and target_user_id both identify the promoted account: the installing developer attests to that identity. This is not a claim of a browser-authenticated action. Later App role changes record the authenticated Super Admin as actor. Database operators retain database-level authority outside App guards.
 
-Once initialized, an active Super Admin can appoint another through Admin > Users. Demotion of the last active Super Admin is rejected. A hard maximum of two is not yet enforced because that policy remains undecided. The Users Module now supports confirmed soft deletion with self-deletion, content-ownership and last-active-Super-Admin guards. Account activity remains read-only. Deleted identities cannot be bootstrapped; any existing Super Admin, even deleted, keeps first-account bootstrap closed.
+Once initialized, an eligible Super Admin can promote another active User with a verified email in **Admin → Users**. Role changes, email changes and soft deletion cannot remove the last eligible Super Admin.
+
+Before deploying to an existing installation, confirm an active Super Admin shows **Email Verification** as **Yes**. If none does, use the currently deployed Admin editor to promote an account that completed signup email verification. The signup form verifies new accounts. Existing accounts retain their saved verification state.
 
 ## Ordinary Admin follow-up
 

@@ -17,17 +17,19 @@ function load(file, modules, globals = {}) {
 
 const contract=load('src/libraries/config/meta-tags.ts',{});
 const authSchema=load('src/libraries/schema/auth/index.ts',{});
+const superAdmin=load('src/libraries/auth/super-admin.ts',{'server-only':{},'@/libraries/schema/auth':authSchema});
+const roles=load('src/libraries/config/user-roles.ts',{});
 const schema=load('src/libraries/schema/settings/index.ts',{'../auth':authSchema});
 const {settings,settingsAuditLogs:audits}=schema;
 const {User}=authSchema;
 const dialect=new pg.PgDialect();
-let data={row:null,audits:[]},actor={role:'super_admin',active:true,deleted:false},failAudit=false,session=null,queue=Promise.resolve(),locks=0;
+let data={row:null,audits:[]},actor={role:'super_admin',isActive:true,isDeleted:false,emailVerified:new Date()},failAudit=false,session=null,queue=Promise.resolve(),locks=0;
 const clone=v=>JSON.parse(JSON.stringify(v));
 function select(){let table,condition;const chain={from(t){table=t;return chain;},where(c){condition=c;return chain;},for(kind){assert(['share','update'].includes(kind));locks++;return chain;},then(resolve,reject){return Promise.resolve().then(()=>{const query=dialect.sqlToQuery(condition);if(table===User){assert.equal(query.params[0],'admin-id');return actor?[actor]:[];}assert.equal(table,settings);assert.equal(query.params[0],'app.meta-tags.v1');return data.row?[data.row]:[];}).then(resolve,reject);}};return chain;}
 function insert(table){let value;const chain={values(v){value=clone(v);return chain;},onConflictDoNothing(){return chain;},then(resolve,reject){return Promise.resolve().then(()=>{if(table===settings){data.row??={id:1,...value};}else{assert.equal(table,audits);if(failAudit)throw Error('private diagnostic');data.audits.push(value);}}).then(resolve,reject);}};return chain;}
 function update(table){assert.equal(table,settings);return {set(value){return {async where(condition){assert.equal(dialect.sqlToQuery(condition).params[0],1);Object.assign(data.row,clone(value));}};}};}
 const db={select,transaction(fn){const run=queue.then(async()=>{const before=clone(data);try{return await fn({select,insert,update});}catch(e){data=before;throw e;}});queue=run.catch(()=>{});return run;}};
-const service=load('src/libraries/services/settings/meta-tags.ts',{'server-only':{},'@/libraries/db/client':{db},'@/libraries/schema/auth':authSchema,'@/libraries/schema/settings':schema,'@/libraries/config/meta-tags':contract});
+const service=load('src/libraries/services/settings/meta-tags.ts',{'server-only':{},'@/libraries/db/client':{db},'@/libraries/schema/auth':authSchema,'@/libraries/schema/settings':schema,'@/libraries/config/meta-tags':contract,'@/libraries/auth/super-admin':superAdmin,'@/libraries/config/user-roles':roles});
 const route=load('src/app/api/settings/meta-tags/route.ts',{'@/libraries/auth':{auth:async()=>session},'@/libraries/config/meta-tags':contract,'@/libraries/services/settings/meta-tags':service});
 const request=(body,origin='https://example.test')=>new Request('https://example.test/api/settings/meta-tags',{method:'PUT',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify(body)});
 (async()=>{
@@ -65,7 +67,10 @@ const request=(body,origin='https://example.test')=>new Request('https://example
  for(const bad of [null,{...initial,unknown:1},{...initial,revision:'bad'},{...input,tags:[{name:'http-equiv',content:'refresh'}]},{...input,tags:[{name:'og:image',content:'javascript:alert(1)'}]},{...input,tags:[{name:'robots',content:'bad'}]},{...input,tags:[input.tags[0],input.tags[0]]}])assert(!tryParseInput(contract.parseMetaTags,bad).success);
  assert.equal((await route.GET()).status,401);assert.equal((await route.PUT(request(input))).status,401);
  session={user:{id:'admin-id'}};actor.role='user';assert.equal((await route.GET()).status,403);assert.equal((await route.PUT(request(input))).status,403);assert.equal(data.row,null);
- actor.role='super_admin';actor.deleted=true;assert.equal((await route.PUT(request(input))).status,403);actor.deleted=false;
+ actor.role='super_admin';actor.isDeleted=true;assert.equal((await route.PUT(request(input))).status,403);actor.isDeleted=false;
+ const verifiedAt=actor.emailVerified;actor.emailVerified=null;
+ assert.equal((await route.PUT(request(input))).status,403);
+ actor.emailVerified=verifiedAt;
  assert.equal((await route.PUT(request(input,'https://wrong.test'))).status,403);
  assert.equal((await route.PUT(request({...input,tags:[{name:'viewport',content:'bad'}]}))).status,400);
  assert.equal((await route.PUT(request({...input,extra:'x'.repeat(33000)}))).status,413);

@@ -82,3 +82,8 @@ export interface AdminUserRecord {
   isDeleted: boolean;
   revision: string;
 }
+
+export interface AdminUserListRecord extends AdminUserRecord {
+  signupAuthenticated: boolean;
+  emailVerified: boolean;
+}
