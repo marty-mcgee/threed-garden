@@ -1,6 +1,6 @@
 # ThreeD Garden release history
 
-The [v0.43.12 candidate](v0.43.12.md) requires a verified email for Super Admin access. GitHub verified [v0.43.11](v0.43.11.md#production-status) in Production. Marty confirmed two Production test signups with Turnstile on [v0.43.10](v0.43.10.md#production-status).
+GitHub verified [v0.43.12](v0.43.12.md#production-status) in Production. This patch requires a verified email for Super Admin access. The [v0.43.11 release record](v0.43.11.md#production-status) tracks the earlier rollout of signup email codes.
 
 Version-specific scope, checks, acceptance and production confirmations live in the corresponding release file. Preparation is not deployment; follow the evidence recorded in each file. [Current version/status](../../CONTEXT.md) is maintained separately from this index.
 
@@ -8,7 +8,7 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 ## Release records
 
-- [v0.43.12 - ThreeD Super Admin Email Verification](v0.43.12.md)
+- [v0.43.12 - ThreeD Email Verification and Account Access](v0.43.12.md)
 
 - [v0.43.11 - ThreeD Signup Email Verification](v0.43.11.md)
 

@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-[v0.43.12 candidate](docs/releases/v0.43.12.md) requires an active, non-deleted account with a verified email for Super Admin access and protects the last eligible Super Admin across account edits. The Users list shows signup and email verification indicators. Marty confirmed the verified Super Admin rollout prerequisite. The isolated release gates passed. Production deployment and post-deployment verification are pending.
+GitHub verified [v0.43.12 in Production](docs/releases/v0.43.12.md#production-status) at `a98b422c` on December 14, 2026. The patch requires a verified email for Super Admin access, protects the last eligible Super Admin, and shows signup and email verification in the Users list. Marty confirmed the rollout prerequisite. Signed-in production acceptance is pending.
 
 GitHub verified [v0.43.11](docs/releases/v0.43.11.md) in Production at `f8960b8e` on December 14, 2026. Marty confirmed production configuration and one successful local signup using a delivered Resend code. A production verification signup is pending.
 
