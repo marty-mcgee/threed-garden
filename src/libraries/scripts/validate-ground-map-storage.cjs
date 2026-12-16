@@ -102,6 +102,7 @@ function load(file) {
 }
 libraries[storageModule] = load('src/libraries/services/threed/ground-maps/project-ground-map-storage.ts');
 const ground = load('src/app/api/threed/ground-maps/route.ts');
+libraries['@/libraries/services/threed/project-weather-core'] = load('src/libraries/services/threed/project-weather-core.ts');
 const projects = load('src/app/api/project/route.ts');
 const upload = {
   formData: () => new Map([

@@ -11,10 +11,10 @@ import { ProjectMeasurementUnits } from '@/components/project/ProjectMeasurement
 import { ProjectMetaTagsFields } from './ProjectMetaTagsFields';
 import { readProjectMetaTags } from '@/libraries/config/meta-tags';
 import { projectConfigurationStamp, type ProjectConfigurationChanges, type ProjectConfigurationRequest } from '@/libraries/services/project/configuration';
-import { defaultProjectSetup, readProjectSetup, readThreeDProjectViewStateFromConfig, type ProjectViewMode, type ProjectCameraMode } from '@/libraries/services/threed/markers/project-view-state-core';
+import { defaultProjectSetup, readProjectSetup, readThreeDProjectViewStateFromConfig, resolveProjectSimulationVisibility, type ProjectViewMode, type ProjectCameraMode } from '@/libraries/services/threed/markers/project-view-state-core';
 import { THREE_D_ENVIRONMENT_PRESETS } from '@/libraries/services/threed/environment-presets';
 
-function settings(config: unknown, creating = false) {
+function settings(config: unknown) {
   const savedSetup = readProjectSetup(config);
   const setup = savedSetup ?? defaultProjectSetup();
   const view = readThreeDProjectViewStateFromConfig(config), scene = view?.threeD ?? setup.threeD;
@@ -23,7 +23,9 @@ function settings(config: unknown, creating = false) {
     measurementUnits: projectConfigurationStamp(config).measurementUnits,
     viewMode: view?.viewMode ?? setup.viewMode, cameraMode: view?.cameraMode ?? setup.cameraMode,
     environment: scene?.environment ?? 'default-daylight', autoRotate: scene?.autoRotate ?? false,
-    showGrid: scene?.showGrid ?? false, showGizmo: scene?.showGizmo ?? false, showSimulations: (view?.threeD ?? savedSetup?.threeD)?.showSimulations ?? !creating, designTransparency: scene?.designTransparency ?? false,
+    showGrid: scene?.showGrid ?? false, showGizmo: scene?.showGizmo ?? false,
+    showSimulations: resolveProjectSimulationVisibility(view?.threeD, savedSetup?.threeD),
+    designTransparency: scene?.designTransparency ?? false,
     azimuth: String(scene?.sunlight?.azimuth ?? 0), elevation: String(scene?.sunlight?.elevation ?? 45),
     groundEnabled: scene?.ground?.enabled ?? false, groundSize: String(scene?.ground?.size ?? 200), groundHeight: String(scene?.ground?.height ?? -.1),
     activeLayers: scene?.activeLayers ?? [],
@@ -56,7 +58,7 @@ export function ProjectConfigurations({ project, disabled, onSaved, details, det
   // Keyed by Project in the parent; unrelated identity/module refreshes retain this draft.
   const creating = project.id === null;
   const [baseline, setBaseline] = useState(project.config);
-  const [draft, setDraft] = useState(() => settings(project.config, creating));
+  const [draft, setDraft] = useState(() => settings(project.config));
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
   const controller = useRef<AbortController | null>(null);
   const saving = useRef(false);
@@ -64,7 +66,7 @@ export function ProjectConfigurations({ project, disabled, onSaved, details, det
   const view = readThreeDProjectViewStateFromConfig(baseline), scene = view?.threeD;
   const invalidWorkspace = !view && Boolean((baseline as { threeDViewState?: unknown } | null)?.threeDViewState);
   const sceneUnavailable = invalidWorkspace || Boolean(view && !scene);
-  const patch = changes(settings(baseline, creating), draft), dirty = Object.keys(patch).length > 0;
+  const patch = changes(settings(baseline), draft), dirty = Object.keys(patch).length > 0;
   const projectDirty = dirty || detailsDirty;
   useEffect(() => {
     if (!projectDirty && !busy) return;
@@ -147,7 +149,7 @@ export function ProjectConfigurations({ project, disabled, onSaved, details, det
   <div className="min-w-0 space-y-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-5 xl:col-span-2">
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <p role="status" aria-live="polite" className="text-sm text-muted-foreground">{projectDirty ? 'Unsaved Project changes' : message || (creating ? 'Enter Project details to create your Project.' : 'Project unchanged')}</p>
-      <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy||disabled||!projectDirty} className="bg-emerald-600 text-white hover:bg-emerald-700">{busy?<Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />:<Save aria-hidden="true" className="mr-2 h-4 w-4" />}{creating ? 'Create Project' : 'Save Changes'}</Button><Button type="button" variant="outline" disabled={busy||disabled||!projectDirty} onClick={()=>{setDraft(settings(baseline, creating));onReset();setError('');setMessage('');}}><RotateCcw aria-hidden="true" className="mr-2 h-4 w-4" />Reset Changes</Button>{!creating && <><Button type="button" variant="outline" disabled={busy||disabled} onClick={()=>void reload()}>Reload Configuration</Button><Button variant="outline" asChild><Link href={`/dashboard/scene?projectId=${project.id}`}><Box aria-hidden="true" className="mr-2 h-4 w-4" />Open Project Scene</Link></Button></>}</div>
+      <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy||disabled||!projectDirty} className="bg-emerald-600 text-white hover:bg-emerald-700">{busy?<Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />:<Save aria-hidden="true" className="mr-2 h-4 w-4" />}{creating ? 'Create Project' : 'Save Changes'}</Button><Button type="button" variant="outline" disabled={busy||disabled||!projectDirty} onClick={()=>{setDraft(settings(baseline));onReset();setError('');setMessage('');}}><RotateCcw aria-hidden="true" className="mr-2 h-4 w-4" />Reset Changes</Button>{!creating && <><Button type="button" variant="outline" disabled={busy||disabled} onClick={()=>void reload()}>Reload Configuration</Button><Button variant="outline" asChild><Link href={`/dashboard/scene?projectId=${project.id}`}><Box aria-hidden="true" className="mr-2 h-4 w-4" />Open Project Scene</Link></Button></>}</div>
   </div>
   </form>;
 }

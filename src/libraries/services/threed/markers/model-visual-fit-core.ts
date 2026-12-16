@@ -36,6 +36,29 @@ export function calculateThreeDModelInstanceScale(
 }
 
 /**
+ * Placement calibration for the original farm environment FBX. The public
+ * Farm Project uses an effective scale of 0.02 for this file. Match the
+ * primary file rather than the editable Model name or a database ID so a
+ * Library copy retains the same default.
+ */
+export function calibratedThreeDModelPlacementMultiplier(model: {
+  modelType?: unknown;
+  filePath?: unknown;
+  fileSize?: unknown;
+  scale?: unknown;
+} | null | undefined): number | null {
+  if (model?.modelType !== 'fbx' || model.fileSize !== 15_644_096 || typeof model.filePath !== 'string') return null;
+  const fileName = model.filePath.split(/[?#]/, 1)[0].split('/').at(-1);
+  if (fileName !== 'Polygon_Farm_Demo_FBX.fbx') return null;
+
+  const multiplier = 0.02 / calculateThreeDModelInstanceScale(
+    typeof model.scale === 'number' || typeof model.scale === 'string' ? model.scale : 1,
+    1,
+  );
+  return multiplier >= 0.0001 && multiplier <= 10_000 ? multiplier : null;
+}
+
+/**
  * Returns one uniform multiplier so a model keeps its aspect ratio. Stored
  * model scale remains unchanged when the transformed model already occupies a
  * useful portion of the marker envelope.

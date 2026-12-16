@@ -2,7 +2,7 @@ import { parseTextureListQuery } from '@/libraries/services/threed/models/textur
 import { NextRequest, NextResponse } from 'next/server';
 import { and, asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { del, put } from '@vercel/blob';
-import { createThreeDBlobPath } from '@/libraries/services/threed/models/model-blob-paths';
+import { createThreeDBlobPath, isOwnedTextureBlob } from '@/libraries/services/threed/models/model-blob-paths';
 import { auth } from '@/libraries/auth';
 import { db } from '@/libraries/db/client';
 import { ensureTableSequence } from '@/libraries/db/sequence';
@@ -162,6 +162,10 @@ export async function DELETE(request: NextRequest) {
     return { status: 200, filePath: texture.filePath };
   });
   if (result.error || !result.filePath) return NextResponse.json({ success: false, error: result.error }, { status: result.status });
-  await del(result.filePath).catch(() => undefined);
+  if (isOwnedTextureBlob(result.filePath, userId)) {
+    const [shared] = await db.select({ id: threedModelTextures.id }).from(threedModelTextures)
+      .where(eq(threedModelTextures.filePath, result.filePath)).limit(1);
+    if (!shared) await del(result.filePath).catch(() => undefined);
+  }
   return NextResponse.json({ success: true });
 }

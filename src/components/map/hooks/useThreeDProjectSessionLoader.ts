@@ -14,7 +14,7 @@ export type ThreeDProjectSessionLoadOutcome =
   | { status: 'network-error'; error: unknown }
   | { status: 'cancelled' };
 
-export function useThreeDProjectSessionLoader() {
+export function useThreeDProjectSessionLoader(supportSessionId?: string) {
   const loadSequenceRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState(true);
@@ -41,7 +41,7 @@ export function useThreeDProjectSessionLoader() {
       let outcome: ThreeDProjectSessionLoadOutcome = { status: 'default' };
       if (projectId) {
         try {
-          const result = await fetchThreeDProjectSession(projectId, abortController.signal);
+          const result = await fetchThreeDProjectSession(projectId, abortController.signal, supportSessionId);
           outcome = result.success
             ? { status: 'loaded', session: result.session }
             : { status: 'api-error', error: result.error };
@@ -60,7 +60,7 @@ export function useThreeDProjectSessionLoader() {
         setLoading(false);
       }
     }
-  }, []);
+  }, [supportSessionId]);
 
   useEffect(() => () => {
     loadSequenceRef.current += 1;

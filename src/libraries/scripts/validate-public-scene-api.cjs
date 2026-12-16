@@ -153,6 +153,17 @@ async function run(extra = '') { return api.GET({ url: `http://localhost/api/map
   records.threedAnimations[0].userId = 'stranger';
   assert.equal((await run()).body.data.characters[0].sceneAnimationMapping.animations.length, 0, 'Animation source owner must match assignment owner');
   console.log('PASS: public Character animation hydration — assigned-only sources, inheritance, owner filtering and current snapshot mapping');
+  records.threedModels[0] = { ...records.threedModels[0], userId: 'library', isPublic: true, isLibraryItem: true };
+  records.threedModelAnimationAssignments = [{ modelId: 7, userId: 'library', actionKey: 'kick', mode: 'assigned', animationId: 31 }];
+  records.threedAnimations[0].userId = 'library';
+  records.threedAnimationActionSlots = [{ userId: 'library', actionKey: 'kick', name: 'Kick - Right Foot', isActive: true }];
+  for (viewer of ['owner', undefined]) {
+    const inherited = (await run()).body.data.characters[0].sceneAnimationMapping;
+    assert.equal(inherited.inherited[0].actionKey, 'kick');
+    assert.equal(inherited.slots[0].name, 'Kick - Right Foot');
+    assert.equal(inherited.slots[0].userId, undefined);
+    assert.equal(inherited.animations[0].id, 31);
+  }
   viewer = undefined; fixture(); records.threedModels[0].userId = 'stranger';
   assert.equal((await run()).body.data.models.length, 0, 'Private cross-owner Model denied');
   fixture(); records.projectAssets[0].isActive = false;

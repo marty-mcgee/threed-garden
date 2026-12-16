@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import Link from 'next/link';
 import { registrationEnabled, registrationPausedMessage } from '@/libraries/auth/registration-policy';
-import { SignupTurnstile } from '@/components/auth/SignupTurnstile';
+import { SignUpTurnstile } from '@/components/auth/SignupTurnstile';
 
 export default function SignUpForm({
   siteKey,
@@ -92,15 +92,15 @@ export default function SignUpForm({
       });
 
       if (!result || result.error || !result.ok) {
-        setError('Your account was created. Please use Sign in below to continue.');
+        setError('Your account was created. Use Sign In below to continue to the Dashboard.');
         setLoading(false);
         return;
       }
 
-      router.push('/admin');
+      router.replace('/dashboard');
       router.refresh();
     } catch {
-      setError(accountCreated ? 'Your account was created. Please use Sign In below to continue.' : 'Signup could not be completed. Please try again.');
+      setError(accountCreated ? 'Your account was created. Use Sign In below to continue to the Dashboard.' : 'Signup could not be completed. Please try again.');
     } finally {
       submitting.current = false;
       if (needsChallenge && !accountCreated) {
@@ -146,7 +146,7 @@ export default function SignUpForm({
           <form onSubmit={handleSubmit} className="space-y-4" aria-busy={loading}>
             {codeRequested && (
               <p role="status" className="text-sm text-muted-foreground">
-                Check your email for a verification code. If you already have an account, use Sign In.
+                If this address is eligible for a new account, you’ll receive a verification code. If no code arrives, check your spam folder or try another email address.
               </p>
             )}
             {!requestingCode && <div className="space-y-2">
@@ -229,7 +229,7 @@ export default function SignUpForm({
                 </div>
               </>
             )}
-            {siteKey && needsChallenge && !created && <SignupTurnstile key={challengeAttempt} siteKey={siteKey} onToken={setChallengeToken} />}
+            {siteKey && needsChallenge && !created && <SignUpTurnstile key={challengeAttempt} siteKey={siteKey} onToken={setChallengeToken} />}
             <Button type="submit" className="h-12 w-full rounded-lg bg-emerald-700 font-medium text-white hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700" disabled={loading || created || needsChallenge && !challengeToken}>
               {requestingCode
                 ? loading ? 'Sending Code…' : 'Send Verification Code'
@@ -254,8 +254,8 @@ export default function SignUpForm({
             )}
           </form>
           <div className="mt-4 text-center text-sm text-muted-foreground">
-            Already have an account?{' '}
-            <Link href="/auth/sign-in" className="text-primary hover:underline">
+            {!created && <>Already have an account?{' '}</>}
+            <Link href="/auth/sign-in?from=dashboard" className="text-primary hover:underline">
               Sign In
             </Link>
           </div>

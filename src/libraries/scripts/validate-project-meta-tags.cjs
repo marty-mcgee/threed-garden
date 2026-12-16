@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const ts = require('typescript');
 const pg = require('drizzle-orm/pg-core');
 const cache = new Map();
-const jsx = (type, props) => ({ type, props });
+const jsx = (type, props, key) => ({ type, props, key });
 function load(file, overrides = {}) {
   file = path.resolve(file);
   if (!Object.keys(overrides).length && cache.has(file)) return cache.get(file);
@@ -84,11 +84,24 @@ const text = value => Array.isArray(value) ? value.map(text).join('') : typeof v
   for (const id of [undefined, ['17'], '0', '-1', '17bad', '9999999999999999999']) assert.deepEqual(clone(await service.readProjectHtmlMetadata(id)), {});
   assert.equal(queries, before);
   row.isActive = true;
-  const route = load('src/app/dashboard/scene/page.tsx', { 'react/jsx-runtime': { jsx, jsxs: jsx }, './SceneWorkspace': { default: 'workspace' }, '@/libraries/auth': { auth: async () => null }, '@/libraries/services/project/meta-tags': service });
+  const route = load('src/app/dashboard/scene/page.tsx', {
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    './SceneWorkspace': { default: 'workspace' },
+    '@/libraries/auth': { auth: async () => null },
+    '@/libraries/services/project/meta-tags': service,
+    '@/components/project/ProjectSupportExpiry': { ProjectSupportExpiry: 'support-expiry' },
+    '@/libraries/services/project/support-view': {},
+  });
   assert.equal((await route.generateMetadata({ searchParams: Promise.resolve({ projectId: '17' }) }, Promise.resolve(parent))).description, 'Project garden');
   row.isPublic = false;
   assert.deepEqual(clone(await route.generateMetadata({ searchParams: Promise.resolve({ projectId: '17' }) }, Promise.resolve(parent))), {});
-  assert.equal(route.default().type, 'workspace'); assert.equal(route.default().props.key, undefined);
+  const scene = await route.default({ searchParams: Promise.resolve({ projectId: '17' }) });
+  assert.equal(scene.type, 'workspace');
+  assert.equal(scene.key, 'regular-scene');
+  assert.deepEqual(clone(await route.generateMetadata({ searchParams: Promise.resolve({ projectId: '17', support: 'fixture' }) }, Promise.resolve(parent))), {
+    robots: { index: false, follow: false },
+    referrer: 'no-referrer',
+  });
   let draft = tags;
   const form = load('src/components/admin/projects/ProjectMetaTagsFields.tsx', { 'lucide-react': { FileCode2: 'icon' }, '@/components/ui/card': { Card: 'card', CardHeader: 'header', CardContent: 'content' }, '@/components/admin/threed/models/ModelFieldHelp': { ModelFieldHelp: 'help' }, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@/components/ui/button': { Button: 'button' } });
   const render = () => nodes(form.ProjectMetaTagsFields({ value: draft, onChange: value => { draft = value; }, disabled: false }));

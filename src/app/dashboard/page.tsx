@@ -26,7 +26,15 @@ export default function DashboardHomePage() {
   const router = useRouter();
   const { status } = useSession();
   const [creating, setCreating] = useState(false);
-  const createProject = () => { if (status === 'loading') return; if (status !== 'authenticated') { router.push('/auth/sign-in'); return; } setCreating(true); };
+  const createProject = () => {
+    if (status === 'loading') return;
+    if (status !== 'authenticated') {
+      router.push('/auth/sign-in?from=dashboard');
+      return;
+    }
+    setCreating(true);
+  };
+  const signedIn = status === 'authenticated';
   const createDialog = <ProjectTemplateDialog open={creating} onOpenChange={setCreating} onCreated={id => router.push(`/dashboard/scene?projectId=${id}`)} />;
   const [projects, setProjects] = useState<DashboardProject[]>([]);
   const [loading, setLoading] = useState(true);
@@ -65,16 +73,17 @@ export default function DashboardHomePage() {
   const matchingProjects = filterDashboardProjects(projects, search, module);
   const projectGroups = [
     { title: 'My Projects', projects: matchingProjects.filter(project => project.isOwned) },
-    { title: 'Shared Projects', projects: matchingProjects.filter(project => !project.isOwned && !project.isPublic) },
-    { title: 'Public Projects', projects: matchingProjects.filter(project => !project.isOwned && project.isPublic) },
+    { title: 'Shared With Me', projects: matchingProjects.filter(project => !project.isOwned && (project.isShared || !project.isPublic)) },
+    { title: 'Public Projects', projects: matchingProjects.filter(project => !project.isOwned && !project.isShared && project.isPublic) },
   ];
+  const welcome = <DashboardWelcome onCreate={createProject} creationPending={status === 'loading'} loading={loading} failed={Boolean(error)} signedIn={signedIn} />;
   const touchControl = 'h-8 text-xs [@media(pointer:coarse)]:min-h-11';
 
   if (loading && projects.length === 0) {
     return (
       <div className="threed-workspace-panel threed-presentation m-2 min-w-0 space-y-5 rounded-lg border border-foreground/10 p-3" role="status" aria-label="Loading Projects">
         {createDialog}
-        <DashboardWelcome onCreate={createProject} creationPending={status === 'loading'} loading={loading} failed={false} />
+        {welcome}
         <DashboardHeroSkeleton />
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {[1, 2, 3, 4, 5, 6].map((i) => (
@@ -99,7 +108,10 @@ export default function DashboardHomePage() {
   return (
     <div className="threed-workspace-panel threed-presentation m-2 min-w-0 space-y-5 rounded-lg border border-foreground/10 p-3">
       {createDialog}
-      <DashboardWelcome onCreate={createProject} creationPending={status === 'loading'} loading={loading} failed={Boolean(error)} />
+      {welcome}
+      {signedIn && <Button asChild variant="outline" size="sm">
+        <Link href="/admin/projects/invitations">Project Invitations</Link>
+      </Button>}
       {/* Error State */}
       {error && (
         <Card className="border-destructive/50 bg-destructive/5">
@@ -120,7 +132,7 @@ export default function DashboardHomePage() {
             <h2 className="text-lg font-semibold mb-2">No Projects Available</h2>
             <p className="text-sm text-muted-foreground mb-4 max-w-md mx-auto">
               Projects group your Multimedia, ThreeD Garden, and Traffic modules together.
-              Use Create Project above to start with a template. Sign in to create and save your own work.
+              {signedIn ? 'Use Create Project above to start with a template.' : 'Sign in to create and save your own Projects.'}
             </p>
 
           </CardContent>

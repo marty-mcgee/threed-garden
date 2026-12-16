@@ -23,6 +23,7 @@ export function ModelInstancePlacementEditor({
   initialVolumeSensor,
   initialTransformLocked = false,
   baseModelScale,
+  calibratedScaleMultiplier,
   updating,
   deleting,
   moveActive,
@@ -42,6 +43,7 @@ export function ModelInstancePlacementEditor({
   initialVolumeSensor?: ModelVolumeSensor | null;
   initialTransformLocked?: boolean;
   baseModelScale: number;
+  calibratedScaleMultiplier?: number | null;
   updating: boolean;
   deleting: boolean;
   moveActive: boolean;
@@ -217,6 +219,16 @@ export function ModelInstancePlacementEditor({
           />
         </label>
       </div>
+      {calibratedScaleMultiplier != null && parsedScale !== calibratedScaleMultiplier && (
+        <button
+          type="button"
+          disabled={busy || initialTransformLocked}
+          onClick={() => setScaleMultiplier(String(calibratedScaleMultiplier))}
+          className="mt-1 rounded border border-foreground/10 px-2 py-1 text-[10px] hover:bg-foreground/10 disabled:opacity-50"
+        >
+          Use Calibrated Scale
+        </button>
+      )}
       <p className="text-[10px] text-muted-foreground">Position (Scene units)</p>
       <div className="grid grid-cols-3 gap-1.5">
         {[

@@ -49,11 +49,23 @@ const db = { select(selection) {
     } };
   } });
 } };
+function loadPublicLibrary(orm, schema) {
+  const exports = {};
+  const dependencies = {
+    'drizzle-orm': orm, '@/libraries/schema/threed': schema,
+    './model-fallback-core': fallbackModule.exports, './model-source-core': sourceCore,
+  };
+  vm.runInNewContext(transpile('src/libraries/services/threed/models/model-library-public.ts'), {
+    exports, require(name) { assert.ok(name in dependencies, name); return dependencies[name]; },
+  });
+  return exports;
+}
 const moduleExports = {};
 const mocks = {
   '@/libraries/db/connection-diagnostics': { databaseConnectionDiagnostic: () => ({}) },
   '@/libraries/db/read-retry': { retryDisconnectedRead: (read) => read() },
   '@/libraries/services/threed/models/model-list-query': queryModule.exports,
+  '@/libraries/services/threed/models/model-library-public': loadPublicLibrary(orm, schema),
   '@/libraries/services/threed/models/model-thumbnail-attachment': { attachModelThumbnail: () => { throw Error('GET must not register thumbnails'); } },
   '@/libraries/services/threed/models/model-primary-file': { modelSelection: () => ({ id: 'id', fileSize: { sql: 'resolved_size' } }) },
   'next/server': { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } },
@@ -148,7 +160,9 @@ async function searchOwnershipChecks() {
     return chain;
   } };
   const compilerExports = {};
-  const compilerMocks = { ...mocks, 'drizzle-orm': actualORM, '@/libraries/schema/threed': actualSchema, '@/libraries/db/client': { db: compilerDB } };
+  const compilerMocks = { ...mocks, 'drizzle-orm': actualORM, '@/libraries/schema/threed': actualSchema, '@/libraries/db/client': { db: compilerDB },
+    '@/libraries/services/threed/models/model-library-public': loadPublicLibrary(actualORM, actualSchema),
+  };
   vm.runInNewContext(transpile('src/app/api/threed/models/route.ts'), {
     exports: compilerExports, URL, console,
     require(name) { assert.ok(name in compilerMocks, `Unexpected compiler import: ${name}`); return compilerMocks[name]; },

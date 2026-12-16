@@ -2,7 +2,7 @@
 
 [Open the interactive schema explorer](app-data-structure.html) · [Structured schema snapshot](app-data-structure.json) · [Established App architecture](../plans/app-module-architecture.md)
 
-Snapshot: 2026-12-14, App 0.43.12, main / f8960b8e plus working-tree changes. Generated from the actual local Drizzle declarations, without a database connection. This visualizes the existing structure; it does not introduce a new architecture.
+Snapshot: 2026-12-16, App 0.44.1, main / 193e8a0a plus working-tree changes. Generated from the actual local Drizzle declarations, without a database connection. This visualizes the existing structure; it does not introduce a new architecture.
 
 ## Explore the structure
 
@@ -17,10 +17,10 @@ Open the HTML file directly in a browser; it needs no server, network or CDN. Se
 | Traffic | 10 | 227 | 10 |
 | Billing | 5 | 26 | 6 |
 | Learn | 3 | 32 | 8 |
-| Projects (shared) | 7 | 91 | 18 |
+| Projects (shared) | 9 | 111 | 19 |
 | Accounts (shared) | 5 | 48 | 2 |
 | Settings (shared) | 5 | 53 | 6 |
-| **Total** | **102** | **1338** | **192** |
+| **Total** | **104** | **1358** | **193** |
 
 Also includes **37 enums**, **161 ORM relation declarations** and **52 reviewed application mappings**. Counts describe source declarations, not verified live database objects. Auth aliases are deduplicated. Composite foreign keys remain single relationships with all participating columns. JSON/JSONB columns are shown without inventing their nested structures.
 
@@ -163,6 +163,8 @@ The interactive explorer expands polymorphic asset/Module links using the actual
 | [`project`](../../src/libraries/schema/project/index.ts) | 27 | 2 |
 | [`project_assets`](../../src/libraries/schema/project/index.ts) | 11 | 2 |
 | [`project_multimedia`](../../src/libraries/schema/project/index.ts) | 8 | 3 |
+| [`project_share_invitations`](../../src/libraries/schema/project/index.ts) | 11 | 1 |
+| [`project_support_sessions`](../../src/libraries/schema/project/index.ts) | 9 | 0 |
 | [`project_threed`](../../src/libraries/schema/project/index.ts) | 8 | 3 |
 | [`project_threed_markers`](../../src/libraries/schema/project/index.ts) | 25 | 3 |
 | [`project_traffic`](../../src/libraries/schema/project/index.ts) | 8 | 3 |

@@ -23,7 +23,7 @@ group('Ground Map image alignment accepts bounded Project-feet transforms', () =
 group('Ground Map alignment rejects unknown modes, IDs, ranges and fields', () => {
   for (const value of [
     { ...aligned, visualMode: 'tiles' }, { ...aligned, groundMapId: 0 },
-    { ...aligned, width: 0 }, { ...aligned, opacity: 2 }, { ...aligned, extra: true },
+    { ...aligned, surface: 'unknown' }, { ...aligned, width: 0 }, { ...aligned, opacity: 2 }, { ...aligned, extra: true },
   ]) assert.throws(() => parseProjectGroundMapTransform(value), /invalid_ground_map_transform/);
 });
 group('Project Save and Restore retains exact Ground Map alignment', () => {
@@ -33,6 +33,11 @@ group('Project Save and Restore retains exact Ground Map alignment', () => {
       activeLayers: [], environment: 'default-daylight', autoRotate: false, showGrid: false, showGizmo: true, groundMap: aligned },
   });
   assert.deepEqual(parsed.threeD?.groundMap, aligned);
+  for (const surface of ['grass', 'soil']) {
+    const ground = { ...DEFAULT_PROJECT_GROUND_MAP_TRANSFORM, surface };
+    const restored = parseThreeDProjectViewState({ ...parsed, threeD: { ...parsed.threeD, groundMap: ground } });
+    assert.deepEqual(restored.threeD?.groundMap, ground);
+  }
 });
 
 console.log(`Validated ${groups} ThreeD Ground Map groups.`);

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import assert from 'node:assert/strict';
 import { PhysicsSensorCuboidsEditor } from '../../components/map/details/PhysicsSensorCuboidsEditor';
 import { SceneTransformWorkspace } from '../../components/threed/transform/SceneTransformWorkspace';
+import { ProjectSetupPanel } from '../../components/map/panels/ProjectSetupPanel';
 (globalThis as any).React = React;
 const sensor = (id:string,name:string) => ({id,name,behavior:'counter',detection:'movable-ball',groupId:null,position:{x:0,y:1,z:0},width:2,height:2,depth:.35,rotationY:0});
 const props = {markerId:1,ownerKey:'15:models:1',ownerPose:{position:{x:0,y:0,z:0},rotation:[0,0,0]},initialMetadata:{physicsSensorCuboids:[sensor('a','Entrance A'),sensor('b','Entrance B')]},saving:false,placementSensorId:null,placementResult:null,onBeginPlacement:()=>{},onCancelPlacement:()=>{},onZoomToSensor:()=>{},onSave:async()=>true,onSelectSensor:()=>{}};
@@ -36,22 +37,37 @@ const libraryBody = page.slice(libraryBodyStart, page.indexOf('    if (loadingLi
 assert(libraryStart >= 0);
 const librarySetters = [...new Set(libraryBody.match(/\bset[A-Z]\w*/g) ?? [])];
 const libraryCalls: string[] = [];
-new Function('initialRole', ...librarySetters, libraryBody)('object', ...librarySetters.map(setter => () => libraryCalls.push(setter)));
+new Function('initialRole', 'fromProjectTour', ...librarySetters, libraryBody)('object', false, ...librarySetters.map(setter => () => libraryCalls.push(setter)));
 assert(!libraryCalls.includes('setIsProjectSetupOpen') && !libraryCalls.includes('setIsScenariosOpen'), 'Model Library opening preserves overlays');
-// The Tour onboarding effect reruns after the toolbar sets its session state.
-// It must not close an already-open Scenario, even in an empty Project.
-const tourEffectStart = page.indexOf('    if (dismissedProjectSetupProjectId === selectedProjectId || initialProjectViewState?.scenario?.panelOpen) return;');
-const tourEffectBody = page.slice(tourEffectStart, page.indexOf('  }, [', tourEffectStart));
+const guidedLibraryChanges = new Map<string, unknown>();
+new Function('initialRole', 'fromProjectTour', ...librarySetters, libraryBody)('environment', true,
+  ...librarySetters.map(setter => (value: unknown) => guidedLibraryChanges.set(setter, value)));
+assert.equal(guidedLibraryChanges.get('setProjectTourLibrary'), 'models');
+assert.equal(guidedLibraryChanges.get('setLibraryCategorySlug'), 'all');
+assert.equal(guidedLibraryChanges.get('setLibraryView'), 'environments');
+new Function('initialRole', 'fromProjectTour', ...librarySetters, libraryBody)('object', true,
+  ...librarySetters.map(setter => (value: unknown) => guidedLibraryChanges.set(setter, value)));
+assert.equal(guidedLibraryChanges.get('setLibraryView'), 'starter');
+assert.equal(guidedLibraryChanges.get('setLibraryModelSearch'), '');
+// A Tour opens automatically once, after loading an editable empty Project.
+const tourEffectStart = page.indexOf('    if (loading || handledProjectTourAutoOpen.current === selectedProjectId) return;');
 assert(tourEffectStart >= 0);
-for (const markerCount of [0, 3]) {
-  const calls: [string, unknown][] = [];
-  const setters = [...new Set(tourEffectBody.match(/\bset[A-Z]\w*/g) ?? [])];
-  new Function('dismissedProjectSetupProjectId', 'selectedProjectId', 'initialProjectViewState', 'projectRuntimeMarkers', 'projectSetupSessionProjectId', ...setters, tourEffectBody)(
-    null, '15', null, Array(markerCount), '15', ...setters.map(setter => (value: unknown) => calls.push([setter, value])),
-  );
-  assert(!calls.some(([setter]) => setter === 'setIsScenariosOpen'), 'Tour effect preserves Scenarios');
-  assert(calls.some(([setter, value]) => setter === 'setIsProjectSetupOpen' && value === true));
+const tourEffectBody = page.slice(tourEffectStart, page.indexOf('  }, [', tourEffectStart));
+const autoOpenTour = new Function('loading', 'handledProjectTourAutoOpen', 'selectedProjectId', 'initialProjectViewState', 'projectRuntimeMarkers', 'setIsProjectSetupOpen', tourEffectBody);
+const opened: boolean[] = [];
+const considered = { current: null };
+const recordTourOpen = (open: boolean) => opened.push(open);
+autoOpenTour(true, considered, '15', null, [], recordTourOpen);
+assert.equal(considered.current, null);
+autoOpenTour(false, considered, '15', null, [], recordTourOpen);
+autoOpenTour(false, considered, '15', null, [1], recordTourOpen);
+autoOpenTour(false, considered, '15', null, [], recordTourOpen);
+assert.deepEqual(opened, [true]);
+for (const saved of [{ projectTourOpen: false }, { projectTourOpen: true }, { scenario: { panelOpen: true } }]) {
+  autoOpenTour(false, { current: null }, '15', saved, [], recordTourOpen);
 }
+autoOpenTour(false, { current: null }, '15', null, [1], recordTourOpen);
+assert.deepEqual(opened, [true], 'Saved visibility and populated Scenes suppress automatic opening');
 for (const name of ['openProjectAssets', 'openProjectSetup', 'handleEnvironmentControlsOpenChange']) {
   const start = page.indexOf(`const ${name} = useCallback(`);
   assert(start >= 0);
@@ -61,8 +77,8 @@ for (const name of ['openProjectAssets', 'openProjectSetup', 'handleEnvironmentC
   const body = page.slice(bodyStart, bodyEnd);
   const setters = [...new Set(body.match(/\bset[A-Z]\w*/g) ?? [])];
   const calls: [string, unknown][] = [];
-  const execute = new Function('open', 'selectedProjectId', ...setters, body);
-  execute(true, '15', ...setters.map(setter => (value: unknown) => calls.push([setter, value])));
+  const execute = new Function('open', 'selectedProjectId', 'handledProjectTourAutoOpen', ...setters, body);
+  execute(true, '15', { current: null }, ...setters.map(setter => (value: unknown) => calls.push([setter, value])));
   assert(!calls.some(([setter]) => setter === 'setSelectedMarker' || setter === 'setSensorInspector' || setter === 'setGroupInspector'), `${name} preserves inspector selection`);
   assert(!calls.some(([setter, value]) => setter === 'setIsProjectAssetsOpen' && value === false), `${name} preserves Assets visibility`);
 }
@@ -79,7 +95,7 @@ for (const name of ['onSetupMenuOpenChange', 'onOpenScenarios', 'onTrigger']) {
   const body = page.slice(bodyStart, bodyEnd);
   const setters = [...new Set(body.match(/\bset[A-Z]\w*/g) ?? [])];
   const calls: [string, unknown][] = [];
-  new Function('open', 'selectedProjectId', ...setters, body)(true, '15', ...setters.map(setter => (value: unknown) => calls.push([setter, value])));
+  new Function('open', 'selectedProjectId', 'handledProjectTourAutoOpen', ...setters, body)(true, '15', { current: null }, ...setters.map(setter => (value: unknown) => calls.push([setter, value])));
   assert(!calls.some(([setter]) => ['setSelectedMarker', 'setSensorInspector', 'setGroupInspector', 'setIsProjectAssetsOpen'].includes(setter)));
   if (name === 'onSetupMenuOpenChange' || name === 'onTrigger') {
     assert(!calls.some(([setter]) => ['setIsProjectSetupOpen', 'setIsScenariosOpen'].includes(setter)), 'Setup preserves open overlays for dimming');
@@ -87,6 +103,45 @@ for (const name of ['onSetupMenuOpenChange', 'onOpenScenarios', 'onTrigger']) {
     assert(!calls.some(([setter]) => setter === 'setIsProjectSetupOpen'), 'Opening Scenarios preserves Tour');
     assert(calls.some(([setter, value]) => setter === 'setIsScenariosOpen' && value === true));
   }
+}
+const markTourAction = () => {};
+const tourProps = {
+  isOpen: true,
+  hasThreeDModule: true,
+  hasEnvironment: false,
+  canChooseStarterGround: true,
+  onChooseStarterGround: markTourAction,
+  onChooseTerrain: markTourAction,
+  hasCharacter: true,
+  hasSceneModel: true,
+  onClose: markTourAction,
+  onAddEnvironment: markTourAction,
+  onAddCharacter: markTourAction,
+  onOpenModelLibrary: markTourAction,
+  onOpenProjectSettings: markTourAction,
+  controlsBusy: false,
+  onFrameScene: markTourAction,
+  onSaveProject: markTourAction,
+};
+const outOfOrderTour = renderToStaticMarkup(React.createElement(ProjectSetupPanel, tourProps));
+const testProps = { ...tourProps, hasEnvironment: true };
+const pendingTour = renderToStaticMarkup(React.createElement(ProjectSetupPanel, testProps));
+assert.match(pendingTour, /Frame Scene/);
+assert.match(pendingTour, /aria-label="Step 4: Review Your Scene" aria-current="step"/);
+assert.doesNotMatch(pendingTour, />Save Project<\/button>/);
+const completedTour = renderToStaticMarkup(React.createElement(ProjectSetupPanel, {
+  ...testProps,
+  sceneReadiness: { hasGround: true, hasModel: true, hasCharacter: true },
+}));
+assert.match(completedTour, />Save Project<\/button>/);
+assert.match(completedTour, /role="progressbar"[^>]*aria-valuenow="4"/);
+assert.match(outOfOrderTour, /Recommended Next . Step (?:<!-- -->)?1/);
+assert.match(outOfOrderTour, /role="progressbar"[^>]*aria-valuenow="2"/);
+assert.match(outOfOrderTour, /aria-label="Step 1: Choose Environment" aria-current="step"/);
+assert.match(outOfOrderTour, /Step 3: Add a Character \(Complete\)/);
+
+for (const option of ['Flat Grass', 'Flat Soil', 'Choose Terrain', 'Browse Environment Models']) {
+  assert(outOfOrderTour.includes(option), option);
 }
 const tourSource = readFileSync('src/components/map/panels/ProjectSetupPanel.tsx', 'utf8');
 assert(!tourSource.includes('ScenarioGuidance'), 'Scenarios is not nested inside Tour');

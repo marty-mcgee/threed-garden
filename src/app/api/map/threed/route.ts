@@ -93,14 +93,23 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // ✅ Verify project exists
+    const supportSessionId = searchParams.get('support');
+    const support = supportSessionId === null ? null : await (
+      await import('@/libraries/services/project/support-view')
+    ).readProjectSupportView(userId, supportSessionId, parsedProjectId);
+    if (supportSessionId !== null && !support) {
+      return NextResponse.json({ success: false, error: 'Support View is unavailable' }, { status: 404 });
+    }
+
+    // Verify project exists
     const [projectData] = await db
       .select()
       .from(project)
       .where(
         and(
           eq(project.id, parsedProjectId),
-          or(eq(project.isPublic, true), userId ? or(eq(project.userId, userId), hasProjectGrant(userId)) : sql`false`)
+          support ? and(eq(project.userId, support.userId), sql`${project.isPublic} is not true`)
+            : or(eq(project.isPublic, true), userId ? or(eq(project.userId, userId), hasProjectGrant(userId)) : sql`false`)
         )
       )
       .limit(1);
@@ -112,8 +121,8 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const canEdit = userId === projectData.userId;
-    const sharedGrant = !canEdit && userId
+    const canEdit = !support && userId === projectData.userId;
+    const sharedGrant = !support && !canEdit && userId
       ? await db.select({ editor: hasProjectGrant(userId, true) }).from(project)
         .where(and(eq(project.id, parsedProjectId), hasProjectGrant(userId))).limit(1)
       : [];
@@ -143,7 +152,7 @@ export async function GET(request: NextRequest) {
       .filter((id): id is number => id !== null);
 
     // ✅ Get Traffic module IDs
-    const projectTrafficModules = await db
+    const projectTrafficModules = support ? [] : await db
       .select({ trafficId: projectTraffic.trafficId })
       .from(projectTraffic)
       .where(
@@ -386,11 +395,12 @@ export async function GET(request: NextRequest) {
         threedData[key] = threedData[key].map((item: any) => ({ ...item, model: currentModelById.get(item.modelId) ?? null }));
       }
 
-      if (!canEdit) {
-        const characterMappings = await sceneCharacterAnimations(projectData.userId!,
-          threedData.characters.map((character: any) => ({ id: character.id, modelId: character.model?.id ?? null })), currentModels);
-        threedData.characters = threedData.characters.map((character: any) => ({ ...character, sceneAnimationMapping: characterMappings.get(character.id) }));
-      }
+      const sceneCharacters = threedData.characters.filter((character: any) => !canEdit
+        || (character.model && character.model.userId !== projectData.userId));
+      const characterMappings = await sceneCharacterAnimations(projectData.userId!,
+        sceneCharacters.map((character: any) => ({ id: character.id, modelId: character.model?.id ?? null })),
+        [...currentModelById.values()]);
+      threedData.characters = threedData.characters.map((character: any) => ({ ...character, sceneAnimationMapping: characterMappings.get(character.id) }));
 
       threedData.plantings = threedData.plantings.map((item: any) => {
         const plant = plantingPlantById.get(item.plantId);

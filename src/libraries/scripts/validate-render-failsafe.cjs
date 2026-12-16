@@ -53,7 +53,7 @@ const components = load('src/components/threed/shared/SafeCanvas.tsx', {
  'react/jsx-runtime': { jsx, jsxs: jsx },
  './render-failsafe': { ...policy, renderFailsafe: circuit },
  './SceneSurfaceViewport': { SceneSurfaceViewport: 'SceneSurfaceViewport' },
-}, '\nexports.Guard = RenderGuard; exports.SceneGuard = SceneRenderGuard; exports.Boundary = CanvasBoundary;', { window: windowMock });
+}, '\nexports.Guard = RenderGuard; exports.SceneGuard = SceneRenderGuard; exports.GraphicsSampler = SceneGraphicsSampler; exports.Boundary = CanvasBoundary;', { window: windowMock });
 const ready = components.SafeCanvas({ dpr: [1, 2], gl: { alpha: true, antialias: true }, children: 'scene' });
 assert.deepEqual(ready.props.children.props.dpr, [1, 2]);
 assert.equal(ready.props.children.props.gl.antialias, true);
@@ -97,6 +97,32 @@ for (const [backend, expected, label] of [
  assert.equal(displayedBackend, null);
  assert.equal(state.renderer.onDeviceLost, originalDeviceLost);
 }
+const samples = [];
+let tick;
+let stoppedSampling = false;
+windowMock.setInterval = (callback, milliseconds) => {
+ assert.equal(milliseconds, 1000);
+ tick = callback;
+ return 1;
+};
+windowMock.clearInterval = handle => {
+ assert.equal(handle, 1);
+ stoppedSampling = true;
+};
+state.renderer = {
+ info: { memory: { total: 64 * 1024 * 1024, textures: 19, geometries: 20 } },
+ domElement: { width: 900, height: 600 },
+};
+components.GraphicsSampler({ onSample: sample => samples.push(sample) });
+assert.equal(samples[0].bytes, 64 * 1024 * 1024);
+assert.equal(samples[0].textures, 19);
+assert.equal(samples[0].width, 900);
+assert.equal(samples[0].height, 600);
+delete state.renderer.info.memory.total;
+tick();
+assert.equal(samples[1].bytes, null, 'Unsupported byte totals remain unavailable');
+cleanups.pop()();
+assert.equal(stoppedSampling, true, 'Closing the readout clears its sampling timer');
 state.renderer = legacyRenderer;
 components.Guard();
 const lost = new Event('webglcontextlost', { cancelable: true });

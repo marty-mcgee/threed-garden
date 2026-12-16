@@ -27,6 +27,7 @@ import { OpeningElevation } from './OpeningElevation';
 import { wallElevationDirection, type WallElevationCamera } from '@/libraries/services/threed/design/wall-elevation-direction';
 import { defaultOpeningSnapMetres } from '@/libraries/services/threed/design/opening-elevation-grid';
 import type { MeasurementUnits } from '@/libraries/services/project/measurement-units';
+import type { RuntimeMarker } from '@/libraries/types/map';
 import { DesignPlan, type DesignTool } from './DesignPlan';
 import { commitDesign, redoDesign, undoDesign, type DesignHistory } from '@/libraries/services/threed/design/history';
 import { architectureIsDirty, duplicateDesignLevel, importProjectArchitecture, projectArchitectureDraft, reconcileArchitectureSelection, type ProjectArchitectureDraft } from '@/libraries/services/threed/design/project-architecture';
@@ -94,6 +95,8 @@ export interface DesignEditorProps {
   onSaveModel?: SaveDesignModel;
   modelBusy?: boolean;
   modelImages?: ModelPlanImage[];
+  characters?: readonly RuntimeMarker[];
+  selectedCharacterId?: string | null;
   terrain?: ProjectTerrainSurface | null;
   selectedModelId?: string | null;
   metersPerSceneUnit?: number;
@@ -139,7 +142,7 @@ const moveByHistoryStep = new WeakMap<DesignDocument, ModelMove>();
 const noLockedLevels: string[] = [];
 const levelCopyByHistoryStep = new WeakMap<DesignDocument, { previousId: string; copyId: string }>();
 
-export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelBusy = false, selectedModelId, modelImages, terrain, metersPerSceneUnit, onModelSelect, frameRequest, active = true, canSave = true, detailsCard, scene, onActionsBusyChange }: DesignEditorProps = {}) {
+export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelBusy = false, selectedModelId, modelImages, characters, selectedCharacterId, terrain, metersPerSceneUnit, onModelSelect, frameRequest, active = true, canSave = true, detailsCard, scene, onActionsBusyChange }: DesignEditorProps = {}) {
   const controlsHost = useRef<HTMLDivElement>(null);
   const [localDraft, setLocalDraft] = useState(() => projectArchitectureDraft());
   const draft = scene?.draft ?? localDraft, history = draft.history;
@@ -892,7 +895,9 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   const plan = <DesignPlan getElevationCamera={scene?.getElevationCamera} placedModelIds={scene?.placedModelIds} selectAllRequest={selectAllRequest} groups={draft.groups} groupSelectionRequest={groupSelectionRequest} onGroupChange={scene && canSave ? changeGroups : undefined} onMixedMove={commitMixedMove} selectedModel={selectedModel} onSaveModel={onSaveModel} modelBusy={modelBusy}
     lockedLevelIds={lockedLevelIds} onToggleLock={toggleLock} visibleLevelIds={visibleLevelIds} onChooseLevel={chooseLevel} onToggleLevel={toggleLevel} onOpenDetailsCard={scene?.onOpenDetailsCard}
     onMoveToLevel={canMoveToLevel ? requestLevelMove : undefined} movedLevelSelection={movedLevelSelection}
-    contextActions={actionGroups} showObjectLabels={canSave ? workspace.showObjectLabels ?? true : readOnlyLabels} onShowObjectLabelsChange={showObjectLabels => { if (canSave) changeWorkspace({ showObjectLabels }); else setReadOnlyLabels(showObjectLabels); }} showMeasurements={canSave ? workspace.showMeasurements ?? false : readOnlyMeasurements} onShowMeasurementsChange={showMeasurements => { if (canSave) changeWorkspace({ showMeasurements }); else setReadOnlyMeasurements(showMeasurements); }} selectedModelId={selectedModelId} modelImages={modelImages} terrain={terrain} metersPerSceneUnit={metersPerSceneUnit} onModelSelect={onModelSelect} measurementUnits={units} frameRequest={frameRequest} embedded={Boolean(scene)} drawingActions={scene ? drawingActions : undefined} planView={workspace.plan} onViewChange={plan => changeWorkspace({ plan })} active={active} disabled={!canSave || importing} document={doc} displayDocument={displayed} activeLevelId={activeLevelId} selected={selected} tool={tool} gridSnap={gridSnap} onSelect={select} onCommit={commit} onPreview={previewUpdate} onMessage={setMessage} onDrawComplete={id => { setSelected(id); setTool('select'); }} cancelToken={cancelToken} />;
+    contextActions={actionGroups} showObjectLabels={canSave ? workspace.showObjectLabels ?? true : readOnlyLabels} onShowObjectLabelsChange={showObjectLabels => { if (canSave) changeWorkspace({ showObjectLabels }); else setReadOnlyLabels(showObjectLabels); }} showMeasurements={canSave ? workspace.showMeasurements ?? false : readOnlyMeasurements} onShowMeasurementsChange={showMeasurements => { if (canSave) changeWorkspace({ showMeasurements }); else setReadOnlyMeasurements(showMeasurements); }} selectedModelId={selectedModelId} modelImages={modelImages}
+    characters={characters} selectedCharacterId={selectedCharacterId}
+    terrain={terrain} metersPerSceneUnit={metersPerSceneUnit} onModelSelect={onModelSelect} measurementUnits={units} frameRequest={frameRequest} embedded={Boolean(scene)} drawingActions={scene ? drawingActions : undefined} planView={workspace.plan} onViewChange={plan => changeWorkspace({ plan })} active={active} disabled={!canSave || importing} document={doc} displayDocument={displayed} activeLevelId={activeLevelId} selected={selected} tool={tool} gridSnap={gridSnap} onSelect={select} onCommit={commit} onPreview={previewUpdate} onMessage={setMessage} onDrawComplete={id => { setSelected(id); setTool('select'); }} cancelToken={cancelToken} />;
   if (scene) return <div className="threed-design-editor relative flex h-full min-h-0 min-w-0 overflow-hidden" data-testid="home-editor">
     {importDialog}
     {copyLevelDialog}

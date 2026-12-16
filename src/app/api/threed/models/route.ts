@@ -1,3 +1,4 @@
+import { modelLibraryRenderingMetadata, publicModelLibraryConditions } from '@/libraries/services/threed/models/model-library-public';
 import { attachModelThumbnail } from '@/libraries/services/threed/models/model-thumbnail-attachment';
 import { retryDisconnectedRead } from '@/libraries/db/read-retry';
 import { databaseConnectionDiagnostic } from '@/libraries/db/connection-diagnostics';
@@ -25,7 +26,7 @@ import {
 } from '@/libraries/services/threed/models/model-file-integrity';
 import { createThreeDModelLibraryReadiness } from '@/libraries/services/threed/models/model-library-readiness-core';
 import { validModelLightBoost } from '@/libraries/services/threed/models/model-lighting-core';
-import { MODEL_FALLBACK_SHAPES, readModelFallbackShape } from '@/libraries/services/threed/models/model-fallback-core';
+import { MODEL_FALLBACK_SHAPES } from '@/libraries/services/threed/models/model-fallback-core';
 import { readModelSource, validModelSource } from '@/libraries/services/threed/models/model-source-core';
 import { isThreeDModelMaterialChannel } from '@/libraries/services/threed/models/model-material-override-core';
 
@@ -244,7 +245,7 @@ function serializeLibraryModel(model: ModelWithFiles, viewerUserId: string) {
     defaultAnimation: model.defaultAnimation,
     hasExternalFiles: model.hasExternalFiles,
     textureCount: model.textureCount,
-    metadata: { fallbackShape: readModelFallbackShape(model.metadata), ...(validModelSource(model.metadata) && (model.metadata as Record<string, unknown>).activeSource !== undefined ? { activeSource: readModelSource(model) } : {}) },
+    metadata: modelLibraryRenderingMetadata(model),
     mainModelFileId: model.mainModelFileId,
     isActive: model.isActive,
     status: model.status,
@@ -320,12 +321,7 @@ export async function GET(request: NextRequest) {
             eq(threedModels.id, parseInt(id)),
             or(
               eq(threedModels.userId, userId),
-              and(
-                eq(threedModels.isPublic, true),
-                eq(threedModels.isLibraryItem, true),
-                eq(threedModels.isActive, true),
-                eq(threedModels.status, 'active'),
-              ),
+              publicModelLibraryConditions(),
             ),
           )
         )
@@ -375,10 +371,7 @@ export async function GET(request: NextRequest) {
           sql`${threedModels.usedByCharacters} IS NOT TRUE`,
           or(
             eq(threedModels.userId, userId),
-            and(
-              eq(threedModels.isPublic, true),
-              eq(threedModels.isLibraryItem, true),
-            ),
+            publicModelLibraryConditions(),
           )!,
         ]
       : [eq(threedModels.userId, userId)];

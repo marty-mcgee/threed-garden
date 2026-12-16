@@ -1,6 +1,7 @@
 // dashboard/scene/page
 'use client';
 import { useProjectPageTitle } from '@/components/layout/AppPageTitle';
+import type { ProjectTourSceneReadiness } from '@/libraries/services/project/project-tour-core';
 import type { ProjectConfigurationStamp } from '@/libraries/services/project/configuration';
 import { useWorkspaceSaveFeedback } from '@/components/map/hooks/useWorkspaceSaveFeedback';
 import { ProjectWeatherOverlay } from '@/components/map/panels/ProjectWeatherOverlay';
@@ -54,10 +55,12 @@ import { AddShapeDialog } from '@/components/map/panels/AddShapeDialog';
 import { AssemblyPlacementDialog } from '@/components/map/panels/AssemblyPlacementDialog';
 import { ProjectTerrainDialog } from '@/components/map/panels/ProjectTerrainDialog';
 import { TerrainDetailsCard } from '@/components/map/details/TerrainDetailsCard';
+import { calibratedThreeDModelPlacementMultiplier } from '@/libraries/services/threed/markers/model-visual-fit-core';
 import type { ModelFallbackShape } from '@/libraries/services/threed/models/model-fallback-core';
 import { useThreeDLibraryWorkspace } from '@/components/map/hooks/useThreeDLibraryWorkspace';
 import { useCombinedMapPanelResize } from '@/components/map/hooks/useCombinedMapPanelResize';
 import { useDataFreshness } from '@/components/map/hooks/useDataFreshness';
+import type { ModelLibraryView } from '@/libraries/services/threed/models/model-library-collections-core';
 import { useThreeDModelLibraryCollection } from '@/components/map/hooks/useThreeDModelLibraryCollection';
 import { useThreeDPlacedLibraryAssets } from '@/components/map/hooks/useThreeDPlacedLibraryAssets';
 import { useProjectAssetCollection } from '@/components/map/hooks/useProjectAssetCollection';
@@ -96,6 +99,7 @@ import {
   MapLayerConfig,
   ProjectThreeDMarkerRecord,
   RuntimeMarker,
+  ThreeDCharacterFocusRequest,
   ThreeDActionTarget,
   ThreeDCharacterOrchestrationRequest,
   UnifiedMapData,
@@ -141,11 +145,13 @@ import {
 import { ThreeDRuntimeMarkerRegistry } from '@/libraries/services/threed/markers/runtime-marker-core';
 import { buildThreeDRuntimeMarkerResult } from '@/libraries/services/threed/markers/runtime-marker-builder';
 import type { ThreeDGeographicOrigin } from '@/libraries/services/threed/markers/map-coordinate-core';
+import type { StarterGroundMapRequest } from '@/libraries/services/threed/ground-maps/project-ground-map-core';
 import { confirmsTerrainPlacement, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 import {
   PROJECT_VIEW_STATE_VERSION,
   defaultDesignWorkspace,
   emptyProjectScenarioPanelState,
+  resolveSceneViewMode,
   type ProjectScenarioGuideState,
   type ProjectScenarioSelection,
   type ProjectOverlayPositions,
@@ -220,7 +226,13 @@ function clearSelectedProjectMarker(selected: any, recordId: number): any {
   return selectedProjectMarkerRecordId(selected) === recordId ? null : selected;
 }
 
-export default function UnifiedMapPage() {
+type SupportSceneView = {
+  projectId: string;
+  sessionId: string;
+  returnHref: string;
+};
+
+export default function UnifiedMapPage({ supportView }: { supportView?: SupportSceneView }) {
   return (
     <Suspense fallback={
       <ThreeDProjectLoadingPresentation
@@ -229,12 +241,12 @@ export default function UnifiedMapPage() {
         className="h-[calc(100dvh-48px)]"
       />
     }>
-      <SensorGroupsWorkspace><SceneTransformWorkspace><GroundMapInspectorWorkspace><UnifiedMapPageInner /></GroundMapInspectorWorkspace></SceneTransformWorkspace></SensorGroupsWorkspace>
+      <SensorGroupsWorkspace><SceneTransformWorkspace><GroundMapInspectorWorkspace><UnifiedMapPageInner supportView={supportView} /></GroundMapInspectorWorkspace></SceneTransformWorkspace></SensorGroupsWorkspace>
     </Suspense>
   );
 }
 
-function UnifiedMapPageInner() {
+function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }) {
   const { data: session } = useSession();
   const [projectAccess, setProjectAccess] = useState<{ projectId: string; canEdit: boolean; canEditModelPlacement?: boolean; sharedModelOptions?: { threedId: number; modelId: number; name: string }[] } | null>(null);
   const { showToast, ToastComponent } = useToast();
@@ -242,7 +254,7 @@ function UnifiedMapPageInner() {
   const groundMapInspector = useGroundMapInspector();
   const sensorGroupsWorkspace = useSensorGroups();
   const searchParams = useSearchParams();
-  const projectIdParam = searchParams.get('projectId');
+  const projectIdParam = supportView?.projectId ?? searchParams.get('projectId');
   const projectRuntimeMarkerRegistryRef = useRef<ThreeDRuntimeMarkerRegistry | null>(null);
   const ballCenterSource = useRef<SoccerBallCenterSource['current']>(null);
   if (!projectRuntimeMarkerRegistryRef.current) {
@@ -267,13 +279,14 @@ function UnifiedMapPageInner() {
     loading,
     beginProjectTransition,
     loadProjectSession,
-  } = useThreeDProjectSessionLoader();
+  } = useThreeDProjectSessionLoader(supportView?.sessionId);
   const [isProjectSelectorOpen, setIsProjectSelectorOpen] = useState(!projectIdParam);
   const [isProjectTemplateDialogOpen, setIsProjectTemplateDialogOpen] = useState(false);
   const [duplicateDialogProject, setDuplicateDialogProject] = useState<string | null>(null);
   const duplicateAttempts = useRef(new Map<number, ProjectDuplicateAttempt>());
   const [characterCopy, setCharacterCopy] = useState<CharacterCopySource | null>(null);
-  const characterCopyAttempts = useRef(new Map<string, ProjectAssetCopyAttempt>());
+  const assetCopyAttempts = useRef(new Map<string, ProjectAssetCopyAttempt>());
+  const [libraryCopy, setLibraryCopy] = useState<{ kind: 'model' | 'character'; id: number; name: string; projectId: string } | null>(null);
   const copiedCharacterPlacements = useRef(new Map<number, CharacterCopyPlacement>());
   const [isProjectSummaryOpen, setIsProjectSummaryOpen] = useState(false);
   const dismissProjectSummary = useCallback(() => setIsProjectSummaryOpen(false), []);
@@ -321,13 +334,18 @@ function UnifiedMapPageInner() {
   }, []);
   const [isProjectAssetsOpen, setIsProjectAssetsOpen] = useState(false);
   const [isProjectSetupOpen, setIsProjectSetupOpen] = useState(false);
+  const [tourScene, setTourScene] = useState<{ projectId: number; readiness: ProjectTourSceneReadiness } | null>(null);
+  const [tourFrameRequest, setTourFrameRequest] = useState<{ projectId: number } | null>(null);
+  const handleTourSceneReadiness = useCallback((projectId: number, readiness: ProjectTourSceneReadiness) => {
+    setTourScene({ projectId, readiness });
+  }, []);
   const [isScenariosOpen, setIsScenariosOpen] = useState(false);
   const [scenarioPanelState, setScenarioPanelState] = useState(emptyProjectScenarioPanelState);
   const [scenarioStartRequest, setScenarioStartRequest] = useState<ScenarioStartRequest | null>(null);
   const [sensorGroupMonitorRequest, setSensorGroupMonitorRequest] = useState<SensorGroupMonitorRequest | null>(null);
   const [isSetupMenuOpen, setIsSetupMenuOpen] = useState(false);
-  const [projectSetupSessionProjectId, setProjectSetupSessionProjectId] = useState<string | null>(null);
-  const [dismissedProjectSetupProjectId, setDismissedProjectSetupProjectId] = useState<string | null>(null);
+  const handledProjectTourAutoOpen = useRef<string | null>(null);
+  const [projectTourLibrary, setProjectTourLibrary] = useState<'models' | 'characters' | null>(null);
   const [isThreeDPresentationComplete, setIsThreeDPresentationComplete] = useState(false);
   const [projectAssetSearch, setProjectAssetSearch] = useState('');
   const [projectAssetType, setProjectAssetType] = useState('all');
@@ -353,6 +371,7 @@ function UnifiedMapPageInner() {
     });
   }, []);
   const [libraryModels, setLibraryModels] = useState<ThreeDModelLibraryItem[]>([]);
+  const [libraryView, setLibraryView] = useState<ModelLibraryView>('ready');
   const [libraryCategorySlug, setLibraryCategorySlug] = useState('all');
   const [libraryModelSearch, setLibraryModelSearch] = useState('');
   const [inspectedLibraryModelId, setInspectedLibraryModelId] = useState<number | null>(null);
@@ -557,7 +576,7 @@ function UnifiedMapPageInner() {
             ? placingPhysicsSensor.operation === 'move'
               ? 'Click a Scene surface to move this Sensor Cuboid. Its Y rotation stays visible in the guide.'
               : 'Click a Scene surface to place the base of this vertical Sensor Cuboid. Its Y rotation stays visible in the guide.'
-            : movingModelInstance || placementModel
+            : placementModel
             ? 'Choose a destination in the active 3D Scene or 2D Map.'
             : 'Click the 3D Scene ground to choose its position.',
           cancellable: true,
@@ -596,21 +615,23 @@ function UnifiedMapPageInner() {
     if (!activeSceneOperation?.cancellable) return;
     setMovingModelInstance(null);
     setPlacementModel(null);
-    setPlacementScaleMultiplier('1');
-    setPlacementModelRole('object');
+    setPlacementScaleMultiplier(String(calibratedThreeDModelPlacementMultiplier(placementModel) ?? 1));
+    if (projectTourLibrary !== 'models') setPlacementModelRole('object');
     setPlacementCharacter(null);
     setPlacementFarmBot(null);
     setBedPlacementActive(false);
     setPlantingPlacementActive(false);
     setPlacingPhysicsSensor(null);
-  }, [activeSceneOperation]);
+  }, [activeSceneOperation, placementModel, projectTourLibrary]);
   
   // ✅ Live Data Status Indicator
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const { dataAge, isStale } = useDataFreshness(lastUpdated);
   
   // All four views share the same active Project and retained Scene owners.
-  const { viewMode, setViewMode, surface: sceneSurfaceRef, presentation: sceneSurfacePresentation } = useSceneSurfaceMode(searchParams.get('view') === 'design' ? 'design' : '3d');
+  const routeViewMode = resolveSceneViewMode(searchParams.get('view'));
+  const { viewMode, setViewMode, surface: sceneSurfaceRef, presentation: sceneSurfacePresentation } = useSceneSurfaceMode(routeViewMode);
+  useEffect(() => { setViewMode(routeViewMode); }, [projectIdParam, routeViewMode, setViewMode]);
 
   const [designHistoryHost, setDesignHistoryHost] = useState<HTMLDivElement | null>(null);
   const [designAssetsHost, setDesignAssetsHost] = useState<HTMLDivElement | null>(null);
@@ -668,13 +689,17 @@ function UnifiedMapPageInner() {
     window.addEventListener('beforeunload', unload); document.addEventListener('click', navigate, true);
     return () => { window.removeEventListener('beforeunload', unload); document.removeEventListener('click', navigate, true); };
   }, []);
-  const [designVisited, setDesignVisited] = useState(searchParams.get('view') === 'design');
+  const [designVisited, setDesignVisited] = useState(routeViewMode === 'design');
   function openDesignDetailsCard(id: string) {
     if (!selectedProjectId || loading || transform.session || activeSceneOperation || selectArchitecture(id) !== true) return;
     setDesignVisited(true);
     setDesignDetailsSelection({ projectId: selectedProjectId, id });
   }
   const sceneViewMode = viewMode === 'design' ? '3d' : viewMode;
+  const [hasOpenedThreeD, setHasOpenedThreeD] = useState(false);
+  useEffect(() => {
+    if (!loading && selectedProjectId && sceneViewMode !== '2d') setHasOpenedThreeD(true);
+  }, [loading, selectedProjectId, sceneViewMode]);
   useEffect(() => { if (viewMode === 'design') setDesignVisited(true); }, [viewMode]);
   const {
     containerRef,
@@ -708,6 +733,8 @@ function UnifiedMapPageInner() {
     } | null>(null);
   const [cameraMode, setCameraMode] = useState<string>('stationary');
   const [focusRequest, setFocusRequest] = useState(0);
+  const [starterGroundMapRequest, setStarterGroundMapRequest] = useState<StarterGroundMapRequest>();
+  const [characterFocusRequest, setCharacterFocusRequest] = useState<ThreeDCharacterFocusRequest | null>(null);
   const [actionTarget, setActionTarget] = useState<ThreeDActionTarget | null>(null);
   const [actionTargetFocusRequest, setActionTargetFocusRequest] = useState(0);
   const [orchestrationStatus, setOrchestrationStatus] =
@@ -837,7 +864,15 @@ function UnifiedMapPageInner() {
   const openModelLibrary = useCallback(async (
     initialRole: 'object' | 'environment' = 'object',
     selectModelId?: number,
+    fromProjectTour = false,
   ) => {
+    setProjectTourLibrary(fromProjectTour ? 'models' : null);
+    setLibraryView(initialRole === 'environment' ? 'environments' : fromProjectTour ? 'starter' : 'ready');
+    setLibraryCategorySlug('all');
+    if (fromProjectTour) {
+      setLibraryModelSearch('');
+      setInspectedLibraryModelId(null);
+    }
     setIsProjectAssetsOpen(false);
     setIsSetupMenuOpen(false);
     setIsSceneAddMenuOpen(false);
@@ -886,7 +921,7 @@ function UnifiedMapPageInner() {
         const created = uniqueModels.find(model => model.id === selectModelId);
         if (created && created.libraryReadiness.status === 'ready') {
           setInspectedLibraryModelId(created.id);
-          setPlacementScaleMultiplier('1');
+          setPlacementScaleMultiplier(String(calibratedThreeDModelPlacementMultiplier(created) ?? 1));
           setPlacementModel(created);
           selectedReady = true;
         }
@@ -942,7 +977,7 @@ function UnifiedMapPageInner() {
       return;
     }
     if (inspectedLibraryModelId !== model.id) {
-      setPlacementScaleMultiplier('1');
+      setPlacementScaleMultiplier(String(calibratedThreeDModelPlacementMultiplier(model) ?? 1));
     }
     setInspectedLibraryModelId(model.id);
     setPlacementModel(model);
@@ -950,17 +985,19 @@ function UnifiedMapPageInner() {
 
   const inspectModelLibraryItem = useCallback((modelId: number | null) => {
     if (modelId !== inspectedLibraryModelId) {
-      setPlacementScaleMultiplier('1');
+      const model = libraryModels.find(item => item.id === modelId);
+      setPlacementScaleMultiplier(String(calibratedThreeDModelPlacementMultiplier(model) ?? 1));
     }
     setInspectedLibraryModelId(modelId);
-  }, [inspectedLibraryModelId]);
+  }, [inspectedLibraryModelId, libraryModels]);
 
   const beginCharacterLibraryPlacement = useCallback((character: ThreeDCharacterLibraryItem) => {
     setPlacementCharacter(character);
     setViewMode(current => current === '2d' ? '3d' : current);
   }, [setViewMode]);
 
-  const openCharacterLibrary = useCallback(async (copy?: ThreeDCharacterLibraryItem) => {
+  const openCharacterLibrary = useCallback(async (copy?: ThreeDCharacterLibraryItem, fromProjectTour = false) => {
+    setProjectTourLibrary(fromProjectTour ? 'characters' : null);
     setIsProjectAssetsOpen(false);
     setIsSetupMenuOpen(false);
     setIsSceneAddMenuOpen(false);
@@ -981,12 +1018,23 @@ function UnifiedMapPageInner() {
     setLoadingLibraryCharacters(true);
     characterLibraryNeedsRefresh.current = false;
     try {
-      const response = await fetch('/api/threed/characters?scope=library&limit=100');
-      const result = await response.json().catch(() => null);
-      if (!response.ok || !result?.success) {
-        throw new Error(result?.error || `Character Library failed (${response.status})`);
+      const characters = new Map<number, ThreeDCharacterLibraryItem>();
+      let offset = 0;
+      let total = Infinity;
+      while (offset < total) {
+        const response = await fetch(`/api/threed/characters?scope=library&limit=100&offset=${offset}`, { cache: 'no-store' });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result?.success || !Array.isArray(result.data)) {
+          throw new Error(result?.error || `Character Library failed (${response.status})`);
+        }
+        total = result.pagination?.total;
+        if (!Number.isSafeInteger(total) || total < 0 || (!result.data.length && offset < total)) {
+          throw new Error('Character Library changed while loading. Please reopen it.');
+        }
+        for (const character of result.data as ThreeDCharacterLibraryItem[]) characters.set(character.id, character);
+        offset += result.data.length;
       }
-      setLibraryCharacters(Array.isArray(result.data) ? result.data : []);
+      setLibraryCharacters(Array.from(characters.values()));
     } catch (error) {
       characterLibraryNeedsRefresh.current = true;
       console.error('Failed to load ThreeD Character Library', {
@@ -1313,10 +1361,20 @@ function UnifiedMapPageInner() {
   // v0.16.2-beta: Manual "zoom + center" request (button in DetailsCard).
   // Set the camera to stationary so any active character camera-follow stops
   // interfering with the requested focus of the newly selected marker.
+  const focusCharacter = useCallback((markerId: string) => {
+    if (!selectedProjectId) return;
+    setCameraMode('stationary');
+    setCharacterFocusRequest({ projectId: Number(selectedProjectId), markerId });
+  }, [selectedProjectId]);
+
   const handleZoomCenter = useCallback(() => {
+    if (selectedMarker?.type === 'characters') {
+      focusCharacter(String(selectedMarker.id));
+      return;
+    }
     setCameraMode('stationary');
     setFocusRequest((n) => n + 1);
-  }, []);
+  }, [focusCharacter, selectedMarker?.id, selectedMarker?.type]);
 
   const handleFocusActionTarget = useCallback(() => {
     if (!actionTarget) return;
@@ -1353,6 +1411,7 @@ function UnifiedMapPageInner() {
 
   // ✅ Handle project selection
   const handleProjectSelect = (projectId: string) => {
+    if (supportView) return false;
     if (!window.dispatchEvent(new Event('threed:design:transition', { cancelable: true }))) return false;
     // Enter the load boundary in the same React event transaction as the
     // Project identity change. Otherwise a transient Canvas can mount with
@@ -1379,6 +1438,9 @@ function UnifiedMapPageInner() {
     setProjectThreeDModules([]);
     setProjectGeographicOrigin(null);
     setInitialProjectViewState(null);
+    setStarterGroundMapRequest(undefined);
+    setTourScene(null);
+    setTourFrameRequest(null);
     setProjectSetup(undefined);
     setPlacementThreedId(null);
     setPlacementModel(null);
@@ -1390,8 +1452,9 @@ function UnifiedMapPageInner() {
     setIsProjectSetupOpen(false);
     setIsScenariosOpen(false);
     setIsSetupMenuOpen(false);
-    setProjectSetupSessionProjectId(null);
-    setDismissedProjectSetupProjectId(null);
+    handledProjectTourAutoOpen.current = null;
+    setProjectTourLibrary(null);
+    setHasOpenedThreeD(false);
     setIsThreeDPresentationComplete(false);
     setProjectAssetSearch('');
     setProjectAssetType('all');
@@ -1406,6 +1469,7 @@ function UnifiedMapPageInner() {
     setIsPlantingPlacementOpen(false);
     const url = new URL(window.location.href);
     url.searchParams.set('projectId', projectId);
+    url.searchParams.delete('view');
     url.searchParams.delete('designId');
     window.history.pushState({}, '', url.toString());
     return true;
@@ -1678,22 +1742,18 @@ function UnifiedMapPageInner() {
         setMetersPerSceneUnit(session.metersPerSceneUnit); renderArchitecture(value => value + 1);
         setInitialProjectViewState(session.savedViewState);
         setProjectSetup(session.projectSetup);
-        setMultimediaProjectId(session.savedViewState?.multimedia?.open ? String(selectedProjectId) : null);
+        setMultimediaProjectId(!supportView && session.savedViewState?.multimedia?.open ? String(selectedProjectId) : null);
         if (session.savedViewState?.multimedia?.open) setWeatherProjectId(null);
         setOverlayPositions(session.savedViewState?.overlayPositions ?? {});
         setScenarioPanelState(session.savedViewState?.scenario ?? emptyProjectScenarioPanelState());
         setScenarioStartRequest(null);
         if (session.savedViewState) {
-          if (new URL(window.location.href).searchParams.get('view') !== 'design') setViewMode(session.savedViewState.viewMode);
           setPanelHeight(session.savedViewState.panelHeight);
           setCameraMode(session.savedViewState.cameraMode);
           lastProjectThreeDViewStateRef.current = session.savedViewState.threeD;
           lastProjectMapViewStateRef.current = session.savedViewState.map;
         } else {
-          if (session.projectSetup) {
-            if (new URL(window.location.href).searchParams.get('view') !== 'design') setViewMode(session.projectSetup.viewMode);
-            setCameraMode(session.projectSetup.cameraMode);
-          }
+          if (session.projectSetup) setCameraMode(session.projectSetup.cameraMode);
           lastProjectThreeDViewStateRef.current = undefined;
           lastProjectMapViewStateRef.current = undefined;
         }
@@ -1735,7 +1795,22 @@ function UnifiedMapPageInner() {
         showToastRef.current('Failed to load data', 'error');
       }
     });
-  }, [loadProjectSession, selectedProjectId]);
+  }, [loadProjectSession, selectedProjectId, supportView]);
+
+  const selectProjectAsset = useCallback((marker: RuntimeMarker) => {
+    if (selectArchitecture(null) === false) return false;
+    groundMapInspector?.setOpen(false);
+    setIsTerrainDetailsOpen(false);
+    setSensorInspector(null);
+    setGroupInspector(null);
+    const sourceAssetId = Number(marker.data?.id);
+    const currentPosition = Number.isSafeInteger(sourceAssetId) && sourceAssetId > 0
+      ? resolveRuntimeMarkerPosition(marker.type, sourceAssetId)
+      : null;
+    setSelectedIncident(null);
+    setSelectedMarker(currentPosition ? { ...marker, position: currentPosition } : marker);
+    return true;
+  }, [resolveRuntimeMarkerPosition, groundMapInspector?.setOpen, selectArchitecture]);
 
   const handleModelPlacement = useCallback(async (
     position: ThreeDScenePlacementPosition,
@@ -1746,7 +1821,9 @@ function UnifiedMapPageInner() {
       showToastRef.current('Enter valid position and rotation values.', 'error');
       return;
     }
-    const scaleMultiplier = Number(placementScaleMultiplier);
+    const scaleMultiplier = inspectedLibraryModelId === placementModel?.id
+      ? Number(placementScaleMultiplier)
+      : calibratedThreeDModelPlacementMultiplier(placementModel) ?? 1;
     if (
       !selectedProjectId
       || !placementModel
@@ -1819,7 +1896,8 @@ function UnifiedMapPageInner() {
       setIsProjectAssetsOpen(true);
       setIsScenariosOpen(false);
       setIsSetupMenuOpen(false);
-      setIsProjectSetupOpen(false);
+      if (projectTourLibrary !== 'models') setIsProjectSetupOpen(false);
+      setProjectTourLibrary(null);
       showToastRef.current(`${placementModel.modelName} placed in the ThreeD Scene`, 'success');
     } catch (error) {
       console.error('Failed to place ThreeD Model Library item', {
@@ -1835,10 +1913,12 @@ function UnifiedMapPageInner() {
     }
   }, [
     modelPlacementDraft.rotationY,
+    inspectedLibraryModelId,
     placementModel,
     placementScaleMultiplier,
     placementModelRole,
     placementThreedId,
+    projectTourLibrary,
     data.threed.raw,
     groundMapInspector?.setOpen,
     selectArchitecture,
@@ -1879,22 +1959,26 @@ function UnifiedMapPageInner() {
         throw new Error(result?.error || `Character placement failed (${response.status})`);
       }
 
+      const savedMarker: ProjectThreeDMarkerRecord = result.data.marker;
+      const character = result.data.character;
       setData((current) => applyThreeDProjectClientTransaction(current, {
-        markers: { upsert: [result.data.marker as ProjectThreeDMarkerRecord] },
-        sources: { characters: { upsert: [result.data.character] } },
+        markers: { upsert: [savedMarker] },
+        sources: { characters: { upsert: [character] } },
       }));
       if (copyFromMarkerId !== undefined) copiedCharacterPlacements.current.delete(placementCharacter.id);
       setPlacementCharacter(null);
-      if (projectSetupSessionProjectId === selectedProjectId) {
-        setIsCharacterLibraryOpen(false);
-        setIsScenariosOpen(false);
-        setIsSetupMenuOpen(false);
-        setIsProjectSetupOpen(true);
-      }
-      showToastRef.current(
-        `${placementCharacter.name} placed with ${placementCharacter.libraryAccess.runtime} runtime`,
-        'success',
-      );
+      setIsCharacterLibraryOpen(false);
+      setIsProjectAssetsOpen(true);
+      if (projectTourLibrary === 'characters') setProjectTourLibrary(null);
+
+      const placedMarker = data.threed.raw && buildThreeDRuntimeMarkerResult({
+        ...data.threed.raw,
+        characters: [character],
+        projectThreedMarkers: [savedMarker],
+      }).markers.find(marker => marker.id === savedMarker.markerId && marker.type === 'characters');
+      if (placedMarker && selectProjectAsset(placedMarker)) focusCharacter(placedMarker.id);
+
+      showToastRef.current(`${savedMarker.name} placement saved`, 'success');
     } catch (error) {
       if (characterPlacementScopeRef.current !== placementScope) return;
       console.error('Failed to place ThreeD Character Library item', {
@@ -1909,10 +1993,13 @@ function UnifiedMapPageInner() {
       setPlacingCharacter(false);
     }
   }, [
+    data.threed.raw,
+    focusCharacter,
     placementCharacter,
     placementThreedId,
-    projectSetupSessionProjectId,
+    projectTourLibrary,
     selectedProjectId,
+    selectProjectAsset,
   ]);
 
   const handleFarmBotPlacement = useCallback(async (
@@ -2702,6 +2789,7 @@ function UnifiedMapPageInner() {
       if (!marker) return;
       if (movingModelInstance.module === 'characters') {
         moved = await handleUpdateCharacterPosition(movingModelInstance.id,point);
+        if (moved) focusCharacter(marker.id);
       } else {
         const d = marker.data ?? {};
         const farmbot = movingModelInstance.module === 'farmbots';
@@ -2714,7 +2802,7 @@ function UnifiedMapPageInner() {
         : await handleMoveModelInstance(movingModelInstance.id,position);
     }
     if (moved) setMovingModelInstance(null);
-  }, [movingModelInstance,data.threed.raw,handleUpdatePlantingInstance,handleMoveModelInstance,handleUpdateCharacterPosition,handleUpdateBedInstance,handleUpdateFarmBotInstance]);
+  }, [movingModelInstance,data.threed.raw,focusCharacter,handleUpdatePlantingInstance,handleMoveModelInstance,handleUpdateCharacterPosition,handleUpdateBedInstance,handleUpdateFarmBotInstance]);
 
   const handleDeletePlantingInstance = useCallback(async (
     markerId: number,
@@ -2842,27 +2930,11 @@ function UnifiedMapPageInner() {
       setIsSetupMenuOpen(false);
       return;
     }
-    if (initialProjectViewState?.projectTourOpen !== undefined) return;
-    if (dismissedProjectSetupProjectId === selectedProjectId || initialProjectViewState?.scenario?.panelOpen) return;
-    if (projectRuntimeMarkers.length === 0) {
-      setProjectSetupSessionProjectId(selectedProjectId);
-      setIsSetupMenuOpen(false);
-      setIsProjectSetupOpen(true);
-      return;
-    }
-    if (projectSetupSessionProjectId === selectedProjectId) {
-      setIsSetupMenuOpen(false);
-      setIsProjectSetupOpen(true);
-    }
-  }, [
-    canEditProject,
-    isThreeDPresentationComplete,
-    dismissedProjectSetupProjectId,
-    initialProjectViewState,
-    projectRuntimeMarkers.length,
-    projectSetupSessionProjectId,
-    selectedProjectId,
-  ]);
+    if (loading || handledProjectTourAutoOpen.current === selectedProjectId) return;
+    handledProjectTourAutoOpen.current = selectedProjectId;
+    if (initialProjectViewState?.projectTourOpen !== undefined || initialProjectViewState?.scenario?.panelOpen) return;
+    if (projectRuntimeMarkers.length === 0) setIsProjectSetupOpen(true);
+  }, [canEditProject, isThreeDPresentationComplete, loading, initialProjectViewState, projectRuntimeMarkers.length, selectedProjectId]);
   const handleThreeDPresentationComplete = useCallback(() => {
     setIsThreeDPresentationComplete(true);
   }, []);
@@ -2880,6 +2952,8 @@ function UnifiedMapPageInner() {
   } = useProjectAssetCollection(projectRuntimeMarkers, projectAssetSearch, projectAssetType);
   const {
     collections: libraryCollections,
+    modelCount: libraryViewModelCount,
+    selectedCategorySlug: selectedLibraryCategorySlug,
     inspectedModel: inspectedLibraryModel,
     visibleModels: visibleLibraryModels,
   } = useThreeDModelLibraryCollection(
@@ -2887,6 +2961,7 @@ function UnifiedMapPageInner() {
     libraryCategorySlug,
     inspectedLibraryModelId,
     libraryModelSearch,
+    libraryView,
   );
   const { placedCharacterIds, placedFarmBotIds } = useThreeDPlacedLibraryAssets(data.threed.raw);
   const openEnvironmentDetails = useCallback((marker = projectEnvironmentMarkers[0]) => {
@@ -2931,6 +3006,7 @@ function UnifiedMapPageInner() {
   }, []);
 
   const openProjectSetup = useCallback(() => {
+    setProjectTourLibrary(null);
     setEnvironmentControlsCloseRequest((request) => request + 1);
     setIsModelLibraryOpen(false);
     setPlacementModel(null);
@@ -2953,8 +3029,7 @@ function UnifiedMapPageInner() {
     setIsProjectSummaryOpen(false);
     setIsSceneAddMenuOpen(false);
     setIsSetupMenuOpen(false);
-    setProjectSetupSessionProjectId(null);
-    setDismissedProjectSetupProjectId(selectedProjectId);
+    handledProjectTourAutoOpen.current = selectedProjectId;
   }, [selectedProjectId]);
 
   const closeProjectAssets = useCallback((restoreTriggerFocus = false) => {
@@ -3013,21 +3088,6 @@ function UnifiedMapPageInner() {
     positionZ: Number(selectedMarker.position?.z ?? selectedMarker.data?.positionZ ?? 0),
     scaleMultiplier: Number(selectedMarker.data?.scaleMultiplier ?? 1),
   } : null;
-
-  const selectProjectAsset = useCallback((marker: RuntimeMarker) => {
-    if (selectArchitecture(null) === false) return false;
-    groundMapInspector?.setOpen(false);
-    setIsTerrainDetailsOpen(false);
-    setSensorInspector(null);
-    setGroupInspector(null);
-    const sourceAssetId = Number(marker.data?.id);
-    const currentPosition = Number.isSafeInteger(sourceAssetId) && sourceAssetId > 0
-      ? resolveRuntimeMarkerPosition(marker.type, sourceAssetId)
-      : null;
-    setSelectedIncident(null);
-    setSelectedMarker(currentPosition ? { ...marker, position: currentPosition } : marker);
-    return true;
-  }, [resolveRuntimeMarkerPosition, groundMapInspector?.setOpen, selectArchitecture]);
 
   const openSensorGroup = (groupId: string) => {
     if (!canEditProject || transform.session) return;
@@ -3128,13 +3188,15 @@ function UnifiedMapPageInner() {
     return actions;
   }
 
-  async function placeCharacterCopy(id: number) {
+  async function placeCharacterCopy(id: number, fromLibrary = false) {
     const session = characterPlacementScopeRef.current;
-    if (!canEditProject || !characterCopy || !selectedProjectId || characterCopy.placement.projectId !== selectedProjectId
+    const sourceProjectId = fromLibrary ? libraryCopy?.projectId : characterCopy?.placement.projectId;
+    if (!canEditProject || !selectedProjectId || sourceProjectId !== selectedProjectId
       || session.projectId !== selectedProjectId || characterCopyBusy || projectSaveBusy.current) {
       throw new Error('Finish the current Project operation before placing the saved Character copy.');
     }
-    const moduleId = projectThreeDModules.find(module => module.id === characterCopy.threedId)?.id
+    const desiredModuleId = fromLibrary ? placementThreedId : characterCopy?.threedId;
+    const moduleId = projectThreeDModules.find(module => module.id === desiredModuleId)?.id
       ?? projectThreeDModules[0]?.id;
     if (!moduleId) throw new Error('Assign an active ThreeD module to this Project before placing the saved Character copy.');
 
@@ -3143,7 +3205,7 @@ function UnifiedMapPageInner() {
     if (characterPlacementScopeRef.current !== session || projectSaveBusy.current) {
       throw new Error('Reopen the Project to place the saved Character copy.');
     }
-    const character: (Omit<ThreeDCharacterLibraryItem, 'model' | 'libraryAccess'> & ThreeDCharacterLibraryCandidate & {
+    const character: (Omit<ThreeDCharacterLibraryItem, 'model' | 'libraryAccess' | 'canManage'> & ThreeDCharacterLibraryCandidate & {
       model: (ThreeDCharacterLibraryItem['model'] & ThreeDCharacterModelCandidate) | null;
     }) | undefined = result?.data;
     if (!response.ok || !result?.success || character?.id !== id) {
@@ -3156,12 +3218,13 @@ function UnifiedMapPageInner() {
     const copy: ThreeDCharacterLibraryItem = {
       ...character,
       model: character.model,
+      canManage: true,
       libraryAccess: { eligible: true, runtime: libraryAccess.runtime, issues: [] },
     };
-    copiedCharacterPlacements.current.set(id, characterCopy.placement);
+    if (!fromLibrary && characterCopy) copiedCharacterPlacements.current.set(id, characterCopy.placement);
     setLibraryCharacters(current => [copy, ...current.filter(item => item.id !== id)]);
     setPlacementThreedId(moduleId);
-    await openCharacterLibrary(copy);
+    await openCharacterLibrary(copy, fromLibrary && projectTourLibrary === 'characters');
   }
 
   async function duplicateModelInstance(source = modelCopySource) {
@@ -3243,7 +3306,10 @@ function UnifiedMapPageInner() {
     || isPlantingPlacementOpen;
   const scenarioOverlayLeftOffsetRem = (isLeftSceneWorkspaceOpen ? 18.75 : 0.75)
     + (selectedMarker || selectedIncident || groupInspector !== null || groundMapInspector?.open ? 18.75 : 0);
-  const scenarioOverlaysObscured = isScenariosOpen || isProjectSetupOpen || isSetupMenuOpen || isSceneAddMenuOpen || isProjectSummaryOpen;
+  const showProjectTour = isProjectSetupOpen
+    && !(projectTourLibrary === 'models' && isModelLibraryOpen)
+    && !(projectTourLibrary === 'characters' && isCharacterLibraryOpen);
+  const scenarioOverlaysObscured = isScenariosOpen || showProjectTour || isSetupMenuOpen || isSceneAddMenuOpen || isProjectSummaryOpen;
   const duplicateDisabled = loading || isDefaultView || savingProjectMarkers || placingModel || designActionsBusy
     || (viewMode !== '2d' && !isThreeDPresentationComplete) || !!sensorGroupsWorkspace?.loading
     || updatingModelInstanceId != null || deletingModelInstanceId != null;
@@ -3401,14 +3467,34 @@ function UnifiedMapPageInner() {
         sourceId={characterCopy.id}
         sourceName={characterCopy.name}
         description={`Create a Character from the saved settings for ${characterCopy.name}. Then choose its spawn location in the Scene.`}
-        attempts={characterCopyAttempts.current}
+        attempts={assetCopyAttempts.current}
         primaryResultLabel="Place Copy"
         onSaved={id => {
           characterLibraryNeedsRefresh.current = true;
           copiedCharacterPlacements.current.set(id, characterCopy.placement);
         }}
-        onCreated={placeCharacterCopy}
+        onCreated={id => placeCharacterCopy(id)}
         onClose={() => setCharacterCopy(null)}
+      />}
+      {canEditProject && libraryCopy && libraryCopy.projectId === selectedProjectId && <ProjectAssetCopyDialog
+        key={`library-${libraryCopy.kind}-${libraryCopy.id}`}
+        kind={libraryCopy.kind}
+        sourceId={libraryCopy.id}
+        sourceName={libraryCopy.name}
+        description={`Save your own copy of ${libraryCopy.name}.`}
+        attempts={assetCopyAttempts.current}
+        primaryResultLabel="Place Copy"
+        onSaved={() => {
+          if (libraryCopy.kind === 'character') characterLibraryNeedsRefresh.current = true;
+        }}
+        onCreated={async id => {
+          if (libraryCopy.kind === 'character') {
+            await placeCharacterCopy(id, true);
+          } else if (!await openModelLibrary(placementModelRole, id, projectTourLibrary === 'models')) {
+            throw new Error('The Model copy is saved. Review its files in Admin before placing it.');
+          }
+        }}
+        onClose={() => setLibraryCopy(null)}
       />}
       <AddShapeDialog open={isAddShapeOpen} onOpenChange={setIsAddShapeOpen} onCreate={createSceneShape} />
       {!loading && canEditProject && selectedProjectId && <AssemblyPlacementDialog
@@ -3465,11 +3551,7 @@ function UnifiedMapPageInner() {
       <ProjectTemplateDialog
         open={isProjectTemplateDialogOpen}
         onOpenChange={setIsProjectTemplateDialogOpen}
-        onCreated={(projectId) => {
-          handleProjectSelect(projectId);
-          setDismissedProjectSetupProjectId(null);
-          setProjectSetupSessionProjectId(projectId);
-        }}
+        onCreated={handleProjectSelect}
       />
       {selectedProjectId && canEditProject && duplicateDialogProject === selectedProjectId && <ProjectDuplicateDialog
         key={selectedProjectId}
@@ -3499,8 +3581,8 @@ function UnifiedMapPageInner() {
         onClose={() => setDuplicateDialogProject(null)}
       />}
 
-      {!loading && selectedProjectId && weatherProjectId === selectedProjectId && <ProjectWeatherOverlay key={`weather:${selectedProjectId}`} canEdit={canEditProject} projectId={selectedProjectId} onClose={() => { setWeatherProjectId(null); weatherTriggerRef.current?.focus(); }} />}
-      {!loading && selectedProjectId && <ProjectMultimediaOverlay key={`multimedia:${selectedProjectId}`} canEdit={canEditProject} projectId={selectedProjectId} open={multimediaProjectId === selectedProjectId} onClose={() => { setMultimediaProjectId(null); multimediaTriggerRef.current?.focus(); }} />}
+      {!supportView && !loading && selectedProjectId && weatherProjectId === selectedProjectId && <ProjectWeatherOverlay key={`weather:${selectedProjectId}`} canEdit={canEditProject} projectId={selectedProjectId} onClose={() => { setWeatherProjectId(null); weatherTriggerRef.current?.focus(); }} />}
+      {!supportView && !loading && selectedProjectId && <ProjectMultimediaOverlay key={`multimedia:${selectedProjectId}`} canEdit={canEditProject} projectId={selectedProjectId} open={multimediaProjectId === selectedProjectId} onClose={() => { setMultimediaProjectId(null); multimediaTriggerRef.current?.focus(); }} />}
 
       {/* Keep toolbar dropdowns above workspace panels in the Project stacking context. */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[70]">
@@ -3508,7 +3590,11 @@ function UnifiedMapPageInner() {
         style={{ ...(viewMode !== 'design' && viewMode !== '2d' && !isThreeDPresentationComplete ? { visibility: 'hidden' as const, height: 37, overflow: 'hidden' } : {}) }}
         className="threed-project-toolbar pointer-events-auto m-0 flex flex-wrap items-center justify-between gap-2 px-1 py-1">
         
-        <ProjectHeaderMenu
+        {supportView ? <div className="flex flex-wrap items-center gap-2 px-2 text-xs">
+          <span className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-amber-700 dark:text-amber-300">Support View · Read Only</span>
+          <span>{projectInfo?.name}</span>
+          <a href={supportView.returnHref} className="underline">Back to Support View</a>
+        </div> : <ProjectHeaderMenu
           canEditProject={canEditProject}
           selectedProjectId={selectedProjectId}
           projectName={projectInfo?.name}
@@ -3554,21 +3640,23 @@ function UnifiedMapPageInner() {
             if (marker) openEnvironmentDetails(marker);
           }}
           onOpenProjectTour={openProjectSetup}
+          shareHref={canEditProject && selectedProjectId ? `/admin/projects/${selectedProjectId}/share` : undefined}
           onOpenProjectSettings={() => window.open(
             `/admin/projects/${selectedProjectId}`,
             '_blank',
             'noopener,noreferrer',
           )}
-        />
+        />}
         
         <ProjectSceneToolbar
           canEditProject={canEditProject}
+          supportReadOnly={Boolean(supportView)}
           multimediaOpen={multimediaProjectId === selectedProjectId}
           multimediaTriggerRef={multimediaTriggerRef}
-          onToggleMultimedia={() => { setWeatherProjectId(null); setMultimediaProjectId(current => current === selectedProjectId ? null : selectedProjectId); }}
+          onToggleMultimedia={supportView ? undefined : () => { setWeatherProjectId(null); setMultimediaProjectId(current => current === selectedProjectId ? null : selectedProjectId); }}
           weatherOpen={weatherProjectId === selectedProjectId}
           weatherTriggerRef={weatherTriggerRef}
-          onToggleWeather={() => { setMultimediaProjectId(null); setWeatherProjectId(current => current === selectedProjectId ? null : selectedProjectId); }}
+          onToggleWeather={supportView ? undefined : () => { setMultimediaProjectId(null); setWeatherProjectId(current => current === selectedProjectId ? null : selectedProjectId); }}
           measurementUnits={designWorkspace.measurementUnits ?? 'imperial'}
           onMeasurementUnitsChange={canEditProject ? measurementUnits => changeArchitecture(draft => ({ ...draft, workspace: { ...(draft.workspace ?? defaultDesignWorkspace()), measurementUnits } })) : undefined}
           workspaceSaveMessage={architectureSaveError ? `Save failed: ${architectureSaveError}` : architectureIsDirty(architectureDraft) || workspaceFeedback.dirty || JSON.stringify(projectTerrain?.placement ?? null) !== savedTerrainPlacement ? 'Unsaved architecture or workspace; Save Project to keep changes' : 'Workspace unchanged since loading or last Save'}
@@ -3602,8 +3690,7 @@ function UnifiedMapPageInner() {
             if (nextOpen) {
               setEnvironmentControlsCloseRequest((request) => request + 1);
               setIsSetupMenuOpen(false);
-              setProjectSetupSessionProjectId(null);
-              setDismissedProjectSetupProjectId(selectedProjectId);
+              handledProjectTourAutoOpen.current = selectedProjectId;
             }
             setIsSceneAddMenuOpen(nextOpen);
           }}
@@ -3651,13 +3738,11 @@ function UnifiedMapPageInner() {
           onOpenScenarios={() => {
             setIsSetupMenuOpen(false);
             setIsScenariosOpen(true);
-            setProjectSetupSessionProjectId(null);
-            setDismissedProjectSetupProjectId(selectedProjectId);
+            handledProjectTourAutoOpen.current = selectedProjectId;
           }}
           projectTourOpen={isProjectSetupOpen}
           onOpenProjectTour={() => {
-            setDismissedProjectSetupProjectId(null);
-            setProjectSetupSessionProjectId(selectedProjectId);
+            handledProjectTourAutoOpen.current = selectedProjectId;
             openProjectSetup();
           }}
           savingProject={savingProjectMarkers}
@@ -3712,6 +3797,11 @@ function UnifiedMapPageInner() {
         selectedGroupId={groupInspector}
         onSelectGroup={openSensorGroup}
         onSelectAsset={selectProjectAsset}
+        onLocateCharacter={transform.session || movingModelInstance ? undefined : marker => {
+          if (!selectProjectAsset(marker)) return;
+          setViewMode(current => current === '2d' ? '3d' : current);
+          focusCharacter(marker.id);
+        }}
         selectedSensorId={sensorInspector?.ownerId === selectedMarker?.id ? sensorInspector?.sensorId : null}
         onSelectSensor={openProjectSensor}
         onOpenSensorPicker={() => openSensorPicker()}
@@ -3755,9 +3845,21 @@ function UnifiedMapPageInner() {
       />
       <div id="project-setup-panel">
         <ProjectSetupPanel
-          isOpen={canEditProject && Boolean(selectedProjectId) && isThreeDPresentationComplete && isProjectSetupOpen}
+          isOpen={canEditProject && Boolean(selectedProjectId) && isThreeDPresentationComplete && showProjectTour}
           hasThreeDModule={projectThreeDModules.length > 0}
-          hasEnvironment={projectEnvironmentMarkers.length > 0}
+          hasEnvironment={projectEnvironmentMarkers.length > 0
+            || projectTerrain !== null
+            || starterGroundMapRequest?.projectId === Number(selectedProjectId)
+            || Boolean(initialProjectViewState?.threeD?.groundMap?.visualMode === 'image'
+              || (initialProjectViewState?.threeD?.groundMap?.visualMode === 'procedural'
+                && initialProjectViewState.threeD.groundMap.surface))}
+          canChooseStarterGround={!projectTerrain && projectEnvironmentMarkers.length === 0}
+          onChooseStarterGround={surface => {
+            if (!selectedProjectId || !projectThreeDModules.length || projectTerrain || projectEnvironmentMarkers.length) return;
+            setViewMode(current => current === '2d' ? '3d' : current);
+            setStarterGroundMapRequest({ projectId: Number(selectedProjectId), surface });
+          }}
+          onChooseTerrain={() => setIsTerrainOpen(true)}
           hasCharacter={projectRuntimeMarkers.some((marker) => marker.type === 'characters')}
           hasSceneModel={projectRuntimeMarkers.some(
             (marker) => marker.type === 'models'
@@ -3766,21 +3868,19 @@ function UnifiedMapPageInner() {
           onClose={() => {
             setIsProjectSetupOpen(false);
             setIsSetupMenuOpen(false);
-            setProjectSetupSessionProjectId(null);
-            setDismissedProjectSetupProjectId(selectedProjectId);
+            handledProjectTourAutoOpen.current = selectedProjectId;
           }}
-          onAddEnvironment={() => {
-            setIsSetupMenuOpen(false);
-            void openModelLibrary('environment');
+          onAddEnvironment={() => void openModelLibrary('environment', undefined, true)}
+          onAddCharacter={() => void openCharacterLibrary(undefined, true)}
+          sceneReadiness={tourScene?.projectId === Number(selectedProjectId) ? tourScene.readiness : undefined}
+          controlsBusy={Boolean(activeSceneOperation || transform.session || savingProjectMarkers || loading)}
+          onFrameScene={() => {
+            setViewMode(current => current === '2d' ? '3d' : current);
+            setCameraMode('stationary');
+            setTourFrameRequest({ projectId: Number(selectedProjectId) });
           }}
-          onAddCharacter={() => {
-            setIsSetupMenuOpen(false);
-            void openCharacterLibrary();
-          }}
-          onOpenModelLibrary={() => {
-            setIsSetupMenuOpen(false);
-            void openModelLibrary('object');
-          }}
+          onSaveProject={handleSaveThreeDProject}
+          onOpenModelLibrary={() => void openModelLibrary('object', undefined, true)}
           onOpenProjectSettings={() => {
             setIsProjectSetupOpen(false);
             setIsScenariosOpen(false);
@@ -3802,7 +3902,7 @@ function UnifiedMapPageInner() {
         selectedModuleId={placementThreedId}
         onSelectedModuleChange={setPlacementThreedId}
         collections={libraryCollections}
-        selectedCategorySlug={libraryCategorySlug}
+        selectedCategorySlug={selectedLibraryCategorySlug}
         onSelectedCategoryChange={(slug) => {
           setLibraryCategorySlug(slug);
           setInspectedLibraryModelId(null);
@@ -3813,6 +3913,15 @@ function UnifiedMapPageInner() {
           setInspectedLibraryModelId(null);
         }}
         allModelCount={libraryModels.length}
+        modelCount={libraryViewModelCount}
+        libraryView={libraryView}
+        onLibraryViewChange={view => {
+          setLibraryView(view);
+          setLibraryCategorySlug('all');
+          setInspectedLibraryModelId(null);
+          if (view === 'environments') setPlacementModelRole('environment');
+          if (view === 'starter') setPlacementModelRole('object');
+        }}
         visibleModels={visibleLibraryModels}
         inspectedModel={inspectedLibraryModel}
         inspectedModelId={inspectedLibraryModelId}
@@ -3830,17 +3939,22 @@ function UnifiedMapPageInner() {
         onPlacementRoleChange={setPlacementModelRole}
         loading={loadingLibraryModels}
         placing={placingModel}
+        fromProjectTour={projectTourLibrary === 'models' && isProjectSetupOpen}
         onBeginPlacement={beginModelLibraryPlacement}
+        onDuplicateModel={model => {
+          if (selectedProjectId) setLibraryCopy({ kind: 'model', id: model.id, name: model.modelName, projectId: selectedProjectId });
+        }}
         onCancelPlacement={() => {
           setPlacementModel(null);
-          setPlacementScaleMultiplier('1');
-          setPlacementModelRole('object');
+          setPlacementScaleMultiplier(String(calibratedThreeDModelPlacementMultiplier(inspectedLibraryModel) ?? 1));
+          if (projectTourLibrary !== 'models') setPlacementModelRole('object');
         }}
         onClose={() => {
           setPlacementModel(null);
           setPlacementScaleMultiplier('1');
           setInspectedLibraryModelId(null);
           setIsModelLibraryOpen(false);
+          if (projectTourLibrary === 'models') setProjectTourLibrary(null);
         }}
       />
       </div>
@@ -3856,12 +3970,17 @@ function UnifiedMapPageInner() {
         placedCharacterIds={placedCharacterIds}
         loading={loadingLibraryCharacters}
         placing={placingCharacter}
+        fromProjectTour={projectTourLibrary === 'characters' && isProjectSetupOpen}
         placementCharacter={placementCharacter}
         onSelectCharacter={beginCharacterLibraryPlacement}
+        onDuplicateCharacter={character => {
+          if (selectedProjectId) setLibraryCopy({ kind: 'character', id: character.id, name: character.name, projectId: selectedProjectId });
+        }}
         onCancelPlacement={() => setPlacementCharacter(null)}
         onClose={() => {
           setPlacementCharacter(null);
           setIsCharacterLibraryOpen(false);
+          if (projectTourLibrary === 'characters') setProjectTourLibrary(null);
         }}
       />
       </div>
@@ -3944,7 +4063,12 @@ function UnifiedMapPageInner() {
       />
       {/* ✅ Map Container */}
       <div ref={sceneSurfaceRef} className="absolute inset-0" data-threed-surface-mode={viewMode}>
-      <DesignWorkspace reserveToolbar={viewMode === '2d'} split={designWorkspace.split} onSplitChange={split => changeArchitecture(draft => ({ ...draft, workspace: { ...(draft.workspace ?? defaultDesignWorkspace()), split } }))} assetsHostRef={setDesignAssetsHost} active={viewMode === 'design'} editor={designVisited && selectedProjectId ? <DesignEditor selectedModel={designModel} onSaveModel={saveDesignModel} modelBusy={updatingModelInstanceId != null || deletingModelInstanceId != null} selectedModelId={!architectureDraft.selected && selectedMarker?.type === 'models' ? String(selectedMarker.id) : null} modelImages={planModelImages.projectId === Number(selectedProjectId) ? Object.values(planModelImages.images) : []} terrain={projectTerrain} metersPerSceneUnit={metersPerSceneUnit} onModelSelect={id => { const marker = projectRuntimeMarkers.find(marker => String(marker.id) === id); if (marker) selectProjectAsset(marker); }} key={selectedProjectId} frameRequest={architectureFrame?.projectId === selectedProjectId ? architectureFrame : null} active={viewMode === 'design'} historyHost={designHistoryHost} onActionsBusyChange={setDesignActionsBusy} canSave={canEditProject && !loading}
+      <DesignWorkspace reserveToolbar={viewMode === '2d'} split={designWorkspace.split} onSplitChange={split => changeArchitecture(draft => ({ ...draft, workspace: { ...(draft.workspace ?? defaultDesignWorkspace()), split } }))} assetsHostRef={setDesignAssetsHost} active={viewMode === 'design'} editor={designVisited && selectedProjectId ? <DesignEditor selectedModel={designModel} onSaveModel={saveDesignModel} modelBusy={updatingModelInstanceId != null || deletingModelInstanceId != null} selectedModelId={!architectureDraft.selected && selectedMarker?.type === 'models' ? String(selectedMarker.id) : null} modelImages={planModelImages.projectId === Number(selectedProjectId) ? Object.values(planModelImages.images) : []}
+        characters={projectRuntimeMarkers.filter(marker => marker.type === 'characters'
+          && marker.isActive !== false && marker.isVisible !== false
+          && marker.data?.visible !== false && (marker.data?.status ?? 'active') === 'active')}
+        selectedCharacterId={selectedMarker?.type === 'characters' ? selectedMarker.id : null}
+        terrain={projectTerrain} metersPerSceneUnit={metersPerSceneUnit} onModelSelect={id => { const marker = projectRuntimeMarkers.find(marker => String(marker.id) === id); if (marker) selectProjectAsset(marker); }} key={selectedProjectId} frameRequest={architectureFrame?.projectId === selectedProjectId ? architectureFrame : null} active={viewMode === 'design'} historyHost={designHistoryHost} onActionsBusyChange={setDesignActionsBusy} canSave={canEditProject && !loading}
         paletteUserId={session?.user?.id}
         detailsCard={designDetailsHost && designDetailsSelection?.projectId === selectedProjectId && designDetailsSelection.id === architectureDraft.selected
           && !selectedMarker && !selectedIncident && !isTerrainDetailsOpen && groupInspector === null && !groundMapInspector?.open ? {
@@ -3976,7 +4100,7 @@ function UnifiedMapPageInner() {
             {/* Pass cameraMode to combined view's 3D UnifiedMapView */}
             <div ref={containerRef} className="relative flex h-full w-full flex-col">
               <div hidden={sceneViewMode === '2d'} className="min-h-0 flex-shrink-0" style={{ height: sceneViewMode === 'combined' ? panelHeight + '%' : '100%' }}>
-              <SceneSurfaceModeContext.Provider value={sceneSurfacePresentation}>
+              {(sceneViewMode !== '2d' || hasOpenedThreeD) && <SceneSurfaceModeContext.Provider value={sceneSurfacePresentation}>
               <UnifiedMapView canEditProject={canEditProject} architectureFrameRequest={viewMode === '2d' && architectureFrame?.projectId === selectedProjectId ? architectureFrame : null} architecture={architecturePreview ?? architectureDraft.history.present}
                 sceneContextBlocked={sceneViewMode === '2d' || Boolean(activeSceneOperation || savingProjectMarkers || loading || architecturePreview)}
                 getSceneMarkerContextActions={getSceneMarkerContextActions}
@@ -3992,6 +4116,7 @@ function UnifiedMapPageInner() {
                 architectureShowRoofs={viewMode !== 'design' || architectureVisibility.showRoofs}
                 onResourceIssuesChange={handleResourceIssuesChange}
                 projectId={selectedProjectId ? Number(selectedProjectId) : null}
+                supportSessionId={supportView?.sessionId}
                 onThreeDPresentationComplete={handleThreeDPresentationComplete}
                 environmentControlsCloseRequest={environmentControlsCloseRequest}
                 scenarioStartRequest={scenarioStartRequest}
@@ -4002,7 +4127,7 @@ function UnifiedMapPageInner() {
                   newGroup: openNewSensorGroup,
                   openScenarios: () => setIsScenariosOpen(true),
                 } : undefined}
-                canRunSimulations={projectAccess?.projectId === String(selectedProjectId)}
+                canRunSimulations={!supportView && projectAccess?.projectId === String(selectedProjectId)}
                 saveSimulationResults={canEditProject}
                 onSimulationParticipantsChange={(id, target) => {
                   setLiveControlledCharacterPosition(null); setCameraMode('stationary'); setControlledCharacterId(id);
@@ -4041,6 +4166,10 @@ function UnifiedMapPageInner() {
                 cameraMode={cameraMode}
                 onCameraModeChange={setCameraMode}
                 focusRequest={focusRequest}
+                characterFocusRequest={characterFocusRequest}
+                starterGroundMapRequest={starterGroundMapRequest}
+                tourFrameRequest={tourFrameRequest}
+                onTourSceneReadiness={showProjectTour ? handleTourSceneReadiness : undefined}
                 sensorFocusRequest={sensorFocusRequest}
                 sensorFocusPosition={sensorFocusPosition}
                 actionTarget={actionTarget}
@@ -4070,7 +4199,7 @@ function UnifiedMapPageInner() {
                 onRejectedProjectMarkerDelete={handleRejectedProjectMarkerDelete}
                 onRejectedCharacterMarkerRepair={handleRejectedCharacterMarkerRepair}
               />
-              </SceneSurfaceModeContext.Provider>
+              </SceneSurfaceModeContext.Provider>}
               </div>
               <ScenePanelDivider hidden={sceneViewMode !== 'combined'} containerRef={containerRef} value={panelHeight} onChange={setPanelHeight} axis="vertical" label="Resize 3D and 2D panels" />
               <div hidden={sceneViewMode !== '2d' && sceneViewMode !== 'combined'} className="relative isolate min-h-0 flex-1">

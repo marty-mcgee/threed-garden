@@ -47,7 +47,7 @@ Only one movable Character may mount an Ecctrl body at a given XYZ spawn. The st
 
 ## v0.18.9a Character Library and snapshot recovery
 
-The Dashboard Character Library exposes only active Character records whose related models are eligible for Character use. Placement creates an owner-scoped Character Project Asset and `project_threed_markers` instance through the authenticated API. `isMovable` continues to choose Ecctrl or Garden runtime rules; a Character model is never routed through the generic Model placement runtime.
+The Dashboard Character Library exposes only active Character records whose related models are eligible for Character use. Placement creates an owner-scoped Character Project Asset and `project_threed_markers` instance through the authenticated API. `isMovable` continues to choose Ecctrl or Garden runtime rules; a Character model is never routed through the generic Model placement runtime. After saving the placement, the Scene selects the Character, shows its layer and centers the camera on the Project instance. Zooming to a Character from Project Assets or its DetailsCard also shows the Characters layer. The Design plan marks each active, visible Character at its saved X/Z position. A successful click-to-move edit recenters the 3D view on the new position.
 
 Character position editing patches only the selected Project marker and synchronizes its existing runtime owner. Planting or Character CRUD updates the matching client records without reloading the Project, replacing the persistent Canvas, or remounting unrelated marker owners.
 

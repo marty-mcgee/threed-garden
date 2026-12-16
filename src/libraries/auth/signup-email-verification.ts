@@ -37,6 +37,7 @@ function validCode(email: string, code: string, at: Date) {
 export async function requestSignupCode(config: SignupMailConfig, email: string) {
   assertRegistrationEnabled();
   const [existing] = await db.select({ id: User.id }).from(User).where(sql`lower(${User.email}) = ${email}`).limit(1);
+  // Soft-deleted rows still reserve an email. The route uses the same acknowledgement for new and existing addresses.
   if (existing) return;
 
   const code = randomBytes(9).toString('base64url');

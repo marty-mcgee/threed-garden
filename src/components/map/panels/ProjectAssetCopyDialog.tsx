@@ -14,7 +14,7 @@ export interface ProjectAssetCopyAttempt {
 }
 
 interface Props {
-  kind: 'character' | 'terrain';
+  kind: 'character' | 'terrain' | 'model';
   sourceId: number;
   sourceName: string;
   terrainRevision?: number;
@@ -32,7 +32,7 @@ export function ProjectAssetCopyDialog({
   const key = `${kind}:${sourceId}`;
   const previous = attempts?.get(key);
   const nameId = useId();
-  const label = kind === 'character' ? 'Character' : 'Terrain';
+  const label = { character: 'Character', terrain: 'Terrain', model: 'Model' }[kind];
   const [name, setName] = useState(previous?.name ?? `${sourceName.trim().slice(0, 113)} (Copy)`);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);

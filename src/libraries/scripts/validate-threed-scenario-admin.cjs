@@ -85,6 +85,8 @@ const sequenceList = load('src/app/api/project/simulation-sequences/route.ts', {
 });
 const catalog = load('src/app/api/project/simulations/route.ts', {
   ...projectReadMocks,
+  '@/libraries/services/project/scene-read-policy': load('src/libraries/services/project/scene-read-policy.ts', {}),
+  '@/libraries/services/project/scene-character-animations': { sceneCharacterAnimations: async () => new Map() },
   './read-scope': readScope,
   './target-previews': targetPreviews,
   '@/libraries/services/threed/simulations/simulation-input': {

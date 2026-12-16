@@ -124,7 +124,11 @@ export async function softDeleteAdminUser(actorId: string, targetId: string, inp
     const content = await findUserContent(tx, targetId);
     if (content) throw new UserAdminError(409, `This User owns content (${content}). Resolve that content before deleting the User.`);
     // Never DELETE: preserve identity, credentials, relationships and audit history.
-    const [saved] = await tx.update(User).set({ isDeleted: true, updatedAt: new Date() }).where(eq(User.id, targetId)).returning(fields);
+    const [saved] = await tx.update(User).set({
+      isDeleted: true,
+      isActive: false,
+      updatedAt: new Date(),
+    }).where(eq(User.id, targetId)).returning(fields);
     return serialize(saved);
   });
 }

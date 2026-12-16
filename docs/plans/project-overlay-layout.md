@@ -14,6 +14,10 @@ Positions are normalized fractions of available panel travel, stored in optional
 
 Setup → Reset Overlay Positions restores defaults locally; Save Project persists that reset. Public Simulation repositioning affects local state only; existing owner authorization controls Project saves.
 
+## Guided Placement
+
+The Project Tour automatically opens once when an editable Project loads with no Scene markers and no saved Tour or open Scenarios panel. Each step keeps its number even when assets are placed out of order. Choose Environment opens the Maps collection when available, with All Models available from the Collection menu. The Tour makes room for a Library opened from a step and returns when the User chooses **Back to Project Tour** or successfully places the asset. Progress uses saved Scene markers. If placement fails, the Library stays open so the User can retry.
+
 ## Validation
 
 TypeScript passed. Focused overlay drag/resize/cancellation/control-exclusion/keyboard/reset tests and saved-layout round-trip/invalid-input checks passed. Existing Simulation launch, Scenario, Runtime Marker and inspector checks passed. The new `threed-overlay-layout` validation task is included in CI. No full production build or browser/live persistence acceptance is claimed for this development step.

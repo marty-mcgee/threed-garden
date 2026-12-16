@@ -17,6 +17,10 @@ const nav = load('src/components/admin/layout/admin-navigation.ts', {
   '@/libraries/config/user-roles': load('src/libraries/config/user-roles.ts', {}),
   '@/libraries/config/module-appearance': contract,
 });
+const projectNav = nav.navSections.find(section => section.title === 'Projects');
+assert(projectNav.items.some(item => item.href === '/admin/projects/invitations' && item.title === 'Project Invitations'));
+assert.equal(projectNav.allowedRoles, undefined);
+assert.equal(nav.activeAdminHref('/admin/projects/invitations'), '/admin/projects/invitations');
 const appearance = contract.defaultModuleAppearance();
 appearance.styles.models = {icon:'Leaf',color:'rose'};
 appearance.styles.learn = {icon:'Star',color:'violet'};

@@ -5,7 +5,16 @@ import { ModuleIcon } from '@/components/settings/ModuleAppearanceProvider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 
-export function DashboardWelcome({ loading, failed, onCreate, creationPending = false }: { loading: boolean; failed: boolean; onCreate: () => void; creationPending?: boolean }) {
+export function DashboardWelcome({ loading, failed, onCreate, creationPending = false, signedIn = false }: {
+  loading: boolean;
+  failed: boolean;
+  onCreate: () => void;
+  creationPending?: boolean;
+  signedIn?: boolean;
+}) {
+  const projectHint = signedIn
+    ? 'Start with the ThreeD Starter template. Your saved Projects appear under My Projects.'
+    : 'Explore the Public Projects below, or sign in to create and save your own.';
   return <Card className="threed-workspace-panel threed-presentation-surface threed-presentation-featured gap-0 rounded-lg shadow-sm"><CardContent className="space-y-3 p-4 sm:p-5">
     <div className="flex items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-300"><PencilRuler aria-hidden="true" className="size-4" />Your ThreeD workspace</div>
     <h1 id="welcome-title" className="text-2xl font-semibold tracking-tight">Bring your space to life.</h1>
@@ -14,7 +23,7 @@ export function DashboardWelcome({ loading, failed, onCreate, creationPending = 
       <Button variant="success" size="lg" className="shadow-sm shadow-emerald-950/15 focus-visible:ring-emerald-500/50" disabled={creationPending} onClick={onCreate}><PencilRuler aria-hidden="true" />Create Project</Button>
       <Button asChild variant="ghost" size="sm" className="text-emerald-800 hover:bg-emerald-500/10 hover:text-emerald-900 dark:text-emerald-300 dark:hover:bg-emerald-500/15 dark:hover:text-emerald-200"><Link href="/learn"><ModuleIcon moduleKey="learn" />Learn ThreeD</Link></Button>
     </div>
-    <p className="text-xs text-muted-foreground">{loading ? 'Loading your available Projects below...' : failed ? 'Project discovery is unavailable. Retry below; your existing Projects are not changed.' : 'Open an existing Project below, or start with the ThreeD Starter template. Sign in to create and save.'}</p>
+    <p className="text-xs text-muted-foreground">{loading ? 'Loading your available Projects below...' : failed ? 'Project discovery is unavailable. Retry below.' : projectHint}</p>
   </CardContent></Card>;
 }
 

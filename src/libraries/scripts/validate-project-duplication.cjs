@@ -38,6 +38,7 @@ async function main() {
   }
   sql.exec(`create unique index receipts on project(user_id, duplicate_request_key);
     create unique index object_receipts on threed_duplicate_receipts(user_id, request_key);
+    create unique index texture_owner_path on threed_model_textures(user_id, file_path);
     create unique index scenario_slug on threed_scenarios(project_id, threed_id, slug);
     create unique index projection on threed_designs(user_id,create_key);
     create trigger placement_id after insert on project_terrain_placements when new.id is null
@@ -47,17 +48,19 @@ async function main() {
   let interruptBeforeCommit = false;
   let loseCommitReceipt = false;
   const driver = drizzle(async (statement, parameters) => {
-    const query = sql.prepare(statement.replace(/ for (share|update)$/i, '').replace(/\bdefault\b/gi, 'NULL'));
+    const query = sql.prepare(statement.replace(/ for (share|update)$/i, '').replace(/\bdefault\b/gi, 'NULL')
+      .replace(/\bILIKE\b/g, 'LIKE')
+      .replace(/to_jsonb\("threed_models"\) ->> 'image_top_view_url'/g, '"threed_models"."image_top_view_url"'));
     query.setReturnArrays(true);
     const values = Object.fromEntries(parameters.map((v, i) => ['$' + (i + 1), typeof v === 'boolean' ? Number(v) : v]));
     const columns = query.columns();
     const rows = query.all(values).map(row => row.map((value, i) =>
-      value !== null && columns[i].name.startsWith('is_') ? Boolean(value) : value));
+      value !== null && (columns[i].name.startsWith('is_') || columns[i].name === 'used_by_characters') ? Boolean(value) : value));
     if (injectFailure && statement.startsWith('insert into "threed_designs"')) throw Error('fixture projection failure');
     return { rows };
   });
   driver.transaction = async (operation, config) => {
-    assert.equal(config.isolationLevel, 'repeatable read');
+    if (config) assert.equal(config.isolationLevel, 'repeatable read');
     sql.exec('BEGIN');
     let result;
     try {
@@ -82,8 +85,8 @@ async function main() {
     const id = require.resolve(specifier);
     require.cache[id] = { id, loaded: true, exports };
   }
-  const blobCopies = [];
-  mock('@vercel/blob', { copy: async (source, path) => {
+  const blobCopies = [], deletedBlobs = [];
+  mock('@vercel/blob', { del: async url => deletedBlobs.push(url), copy: async (source, path) => {
     blobCopies.push({ source, path });
     return { url: 'https://fixture.public.blob.vercel-storage.com/' + path };
   } });
@@ -418,6 +421,104 @@ async function main() {
     assert.equal((await call()).status, 404);
     actor = 'owner';
   }
+  const { GET: listCharacters } = require('@/app/api/threed/characters/route');
+  const list = (query = '') => listCharacters(new Request(`http://fixture/api/threed/characters?${query}`));
+  const publishModel = (id, values = {}) => seed('threed_models', {
+    id, user_id: 'owner', model_name: 'Public Model', model_type: 'fbx',
+    is_active: 1, status: 'active', is_public: 1, is_library_item: 1,
+    metadata: { privateNotes: 'owner notes' }, ...values,
+  });
+  const publishCharacter = (id, values = {}) => seed('threed_characters', {
+    id, user_id: 'owner', character_id: `character-${id}`, name: `Character ${id}`,
+    model_id: 301, is_active: 1, status: 'active', visible: 1,
+    description: 'private description', follow_target: 'private target',
+    ...values,
+  });
+  publishModel(301, { used_by_characters: 1, main_model_file_id: 401 });
+  seed('threed_model_files', { id: 401, model_id: 301, user_id: 'owner', file_path: '/farmer.fbx', file_type: 'model' });
+  publishCharacter(501, { name: 'Farmer Kate', is_movable: 1 });
+  publishCharacter(502, { name: 'Unrelated owner', user_id: 'someone-else' });
+  publishCharacter(503, { name: 'Hidden Character', visible: 0 });
+  publishCharacter(504, { name: 'Private Copy', metadata: { libraryVisibility: 'private' } });
+  publishCharacter(505, { name: 'Inactive Character', is_active: 0 });
+  publishModel(304, { used_by_characters: 1, main_model_file_id: 499 });
+  publishCharacter(506, { name: 'Broken rig', model_id: 304 });
+
+  actor = null;
+  assert.equal((await list('scope=library')).status, 401);
+  actor = 'visitor';
+  const library = await (await list('scope=library&limit=1')).json();
+  assert.equal(library.pagination.total, 1);
+  assert.equal(library.data[0].name, 'Farmer Kate');
+  assert.equal(library.data[0].canManage, false);
+  assert.equal(library.data[0].libraryAccess.runtime, 'ecctrl');
+  for (const field of ['description', 'followTarget', 'userId', 'metadata', 'model']) {
+    assert.equal(field in library.data[0], false, field);
+  }
+  assert.deepEqual((await (await list('scope=library&search=private%20description')).json()).data, []);
+  assert.deepEqual((await (await list()).json()).data, [], 'Admin list remains owned');
+  assert.equal((await list('id=501')).status, 404, 'Public template detail stays private');
+
+  const submitPublic = (kind, sourceId, requestKey = randomUUID()) => duplicateObject(new Request('http://fixture/api/threed/duplicate', {
+    method: 'POST', body: JSON.stringify({ kind, sourceId, name: 'New Library Copy', requestKey }),
+  }));
+  for (const id of [502, 503, 504, 505, 506]) {
+    assert.equal((await submitPublic('character', id)).status, 404);
+  }
+  const characterKey = randomUUID();
+  const publicCharacterCopy = await submitPublic('character', 501, characterKey);
+  assert.equal(publicCharacterCopy.status, 201);
+  const characterId = (await publicCharacterCopy.json()).id;
+  assert.equal((await (await submitPublic('character', 501, characterKey)).json()).id, characterId);
+  const copiedCharacter = row('select * from threed_characters where id=?', characterId);
+  assert.equal(copiedCharacter.user_id, 'visitor');
+  assert.equal(copiedCharacter.model_id, 301);
+  assert.equal(copiedCharacter.follow_target, null);
+  assert.equal(copiedCharacter.description, null);
+  assert.equal((await (await list(`id=${characterId}`)).json()).data.model.metadata.privateNotes, undefined);
+  assert.equal((await (await list('scope=library&search=New%20Library')).json()).data[0].canManage, true);
+
+  publishModel(302, { main_model_file_id: 402 });
+  seed('threed_model_files', { id: 402, model_id: 302, user_id: 'owner', file_path: '/shed.fbx', file_type: 'model' });
+  seed('threed_model_files', { id: 403, model_id: 302, user_id: 'someone-else', file_path: '/other.fbx', file_type: 'model' });
+  seed('threed_model_material_assignments', { user_id: 'owner', model_id: 302, texture_id: 110, target_key: 'shed:wall', channel: 'baseColor' });
+  publishModel(303, { is_library_item: 0 });
+  assert.equal((await submitPublic('model', 303)).status, 404);
+  for (let index = 0; index < 2; index++) {
+    const response = await submitPublic('model', 302);
+    assert.equal(response.status, 201);
+    const modelId = (await response.json()).id;
+    const model = row('select * from threed_models where id=?', modelId);
+    assert.equal(model.user_id, 'visitor');
+    assert.equal(model.is_public, 0);
+    assert.equal(JSON.parse(model.metadata).privateNotes, undefined);
+    assert.equal(row('select count(*) as n from threed_model_files where model_id=?', modelId).n, 1);
+    assert.deepEqual({ ...row('select user_id, file_path from threed_model_files where id=?', model.main_model_file_id) },
+      { user_id: 'visitor', file_path: '/shed.fbx' });
+    const material = row('select user_id, texture_id from threed_model_material_assignments where model_id=?', modelId);
+    assert.equal(material.user_id, 'visitor');
+    assert.notEqual(material.texture_id, 110);
+    assert.equal(row('select file_path from threed_model_textures where id=?', material.texture_id).file_path, textureUrl);
+  }
+  assert.equal(row("select count(*) as n from threed_model_textures where user_id='visitor'").n, 1);
+  actor = 'another-user';
+  assert.equal((await list(`id=${characterId}`)).status, 404);
+  assert.equal((await submitPublic('character', characterId)).status, 404);
+  assert.equal((await (await list('scope=library&search=New%20Library')).json()).pagination.total, 0);
+  const { DELETE: deleteTexture } = require('@/app/api/threed/model-textures/route');
+  const removeTexture = id => deleteTexture(new Request(`http://fixture/api/threed/model-textures?id=${id}`, { method: 'DELETE' }));
+  const sharedTexture = row("select id from threed_model_textures where user_id='visitor'").id;
+  sql.exec('delete from threed_model_material_assignments where texture_id=110');
+  actor = 'owner';
+  assert.equal((await removeTexture(110)).status, 200);
+  assert.deepEqual(deletedBlobs, [], 'Owner deletion retains the published Texture used by the copy');
+  actor = 'visitor';
+  assert.equal((await removeTexture(sharedTexture)).status, 409, 'The copy still uses the Texture');
+  sql.prepare('delete from threed_model_material_assignments where texture_id=?').run(sharedTexture);
+  assert.equal((await removeTexture(sharedTexture)).status, 200);
+  assert.deepEqual(deletedBlobs, [], 'The copied Texture cannot delete a source-owned blob');
+  console.log('PASS: Public Library Character access and copies, Model copies with owned Texture assignments, private-source exclusion, and safe readback.');
+
   sql.close();
   console.log('PASS: Project duplication POST, captured Design and Model, Group, pinned Terrain, Media, Ground Map, projection, source isolation, rollback, retry, access and setup-only copy (offline SQLite fixture).');
 }

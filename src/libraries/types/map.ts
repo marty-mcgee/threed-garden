@@ -42,6 +42,11 @@ export interface ThreeDLayer {
 }
 
 // ✅ Runtime Marker (generated at runtime from sub-module data)
+export interface ThreeDCharacterFocusRequest {
+  projectId: number;
+  markerId: string;
+}
+
 export interface RuntimeMarker {
   id: string;
   name: string;

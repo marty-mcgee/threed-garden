@@ -22,8 +22,10 @@ interface ThreeDCharacterLibraryPanelProps {
   placedCharacterIds: ReadonlySet<number>;
   loading: boolean;
   placing: boolean;
+  fromProjectTour?: boolean;
   placementCharacter: ThreeDCharacterLibraryItem | null;
   onSelectCharacter: (character: ThreeDCharacterLibraryItem) => void;
+  onDuplicateCharacter: (character: ThreeDCharacterLibraryItem) => void;
   onCancelPlacement: () => void;
   onClose: () => void;
 }
@@ -38,8 +40,10 @@ export function ThreeDCharacterLibraryPanel({
   placedCharacterIds,
   loading,
   placing,
+  fromProjectTour,
   placementCharacter,
   onSelectCharacter,
+  onDuplicateCharacter,
   onCancelPlacement,
   onClose,
 }: ThreeDCharacterLibraryPanelProps) {
@@ -48,11 +52,17 @@ export function ThreeDCharacterLibraryPanel({
   const panel = (
     <div className="threed-workspace-panel threed-scene-panel-surface absolute bottom-0 left-0 top-[38px] z-40 flex threed-scene-sidebar-size flex-col overflow-hidden rounded-md border p-3 shadow-xl backdrop-blur-md" role="region" aria-label="ThreeD Character Library" style={dockHost ? { position: 'relative', top: 0, height: '100%' } : undefined}>
       <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2"><UserRound aria-hidden="true" className="h-4 w-4 shrink-0 text-violet-600 dark:text-violet-300" /><h2 className="text-sm font-semibold">ThreeD Character Library</h2><ModelFieldHelp label="ThreeD Character Library">Select a Character, then click its unique spawn location in the ThreeD Scene.</ModelFieldHelp></div>
+        <div className="flex min-w-0 items-center gap-2"><UserRound aria-hidden="true" className="h-4 w-4 shrink-0 text-violet-600 dark:text-violet-300" /><h2 className="text-sm font-semibold">ThreeD Character Library</h2><ModelFieldHelp label="ThreeD Character Library">Place one of your Characters or duplicate a public Character, then choose its spawn location in the Scene.</ModelFieldHelp></div>
         <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Close Character Library" disabled={placing} onClick={onClose}>
           <X className="h-3.5 w-3.5" />
         </Button>
       </div>
+
+      {fromProjectTour && (
+        <Button type="button" variant="outline" size="sm" className="mb-2 self-start text-xs" disabled={placing} onClick={onClose}>
+          Back to Project Tour
+        </Button>
+      )}
 
       {projectModules.length > 1 && (
         <label className="mb-2 block text-xs">
@@ -102,7 +112,9 @@ export function ThreeDCharacterLibraryPanel({
               <div className="min-w-0 flex-1">
                 <div className="break-words text-xs font-medium [overflow-wrap:anywhere]">{character.name}</div>
                 <div className="text-[10px] uppercase text-muted-foreground">
-                  {character.libraryAccess.runtime} · {character.type ?? 'character'}
+                  {fromProjectTour
+                    ? character.libraryAccess.runtime === 'ecctrl' ? 'Playable' : 'Autonomous'
+                    : character.canManage ? character.libraryAccess.runtime : 'Public'} · {character.type ?? 'character'}
                 </div>
               </div>
               <Button
@@ -110,9 +122,9 @@ export function ThreeDCharacterLibraryPanel({
                 size="sm"
                 className="h-7 text-xs"
                 disabled={!selectedModuleId || placing || isPlaced}
-                onClick={() => onSelectCharacter(character)}
+                onClick={() => character.canManage ? onSelectCharacter(character) : onDuplicateCharacter(character)}
               >
-                {isPlaced ? 'Placed' : 'Place'}
+                {isPlaced ? 'Placed' : character.canManage ? 'Place' : 'Duplicate'}
               </Button>
             </div>
           );

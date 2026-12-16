@@ -60,6 +60,7 @@ export async function GET(request: NextRequest) {
           slug: project.slug,
           isActive: project.isActive,
           isPublic: project.isPublic,
+          isShared: userId ? hasProjectGrant(userId).as('is_shared') : sql<boolean>`false`.as('is_shared'),
           createdAt: project.createdAt,
           sceneAssetCount: sql<number>`(
             SELECT COUNT(*) FROM ${projectThreedMarkers}
@@ -91,7 +92,7 @@ export async function GET(request: NextRequest) {
       // ✅ Get paginated results
       const results = await query
         .orderBy(
-          ...(userId ? [sql`case when ${project.userId} = ${userId} then 0 when ${project.isPublic} = true then 2 else 1 end`] : []),
+          ...(userId ? [sql`case when ${project.userId} = ${userId} then 0 when ${hasProjectGrant(userId)} then 1 else 2 end`] : []),
           desc(project.createdAt),
           desc(project.id),
         )
@@ -163,6 +164,7 @@ export async function GET(request: NextRequest) {
           isActive: proj.isActive,
           isPublic: proj.isPublic,
           isOwned: Boolean(userId && proj.ownerId === userId),
+          isShared: proj.isShared === true && proj.ownerId !== userId,
         };
       })
     );

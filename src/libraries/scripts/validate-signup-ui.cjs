@@ -53,9 +53,9 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
 (async()=>{
  const h=harness();let posts=[],signins=[],navigated=false, rejectChallenge=true;
  const form=load('src/components/auth/SignUpForm.tsx',{
- react:h.react,'react/jsx-runtime':{jsx:element,jsxs:element},'next/navigation':{useRouter:()=>({push(){navigated=true},refresh(){}})},'next-auth/react':{signIn:async(provider,input)=>{signins.push(input);return {error:'failed',ok:false}}},
+ react:h.react,'react/jsx-runtime':{jsx:element,jsxs:element},'next/navigation':{useRouter:()=>({replace(){navigated=true},refresh(){}})},'next-auth/react':{signIn:async(provider,input)=>{signins.push(input);return {error:'failed',ok:false}}},
  '@/components/auth/AuthBrand':{AuthBrand:'auth-brand'},
- '@/components/auth/SignupTurnstile':{SignupTurnstile:'challenge'},
+ '@/components/auth/SignupTurnstile':{SignUpTurnstile:'challenge'},
  '@/components/ui/card':{Card:'card',CardContent:'content',CardHeader:'header',CardTitle:'title'},'@/components/ui/button':{Button:'button'},'@/components/ui/input':{Input:'input'},'@/components/ui/label':{Label:'label'},'next/link':{default:'link'}
  },{fetch:async(url,init)=>{posts.push({url,init});return {ok:!rejectChallenge,status:rejectChallenge?403:JSON.parse(init.body).step==='request'?202:201,json:async()=>rejectChallenge?{error:'Try the security check again.'}:{created:true}}}});
  const render=()=>h.render(()=>form.default({siteKey:'public-site-key'}));let tree=render();
@@ -79,18 +79,20 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  await find(tree,n=>n.type==='form').props.onSubmit({preventDefault(){}});tree=render();
  assert.equal(posts.length,2);assert.equal(posts[1].url,'/api/auth/register');assert(!('role' in JSON.parse(posts[1].init.body)));assert.equal(JSON.parse(posts[1].init.body).challengeToken,'fresh-token');assert.equal(signins.length,1);assert.equal(signins[0].email,'new@example.test');assert(!('action' in signins[0]));assert(!navigated);assert(text(tree).includes('account was created'));assert(find(tree,n=>n.type==='button').props.disabled);
  await find(tree,n=>n.type==='form').props.onSubmit({preventDefault(){}});assert.equal(posts.length,2);
+ assert(find(tree, node => node.type === 'link' && node.props.href === '/auth/sign-in?from=dashboard'));
  registrationPolicy.registrationEnabled=false;tree=render();
  assert(!find(tree,n=>n.type==='form'));assert(!find(tree,n=>n.type==='input'));assert(text(tree).includes(registrationPolicy.registrationPausedMessage));assert(find(tree,n=>n.type==='link'&&n.props.href==='/auth/sign-in'));assert.equal(posts.length,2);
 
  registrationPolicy.registrationEnabled = true;
  const verifyHarness = harness();
+ const destinations = [];
  const verificationForm = load('src/components/auth/SignUpForm.tsx', {
    react: verifyHarness.react,
    'react/jsx-runtime': { jsx: element, jsxs: element },
-   'next/navigation': { useRouter: () => ({ push() {}, refresh() {} }) },
+   'next/navigation': { useRouter: () => ({ replace: path => destinations.push(path), refresh() {} }) },
    'next-auth/react': { signIn: async (_, input) => { signins.push(input); return { ok: true }; } },
    '@/components/auth/AuthBrand': { AuthBrand: 'auth-brand' },
-   '@/components/auth/SignupTurnstile': { SignupTurnstile: 'challenge' },
+   '@/components/auth/SignupTurnstile': { SignUpTurnstile: 'challenge' },
    '@/components/ui/card': { Card: 'card', CardContent: 'content', CardHeader: 'header', CardTitle: 'title' },
    '@/components/ui/button': { Button: 'button' },
    '@/components/ui/input': { Input: 'input' },
@@ -126,9 +128,11 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  assert.equal(sent.challengeToken, 'email-challenge');
  assert.equal(Object.keys(sent).length, 3);
  assert.equal(signins.length, 1);
+ assert.deepEqual(destinations, []);
  assert(getField('email').props.readOnly);
  assert(!find(verificationTree, node => node.type === 'challenge'));
- assert(text(verificationTree).includes('Check your email'));
+ assert.match(text(verificationTree), /If this address is eligible for a new account, you’ll receive a verification code/);
+ assert.match(text(verificationTree), /try another email address/);
  find(verificationTree, node => node.type === 'button' && node.props.type === 'button').props.onClick();
  verificationTree = renderVerification();
  assert(!getField('email').props.readOnly);
@@ -148,6 +152,7 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  assert.equal(posts.at(-1).body.code, 'VvnEJcT6eWr_');
  assert.equal(signins.length, 2);
  assert.equal(signins.at(-1).email, 'new@example.test');
+ assert.deepEqual(destinations, ['/dashboard']);
  console.log('PASS signup email verification UI: challenge, email-only request, resend reset, code submission, and sign-in after verified creation.');
 
  const widgetHarness = harness();
@@ -164,7 +169,7 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
    remove(id) { removed.push(id); },
  } } });
  const onToken = value => tokens.push(value);
- let widgetTree = widgetHarness.render(() => widget.SignupTurnstile({ siteKey: 'site-key', onToken }));
+ let widgetTree = widgetHarness.render(() => widget.SignUpTurnstile({ siteKey: 'site-key', onToken }));
  find(widgetTree, node => node.props['aria-label'] === 'Signup Security Check').props.ref.current = {};
  find(widgetTree, node => node.type === 'turnstile-script').props.onReady();
  widgetTree = widgetHarness.render();
@@ -176,7 +181,7 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  assert.deepEqual(tokens, ['verified', undefined, undefined]);
  assert(text(widgetTree).includes('Reload the page'));
  const replacedWidget = widgetOptions;
- widgetHarness.render(() => widget.SignupTurnstile({ siteKey: 'other-key', onToken }));
+ widgetHarness.render(() => widget.SignUpTurnstile({ siteKey: 'other-key', onToken }));
  assert.deepEqual(removed, ['site-key']);
  replacedWidget.callback('stale-token');
  assert.equal(tokens.length, 3);

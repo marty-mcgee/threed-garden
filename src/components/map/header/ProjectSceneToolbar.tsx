@@ -36,6 +36,7 @@ import { ProjectMultimediaToolbarButton } from '@/components/map/panels/ProjectM
 
 interface ProjectSceneToolbarProps {
   canEditProject: boolean;
+  supportReadOnly?: boolean;
   multimediaOpen?: boolean;
   onToggleMultimedia?: () => void;
   multimediaTriggerRef?: RefObject<HTMLButtonElement | null>;
@@ -86,6 +87,7 @@ interface ProjectSceneToolbarProps {
 
 export function ProjectSceneToolbar({
   canEditProject,
+  supportReadOnly = false,
   multimediaOpen = false,
   onToggleMultimedia,
   multimediaTriggerRef,
@@ -158,7 +160,7 @@ export function ProjectSceneToolbar({
         </Button>
       )}
 
-      {selectedProjectId && viewMode !== '2d' && (
+      {!supportReadOnly && selectedProjectId && viewMode !== '2d' && (
         <div className="relative">
           <Button
             type="button"
@@ -200,13 +202,13 @@ export function ProjectSceneToolbar({
         </div>
       )}
 
-      {selectedProjectId && viewMode === '2d' && (
+      {!supportReadOnly && selectedProjectId && viewMode === '2d' && (
         <Button type="button" variant="outline" size="sm" className="h-7 gap-1 px-2 text-xs" disabled={!canEditProject || !hasThreeDModule} title={canEditProject ? "Add a Model through the supporting 2D Map" : editHelp} onClick={canEditProject ? onOpenModelLibrary : undefined}>
           <Plus className="h-3.5 w-3.5" /> Add Model
         </Button>
       )}
 
-      {selectedProjectId && (
+      {!supportReadOnly && selectedProjectId && (
         <DropdownMenu open={setupMenuOpen} onOpenChange={onSetupMenuOpenChange} modal={false}>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant={setupMenuOpen ? 'secondary' : 'outline'} size="sm"
@@ -238,7 +240,7 @@ export function ProjectSceneToolbar({
 
       {canEditProject && selectedProjectId && <span role="status" className="sr-only">{savingProject ? 'Saving Project' : workspaceSaveMessage}</span>}
       <div ref={designHistoryHostRef} data-testid="project-design-history" hidden={!canEditProject || viewMode !== 'design' || !selectedProjectId} className="min-w-0 max-w-full" />
-      {selectedProjectId && (
+      {!supportReadOnly && selectedProjectId && (
         <TooltipProvider delayDuration={200}><Tooltip><TooltipTrigger asChild><span className="inline-flex" tabIndex={!canEditProject || savingProject || saveDisabled ? 0 : undefined} aria-disabled={!canEditProject || savingProject || saveDisabled || undefined}>
         <Button type="button" variant={savingProject ? 'secondary' : 'outline'} size="icon" className={`relative h-7 w-7 ${workspaceDirty ? 'ring-1 ring-green-400' : ''}`} disabled={!canEditProject || savingProject || saveDisabled} aria-label="Save ThreeD Project" title={canEditProject ? workspaceSaveMessage : editHelp} onClick={canEditProject ? onSaveProject : undefined}>
           {savingProject ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5 text-foreground dark:text-white" />}
@@ -246,7 +248,7 @@ export function ProjectSceneToolbar({
         </Button>
         </span></TooltipTrigger><TooltipContent>{!canEditProject ? editHelp : savingProject ? 'Saving Project. Later edits still need Save.' : workspaceSaveMessage}</TooltipContent></Tooltip></TooltipProvider>
       )}
-      {selectedProjectId && (
+      {!supportReadOnly && selectedProjectId && (
         <Button type="button" variant="outline" size="icon" className="h-7 w-7" disabled={!canEditProject || savingProject || duplicateDisabled} aria-label="Save As: New Version" title={canEditProject ? 'Save As: New Version' : editHelp} onClick={canEditProject ? onDuplicateProject : undefined}>
           <CopyPlus className="h-3.5 w-3.5" />
         </Button>

@@ -2,6 +2,24 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
+const fit = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/libraries/services/threed/markers/model-visual-fit-core.ts', 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: fit });
+const farm = {
+  id: 15, modelName: 'Renamed Farm Copy', modelType: 'fbx', fileSize: 15_644_096,
+  filePath: 'https://fixture.invalid/Polygon_Farm_Demo_FBX.fbx', scale: '1.00',
+  libraryReadiness: { status: 'ready' },
+};
+const { calibratedThreeDModelPlacementMultiplier: calibratedScale, calculateThreeDModelInstanceScale: combinedScale } = fit;
+assert.equal(calibratedScale(farm), 0.02);
+assert.equal(calibratedScale({ ...farm, scale: '0.02' }), 1, 'Retain calibration if already adjusted at the source');
+assert.equal(calibratedScale({ ...farm, fileSize: 141_088 }), null, 'Different files keep their Library scale');
+assert.equal(calibratedScale({ ...farm, filePath: '/SM_Prop_Scarecrow_01.fbx' }), null);
+assert.equal(calibratedScale({ ...farm, modelType: 'glb' }), null);
+assert.equal(calibratedScale(null), null);
+assert.equal(combinedScale('0.02', 1), 0.02, 'The separate Scare Crow keeps its authored scale');
+
 const exportsObject = {};
 const jsx = (type, props) => ({ type, props: props || {} });
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/map/panels/ThreeDModelLibraryPanel.tsx', 'utf8'), {
@@ -43,22 +61,93 @@ const active = exportsObject.ThreeDModelLibraryPanel({ ...props, inspectedModel:
 nodes(active).find(n => n.props.children === 'Cancel').props.onClick(); assert.equal(cancelled, true);
 console.log('PASS: placement overlay outside Library/Design portal, single preview, selection, coordinate guards, Cancel and close lifecycle (mocked UI).');
 
+// Existing placements can stage a correction using their normal Save action.
+const placementEditor = {};
+const drafts = [];
+let stateIndex = 0;
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/map/details/ModelInstancePlacementEditor.tsx', 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+}).outputText, { exports: placementEditor, require(name) {
+  if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+  if (name === 'react') return { useState(initial) {
+    const index = stateIndex++;
+    if (!(index in drafts)) drafts[index] = typeof initial === 'function' ? initial() : initial;
+    return [drafts[index], value => { drafts[index] = value; }];
+  } };
+  if (name.endsWith('/ball-physics')) return { BALL_PHYSICS_FIELDS: {}, resolveBallPhysics: () => ({}) };
+  return new Proxy({}, { get: (_, key) => key });
+} });
+const editorSaves = [];
+const editorProps = {
+  instanceId: 15, initialName: farm.modelName, initialScaleMultiplier: 1, initialRotationY: 0,
+  initialPosition: { x: 10, y: -4.9, z: 10 }, initialPlacementRole: 'environment', initialCollisionMode: 'box',
+  baseModelScale: 1, calibratedScaleMultiplier: calibratedScale(farm), onSave: value => editorSaves.push(value),
+};
+const renderEditor = changes => {
+  stateIndex = 0;
+  return nodes(placementEditor.ModelInstancePlacementEditor({ ...editorProps, ...changes }));
+};
+const scaleButton = rendered => rendered.find(node => node.props.children === 'Use Calibrated Scale');
+assert.equal(scaleButton(renderEditor({ initialTransformLocked: true })).props.disabled, true);
+scaleButton(renderEditor()).props.onClick();
+assert.equal(editorSaves.length, 0, 'Calibration stages a draft');
+assert.equal(scaleButton(renderEditor()), undefined);
+renderEditor().find(node => node.props['data-asset-action'] === 'save').props.onClick({ stopPropagation() {} });
+assert.equal(editorSaves[0].scaleMultiplier, 0.02);
+assert.equal(editorSaves[0].positionY, -4.9);
+console.log('PASS: Calibrated Scale stages an editable saved instance without moving it or bypassing the lock.');
+
 // Exercise the actual Scene placement callback with mocked persistence/runtime conversion.
 (async () => {
   const source = fs.readFileSync('src/app/dashboard/scene/SceneWorkspace.tsx', 'utf8');
   const begin = source.indexOf('  const handleModelPlacement =');
   const end = source.indexOf('  const handleCharacterPlacement', begin);
   const callback = source.slice(begin, end).replace('const handleModelPlacement =', 'globalThis.handleModelPlacement =');
-  for (const success of [true, false]) {
+  const selectBegin = source.indexOf('  const beginModelLibraryPlacement =');
+  const selectEnd = source.indexOf('  const beginCharacterLibraryPlacement =', selectBegin);
+  const selections = source.slice(selectBegin, selectEnd).replace(
+    /const (beginModelLibraryPlacement|inspectModelLibraryItem) =/g, 'globalThis.$1 =',
+  );
+  const picks = {};
+  const pickContext = {
+    useCallback: fn => fn, placementThreedId: 2, placingModel: false, inspectedLibraryModelId: null,
+    libraryModels: [farm, model], calibratedThreeDModelPlacementMultiplier: calibratedScale,
+    setPlacementScaleMultiplier: value => picks.scale = value,
+    setInspectedLibraryModelId: value => picks.id = value,
+    setPlacementModel: value => picks.placement = value,
+  };
+  vm.runInNewContext(ts.transpileModule(selections, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, pickContext);
+  pickContext.inspectModelLibraryItem(farm.id);
+  assert.equal(picks.scale, '0.02');
+  pickContext.beginModelLibraryPlacement(farm);
+  assert.equal(picks.scale, '0.02');
+  assert.equal(picks.placement, farm);
+  pickContext.inspectedLibraryModelId = farm.id;
+  picks.scale = '0.025';
+  pickContext.beginModelLibraryPlacement(farm);
+  assert.equal(picks.scale, '0.025', 'Preserve an explicit scale for the same Model');
+  pickContext.inspectModelLibraryItem(model.id);
+  assert.equal(picks.scale, '1');
+
+  for (const [success, projectTourLibrary, selected, inspectedLibraryModelId, placementScaleMultiplier, expectedScale] of [
+    [true, null, model, 1, '1', 1],
+    [true, 'models', farm, null, '1', 0.02],
+    [true, 'models', farm, farm.id, '0.025', 0.025],
+    [false, 'models', model, 1, '1', 1],
+  ]) {
     const calls = {};
     const created = { id: 77, markerId: 'project-model-77', sourceAssetId: 1 };
     const runtime = { id: created.markerId, type: 'models', data: { id: 1, projectMarkerId: 77 } };
-    const context = { console: { error() {} }, useCallback: fn => fn, placementModel: model,
-      modelPlacementDraft: { rotationY: '0' }, placementScaleMultiplier: '1', selectedProjectId: '17',
-      placementThreedId: 2, placementModelRole: 'object', placingModelRef: { current: false },
+    const context = { console: { error() {} }, useCallback: fn => fn, placementModel: selected,
+      modelPlacementDraft: { rotationY: '0' }, placementScaleMultiplier, inspectedLibraryModelId, selectedProjectId: '17',
+      calibratedThreeDModelPlacementMultiplier: calibratedScale,
+      placementThreedId: 2, placementModelRole: 'object', projectTourLibrary, placingModelRef: { current: false },
       data: { threed: { raw: { models: [] } } },
       groundMapInspector: { setOpen: value => calls.ground = value },
-      fetch: async () => ({ ok: success, status: success ? 200 : 500, json: async () => ({ success, data: created }) }),
+      fetch: async (_url, request) => {
+        assert.equal(JSON.parse(request.body).scaleMultiplier, expectedScale);
+        return { ok: success, status: success ? 200 : 500, json: async () => ({ success, data: created }) };
+      },
       createProjectModelLibraryPlacementRequest: value => value,
       applyThreeDProjectClientTransaction: (current, transaction) => { calls.transaction = transaction; return current; },
       buildThreeDRuntimeMarkerResult: raw => { assert.equal(raw.projectThreedMarkers[0].id, 77); return { markers: [runtime] }; },
@@ -67,7 +156,7 @@ console.log('PASS: placement overlay outside Library/Design portal, single previ
     };
     for (const setter of ['setPlacingModel', 'setPlacementModel', 'setPlacementScaleMultiplier', 'setPlacementModelRole',
       'setSensorInspector', 'setGroupInspector', 'setSelectedIncident', 'setSelectedMarker', 'setInspectedLibraryModelId',
-      'setIsModelLibraryOpen', 'setIsProjectAssetsOpen', 'setIsScenariosOpen', 'setIsSetupMenuOpen', 'setIsProjectSetupOpen']) {
+      'setIsModelLibraryOpen', 'setIsProjectAssetsOpen', 'setIsScenariosOpen', 'setIsSetupMenuOpen', 'setIsProjectSetupOpen', 'setProjectTourLibrary']) {
       context[setter] = value => calls[setter] = value;
     }
     vm.runInNewContext(ts.transpileModule(callback, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context);
@@ -78,7 +167,8 @@ console.log('PASS: placement overlay outside Library/Design portal, single previ
       assert.equal(calls.setIsModelLibraryOpen, false);
       assert.equal(calls.setInspectedLibraryModelId, null);
       assert.equal(calls.setIsProjectAssetsOpen, true);
-      assert.equal(calls.setIsProjectSetupOpen, false);
+      assert.equal(calls.setIsProjectSetupOpen, projectTourLibrary ? undefined : false);
+      assert.equal(calls.setProjectTourLibrary, null);
       assert.equal(calls.setSensorInspector, null); assert.equal(calls.setGroupInspector, null);
       assert.equal(calls.ground, false); assert.equal(calls.architecture, null);
     } else {
@@ -86,6 +176,7 @@ console.log('PASS: placement overlay outside Library/Design portal, single previ
       assert.equal(calls.setPlacementModel, undefined);
       assert.equal(calls.setIsModelLibraryOpen, undefined);
       assert.equal(calls.transaction, undefined);
+      assert.equal(calls.setProjectTourLibrary, undefined);
     }
     assert.equal(context.placingModelRef.current, false);
   }

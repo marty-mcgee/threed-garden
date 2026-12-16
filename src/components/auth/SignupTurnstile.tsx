@@ -18,7 +18,7 @@ type Turnstile = {
   remove(id: string): void;
 };
 
-export function SignupTurnstile({ siteKey, onToken }: { siteKey: string; onToken: (token?: string) => void }) {
+export function SignUpTurnstile({ siteKey, onToken }: { siteKey: string; onToken: (token?: string) => void }) {
   const container = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(false);

@@ -28,9 +28,12 @@ async function ownedProject(userId: string, projectId: number) {
 
 export async function GET(request: NextRequest) {
   const session = await auth();
-  const projectId = positiveId(new URL(request.url).searchParams.get('projectId'));
+  const { searchParams } = new URL(request.url);
+  const projectId = positiveId(searchParams.get('projectId'));
   if (!projectId) return NextResponse.json({ success: false, error: 'Invalid Project ID' }, { status: 400 });
-  const owner = await readableProject(projectId, session?.user?.id);
+  const support = searchParams.get('support');
+  const owner = support === null ? await readableProject(projectId, session?.user?.id)
+    : await (await import('@/libraries/services/project/support-view')).readProjectSupportView(session?.user?.id, support, projectId);
   if (!owner?.userId) return NextResponse.json({ success: false, error: 'Project not found' }, { status: 404 });
   const [row] = await db.select().from(threedGroundMaps).where(and(
     eq(threedGroundMaps.projectId, projectId), eq(threedGroundMaps.userId, owner.userId),

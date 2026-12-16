@@ -133,6 +133,8 @@ async function checkStaleLoads(){
  const next=hooks.loadProjectSession('16',result=>outcomes.push(result));pending[1].resolve({success:true,session:{projectName:'new'}});await next;
  assert.equal(outcomes.length,1);assert.equal(outcomes[0].session.projectName,'new');
 }
+for (const view of [null, '', 'unknown']) assert.equal(viewStateCore.resolveSceneViewMode(view), 'design');
+for (const view of ['design', '2d', '3d', 'combined']) assert.equal(viewStateCore.resolveSceneViewMode(view), view);
 // Execute the actual Dashboard mode callback, including busy-transition cancellation.
 const sceneSource = fs.readFileSync('src/app/dashboard/scene/SceneWorkspace.tsx', 'utf8');
 const sceneAst = ts.createSourceFile('page.tsx', sceneSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -290,12 +292,15 @@ const get=vm.runInNewContext(compile(functionSource(mapRoute,'readGroups')+'\n'+
  readProjectArchitecture:architecture.readProjectArchitecture,
  readProjectMeasurementUnits:measurementUnits.readProjectMeasurementUnits,
  canRenderAssignedModel:()=>true,currentModelAssets:model=>({filePath:model.filePath}),sceneTextureResources:async()=>[],
+ sceneCharacterAnimations:async()=>new Map(),
  MARKER_ASSET_TYPE_BY_MODULE:{models:'threed_models'},databaseConnectionDiagnostic:()=>({}),
 });
 let clientLoadSource;
 function findLoad(node){if(ts.isVariableDeclaration(node)&&node.name.getText(sceneAst)==='loadData')clientLoadSource=node.initializer.arguments[0].getText(sceneAst);ts.forEachChild(node,findLoad);}findLoad(sceneAst);
 async function hydrateDashboard(loaded, drafts, projectId='15', observed={}){
  const context={projectConfigurationRef:{current:null},selectedProjectId:projectId,architectureDrafts:drafts,architectureIsDirty:architecture.architectureIsDirty,hydrateArchitectureDraft:architecture.hydrateArchitectureDraft,
+ supportView:undefined,
+ console:{error(_message,error){throw error;}},
  defaultDesignWorkspace:workspace.defaultDesignWorkspace,
  unconfirmedModelCopies:{current:new Set([projectId])},
  loadProjectSession:async(id,receive)=>receive({status:'loaded',session:loaded}),URL,window:{location:{href:'http://local/dashboard/scene?view=design'}},
@@ -508,6 +513,7 @@ async function run(){
  assert.equal(mixedSave.status,200,JSON.stringify(mixedSave.body));
  assert.deepEqual(JSON.parse(JSON.stringify(mixedSave.body.data.groups)),[mixed]);
  const mixedGet=await get({url:'http://local/api/map/threed?projectId=15'});
+ assert.equal(mixedGet.status,200,JSON.stringify(mixedGet.body));
  assert.deepEqual(JSON.parse(JSON.stringify(mixedGet.body.projectContext.groups)),[mixed]);
  assert.equal(mixedGet.body.projectContext.viewState.threeD.designTransparency,true);
  assert.equal(mixedGet.body.projectContext.viewState.threeD.designTransparencyValue,63,'The Project GET route restores the enabled Scene transparency and percentage.');
@@ -1056,14 +1062,15 @@ for(const name of new Set(cameraEffect.match(/\bset[A-Z]\w+/g)))cameraContext[na
 const restoreCamera=vm.runInNewContext(compile('('+cameraEffect+')'),cameraContext);restoreCamera();assert.equal(projection.updated,undefined);cameraContext.controlsReady=true;restoreCamera();assert.deepEqual(projection.position.values,[10000,10,10000]);assert.deepEqual(target.values,[9990,0,9990]);assert.equal(projection.zoom,1.5);assert.equal(projection.fov,60);assert(projection.updated);projection.position.values=[12,13,14];restoreCamera();assert.deepEqual(projection.position.values,[12,13,14],'Later renders must not reapply saved camera over user navigation.');
 console.log('PASS: actual camera restoration waits for controls, restores position/target/zoom/FOV beyond Model bounds, and does not reapply on later renders.');
 
-let simulationVisibility;
-cameraContext.setShowSimulations=value=>simulationVisibility=value;
-cameraContext.restoredProjectViewKeyRef.current=null;
-cameraContext.initialViewState={...cameraContext.initialViewState,showSimulations:false};restoreCamera();assert.equal(simulationVisibility,false,'Saved closed Simulations must restore closed.');
-cameraContext.restoredProjectViewKeyRef.current=null;
-cameraContext.initialViewState={...cameraContext.initialViewState,showSimulations:true};restoreCamera();assert.equal(simulationVisibility,true);
-cameraContext.restoredProjectViewKeyRef.current=null;
-delete cameraContext.initialViewState.showSimulations;restoreCamera();assert.equal(simulationVisibility,true,'Legacy Projects retain visible default.');
+const { defaultProjectSetup, resolveProjectSimulationVisibility } = viewStateCore;
+assert.equal(defaultProjectSetup().threeD.showSimulations, false);
+assert.equal(resolveProjectSimulationVisibility(undefined, undefined), false, 'A new Scene starts with Simulations hidden.');
+for (const showSimulations of [false, true]) {
+  assert.equal(resolveProjectSimulationVisibility(undefined, { showSimulations }), showSimulations);
+  assert.equal(resolveProjectSimulationVisibility({ showSimulations }, { showSimulations: !showSimulations }), showSimulations);
+}
+assert.equal(resolveProjectSimulationVisibility({}, undefined), true, 'Older saved Scenes retain their visible default.');
+console.log('PASS: new Projects start with Simulations hidden and saved visibility takes precedence.');
 
 // Run the actual Assets -> Project selection and Locate callbacks in each visible mode.
 let selectionSource, locateSource;

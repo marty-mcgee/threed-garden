@@ -2,9 +2,13 @@
 
 In **Admin → Projects**, search by name, description or ID and filter by activity or visibility. Each row shows active ThreeD, Multimedia and Traffic assignments. Use its actions to edit, duplicate the saved Project, open its Scene or confirm deletion. To include unsaved Scene edits in a copy, use **Save As: New Version** in the Scene.
 
+New Projects start with **Simulations Panel** off in **Scene Appearance**. Enable it in Setup to open the overlay automatically, or open it in the Scene from **Tools → Simulations**.
+
 In Models, Characters and Terrains, the list row offers a Duplicate icon beside Edit. The saved record’s editor also offers a labeled Duplicate action in the workspace header.
 
 In Model Textures, choose **Duplicate** beside Rename and enter a name. Uploaded Textures get their own file and retain their Album associations. Legacy or external files must first be uploaded to the Texture library. This action requires the [Texture duplication migration](../releases/sql/threed-texture-duplication.sql).
+
+In a Project you can edit, open **Add > Models** and select a public Library Model to find **Duplicate Model**. In **Add > Characters** and the New Project Tour, public Character templates offer **Duplicate**. Name the copy, choose **Create Copy**, then choose **Place Copy** to position it in the Scene. The copy belongs to the signed-in User. Public Character templates come from visible, active Characters whose publisher also owns the linked public Library Model. The Character copy uses that Model and its animation mappings.
 
 In a standalone Model, Character or Terrain editor, choose **Duplicate saved Model**, **Duplicate saved Character** or **Duplicate saved Terrain**. Give the copy a name, choose **Create copy**, then open its editor in a new tab. Save any edits you want included before duplicating. A Terrain copy begins at revision 1 using its latest saved surface.
 
@@ -100,6 +104,10 @@ For shared learning content, open **Learn > All Guides**. **Import Starter Guide
 Existing Project **Setup** changes use **Save Changes**; **Reset changes** restores the loaded values. **Reload configuration** reads the saved configuration and asks before discarding a changed draft. Module/asset controls have their own explicit operations; review their results before leaving.
 
 **ThreeD > Designs** at `/admin/threed/designs` summarizes architecture in your Projects. Drawing walls, floors, roofs and openings takes place in the Project Scene's Design workspace and uses Project Save. It does not create a separate reusable Model. Continue with the [Dashboard guide](DASHBOARD_GUIDE.md) for Scene editing.
+
+### Accept Project invitations
+
+Open **Projects → Project Invitations** at `/admin/projects/invitations`. **Received Invitations** shows the sender of each invitation to your verified email. Choose **Accept Invitation** to open the shared Project or its read-only Support View. Accepted Contributor and Editor invitations stay in **Received Invitations** while you have a Project grant, with an **Open Project** link. **Sent Invitations** shows invitation history for Projects you own, including accepted, expired and cancelled requests. Choose **Manage Invitations** to open the Project’s **Share Project** page in Admin and copy or cancel a pending invitation, or manage existing access. Dashboard and Scene shortcuts open these Admin pages. Earlier Dashboard links redirect there.
 
 ## Prepare Models, Files and Materials
 

@@ -76,6 +76,49 @@ export function SafeCanvas({ children, ...props }: CanvasProps) {
 
 type SceneGraphicsBackend = 'webgpu' | 'webgl2';
 
+type SceneGraphicsSample = {
+  bytes: number | null;
+  textures: number;
+  geometries: number;
+  width: number;
+  height: number;
+};
+
+function SceneGraphicsSampler({ onSample }: { onSample: (sample: SceneGraphicsSample) => void }) {
+  const renderer = useGPUThree(state => state.renderer);
+  useEffect(() => {
+    const sample = () => {
+      const memory = renderer.info.memory;
+      const canvas = renderer.domElement;
+      onSample({
+        bytes: Number.isFinite(memory.total) && memory.total >= 0 ? memory.total : null,
+        textures: memory.textures,
+        geometries: memory.geometries,
+        width: canvas.width,
+        height: canvas.height,
+      });
+    };
+    const interval = window.setInterval(sample, 1000);
+    sample();
+    return () => window.clearInterval(interval);
+  }, [renderer, onSample]);
+  return null;
+}
+
+function SceneGraphicsUsage({ sample }: { sample: SceneGraphicsSample }) {
+  return (
+    <section aria-label="Scene Graphics Usage"
+      className="pointer-events-none absolute bottom-10 left-3 z-10 max-w-[calc(100%-1.5rem)] rounded border border-white/15 bg-slate-950/90 px-2 py-1.5 text-xs text-white">
+      <h2 className="font-medium">Scene Graphics Usage</h2>
+      <dl className="mt-1 grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 tabular-nums">
+        <dt>Tracked Graphics Memory</dt><dd>{sample.bytes === null ? 'Unavailable' : `${(sample.bytes / (1024 * 1024)).toFixed(1)} MiB`}</dd>
+        <dt>Textures / Geometries</dt><dd>{sample.textures} / {sample.geometries}</dd>
+        <dt>Canvas Buffer</dt><dd>{sample.width} × {sample.height} px</dd>
+      </dl>
+    </section>
+  );
+}
+
 // Fiber's measurement hook also applies the scroll debounce to ResizeObserver.
 // Deliver the newly resized Scene frame promptly before the fade-in.
 const sceneCanvasResize = { debounce: 0 };
@@ -134,16 +177,19 @@ function SceneRenderGuard({ onBackendChange, onFramePresented }: {
   return null;
 }
 
-export function SceneCanvas({ children, showGraphicsBackend = false, ...props }: GPUCanvasProps & {
+export function SceneCanvas({ children, showGraphicsBackend = false, showGraphicsUsage = false, ...props }: GPUCanvasProps & {
   showGraphicsBackend?: boolean;
+  showGraphicsUsage?: boolean;
 }) {
   const [graphicsBackend, setGraphicsBackend] = useState<SceneGraphicsBackend | null>(null);
+  const [graphicsSample, setGraphicsSample] = useState<SceneGraphicsSample | null>(null);
   return (
     <CanvasBoundary>
       <SceneSurfaceViewport>
         {onFramePresented => (
           <GPUCanvas resize={sceneCanvasResize} {...props} data-threed-scene-canvas="">
             <SceneRenderGuard onBackendChange={setGraphicsBackend} onFramePresented={onFramePresented} />
+            {showGraphicsUsage && <SceneGraphicsSampler onSample={setGraphicsSample} />}
             {children}
           </GPUCanvas>
         )}
@@ -154,6 +200,7 @@ export function SceneCanvas({ children, showGraphicsBackend = false, ...props }:
           {graphicsBackend === 'webgpu' ? 'WebGPU' : 'WebGL 2 fallback'}
         </div>
       )}
+      {showGraphicsUsage && graphicsSample && <SceneGraphicsUsage sample={graphicsSample} />}
     </CanvasBoundary>
   );
 }

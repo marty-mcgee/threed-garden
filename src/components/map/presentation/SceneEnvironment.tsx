@@ -19,6 +19,7 @@ interface InteractiveGroundProps {
   onPlacementLeave?: () => void;
   onPlacementClick?: (point: GroundPoint) => void;
   showVisualGround?: boolean;
+  surface?: 'grass' | 'soil';
 }
 
 // These consumers stay under the existing Scene Canvas; no new host or state owner.
@@ -230,11 +231,12 @@ export function InteractiveGround({
   onPlacementLeave,
   onPlacementClick,
   showVisualGround = true,
+  surface = 'grass',
 }: InteractiveGroundProps) {
   const grassMaterialRef = useRef<THREE.MeshStandardMaterial>(null);
   useLayoutEffect(() => {
     const material = grassMaterialRef.current;
-    if (!material) return;
+    if (!material || surface !== 'grass') return;
     const texture = createGrassTexture();
     material.map = texture;
     material.needsUpdate = true;
@@ -245,11 +247,11 @@ export function InteractiveGround({
       }
       texture.dispose();
     };
-  }, [size, showVisualGround]);
+  }, [size, showVisualGround, surface]);
   useLayoutEffect(() => {
     const repeat = Math.max(size / tileSize, 1);
     grassMaterialRef.current?.map?.repeat.set(repeat, repeat);
-  }, [size, tileSize, showVisualGround]);
+  }, [size, tileSize, showVisualGround, surface]);
 
   return (
     <group>
@@ -272,7 +274,7 @@ export function InteractiveGround({
           ref={grassMaterialRef}
           roughness={roughness}
           metalness={0}
-          color={groundTextureTint}
+          color={surface === 'soil' ? '#786048' : groundTextureTint}
         />
       </Plane>}
 

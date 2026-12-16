@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { auth } from '@/libraries/auth';
 import { db } from '@/libraries/db/client';
 import { projectAssets, projectThreed, projectThreedMarkers } from '@/libraries/schema/project';
-import { threed, threedSimulations, threedAnimationActionSlots,
-  threedCharacters, threedModels, threedCharacterAnimationAssignments, threedModelAnimationAssignments } from '@/libraries/schema/threed';
+import { threed, threedSimulations, threedCharacters, threedModels } from '@/libraries/schema/threed';
 import { readableProject } from '@/libraries/services/project/read-access';
+import { canRenderAssignedModel } from '@/libraries/services/project/scene-read-policy';
+import { sceneCharacterAnimations } from '@/libraries/services/project/scene-character-animations';
 import { simulationId, SimulationInputError } from '@/libraries/services/threed/simulations/simulation-input';
 import { captureSceneSimulation as captureSoccerSimulation, isMultimediaSimulation } from '@/libraries/services/threed/simulations/multimedia-simulation';
 import { readSceneMultimedia, SceneMultimediaReadError } from '@/libraries/services/threed/multimedia/scene-multimedia-read';
@@ -86,16 +87,22 @@ export async function GET(request: NextRequest) {
     const groups = [IMPORTED_SENSOR_GROUP, ...readSensorGroups((accessible.metadata as { physicsSensorGroups?: unknown } | null)?.physicsSensorGroups ?? [])];
     if (simulation.definition.observations.some(source => !groups.some(group => group.id === source.sensorGroupId))) return reply({ success: false, error: 'A saved observation group is unavailable.' }, 409);
     const actor = markers.find(marker => marker.markerId === first.actorMarkerId)!;
-    const own = await db.select({ actionKey: threedCharacterAnimationAssignments.actionKey }).from(threedCharacterAnimationAssignments)
-      .where(and(eq(threedCharacterAnimationAssignments.userId, owner), eq(threedCharacterAnimationAssignments.characterId, actor.sourceAssetId!)));
-    const inherited = await db.select({ actionKey: threedModelAnimationAssignments.actionKey }).from(threedCharacters)
-      .innerJoin(threedModels, eq(threedModels.id, threedCharacters.modelId))
-      .innerJoin(threedModelAnimationAssignments, and(eq(threedModelAnimationAssignments.modelId, threedModels.id), eq(threedModelAnimationAssignments.userId, threedModels.userId)))
+    if (!simulation.definition.steps.some(step => step.action === 'kickBall')) {
+      return reply({ success: true, data: { simulation, kickMappings: [] } });
+    }
+    const [rig] = await db.select({
+      id: threedModels.id, userId: threedModels.userId, isPublic: threedModels.isPublic,
+      isLibraryItem: threedModels.isLibraryItem, isActive: threedModels.isActive, status: threedModels.status,
+    }).from(threedCharacters).innerJoin(threedModels, eq(threedCharacters.modelId, threedModels.id))
       .where(and(eq(threedCharacters.userId, owner), eq(threedCharacters.id, actor.sourceAssetId!)));
-    const keys = [...new Set([...own, ...inherited].map(row => row.actionKey))];
-    const slots = keys.length ? await db.select({ actionKey: threedAnimationActionSlots.actionKey, name: threedAnimationActionSlots.name })
-      .from(threedAnimationActionSlots).where(and(eq(threedAnimationActionSlots.userId, owner), eq(threedAnimationActionSlots.isActive, true), inArray(threedAnimationActionSlots.actionKey, keys))) : [];
-    const kickMappings = slots.flatMap(slot => { const points = defaultKickCollisionPoints(slot.name); return points.length ? [{ action: slot.actionKey, points }] : []; });
+    const authorizedRig = rig && canRenderAssignedModel(rig, owner, session?.user?.id === owner) ? rig : null;
+    const mappings = await sceneCharacterAnimations(owner,
+      [{ id: actor.sourceAssetId!, modelId: authorizedRig?.id ?? null }], authorizedRig ? [authorizedRig] : []);
+    const slots = mappings.get(actor.sourceAssetId!)?.slots ?? [];
+    const kickMappings = slots.flatMap(slot => {
+      const points = slot.isActive ? defaultKickCollisionPoints(slot.name) : [];
+      return points.length ? [{ action: slot.actionKey, points }] : [];
+    });
     return reply({ success: true, data: { simulation, kickMappings } });
   } catch (cause) {
     if (cause instanceof SceneMultimediaReadError) return reply({ success: false, error: 'Project Multimedia for this Simulation is unavailable.' }, cause.status);

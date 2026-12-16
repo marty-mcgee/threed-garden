@@ -3,6 +3,7 @@
 import { isProjectModelCanvasLocked } from '@/libraries/services/threed/models/project-model-instance-core';
 import type { ModelPlanImage } from '@/libraries/services/threed/models/model-plan-image';
 import type { SoccerBallCenterSource } from '@/libraries/services/threed/physics/soccer-kick-core';
+import type { StarterGroundMapRequest } from '@/libraries/services/threed/ground-maps/project-ground-map-core';
 import type { ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 
 import { entityPoints } from '@/libraries/services/threed/design/object-properties';
@@ -15,7 +16,7 @@ import type { SceneMarkerContextActions } from '@/components/map/panels/SceneCon
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { AlertTriangle } from 'lucide-react';
-import { UnifiedMapData, MapViewMode, MapLayerConfig, TrafficIncident, RuntimeMarker, ThreeDActionTarget } from '@/libraries/types/map';
+import { UnifiedMapData, MapViewMode, MapLayerConfig, TrafficIncident, RuntimeMarker, ThreeDActionTarget, type ThreeDCharacterFocusRequest } from '@/libraries/types/map';
 import { LeafletMap } from '@/components/map/LeafletMap';
 import {
   geographicPositionToProjectLocalPosition,
@@ -40,6 +41,8 @@ import type {
 import { ThreeDProjectLoadingPresentation } from '@/components/map/presentation/ThreeDProjectLoadingPresentation';
 
 export type ProjectThreeDMarkerSnapshotProvider = () => ProjectThreeDMarkerSnapshotInput[];
+import type { ProjectTourSceneReadiness } from '@/libraries/services/project/project-tour-core';
+
 export type ProjectThreeDViewStateProvider = () => ProjectThreeDViewState;
 export type ProjectMapViewStateProvider = () => ProjectMapViewState;
 export type ThreeDRuntimeMarkerPositionResolver = (
@@ -78,6 +81,7 @@ interface UnifiedMapViewProps {
 
   /** Active Project identity; changing it starts a separate marker collection. */
   projectId?: number | null;
+  supportSessionId?: string;
   /** Shared Project-session registry; required when 2D and 3D mount separately. */
   runtimeMarkerRegistry?: ThreeDRuntimeMarkerRegistry;
   ballCenterSource?: SoccerBallCenterSource;
@@ -107,6 +111,8 @@ interface UnifiedMapViewProps {
   onCameraModeChange?: (mode: string) => void;
   /** v0.16.2-beta: increments to request a manual "zoom + center" on the selected marker */
   focusRequest?: number;
+  starterGroundMapRequest?: StarterGroundMapRequest;
+  characterFocusRequest?: ThreeDCharacterFocusRequest | null;
   /** Increments to focus an explicit Scene coordinate without changing marker selection. */
   sensorFocusRequest?: number;
   sensorFocusPosition?: { x: number; y: number; z: number } | null;
@@ -170,6 +176,8 @@ interface UnifiedMapViewProps {
   onRejectedCharacterMarkerRepair?: (recordId: number) => Promise<void>;
   /** Reports that the ThreeD loader and Scene introduction have completed. */
   onThreeDPresentationComplete?: () => void;
+  tourFrameRequest?: { projectId: number } | null;
+  onTourSceneReadiness?: (projectId: number, readiness: ProjectTourSceneReadiness) => void;
   onResourceIssuesChange?: (projectId: number | undefined, issues: SceneResourceIssue[]) => void;
   environmentControlsCloseRequest?: number;
   scenarioStartRequest?: ScenarioStartRequest | null;
@@ -230,6 +238,7 @@ export function UnifiedMapView({
   measurementUnits = 'imperial', onMeasurementUnitsChange, onModelPlanImage, architectureFrameRequest, architecture, metersPerSceneUnit = 0.3048, selectedArchitectureId, onArchitectureSelect, architectureLevelId, architectureShowRoofs = true,
 
   projectId,
+  supportSessionId,
   runtimeMarkerRegistry,
   ballCenterSource,
   data,
@@ -252,6 +261,8 @@ export function UnifiedMapView({
   cameraMode,
   onCameraModeChange,
   focusRequest = 0,
+  characterFocusRequest,
+  starterGroundMapRequest,
   sensorFocusRequest = 0,
   sensorFocusPosition = null,
   actionTarget,
@@ -281,6 +292,8 @@ export function UnifiedMapView({
   onRejectedProjectMarkerDelete,
   onRejectedCharacterMarkerRepair,
   onThreeDPresentationComplete,
+  tourFrameRequest,
+  onTourSceneReadiness,
   onResourceIssuesChange,
   environmentControlsCloseRequest,
   scenarioStartRequest,
@@ -738,6 +751,7 @@ export function UnifiedMapView({
         architectureLevelId={architectureLevelId}
         architectureShowRoofs={architectureShowRoofs}
         projectId={projectId ?? undefined}
+        supportSessionId={supportSessionId}
         geographicHeadingDegrees={geographicOrigin?.headingDegrees ?? 0}
         incidents={sceneIncidents}
         markers={threeDMarkers}
@@ -768,6 +782,8 @@ export function UnifiedMapView({
         cameraMode={cameraMode as any}
         onCameraModeChange={onCameraModeChange}
         focusRequest={focusRequest}
+        characterFocusRequest={characterFocusRequest}
+        starterGroundMapRequest={starterGroundMapRequest}
         sensorFocusRequest={sensorFocusRequest}
         sensorFocusPosition={sensorFocusPosition}
         actionTarget={actionTargetWithCurrentPosition}
@@ -788,6 +804,8 @@ export function UnifiedMapView({
         placementPhysicsSensor={placementPhysicsSensor}
         onPhysicsSensorPlacement={onPhysicsSensorPlacement}
         onPresentationComplete={onThreeDPresentationComplete}
+        tourFrameRequest={tourFrameRequest}
+        onTourSceneReadiness={onTourSceneReadiness}
         onResourceIssuesChange={onResourceIssuesChange}
         environmentControlsCloseRequest={environmentControlsCloseRequest}
         scenarioStartRequest={scenarioStartRequest}

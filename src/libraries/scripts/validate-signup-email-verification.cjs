@@ -34,7 +34,8 @@ async function verify(database) {
   await database.exec(`
     ALTER TABLE user_accounts ADD CHECK (password <> 'hash:fail-account-write');
     INSERT INTO "user" (name, email, role, is_active, is_deleted)
-      VALUES ('Existing', 'existing@example.test', 'user', true, false);
+      VALUES ('Existing', 'existing@example.test', 'user', true, false),
+             ('Deleted', 'deleted@example.test', 'user', true, true);
   `);
 
   const env = {
@@ -143,8 +144,16 @@ async function verify(database) {
   assert.equal(challengeCalls, 0);
   env.RESEND_API_KEY = 'fixture-key';
   assert.equal((await post({ name: 'Owner', email: 'owner@example.test', password: 'new-password', challengeToken: 'legacy' }, '192.0.2.2')).status, 400);
-  assert.equal((await post(requestCode('existing@example.test', 'existing'), '192.0.2.2')).status, 202);
+  for (const [email, challenge] of [
+    ['existing@example.test', 'existing'],
+    ['DELETED@example.test', 'deleted'],
+  ]) {
+    const response = await post(requestCode(email, challenge), '192.0.2.2');
+    assert.equal(response.status, 202);
+    assert.deepEqual(await response.json(), { accepted: true });
+  }
   assert.equal(mail.length, 0);
+  assert.deepEqual((await database.query('SELECT identifier FROM user_verifications')).rows, []);
   const requested = await post(requestCode('OWNER@example.test', 'initial'), '192.0.2.2');
   assert.equal(requested.status, 202);
   assert.deepEqual(await requested.json(), { accepted: true });
@@ -209,7 +218,7 @@ async function verify(database) {
 
 const database = new PGlite();
 verify(database).then(() => {
-  console.log('PASS signup email ownership: expiring hashed codes, safe existing-account response, atomic redemption and rollback, concurrent reuse, provider failures, and a bounded 144-request fixture across three limit windows.');
+  console.log('PASS signup email ownership: expiring hashed codes, uniform responses for active and soft-deleted accounts, atomic redemption and rollback, concurrent reuse, provider failures, and a bounded 144-request fixture across three limit windows.');
 }).catch(error => {
   console.error(error);
   process.exitCode = 1;

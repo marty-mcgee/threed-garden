@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { projectInvitationPath } from '@/libraries/services/project/sharing-contract';
 
 export default function SignInPage() {
   const router = useRouter();
@@ -37,7 +38,12 @@ export default function SignInPage() {
         setLoading(false);
         return;
       }
-      router.push(new URLSearchParams(window.location.search).get('from') === 'plans' ? '/plans' : '/admin');
+      const params = new URLSearchParams(window.location.search);
+      const from = params.get('from');
+      const destination = from === 'admin-project-invitations' || from === 'project-invitations'
+        ? projectInvitationPath(params.get('invite'))
+        : from === 'plans' ? '/plans' : from === 'dashboard' ? '/dashboard' : '/admin';
+      router.push(destination);
       router.refresh();
     } catch {
       setError('Sign-in is unavailable right now. Please try again.');

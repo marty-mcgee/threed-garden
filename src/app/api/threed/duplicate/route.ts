@@ -1,21 +1,29 @@
 import { copy as copyBlob } from '@vercel/blob';
 import { createThreeDBlobPath, isOwnedTextureBlob } from '@/libraries/services/threed/models/model-blob-paths';
 import { createHash, randomUUID } from 'node:crypto';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, or } from 'drizzle-orm';
 import { auth } from '@/libraries/auth';
 import { db, type Transaction } from '@/libraries/db/client';
 import { project, projectThreed } from '@/libraries/schema/project';
 import { threed, threedScenarios, threedModelTextures, threedModels, threedCharacters, threedTerrains, threedTerrainRevisions, threedModelFiles, threedModelMaterialAssignments, threedModelCategoryAssignments, threedModelAnimationAssignments, threedCharacterModels, threedCharacterAnimationAssignments } from '@/libraries/schema/threed';
+import { characterLibraryConditions, publicCharacterLibraryConditions } from '@/libraries/services/threed/characters/character-library-query';
+import { modelLibraryRenderingMetadata, publicModelLibraryConditions } from '@/libraries/services/threed/models/model-library-public';
 import { copyAssociatedAlbums } from '@/libraries/services/project/duplicate-project-assignments';
 
 import { completeDuplicate, DuplicateError as CopyError, reserveDuplicate } from '@/libraries/services/threed/duplication-receipt';
 
 async function copyModel(tx: Transaction, owner: string, source: number, name: string) {
-  const [row] = await tx.select().from(threedModels).where(and(eq(threedModels.id, source), eq(threedModels.userId, owner))).for('share');
+  const [row] = await tx.select().from(threedModels).where(and(
+    eq(threedModels.id, source),
+    or(eq(threedModels.userId, owner), publicModelLibraryConditions()),
+  )).for('share');
   if (!row) throw new CopyError('Model not found.', 404);
   const { id, createdAt, updatedAt, uploadedAt, ...settings } = row;
+  const ownsSource = row.userId === owner;
   const [copy] = await tx.insert(threedModels).values({
     ...settings,
+    userId: owner,
+    ...(!ownsSource && { metadata: modelLibraryRenderingMetadata(row), uploadedBy: null }),
     modelName: name,
     mainModelFileId: null,
     isPublic: false,
@@ -25,14 +33,50 @@ async function copyModel(tx: Transaction, owner: string, source: number, name: s
     usedByPlants: false,
   }).returning({ id: threedModels.id });
   const ids = new Map<number, number>();
-  for (const { id, createdAt, updatedAt, ...file } of await tx.select().from(threedModelFiles).where(and(eq(threedModelFiles.modelId, source), eq(threedModelFiles.userId, owner))).for('share')) {
-    const [saved] = await tx.insert(threedModelFiles).values({ ...file, modelId: copy.id }).returning({ id: threedModelFiles.id });
+  const files = row.userId ? await tx.select().from(threedModelFiles).where(and(
+    eq(threedModelFiles.modelId, source), eq(threedModelFiles.userId, row.userId),
+  )).for('share') : [];
+  for (const { id, createdAt, updatedAt, ...file } of files) {
+    const [saved] = await tx.insert(threedModelFiles).values({
+      ...file, userId: owner, modelId: copy.id, ...(!ownsSource && { metadata: {} }),
+    }).returning({ id: threedModelFiles.id });
     ids.set(id, saved.id);
   }
   if (row.mainModelFileId !== null) {
     const primary = ids.get(row.mainModelFileId);
     if (!primary) throw new CopyError('Review the Model primary File before duplicating.', 409);
     await tx.update(threedModels).set({ mainModelFileId: primary }).where(eq(threedModels.id, copy.id));
+  }
+  if (!ownsSource) {
+    if (row.userId) {
+      // Only assigned textures are part of the public Model. Reuse the URL
+      // while giving the new owner their own Texture and assignment records.
+      const textures = await tx.select({
+        targetKey: threedModelMaterialAssignments.targetKey,
+        channel: threedModelMaterialAssignments.channel,
+        texture: threedModelTextures,
+      }).from(threedModelMaterialAssignments).innerJoin(threedModelTextures, and(
+        eq(threedModelTextures.id, threedModelMaterialAssignments.textureId),
+        eq(threedModelTextures.userId, row.userId),
+      )).where(and(eq(threedModelMaterialAssignments.modelId, source), eq(threedModelMaterialAssignments.userId, row.userId))).for('share');
+      const textureIds = new Map<number, number>();
+      for (const { targetKey, channel, texture } of textures) {
+        let textureId = textureIds.get(texture.id);
+        if (!textureId) {
+          const { id, userId, metadata, createdAt, updatedAt, ...fields } = texture;
+          const [saved] = await tx.insert(threedModelTextures).values({ ...fields, userId: owner })
+            .onConflictDoNothing({ target: [threedModelTextures.userId, threedModelTextures.filePath] })
+            .returning({ id: threedModelTextures.id });
+          const [existing] = saved ? [] : await tx.select({ id: threedModelTextures.id }).from(threedModelTextures)
+            .where(and(eq(threedModelTextures.userId, owner), eq(threedModelTextures.filePath, texture.filePath)));
+          textureId = saved?.id ?? existing?.id;
+          if (!textureId) throw new CopyError('Unable to confirm the Texture copy. Retry the same request.', 503);
+          textureIds.set(texture.id, textureId);
+        }
+        await tx.insert(threedModelMaterialAssignments).values({ userId: owner, modelId: copy.id, textureId, targetKey, channel });
+      }
+    }
+    return copy.id;
   }
   for (const { id, createdAt, updatedAt, ...link } of await tx.select().from(threedModelMaterialAssignments).where(and(eq(threedModelMaterialAssignments.modelId, source), eq(threedModelMaterialAssignments.userId, owner)))) {
     await tx.insert(threedModelMaterialAssignments).values({ ...link, modelId: copy.id });
@@ -50,9 +94,30 @@ async function copyModel(tx: Transaction, owner: string, source: number, name: s
 
 async function copyCharacter(tx: Transaction, owner: string, source: number, name: string) {
   const [row] = await tx.select().from(threedCharacters).where(and(eq(threedCharacters.id, source), eq(threedCharacters.userId, owner))).for('share');
-  if (!row) throw new CopyError('Character not found.', 404);
-  const { id, createdAt, updatedAt, ...settings } = row;
-  const [copy] = await tx.insert(threedCharacters).values({ ...settings, characterId: randomUUID(), name }).returning({ id: threedCharacters.id });
+  if (!row) {
+    const [entry] = await tx.select({ character: threedCharacters }).from(threedCharacters)
+      .innerJoin(threedModels, eq(threedModels.id, threedCharacters.modelId))
+      .where(and(eq(threedCharacters.id, source), characterLibraryConditions(), publicCharacterLibraryConditions()))
+      .for('share');
+    if (!entry) throw new CopyError('Character not found.', 404);
+    const character = entry.character;
+    const [copy] = await tx.insert(threedCharacters).values({
+      userId: owner, characterId: randomUUID(), name, modelId: character.modelId,
+      type: character.type, isMovable: character.isMovable,
+      animations: character.animations, defaultAnimation: character.defaultAnimation, animationSpeed: character.animationSpeed,
+      movementType: character.movementType === 'wander' ? 'wander' : 'stationary',
+      movementRadius: character.movementRadius, movementSpeed: character.movementSpeed,
+      defaultEmote: character.defaultEmote, emoteOnInteract: character.emoteOnInteract,
+      scale: character.scale, scaleMultiplier: character.scaleMultiplier, colorTint: character.colorTint,
+      isActive: true, status: 'active', visible: true, metadata: { libraryVisibility: 'private' },
+    }).returning({ id: threedCharacters.id });
+    return copy.id;
+  }
+  const { id, createdAt, updatedAt, metadata, ...settings } = row;
+  const savedMetadata = metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? metadata : {};
+  const [copy] = await tx.insert(threedCharacters).values({
+    ...settings, characterId: randomUUID(), name, metadata: { ...savedMetadata, libraryVisibility: 'private' },
+  }).returning({ id: threedCharacters.id });
   for (const { id, createdAt, updatedAt, ...link } of await tx.select().from(threedCharacterModels).where(and(eq(threedCharacterModels.characterId, source), eq(threedCharacterModels.userId, owner)))) {
     await tx.insert(threedCharacterModels).values({ ...link, characterId: copy.id });
   }

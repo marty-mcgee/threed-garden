@@ -1,5 +1,7 @@
+import { characterLibraryConditions, publicCharacterLibraryConditions } from '@/libraries/services/threed/characters/character-library-query';
+import { modelLibraryRenderingMetadata, publicModelLibraryConditions } from '@/libraries/services/threed/models/model-library-public';
 import { parseCharacterListQuery } from '@/libraries/services/threed/characters/character-list-query';
-import { modelSelection } from '@/libraries/services/threed/models/model-primary-file';
+import { modelSelection, type ResolvedModel } from '@/libraries/services/threed/models/model-primary-file';
 // app/api/threed/characters/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/libraries/auth';
@@ -10,9 +12,17 @@ import {
   threedCharacters,
   threedModels,
 } from '@/libraries/schema/threed';
-import { eq, and, asc, desc, inArray, sql, type SQL } from 'drizzle-orm';
+import { eq, and, asc, desc, inArray, exists, or, sql, type SQL } from 'drizzle-orm';
 import { ensureTableSequence } from '@/libraries/db/sequence';
 import { resolveThreeDCharacterLibraryAccess } from '@/libraries/services/threed/characters/character-library-access-core';
+
+function accessibleCharacterModel(model: ResolvedModel | null, userId: string) {
+  if (!model || model.userId === userId) return model;
+  if (!model.isPublic || !model.isLibraryItem || !model.isActive || model.status !== 'active') return null;
+  const { id, modelName, modelType, filePath, thumbnailUrl, isActive, status, usedByCharacters, scale } = model;
+  return { id, modelName, modelType, filePath, thumbnailUrl, isActive, status, usedByCharacters, scale,
+    metadata: modelLibraryRenderingMetadata(model) };
+}
 
 // Normalize an incoming character body so empty-string/nullable optional fields
 // don't collide with enum/decimal/integer column types (e.g. '' for an enum fails).
@@ -59,7 +69,7 @@ function normalizeCharacterBody(body: Record<string, any>) {
 //   - status (optional): Filter by character status
 //   - type (optional): Filter by character type
 //   - isActive (optional): Filter by active status
-//   - scope=library: List owned Characters eligible for Garden/Ecctrl placement
+//   - scope=library: List owned Characters and public templates eligible for Garden/Ecctrl placement
 //   - search (optional): Search by name, characterId, or description
 //   - limit (optional): Number of records (default: 50)
 //   - offset (optional): Number of records to skip (default: 0)
@@ -113,7 +123,7 @@ export async function GET(request: NextRequest) {
         success: true,
         data: {
           ...character,
-          model: model && (model.userId === userId || (model.isPublic === true && model.isLibraryItem === true)) ? model : null,
+          model: accessibleCharacterModel(model ?? null, userId),
         },
       });
     }
@@ -131,14 +141,17 @@ export async function GET(request: NextRequest) {
 
     type CharacterStatus = NonNullable<(typeof threedCharacters.$inferSelect)['status']>;
     type CharacterType = NonNullable<(typeof threedCharacters.$inferSelect)['type']>;
-    const conditions: SQL[] = [eq(threedCharacters.userId, userId)];
-
-    if (scope === 'library') {
-      conditions.push(
-        eq(threedCharacters.isActive, true),
-        eq(threedCharacters.status, 'active'),
-      );
-    }
+    const owned = eq(threedCharacters.userId, userId);
+    const conditions: SQL[] = scope === 'library'
+      ? [exists(db.select({ id: threedModels.id }).from(threedModels).where(and(
+        eq(threedModels.id, threedCharacters.modelId),
+        characterLibraryConditions(),
+        or(
+          and(owned, or(eq(threedModels.userId, userId), publicModelLibraryConditions())),
+          publicCharacterLibraryConditions(),
+        ),
+      )))]
+      : [owned];
 
     // ✅ Apply filters
     if (status) {
@@ -156,8 +169,8 @@ export async function GET(request: NextRequest) {
     if (search) {
       conditions.push(
         sql`(${threedCharacters.name} ILIKE ${`%${search}%`} OR
-            ${threedCharacters.characterId} ILIKE ${`%${search}%`} OR
-            ${threedCharacters.description} ILIKE ${`%${search}%`})`
+            (${owned} AND (${threedCharacters.characterId} ILIKE ${`%${search}%`} OR
+            ${threedCharacters.description} ILIKE ${`%${search}%`})))`
       );
     }
 
@@ -183,25 +196,16 @@ export async function GET(request: NextRequest) {
     const modelIds = [...new Set(results.flatMap(character => character.modelId ? [character.modelId] : []))];
     const relatedModels = modelIds.length ? await db.select(modelSelection()).from(threedModels).where(inArray(threedModels.id, modelIds)) : [];
     const modelsById = new Map(relatedModels.map(model => [model.id, model]));
-    const charactersWithModels = results.map(character => {
-        const model = character.modelId ? modelsById.get(character.modelId) : null;
-        const accessibleModel = model && (
-          model.userId === userId
-          || (
-            model.isPublic === true
-            && model.isLibraryItem === true
-          )
-        ) ? model : null;
-        const libraryAccess = resolveThreeDCharacterLibraryAccess(character, accessibleModel);
-        return {
-          ...character,
-          model: accessibleModel,
-          ...(scope === 'library' ? { libraryAccess } : {}),
-        };
-      });
-
+    const charactersWithModels = results.map(character => ({
+      ...character,
+      model: accessibleCharacterModel(character.modelId ? modelsById.get(character.modelId) ?? null : null, userId),
+    }));
     const responseCharacters = scope === 'library'
-      ? charactersWithModels.filter((character) => character.libraryAccess?.eligible === true)
+      ? charactersWithModels.flatMap(({ id, name, type, isMovable, movementType, scale, scaleMultiplier, userId: owner, ...character }) => {
+        const libraryAccess = resolveThreeDCharacterLibraryAccess({ ...character, id, isMovable }, character.model);
+        if (!libraryAccess.eligible) return [];
+        return [{ id, name, type, isMovable, movementType, scale, scaleMultiplier, canManage: owner === userId, libraryAccess }];
+      })
       : charactersWithModels;
 
     return NextResponse.json({
@@ -210,7 +214,7 @@ export async function GET(request: NextRequest) {
       pagination: {
         limit,
         offset,
-        total: scope === 'library' ? responseCharacters.length : total,
+        total,
       },
     });
   } catch (error) {

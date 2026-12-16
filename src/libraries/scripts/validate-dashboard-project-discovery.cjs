@@ -12,6 +12,8 @@ const page = (projects = [project], offset = 0, total = 30) => ({ success: true,
 const parsed = core.readDashboardProjectPage(page(), 0);
 assert.equal(parsed.projects[0].assetCount, 2);
 assert.equal(parsed.projects[0].isOwned, false);
+assert.equal(parsed.projects[0].isShared, false);
+assert.equal(core.readDashboardProjectPage(page([{ ...project, isShared: true }]), 0).projects[0].isShared, true);
 assert.equal(core.readDashboardProjectPage(page([{ ...project, isOwned: true, isPublic: true }]), 0).projects[0].isOwned, true);
 assert.equal(parsed.projects[0].sceneAssetCount, 4);
 assert.equal(parsed.hasMore, true);
@@ -38,10 +40,11 @@ const matchingProjects = [
  { id: 2, isPublic: true, isOwned: true },
  { id: 3, isPublic: false, isOwned: false },
  { id: 4, isPublic: false, isOwned: true },
+ { id: 5, isPublic: true, isOwned: false, isShared: true },
 ];
 const groups = vm.runInNewContext(groupExpression, { matchingProjects });
 assert.equal(JSON.stringify(groups.map(group => [group.title, group.projects.map(project => project.id)])),
- JSON.stringify([['My Projects', [2, 4]], ['Shared Projects', [3]], ['Public Projects', [1]]]));
+ JSON.stringify([['My Projects', [2, 4]], ['Shared With Me', [3, 5]], ['Public Projects', [1]]]));
 
 const drain = () => new Promise(resolve => setImmediate(resolve));
 function run(fetch, offset = 0, current = []) {

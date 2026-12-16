@@ -1,19 +1,29 @@
 'use client';
 
-import { Box, CheckCircle2, ExternalLink, Map, Sparkles, User, X } from 'lucide-react';
+import { useState } from 'react';
+import { Box, CheckCircle2, ExternalLink, Focus, Map, Sparkles, User, X } from 'lucide-react';
 import { useProjectOverlayPosition } from './ProjectOverlayLayout';
+import { STARTER_GROUND_MAPS, type StarterGroundMap } from '@/libraries/services/threed/ground-maps/project-ground-map-core';
 import { Button } from '@/components/ui/button';
 import {
   createProjectTourState,
   type ProjectTourStepKey,
+  type ProjectTourSceneReadiness,
 } from '@/libraries/services/project/project-tour-core';
 
 export function ProjectSetupPanel({
   isOpen,
   hasThreeDModule,
   hasEnvironment,
+  canChooseStarterGround,
+  onChooseStarterGround,
+  onChooseTerrain,
   hasCharacter,
   hasSceneModel,
+  sceneReadiness,
+  controlsBusy,
+  onFrameScene,
+  onSaveProject,
   onClose,
   onAddEnvironment,
   onAddCharacter,
@@ -23,8 +33,15 @@ export function ProjectSetupPanel({
   isOpen: boolean;
   hasThreeDModule: boolean;
   hasEnvironment: boolean;
+  canChooseStarterGround: boolean;
+  onChooseStarterGround: (surface: StarterGroundMap) => void;
+  onChooseTerrain: () => void;
   hasCharacter: boolean;
   hasSceneModel: boolean;
+  sceneReadiness?: ProjectTourSceneReadiness;
+  controlsBusy: boolean;
+  onFrameScene: () => void;
+  onSaveProject: () => void;
   onClose: () => void;
   onAddEnvironment: () => void;
   onAddCharacter: () => void;
@@ -32,17 +49,20 @@ export function ProjectSetupPanel({
   onOpenProjectSettings: () => void;
 }) {
   const overlay = useProjectOverlayPosition('tour');
+  const [showEnvironmentChoices, setShowEnvironmentChoices] = useState(false);
   if (!isOpen) return null;
-  const tour = createProjectTourState({ hasEnvironment, hasSceneModel, hasCharacter });
+  const tour = createProjectTourState({ hasEnvironment, hasSceneModel, hasCharacter, sceneReadiness });
   const stepActions: Record<ProjectTourStepKey, () => void> = {
-    environment: onAddEnvironment,
+    environment: () => setShowEnvironmentChoices(open => !open),
     model: onOpenModelLibrary,
     character: onAddCharacter,
+    review: onFrameScene,
   };
   const stepIcons = {
     environment: Map,
     model: Box,
     character: User,
+    review: Focus,
   } satisfies Record<ProjectTourStepKey, typeof Box>;
 
   return (
@@ -58,24 +78,21 @@ export function ProjectSetupPanel({
               <Sparkles className="h-4 w-4 text-cyan-500" aria-hidden="true" />
             </div>
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-cyan-600 dark:text-cyan-300">
-                Project Tour · Getting Started
-              </div>
-              <h2 id="project-setup-title" className="mt-0.5 text-base font-semibold">
-                Build your ThreeD Project
+              <h2 id="project-setup-title" className="text-base font-semibold">
+                Project Tour
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 {!hasThreeDModule
                   ? 'Connect the ThreeD module before adding Scene assets.'
                   : tour.isComplete
                     ? 'Continue exploring or revisit any step.'
-                    : `${tour.completedStepCount} of ${tour.totalStepCount} foundations ready. Follow the recommended next step or choose another.`}
+                    : 'Build a Scene with an Environment, a Model, and a Character.'}
               </p>
             </div>
           </div>
           <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={onClose}>
             <X className="h-3.5 w-3.5" />
-            <span className="sr-only">Close Project setup</span>
+            <span className="sr-only">Close Project Tour</span>
           </Button>
         </div>
         {!hasThreeDModule && (
@@ -101,10 +118,10 @@ export function ProjectSetupPanel({
           <div className="mt-3 space-y-3">
             <div>
               <div className="mb-1.5 flex items-center justify-between text-[10px] font-medium text-muted-foreground">
-                <span>Project foundation</span>
+                <span>Project Foundation</span>
                 <span>{tour.completedStepCount} / {tour.totalStepCount}</span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-label={`${tour.completedStepCount} of ${tour.totalStepCount} Project Tour steps complete`}>
+              <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Project Tour progress" aria-valuemin={0} aria-valuemax={tour.totalStepCount} aria-valuenow={tour.completedStepCount}>
                 <div className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-blue-500 transition-[width] duration-300" style={{ width: `${(tour.completedStepCount / tour.totalStepCount) * 100}%` }} />
               </div>
             </div>
@@ -114,7 +131,7 @@ export function ProjectSetupPanel({
               return (
                 <div className="rounded-lg border border-cyan-400/30 bg-cyan-500/10 p-3">
                   <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-cyan-700 dark:text-cyan-300">
-                    Recommended next · Step {tour.completedStepCount + 1}
+                    Recommended Next · Step {tour.currentStep.number}
                   </div>
                   <div className="mt-2 flex items-start gap-2">
                     <CurrentIcon className="mt-0.5 h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-300" aria-hidden="true" />
@@ -123,26 +140,65 @@ export function ProjectSetupPanel({
                       <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{tour.currentStep.description}</p>
                     </div>
                   </div>
-                  <Button type="button" className="mt-2 h-auto min-h-8 w-full whitespace-normal py-1.5 bg-cyan-600 text-xs text-white hover:bg-cyan-500" onClick={stepActions[tour.currentStep.key]}>
-                    Continue to {tour.currentStep.label}
-                  </Button>
+                  {(tour.currentStep.key === 'model' || tour.currentStep.key === 'character') && (
+                    <Button type="button" className="mt-2 h-auto min-h-8 w-full whitespace-normal py-1.5 bg-cyan-600 text-xs text-white hover:bg-cyan-500" onClick={stepActions[tour.currentStep.key]}>
+                      Open {tour.currentStep.key === 'character' ? 'Character Library' : 'Model Library'}
+                    </Button>
+                  )}
+                  {tour.currentStep.key === 'review' && (
+                    <div className="mt-2 space-y-2">
+                      <p role="status" className="text-xs text-muted-foreground">
+                        {sceneReadiness
+                          ? `Waiting for ${[
+                            !sceneReadiness.hasGround && 'ground',
+                            !sceneReadiness.hasModel && 'a Model',
+                            !sceneReadiness.hasCharacter && 'a Character',
+                          ].filter(Boolean).join(', ')}. Use Frame Scene to check the view, or check asset visibility and load status.`
+                          : 'Waiting for the Scene to report its ground and assets.'}
+                      </p>
+                      <Button type="button" size="sm" variant="outline" disabled={controlsBusy} onClick={onFrameScene}>Frame Scene</Button>
+                    </div>
+                  )}
                 </div>
               );
             })()}
+
+            {(tour.currentStep?.key === 'environment' || showEnvironmentChoices) && (
+              <div className="space-y-2" aria-label="Environment choices">
+                {canChooseStarterGround && <div className="grid grid-cols-2 gap-2">
+                  {(['grass', 'soil'] as const).map(surface => (
+                    <button key={surface} type="button" onClick={() => {
+                      onChooseStarterGround(surface);
+                      setShowEnvironmentChoices(false);
+                    }} className="rounded-md border bg-muted/30 px-3 py-2 text-left hover:border-cyan-500">
+                      <span className="block text-xs font-medium">{STARTER_GROUND_MAPS[surface].name}</span>
+                      <span className="mt-1 block text-[11px] text-muted-foreground">{STARTER_GROUND_MAPS[surface].description}</span>
+                    </button>
+                  ))}
+                </div>}
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={onChooseTerrain}>Choose Terrain</Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={onAddEnvironment}>Browse Environment Models</Button>
+                </div>
+              </div>
+            )}
 
             {tour.isComplete && (
               <div className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 p-3">
                 <div className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-300">
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  Project foundation complete
+                  Ready to Review and Save
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Your Environment, first Model, and Character are ready. Close the Tour to explore the Scene.</p>
-                <Button type="button" className="mt-2 h-auto min-h-8 w-full whitespace-normal py-1.5 bg-emerald-600 text-xs text-white hover:bg-emerald-500" onClick={onClose}>Explore the Scene</Button>
+                <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Frame the Scene to check the ground and both assets, then save your Project.</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant="outline" disabled={controlsBusy} onClick={onFrameScene}>Frame Scene</Button>
+                  <Button type="button" size="sm" className="bg-emerald-600 text-xs text-white hover:bg-emerald-500" disabled={controlsBusy} onClick={onSaveProject}>Save Project</Button>
+                </div>
               </div>
             )}
 
-            <div className="grid grid-cols-3 gap-1.5" aria-label="Project setup steps">
-              {tour.steps.map((step, index) => {
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4" aria-label="Project setup steps">
+              {tour.steps.map((step) => {
                 const StepIcon = stepIcons[step.key];
                 return (
                   <button
@@ -153,11 +209,14 @@ export function ProjectSetupPanel({
                       : step.current
                         ? 'border-cyan-400/40 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300'
                         : 'border-border/70 bg-muted/20 text-muted-foreground hover:border-cyan-400/30'}`}
+                    aria-label={`Step ${step.number}: ${step.label}${step.complete ? ' (Complete)' : ''}`}
+                    aria-current={step.current ? 'step' : undefined}
+                    disabled={step.key === 'review' && (controlsBusy || (!step.current && !step.complete))}
                     onClick={stepActions[step.key]}
                   >
                     <span className="flex items-center gap-1 text-[10px] font-medium">
                       {step.complete ? <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" /> : <StepIcon className="h-3 w-3 shrink-0" aria-hidden="true" />}
-                      Step {index + 1}
+                      Step {step.number}
                     </span>
                     <span className="mt-1 block break-words text-[10px] [overflow-wrap:anywhere]">{step.label}</span>
                   </button>

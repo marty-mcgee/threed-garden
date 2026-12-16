@@ -20,6 +20,10 @@ function load(file) {
       if (name === '@/components/settings/module-icons') return {moduleIcons:{}};
       if (name === '@/libraries/config/module-appearance') return {moduleForPath:()=>undefined,moduleColors:{green:'text-green-500'}};
       if (name === 'next/link') return { default: Link };
+      if (name === 'next/image') return { default: 'img' };
+      if (name === 'react') return React;
+      if (name === '@/components/home/WhyThreeDApp') return load('src/components/home/WhyThreeDApp.tsx');
+      if (name === '@/components/learn/guide-illustrations') return load('src/components/learn/guide-illustrations.ts');
       if (name === '@/components/learn/LearnPreview') return load('src/components/learn/LearnPreview.tsx');
       if (name === '@/components/learn/LearnGuideLibrary') return { LearnGuideLibrary: () => React.createElement('div', {'data-learn-library': true}, 'Published guide library') };
       if (name === '@/components/admin/layout/AdminWorkspaceHeader') return load('src/components/admin/layout/AdminWorkspaceHeader.tsx');
@@ -42,6 +46,9 @@ for (const props of [{ loading: true, failed: false }, { loading: false, failed:
 }
 assert.match(render({ loading: false, failed: false, creationPending: true, onCreate: () => {} }), /disabled=""/);
 assert.equal((render({ loading: false, failed: false, onCreate: () => {} }).match(/<button/g) || []).length, 1, 'Only one primary action');
+const signedIn = render({ loading: false, failed: false, signedIn: true, onCreate: () => {} });
+assert.match(signedIn, /ThreeD Starter template.*My Projects/);
+assert.doesNotMatch(signedIn, /sign in/i);
 const paths = renderToStaticMarkup(React.createElement(DashboardStartingPaths));
 for (const anchor of ['draw-room', 'add-model', 'view-modes']) assert.ok(paths.includes('/learn#' + anchor));
 const dashboardSource = ts.createSourceFile('page.tsx', fs.readFileSync(path.join(root, 'src/app/dashboard/page.tsx'), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -51,7 +58,7 @@ assert.ok(create);
 for (const status of ['loading','unauthenticated','authenticated']) {
  const calls=[];
  const callback=vm.runInNewContext(create.getText(dashboardSource),{status,router:{push: value=>calls.push(value)},setCreating:value=>calls.push(value)});
- callback(); assert.deepEqual(calls, status==='loading'?[]:status==='authenticated'?[true]:['/auth/sign-in']);
+ callback(); assert.deepEqual(calls, status==='loading'?[]:status==='authenticated'?[true]:['/auth/sign-in?from=dashboard']);
 }
 const learnLayout=fs.readFileSync(path.join(root, 'src/app/learn/layout.tsx'),'utf8');
 assert.match(learnLayout, /import DashboardLayout from/); assert.doesNotMatch(learnLayout, /redirect\(|useSession\(/);
@@ -59,8 +66,8 @@ const dashboardLayout=fs.readFileSync(path.join(root,'src/app/dashboard/layout.t
 assert.doesNotMatch(dashboardLayout,/redirect\(|useSession\(/);
 const learn = renderToStaticMarkup(React.createElement(load('src/app/learn/page.tsx').default));
 for (const id of ['first-project', 'how-to', 'troubleshooting', 'about']) assert.match(learn, new RegExp(`id="${id}"`));
-assert.match(learn, /Public Projects are for exploring/);
-assert.match(learn, /data-module="learn"/);
+assert.match(learn, /Sign in and open a Project you own/);
+assert.match(learn, /href="\/learn\/first-project"/);
 assert.match(learn, /data-learn-library="true"/);
 const starters = fs.readFileSync(path.join(root, 'src/libraries/data/learn/starter-guides.ts'), 'utf8');
 for (const anchor of ['draw-room', 'add-model', 'view-modes']) assert(starters.includes(`"slug": "${anchor}"`), `Legacy guide ${anchor} is retained as explicit starter content`);

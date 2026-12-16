@@ -25,6 +25,32 @@ assert.equal(buildThreeDModelAdminPayload(proceduralForm).metadata.fallbackShape
 assert.throws(() => buildThreeDModelAdminPayload({ ...proceduralForm, modelType: 'glb' }));
 console.log('✓ File-free procedural Models create while imported Models still require a file');
 
+// @ts-expect-error Node's native TypeScript runner requires the explicit extension.
+const { filterModelLibraryView } = await import('../services/threed/models/model-library-collections-core.ts');
+const pot = {
+  id: 1,
+  modelName: 'Flower Pot',
+  modelType: 'glb',
+  filePath: 'https://fixture/pot.glb',
+  categories: [],
+  files: [{ fileSize: 100_000 }],
+  libraryReadiness: { status: 'ready' as const },
+};
+const farm = {
+  ...pot,
+  id: 2,
+  files: [{ fileSize: 15_644_096 }],
+  categories: [{ id: 1, slug: 'maps', name: 'Maps', parentId: null }],
+};
+const missing = { ...pot, id: 3, libraryReadiness: { status: 'unavailable' as const } };
+const unknownSize = { ...pot, id: 4, files: [{ fileSize: null }] };
+const primitive = { ...pot, id: 5, modelType: 'procedural', filePath: '', files: [] };
+const modelsByView = [pot, farm, missing, unknownSize, primitive];
+assert.deepEqual(filterModelLibraryView(modelsByView, 'starter').map(model => model.id), [1, 5]);
+assert.deepEqual(filterModelLibraryView(modelsByView, 'environments').map(model => model.id), [2]);
+assert.deepEqual(filterModelLibraryView(modelsByView, 'ready').map(model => model.id), [1, 2, 4, 5]);
+assert.deepEqual(filterModelLibraryView(modelsByView, 'all'), modelsByView);
+
 const position = { x: 12.5, y: 3, z: -8.25 };
 
 assert.deepEqual(

@@ -122,6 +122,7 @@ export function UsersWorkspace({userId,createNew=false}:{userId?:string;createNe
     {registrationEnabled&&!loading&&!error&&<Button asChild className={actionStyle} variant="success"><Link href="/admin/users/new"><Plus aria-hidden="true" className="h-3 w-3" />Add User</Link></Button>}
     <Button className={actionStyle+' ml-auto'} variant="outline" disabled={loading} onClick={()=>setRefresh(value=>value+1)}><RefreshCw aria-hidden="true" className="h-3 w-3" />Refresh</Button>
    </>}
+   {record&&!record.isDeleted&&record.id!==owner&&<Button className={actionStyle} variant="outline" asChild><Link prefetch={false} href={`/admin/users/${encodeURIComponent(record.id)}/projects`}>Projects</Link></Button>}
    {record&&!record.isDeleted&&<Button className={actionStyle} variant="outline" asChild><Link href={`/admin/users/${encodeURIComponent(record.id)}/project-access`}>Project access</Link></Button>}
    {editing&&<Button className={actionStyle+' ml-auto'} variant="outline" asChild><Link href="/admin/users">All Users</Link></Button>}
   </AdminWorkspaceHeader>

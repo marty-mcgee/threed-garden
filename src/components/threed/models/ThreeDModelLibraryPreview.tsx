@@ -31,6 +31,7 @@ function FittedLibraryModel({
   return (
     <ModelMarker3D
       model={model}
+      transientResources
       position={[0, 0, 0]}
       onCollisionBoundsChange={handleBounds}
       onRuntimeSettled={onSettled}
@@ -40,6 +41,23 @@ function FittedLibraryModel({
 }
 
 export function ThreeDModelLibraryPreview({ model }: { model: ThreeDModelLibraryItem }) {
+  const [showPreview, setShowPreview] = useState(false);
+  return (
+    <div className="space-y-1">
+      {showPreview ? (
+        <InteractiveLibraryPreview model={model} />
+      ) : model.thumbnailUrl ? (
+        <img src={model.thumbnailUrl} alt={`${model.modelName} top-view preview`} className="h-32 w-full rounded border object-contain" />
+      ) : null}
+      <Button type="button" variant="outline" size="sm" className="h-6 text-[10px]"
+        aria-expanded={showPreview} onClick={() => setShowPreview(value => !value)}>
+        {showPreview ? 'Close 3D Preview' : 'Open 3D Preview'}
+      </Button>
+    </div>
+  );
+}
+
+function InteractiveLibraryPreview({ model }: { model: ThreeDModelLibraryItem }) {
   const [settledModelId, setSettledModelId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [resetKey, setResetKey] = useState(0);

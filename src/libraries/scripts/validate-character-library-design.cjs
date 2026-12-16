@@ -3,6 +3,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const ts = require('typescript');
 const vm = require('node:vm');
+require('tsx/cjs');
+const { buildThreeDRuntimeMarkerResult } = require('../services/threed/markers/runtime-marker-builder');
+const { applyThreeDProjectClientTransaction } = require('../services/threed/markers/project-marker-client-state-core');
 const file = 'src/app/dashboard/scene/SceneWorkspace.tsx';
 const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let panel;
@@ -44,6 +47,25 @@ const props = { isOpen: true, projectModules: [], characters: [], placedCharacte
 const floating = exportsMock.ThreeDCharacterLibraryPanel(props);
 assert.equal(floating.props.style, undefined);
 assert(floating.props.className.includes('threed-scene-sidebar-size'));
+const publicCharacter = { id: 42, name: 'Farmer Kate', type: 'human', canManage: false, libraryAccess: { runtime: 'ecctrl' } };
+const selected = [], duplicated = [];
+const publicPanel = exportsMock.ThreeDCharacterLibraryPanel({
+ ...props, selectedModuleId: 7, fromProjectTour: true,
+ characters: [publicCharacter, { ...publicCharacter, id: 43, canManage: true }],
+ onSelectCharacter: character => selected.push(character.id),
+ onDuplicateCharacter: character => duplicated.push(character.id),
+});
+function findButton(node, text) {
+ if (Array.isArray(node)) return node.map(child => findButton(child, text)).find(Boolean);
+ if (node?.type === 'Button' && node.props.children === text) return node;
+ return node?.props ? findButton(node.props.children, text) : undefined;
+}
+findButton(publicPanel, 'Duplicate').props.onClick();
+findButton(publicPanel, 'Place').props.onClick();
+assert.deepEqual(duplicated, [42]);
+assert.deepEqual(selected, [43]);
+assert(findButton(publicPanel, 'Back to Project Tour'));
+
 const host = {};
 const docked = exportsMock.ThreeDCharacterLibraryPanel({ ...props, dockHost: host });
 assert.equal(docked.host, host);
@@ -69,8 +91,8 @@ function verifyModeUpdates(node) {
  ts.forEachChild(node, verifyModeUpdates);
 }
 verifyModeUpdates(source);
-assert.equal(guardedActions, 10, 'All ten viewport-requiring action paths are covered, including Watch Live Counts');
-console.log('PASS: all ten action paths preserve visible 3D modes, including Assembly placement and Sensor Group monitoring.');
+assert.equal(guardedActions, 13, 'Viewport-requiring actions include Character Locate, starter ground selection, and Frame Scene');
+console.log('PASS: viewport-requiring actions preserve visible 3D modes, including Character Zoom + Center.');
 
 const accessCore = { exports: {} };
 vm.runInNewContext(compile(fs.readFileSync('src/libraries/services/threed/characters/character-library-access-core.ts', 'utf8')), accessCore);
@@ -132,27 +154,49 @@ async function checkCopiedCharacterSpawn() {
  }
  const handler = workspace.body.statements.filter(ts.isVariableStatement).flatMap(node => node.declarationList.declarations)
   .find(node => node.name.getText(source) === 'handleCharacterPlacement').initializer.arguments[0];
- const payloads = [];
+ const payloads = [], selected = [], focused = [], assets = [], library = [], notices = [];
+ const { model: rig, ...catalogCharacter } = characterFixture;
+ const character = {
+  ...catalogCharacter, name: 'Farmer Kathryn', scale: '0.02', scaleMultiplier: '1', isMovable: true,
+  positionX: '0', positionY: '0', positionZ: '0',
+ };
+ let data = { threed: { raw: { characters: [], projectThreedMarkers: [] } } };
  let occupied = true;
  const context = {
   ...dependencies,
-  selectedProjectId: '18', placementThreedId: 7, projectSetupSessionProjectId: null,
+  selectedProjectId: '18', placementThreedId: 7, projectTourLibrary: null,
   placementCharacter: { ...characterFixture, scaleMultiplier: 3, libraryAccess: { runtime: 'ecctrl' } },
   placingCharacterRef: { current: false }, characterPlacementScopeRef: { current: { projectId: '18' } },
   copiedCharacterPlacements: { current: new Map([[108, savedPlacement]]) },
-  setPlacingCharacter() {}, setPlacementCharacter() {}, setData() {}, showToastRef: { current() {} }, console: { error() {} },
+  data, buildThreeDRuntimeMarkerResult, applyThreeDProjectClientTransaction,
+  setPlacingCharacter() {}, setPlacementCharacter() {},
+  setData(update) { data = update(data); },
+  selectProjectAsset(marker) { selected.push(marker); return true; },
+  focusCharacter(markerId) { focused.push(markerId); },
+  setIsProjectAssetsOpen(value) { assets.push(value); },
+  setIsCharacterLibraryOpen(value) { library.push(value); },
+  showToastRef: { current(message, status) { notices.push([message, status]); } },
+  console: { error() {} },
   fetch: async (url, options) => {
    assert.equal(url, '/api/project/threed-markers');
    assert.equal(options.method, 'POST');
    payloads.push(JSON.parse(options.body));
    return occupied
     ? { ok: false, status: 400, json: async () => ({ success: false, error: 'Spawn already occupied' }) }
-    : { ok: true, json: async () => ({ success: true, data: { marker: { markerId: 'characters-108' } } }) };
+    : { ok: true, json: async () => {
+     const { positionX, positionY, positionZ } = payloads.at(-1);
+     return { success: true, data: { character, marker: {
+      id: 208, markerId: 'characters-108', sourceAssetId: character.id, markerType: 'characters',
+      name: character.name, positionX, positionY, positionZ, isVisible: true, isActive: true,
+      data: { ...character, model: rig },
+     } } };
+    } };
   },
  };
  const spawn = vm.runInNewContext(compile('(' + handler.getText(source) + ')'), context);
  await spawn({ x: 10, y: 2, z: 20 });
  assert.equal(context.copiedCharacterPlacements.current.get(108), savedPlacement);
+ assert.equal(focused.length, 0, 'A rejected placement must not move the camera');
  occupied = false;
  await spawn({ x: 11, y: 2, z: 20 });
  assert.deepEqual(payloads.at(-1), {
@@ -162,6 +206,17 @@ async function checkCopiedCharacterSpawn() {
   rotation: 0, scaleMultiplier: 3,
  });
  assert.equal(context.copiedCharacterPlacements.current.size, 0);
+ assert.deepEqual(focused, ['characters-108']);
+ assert.deepEqual(assets, [true]);
+ assert.deepEqual(library, [false]);
+ assert.deepEqual(notices.at(-1), ['Farmer Kathryn placement saved', 'success']);
+ const runtime = buildThreeDRuntimeMarkerResult(data.threed.raw);
+ assert.equal(runtime.issues.length, 0);
+ assert.equal(runtime.markers.length, 1, 'Saving placement adds exactly one Character');
+ assert.deepEqual(selected[0].position, { x: 11, y: 2, z: 20 });
+ assert.equal(selected[0].data.model.filePath, rig.filePath);
+ assert.equal(selected[0].data.scale, '0.02');
+ assert.deepEqual(selected[0].position, runtime.markers[0].position);
  context.copiedCharacterPlacements.current.set(108, { ...savedPlacement, projectId: '19' });
  await spawn({ x: 13, y: 2, z: 20 });
  assert.equal(payloads.at(-1).scaleMultiplier, 3, 'Ordinary placement uses the Library multiplier');
@@ -170,4 +225,39 @@ async function checkCopiedCharacterSpawn() {
  assert.equal(payloads.at(-1).copyFromMarkerId, undefined);
  console.log('PASS: copied Character spawn sends the saved source marker and new position, retaining the source after a rejected spawn.');
 }
-checkCopyPlacement().then(checkCopiedCharacterSpawn).catch(error => { console.error(error); process.exitCode = 1; });
+function checkCharacterFocus() {
+ const scene = fs.readFileSync('src/components/map/ThreeDScene.tsx', 'utf8');
+ const source = ts.createSourceFile('ThreeDScene.tsx', scene, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+ const component = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'ThreeDScene');
+ const effect = component.body.statements.find(node => ts.isExpressionStatement(node)
+  && ts.isCallExpression(node.expression) && node.expression.expression.getText(source) === 'useEffect'
+  && node.expression.arguments[1]?.getText(source).startsWith('[characterFocusRequest,'));
+ assert(effect);
+ const marker = { id: 'characters-108', type: 'characters', position: { x: 11, y: 2, z: 20 } };
+ const cameraTargets = [];
+ let layers = new Set(['models']);
+ const context = {
+  characterFocusRequest: { projectId: 18, markerId: marker.id },
+  focusedCharacterRequest: { current: null }, projectId: 19, controlsReady: true,
+  sceneEnvironmentReady: true, transforming: false, sceneMarkers: [marker],
+  setActiveLayers: update => { layers = update(layers); },
+  markerWithCurrentPosition: marker => marker,
+  focusOnMarker: marker => cameraTargets.push(marker),
+ };
+ const focus = vm.runInNewContext(compile('(' + effect.expression.arguments[0].getText(source) + ')'), context);
+ focus();
+ context.projectId = 18;
+ context.sceneEnvironmentReady = false;
+ focus();
+ assert.deepEqual(cameraTargets, []);
+ assert.equal(layers.has('characters'), false);
+ context.sceneEnvironmentReady = true;
+ focus();
+ focus();
+ assert.deepEqual(cameraTargets, [marker], 'Focus runs once for the exact Scene instance');
+ assert.equal(layers.has('characters'), true);
+ assert.equal(layers.has('models'), true);
+ console.log('PASS: Character focus waits for its Project and reveals a hidden Characters layer.');
+}
+
+checkCopyPlacement().then(checkCopiedCharacterSpawn).then(checkCharacterFocus).catch(error => { console.error(error); process.exitCode = 1; });

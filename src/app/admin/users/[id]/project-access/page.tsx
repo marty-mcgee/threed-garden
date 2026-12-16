@@ -89,7 +89,7 @@ export default async function ProjectAccessPage({ params, searchParams }: {
       </form>
       {permissions.length ? <ul className="divide-y rounded-md border">{permissions.map(item => (
         <li key={item.projectId ?? 'all'} className="flex flex-wrap items-center justify-between gap-2 p-2">
-          <span>{item.projectName ?? 'All Projects'} · <span className="capitalize">{item.role}</span></span>
+          <span>{item.projectName ?? 'All Projects'} · <span className="capitalize">{item.role === 'blocked' ? 'Blocked by Project Owner' : item.role}</span></span>
           <form action={save}>
             <input type="hidden" name="project" value={item.projectId ?? 'all'} />
             <Button type="submit" name="role" value="remove" variant="outline" size="sm">Remove grant</Button>

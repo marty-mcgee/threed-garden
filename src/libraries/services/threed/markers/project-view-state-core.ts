@@ -169,6 +169,10 @@ const CAMERA_MODES = new Set<ProjectCameraMode>([
   'follow', 'topdown', 'firstperson', 'orbit', 'stationary',
 ]);
 const VIEW_MODES = new Set<ProjectViewMode>(['2d', '3d', 'combined', 'design']);
+
+export function resolveSceneViewMode(view: string | null): ProjectViewMode {
+  return view === '2d' || view === '3d' || view === 'combined' ? view : 'design';
+}
 const SCENE_LAYERS = new Set(['beds', 'characters', 'farmbots', 'models', 'plantings', 'layers', 'designs']);
 const ENVIRONMENTS = new Set(THREE_D_ENVIRONMENT_PRESET_KEYS);
 
@@ -285,6 +289,16 @@ export function readProjectSetup(config: unknown): ProjectSetup | undefined {
   try { return parseProjectSetup(setup); } catch { return undefined; }
 }
 
+const DEFAULT_SHOW_SIMULATIONS = false;
+
+export function resolveProjectSimulationVisibility(
+  savedView: Pick<ProjectThreeDViewState, 'showSimulations'> | undefined,
+  setup: Pick<ProjectSetup['threeD'], 'showSimulations'> | undefined,
+): boolean {
+  // Older Scene snapshots predate the visibility setting and opened the overlay.
+  return savedView ? savedView.showSimulations ?? true : setup?.showSimulations ?? DEFAULT_SHOW_SIMULATIONS;
+}
+
 export function defaultProjectSetup(): ProjectSetup {
   return {
     viewMode: '3d',
@@ -295,7 +309,7 @@ export function defaultProjectSetup(): ProjectSetup {
       autoRotate: false,
       showGrid: false,
       showGizmo: false,
-      showSimulations: true,
+      showSimulations: DEFAULT_SHOW_SIMULATIONS,
       showControls: false,
       designTransparency: false,
       sunlight: { azimuth: 0, elevation: 45 },

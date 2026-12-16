@@ -1,4 +1,4 @@
-import { CreditCard, FolderTree, LayoutDashboard, Mountain, Star, Plus, Settings } from 'lucide-react';
+import { CreditCard, FolderTree, LayoutDashboard, Mail, Mountain, Star, Plus, Settings } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { moduleManagementRoutes, type ModuleKey } from '@/libraries/config/module-appearance';
 import { appSettingsRoles } from '@/libraries/config/user-roles';
@@ -70,6 +70,7 @@ export const navSections: NavSection[] = [
     items: [
       { title: 'All Projects', href: moduleManagementRoutes.projects, moduleKey: 'projects', exact: false },
       { title: 'Add Project', href: '/admin/projects/new', icon: Plus, action: 'create', exact: true },
+      { title: 'Project Invitations', href: '/admin/projects/invitations', icon: Mail, exact: true },
     ],
   },
   {

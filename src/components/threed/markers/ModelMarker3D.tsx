@@ -1,6 +1,7 @@
 // src/components/threed/markers/ModelMarker3D.tsx — v0.16.1-alpha "ThreeD Models"
 'use client';
 
+import { acquireModelSourceSlot } from '@/libraries/services/threed/models/model-source-load-queue';
 import { assertModelTexturesReady, modelLoadCompletion } from '@/libraries/services/threed/models/model-load-completion';
 import { useSceneResourceStatus, useSceneResourceIssueReporter } from '@/components/threed/shared/SceneResourceStatus';
 import { indexEnvironmentRegions, type EnvironmentRegionIndex } from '@/libraries/services/threed/models/environment-region-index';
@@ -228,6 +229,7 @@ function useModelLoad(
       return;
     }
     let cancelled = false;
+    const sourceLoad = new AbortController();
     const fieldMaterials: THREE.Material[] = [];
     let releaseMaterialAssignments: (() => void) | undefined;
     let transientOwner: ReturnType<typeof ownTransientModelResources> | undefined;
@@ -264,26 +266,42 @@ function useModelLoad(
 
         let m: THREE.Group;
 
-        if (!transientResources && modelCache.has(cacheKey)) {
-          m = modelCache.get(cacheKey)!.clone();
+        const cached = !transientResources && modelCache.get(cacheKey);
+        if (cached) {
+          m = cached.clone();
         } else {
-          if (modelType === 'fbx') {
-            const loader = new FBXLoader(manager);
-            m = await loader.loadAsync(model.filePath) as THREE.Group;
-          } else if (modelType === 'obj') {
-            m = await loadStoredObjModel(model.filePath, attachments, model.id === 0, onResourceIssue);
-          } else {
-            const loader = new GLTFLoader(manager);
-            loader.setDRACOLoader(dracoLoader);
-            const gltf = await loader.loadAsync(model.filePath);
-            m = gltf.scene;
-            m.animations = gltf.animations;
+          const releaseSlot = await acquireModelSourceSlot(sourceLoad.signal);
+          try {
+            if (cancelled) return;
+            // An earlier placement may have populated the cache while this load waited.
+            const queuedCacheHit = !transientResources && modelCache.get(cacheKey);
+            if (queuedCacheHit) {
+              m = queuedCacheHit.clone();
+            } else {
+              if (modelType === 'fbx') {
+                const loader = new FBXLoader(manager);
+                m = await loader.loadAsync(model.filePath) as THREE.Group;
+              } else if (modelType === 'obj') {
+                m = await loadStoredObjModel(model.filePath, attachments, model.id === 0, onResourceIssue);
+              } else {
+                const loader = new GLTFLoader(manager);
+                loader.setDRACOLoader(dracoLoader);
+                const gltf = await loader.loadAsync(model.filePath);
+                m = gltf.scene;
+                m.animations = gltf.animations;
+              }
+              if (transientResources) transientOwner = ownTransientModelResources(m);
+              const resourcesReady = await waitForResources(30000, true);
+              if (cancelled) {
+                if (!transientResources) ownTransientModelResources(m).dispose();
+                return;
+              }
+              if (!transientResources && resourcesReady && !hadResourceIssue) modelCache.set(cacheKey, m.clone());
+            }
+          } finally {
+            releaseSlot();
           }
-          if (transientResources) transientOwner = ownTransientModelResources(m);
-          const resourcesReady = await waitForResources(30000, true);
-          if (!transientResources && resourcesReady && !hadResourceIssue) modelCache.set(cacheKey, m.clone());
         }
-        if (transientResources && cancelled) return;
 
         releaseMaterialAssignments = await applyThreeDModelMaterialAssignments(m, modelType,
           mergeThreeDModelMaterialAssignments(model.metadata, model.materialAssignments), async reference => {
@@ -398,6 +416,7 @@ function useModelLoad(
     void loadModel();
     return () => {
       cancelled = true;
+      sourceLoad.abort();
       // A pending assignment load still owns writes to the fresh result. Let
       // its finally path release resources once it settles after cancellation.
       if (!transientResources || !loadingResources) releaseResources();

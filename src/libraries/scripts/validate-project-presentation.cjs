@@ -136,3 +136,18 @@ function checkMediaProvider(node) {
 }
 checkMediaProvider(workspace);
 assert(mediaProviderFound);
+
+let sceneGate;
+function checkSceneGate(node) {
+  if (ts.isJsxElement(node) && node.openingElement.tagName.getText(workspace) === 'SceneSurfaceModeContext.Provider') {
+    assert(ts.isBinaryExpression(node.parent) && node.parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken);
+    sceneGate = node.parent.left.getText(workspace);
+  }
+  ts.forEachChild(node, checkSceneGate);
+}
+checkSceneGate(workspace);
+assert(sceneGate, 'The 3D Canvas provider itself must be gated');
+const mountsScene = new Function('sceneViewMode', 'hasOpenedThreeD', 'return ' + sceneGate);
+assert.equal(mountsScene('2d', false), false, 'A fresh 2D link loads no hidden 3D Canvas');
+assert.equal(mountsScene('3d', false), true, 'The first 3D visit mounts the Canvas');
+assert.equal(mountsScene('2d', true), true, 'Returning to 2D retains the existing Canvas');

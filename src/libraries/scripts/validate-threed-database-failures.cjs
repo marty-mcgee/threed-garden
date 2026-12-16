@@ -117,6 +117,13 @@ vm.runInNewContext(code('src/app/api/map/threed/route.ts'), {
   vm.runInNewContext(code('src/app/api/threed/models/route.ts'), {
     exports: modelsApi, URL, console: { error() {} },
     require(name) {
+      if (name.endsWith('/model-library-public')) {
+        const exports = {};
+        vm.runInNewContext(code('src/libraries/services/threed/models/model-library-public.ts'), {
+          exports, require: module => module === 'drizzle-orm' ? orm : module.startsWith('@/libraries/schema/') ? schema : {},
+        });
+        return exports;
+      }
       if (name === '@/libraries/db/read-retry') return readRetry;
       if (name === '@/libraries/services/threed/models/model-material-override-core') return require('../services/threed/models/model-material-override-core.ts');
       if (name === '@/libraries/db/connection-diagnostics') return diagnostics;

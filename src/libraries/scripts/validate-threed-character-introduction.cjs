@@ -60,19 +60,22 @@ assert.match(route, /CHARACTER_SPAWN_CLEARANCE \*\* 2/, 'Server clearance shares
 (async () => {
   const dashboard = inspect('src/app/dashboard/scene/SceneWorkspace.tsx');
   const placement = dashboard.nodes.find(n => ts.isVariableDeclaration(n) && n.name.getText(dashboard.source) === 'handleCharacterPlacement').initializer.arguments[0].getText(dashboard.source);
-  function placementHarness() {
+  function placementHarness(projectTourLibrary = null) {
     let resolve;
     const calls = [];
     const context = {
       selectedProjectId: '16', placementThreedId: 1, placementCharacter: { name: 'Farmer', libraryAccess: { runtime: 'ecctrl' } },
       placingCharacterRef: { current: false }, characterPlacementScopeRef: { current: { projectId: '16' } },
       copiedCharacterPlacements: { current: new Map() },
-      projectSetupSessionProjectId: null,
+      projectTourLibrary,
       createProjectCharacterLibraryPlacementRequest: input => input,
       applyThreeDProjectClientTransaction: (current, update) => { calls.push(['transaction', update]); return current; },
       setData: callback => callback({}), setPlacementCharacter: value => calls.push(['draft', value]),
       setPlacingCharacter: value => calls.push(['busy', value]),
-      setIsCharacterLibraryOpen() {}, setIsScenariosOpen() {}, setIsSetupMenuOpen() {}, setIsProjectSetupOpen() {},
+      data: { threed: { raw: null } },
+      setIsCharacterLibraryOpen: value => calls.push(['library', value]),
+      setIsProjectAssetsOpen: value => calls.push(['assets', value]),
+      setProjectTourLibrary: value => calls.push(['tourLibrary', value]),
       showToastRef: { current: (...args) => calls.push(['toast', ...args]) }, console: { error() {} },
       fetch: (...args) => { calls.push(['fetch', ...args]); return new Promise(r => { resolve = r; }); },
     };
@@ -92,6 +95,15 @@ assert.match(route, /CHARACTER_SPAWN_CLEARANCE \*\* 2/, 'Server clearance shares
     assert.equal(h.calls.filter(c => c[0] === 'draft').length, change === 'same' ? 1 : 0, 'Stale/failed responses retain current drafts');
     assert.equal(h.calls.filter(c => c[0] === 'toast').length, ['same', 'failure'].includes(change) ? 1 : 0, 'Old sessions cannot publish errors or success');
     assert.equal(h.context.placingCharacterRef.current, false, 'Busy guard releases after every response');
+  }
+  for (const [library, success] of [['characters', true], ['characters', false], [null, true]]) {
+    const h = placementHarness(library);
+    const pending = h.place({ x: 0, y: 0, z: 0 });
+    h.reply(success);
+    await pending;
+    assert.deepEqual(h.calls.filter(([key]) => key === 'library' || key === 'tourLibrary'),
+      success ? [['library', false], ...(library ? [['tourLibrary', null]] : [])] : []);
+    assert.deepEqual(h.calls.filter(([key]) => key === 'assets'), success ? [['assets', true]] : []);
   }
   await R.init();
   const world = new R.World({ x: 0, y: -9.81, z: 0 });

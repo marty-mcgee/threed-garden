@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Copy } from 'lucide-react';
-import { generateTerrainDefinition, parseTerrainDefinition, type ProjectTerrainSurface, type TerrainDefinition } from '@/libraries/services/threed/terrains/terrain-core';
+import { generateStarterTerrain, STARTER_TERRAINS, parseTerrainDefinition, type ProjectTerrainSurface, type TerrainDefinition } from '@/libraries/services/threed/terrains/terrain-core';
 import { ProjectAssetCopyDialog, type ProjectAssetCopyAttempt } from './ProjectAssetCopyDialog';
 
 interface TerrainListItem {
@@ -55,7 +55,8 @@ function TerrainPicker({ projectId, modules, surface, onChange, onClose, attempt
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [selectedRevision, setSelectedRevision] = useState<number | null>(null);
   const [selectedDefinition, setSelectedDefinition] = useState<TerrainDefinition | null>(null);
-  const [name, setName] = useState('New Terrain');
+  const [starter, setStarter] = useState<keyof typeof STARTER_TERRAINS>('garden');
+  const [name, setName] = useState<string>(STARTER_TERRAINS.garden.name);
   const [seed, setSeed] = useState(1);
   const [moduleId, setModuleId] = useState(modules[0]?.id ?? 0);
   const [busy, setBusy] = useState(false);
@@ -84,7 +85,7 @@ function TerrainPicker({ projectId, modules, surface, onChange, onClose, attempt
   }, [projectId, modules, surface]);
 
   const selectedItem = items.find(item => item.id === selectedId);
-  const preview = selectedDefinition ?? generateTerrainDefinition(seed);
+  const preview = selectedDefinition ?? generateStarterTerrain(starter, seed);
   const samples = preview.heightsM;
   const highest = Math.max(1, ...samples.map(Math.abs));
   const previewCells = samples.map((height, index) => {
@@ -153,7 +154,7 @@ function TerrainPicker({ projectId, modules, surface, onChange, onClose, attempt
       let definition = selectedDefinition;
       let terrainName = items.find(item => item.id === id)?.name ?? name.trim();
       if (id === null) {
-        definition = generateTerrainDefinition(seed);
+        definition = preview;
         const response = await fetch('/api/threed/terrains', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -209,7 +210,7 @@ function TerrainPicker({ projectId, modules, surface, onChange, onClose, attempt
         <h2 className="font-semibold">Project Terrain</h2>
         <button type="button" onClick={onClose} aria-label="Close Terrain" className="rounded border px-2 py-1">Close</button>
       </div>
-      <p className="text-xs text-muted-foreground">Choose a reusable Terrain or generate a smooth one. Assign it here, then Save Project to keep its placement.</p>
+      <p className="text-xs text-muted-foreground">Choose a starter or a saved Terrain. Use in Project adds it to the Scene. Save Project keeps its placement.</p>
       <div className="grid gap-3 sm:grid-cols-[1fr_160px]">
         <div className="space-y-2">
           <label className="block text-xs">Saved Terrain
@@ -230,6 +231,17 @@ function TerrainPicker({ projectId, modules, surface, onChange, onClose, attempt
             {selectedRevision !== selectedItem.revision && <button type="button" disabled={busy} onClick={() => void selectSaved(selectedItem.id)}
               className="rounded border px-2 py-1 text-xs disabled:opacity-50">Preview latest revision {selectedItem.revision}</button>}
           </div>}
+          {selectedId === null && <label className="block text-xs">Starter Terrain
+            <select className="mt-1 w-full rounded border bg-background p-2" value={starter} disabled={busy} onChange={event => {
+              const next = event.target.value as keyof typeof STARTER_TERRAINS;
+              if (name === STARTER_TERRAINS[starter].name) setName(STARTER_TERRAINS[next].name);
+              setStarter(next);
+            }}>
+              {Object.entries(STARTER_TERRAINS).map(([key, item]) => (
+                <option key={key} value={key}>{item.name} ({item.widthM} m square)</option>
+              ))}
+            </select>
+          </label>}
           {selectedId === null && <div className="grid grid-cols-[1fr_90px] gap-2">
             <label className="text-xs">Name<input className="mt-1 w-full rounded border bg-background p-2" value={name} maxLength={255} onChange={event => setName(event.target.value)} /></label>
             <label className="text-xs">Seed<input className="mt-1 w-full rounded border bg-background p-2" type="number" step="1" value={seed} onChange={event => {
@@ -237,11 +249,11 @@ function TerrainPicker({ projectId, modules, surface, onChange, onClose, attempt
               if (Number.isSafeInteger(value)) setSeed(value);
             }} /></label>
           </div>}
-          <label className="block text-xs">ThreeD Module
+          {modules.length > 1 && <label className="block text-xs">ThreeD Module
             <select className="mt-1 w-full rounded border bg-background p-2" value={moduleId} onChange={event => setModuleId(Number(event.target.value))}>
               {modules.map(module => <option key={module.id} value={module.id}>{module.name}</option>)}
             </select>
-          </label>
+          </label>}
         </div>
         <svg viewBox={`0 0 ${preview.columns} ${preview.rows}`} className="aspect-square w-full rounded border" aria-label="Terrain height preview">{previewCells}</svg>
       </div>

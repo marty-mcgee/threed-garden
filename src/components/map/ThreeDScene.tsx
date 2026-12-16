@@ -15,12 +15,13 @@ import { SceneViewPresetsMenu } from './panels/SceneViewPresetsMenu';
 import { useToolbarMenuBounds } from './header/useToolbarMenuBounds';
 import { SceneLayersMenu } from './panels/SceneLayersMenu';
 import { SceneContextMenu, SceneContextPointer, type SceneContextAction, type SceneContextRequest, type SceneMarkerContextActions } from './panels/SceneContextMenu';
-import type { RuntimeMarker } from '@/libraries/types/map';
+import type { RuntimeMarker, ThreeDCharacterFocusRequest } from '@/libraries/types/map';
 import { entityLevelId } from '@/libraries/services/threed/design/document';
 import { SceneResourceFeedback } from './presentation/SceneResourceFeedback';
 import { HighResolutionEnvironmentBackground, ProceduralDaylightBackground, ShadowLight, InteractiveGround } from './presentation/SceneEnvironment';
 import { BallContactShadow } from './presentation/BallContactShadow';
 import { buildTerrainGeometry, ProjectTerrainGround } from './presentation/ProjectTerrainGround';
+import { getProjectTourFrame, type ProjectTourSceneReadiness } from '@/libraries/services/project/project-tour-core';
 import { terrainSpawnFloorY, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { useProjectOverlayPosition } from './panels/ProjectOverlayLayout';
@@ -88,6 +89,7 @@ import * as THREE from 'three';
 import {
   Blend,
   Settings,
+  Gauge,
   ChevronDown,
   ChevronUp,
   X,
@@ -146,6 +148,7 @@ import {
   THREE_D_ENVIRONMENT_PRESETS,
 } from '@/libraries/services/threed/environment-presets';
 import {
+  resolveProjectSimulationVisibility,
   resolveRestoredThreeDActiveLayers,
   sceneVisualControls,
   type SceneVisualSettings,
@@ -153,6 +156,8 @@ import {
 } from '@/libraries/services/threed/markers/project-view-state-core';
 import {
   DEFAULT_PROJECT_GROUND_MAP_TRANSFORM,
+  STARTER_GROUND_MAPS,
+  type StarterGroundMapRequest,
   type ProjectGroundMapTransform,
 } from '@/libraries/services/threed/ground-maps/project-ground-map-core';
 import {
@@ -259,6 +264,7 @@ interface ThreeDSceneProps {
   initialViewState?: ProjectThreeDViewState;
   onViewStateProviderChange?: (provider: (() => ProjectThreeDViewState) | null) => void;
   projectId?: number;
+  supportSessionId?: string;
   /** Clockwise bearing of local Scene -Z from true north. */
   geographicHeadingDegrees?: number;
   /** ID of the ecctrl character currently being controlled by keyboard */
@@ -283,6 +289,8 @@ interface ThreeDSceneProps {
   onCameraModeChange?: (mode: CameraViewMode) => void;
   /** v0.16.2-beta: increments to request a manual "zoom + center" on the selected marker */
   focusRequest?: number;
+  starterGroundMapRequest?: StarterGroundMapRequest;
+  characterFocusRequest?: ThreeDCharacterFocusRequest | null;
   /** Increments to focus an explicit Sensor coordinate without changing marker selection. */
   sensorFocusRequest?: number;
   sensorFocusPosition?: { x: number; y: number; z: number } | null;
@@ -321,6 +329,8 @@ interface ThreeDSceneProps {
   onPhysicsSensorPlacement?: (position: { x: number; y: number; z: number }) => void;
   /** Reports that the loader and Scene introduction have both completed. */
   onPresentationComplete?: () => void;
+  tourFrameRequest?: { projectId: number } | null;
+  onTourSceneReadiness?: (projectId: number, readiness: ProjectTourSceneReadiness) => void;
   onResourceIssuesChange?: (projectId: number | undefined, issues: SceneResourceIssue[]) => void;
   /** Incremented by the Project toolbar when another mutually exclusive menu opens. */
   environmentControlsCloseRequest?: number;
@@ -2263,6 +2273,7 @@ export function ThreeDScene({
   onModelPlanImage,
   onViewStateProviderChange,
   projectId,
+  supportSessionId,
   geographicHeadingDegrees = 0,
   controlledCharacterId,
   onControlChange,
@@ -2272,6 +2283,8 @@ export function ThreeDScene({
   cameraMode,
   onCameraModeChange,
   focusRequest = 0,
+  characterFocusRequest,
+  starterGroundMapRequest,
   sensorFocusRequest = 0,
   sensorFocusPosition = null,
   actionTarget,
@@ -2292,6 +2305,8 @@ export function ThreeDScene({
   placementPhysicsSensor,
   onPhysicsSensorPlacement,
   onPresentationComplete,
+  tourFrameRequest,
+  onTourSceneReadiness,
   onResourceIssuesChange,
   environmentControlsCloseRequest = 0,
   scenarioStartRequest = null,
@@ -2342,7 +2357,11 @@ export function ThreeDScene({
     sensorId: selectedSensorId ?? null,
   }), [showSensors, sensorOwnerId, selectedSensorId]);
   const [counterMonitor, setCounterMonitor] = useState<SensorGroupMonitorRequest | null>(null);
-  const [showSimulations, setShowSimulations] = useState(true);
+  const defaultSimulationVisibility = resolveProjectSimulationVisibility(initialViewState, projectAppearance);
+  const [showSimulations, setShowSimulations] = useState(defaultSimulationVisibility);
+  useEffect(() => {
+    setShowSimulations(defaultSimulationVisibility);
+  }, [projectId, defaultSimulationVisibility]);
   const savedDesignTransparencyValue = initialViewState?.designTransparencyValue ?? 50;
   const [designTransparencyValue, setDesignTransparencyValue] = useState(savedDesignTransparencyValue);
   const [designTransparency, setDesignTransparency] = useState(initialViewState?.designTransparency ?? projectAppearance?.designTransparency ?? false);
@@ -2352,7 +2371,7 @@ export function ThreeDScene({
   const [activeScenario, setActiveScenario] = useState<ScenarioStartRequest | null>(null);
   const [scenarioInstructionVisible, setScenarioInstructionVisible] = useState(false);
   const scenarioInstruction = activeScenario?.projectId === projectId && scenarioInstructionVisible ? activeScenario : null;
-  useEffect(() => { setShowSimulations(true); setShowSensors(false); setActiveScenario(null); setScenarioInstructionVisible(false); }, [projectId]);
+  useEffect(() => { setShowSensors(false); setActiveScenario(null); setScenarioInstructionVisible(false); }, [projectId]);
   useEffect(() => {
     if (!scenarioStartRequest || scenarioStartRequest.projectId !== projectId) return;
     setShowSensors(scenarioStartRequest.kind === 'soccer');
@@ -2402,6 +2421,17 @@ export function ThreeDScene({
   }, [environmentControlsCloseRequest]);
   const [environmentControlsHost, setEnvironmentControlsHost] = useState<HTMLElement | null>(null);
   const [showGizmoCube, setShowGizmoCube] = useState(false);
+  const [reducedGraphics, setReducedGraphics] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const requested = new URLSearchParams(window.location.search).get('graphics');
+    if (requested === 'low' || requested === 'standard') return requested === 'low';
+    try {
+      return window.localStorage.getItem('threed:reduced-graphics') === 'on';
+    } catch {
+      return false;
+    }
+  });
+  const [showGraphicsUsage, setShowGraphicsUsage] = useState(false);
   const graphicsBackendSwitchId = useId();
   const [showGraphicsBackend, setShowGraphicsBackend] = useState(initialViewState?.showGraphicsBackend ?? false);
   useEffect(() => {
@@ -2796,12 +2826,19 @@ export function ThreeDScene({
   const [groundMapSourceProvider, setGroundMapSourceProvider] = useState('');
   const [groundMapAttribution, setGroundMapAttribution] = useState('');
   const groundMapInputRef = useRef<HTMLInputElement | null>(null);
+  const appliedStarterGroundMap = useRef<StarterGroundMapRequest | undefined>(undefined);
   const previousTerrainRef = useRef({ projectId, present: Boolean(terrain) });
   useEffect(() => {
     setSunlight(initialViewState?.sunlight ?? projectAppearance?.sunlight ?? { azimuth: 0, elevation: 45 });
     setExtraGround(initialViewState?.ground ?? projectAppearance?.ground ?? { enabled: false, size: 200, height: -0.1 });
     setGroundMap(initialViewState?.groundMap ?? DEFAULT_PROJECT_GROUND_MAP_TRANSFORM);
   }, [projectId, initialViewState?.sunlight, initialViewState?.ground, initialViewState?.groundMap, projectAppearance]);
+  useEffect(() => {
+    if (!starterGroundMapRequest || starterGroundMapRequest.projectId !== projectId
+      || appliedStarterGroundMap.current === starterGroundMapRequest) return;
+    appliedStarterGroundMap.current = starterGroundMapRequest;
+    setGroundMap(current => ({ ...current, visualMode: 'procedural', surface: starterGroundMapRequest.surface }));
+  }, [projectId, starterGroundMapRequest]);
   useEffect(() => {
     const previous = previousTerrainRef.current;
     if (previous.projectId === projectId && previous.present && !terrain) {
@@ -2817,7 +2854,9 @@ export function ThreeDScene({
     if (!projectId) return () => controller.abort();
     reportResourceStatus('ground-map-record', 'loading');
     const timeout = setTimeout(() => { reportResourceStatus('ground-map-record', 'failed'); controller.abort(); }, 30000);
-    void fetch(`/api/threed/ground-maps?projectId=${projectId}`, { signal: controller.signal })
+    const query = new URLSearchParams({ projectId: String(projectId) });
+    if (supportSessionId) query.set('support', supportSessionId);
+    void fetch(`/api/threed/ground-maps?${query}`, { signal: controller.signal, cache: 'no-store' })
       .then(async response => {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || 'Failed to load Ground Map');
@@ -2836,7 +2875,7 @@ export function ThreeDScene({
         }
       });
     return () => { clearTimeout(timeout); controller.abort(); reportResourceStatus('ground-map-record', null); };
-  }, [projectId, reportResourceStatus]);
+  }, [projectId, reportResourceStatus, supportSessionId]);
   const uploadGroundMap = useCallback(async (file: File) => {
     if (!projectId) return;
     setGroundMapBusy(true);
@@ -3154,6 +3193,28 @@ export function ThreeDScene({
     ? 'procedural'
     : groundMap.visualMode;
 
+  const tourMarkers = onTourSceneReadiness ? visibleMarkers.filter(marker =>
+    marker.isActive !== false && marker.isVisible !== false && marker.data?.visible !== false
+    && (marker.data?.status ?? 'active') === 'active'
+  ) : [];
+  const tourModel = tourMarkers.find(marker => normalizeSceneLayerType(marker.type) === 'models'
+    && !isProjectModelEnvironment(marker.metadata) && settledModelMarkerIds.has(String(marker.id)));
+  const tourCharacter = tourMarkers.find(marker => normalizeSceneLayerType(marker.type) === 'characters'
+    && settledCharacterMarkerIds.has(String(marker.id)));
+  const tourRuntimeReady = scenePostProduction && !physicsFailed && !renderFailure && !resourcesPending && !resourceFailed;
+  const tourHasGround = tourRuntimeReady && Boolean(terrain || hasMatchingGroundMapImage
+    || effectiveGroundVisualMode === 'procedural' || hasVisibleEnvironmentModel);
+  const tourHasModel = tourRuntimeReady && Boolean(tourModel);
+  const tourHasCharacter = tourRuntimeReady && Boolean(tourCharacter);
+  useEffect(() => {
+    if (projectId === undefined) return;
+    onTourSceneReadiness?.(projectId, {
+      hasGround: tourHasGround,
+      hasModel: tourHasModel,
+      hasCharacter: tourHasCharacter,
+    });
+  }, [onTourSceneReadiness, projectId, tourHasGround, tourHasModel, tourHasCharacter]);
+
   const availableTypeCounts = markers.reduce((acc: Record<string, number>, marker: any) => {
     const type = normalizeSceneLayerType(marker.type);
     if (type) acc[type] = (acc[type] || 0) + 1;
@@ -3181,6 +3242,8 @@ export function ThreeDScene({
   const zoomToPosition = (x: number, z: number) => {
     if (controlsRef.current) {
       const zoomDistance = Math.max(maxDimension * 0.7, 8);
+      controlsRef.current.object.zoom = 1;
+      controlsRef.current.object.updateProjectionMatrix();
       controlsRef.current.target.set(x, 0, z);
       controlsRef.current.object.position.set(
         x + zoomDistance * 0.72,
@@ -3286,7 +3349,6 @@ export function ThreeDScene({
       restoredProjectViewKeyRef.current = key;
       setActiveLayers(new Set(projectAppearance.activeLayers));
       setShowGrid(projectAppearance.showGrid);
-      setShowSimulations(projectAppearance.showSimulations);
       setShowGizmoCube(projectAppearance.showGizmo);
       setShowControls(projectAppearance.showControls);
       if (Boolean(autoRotate) !== projectAppearance.autoRotate) onAutoRotateToggle?.();
@@ -3320,7 +3382,6 @@ export function ThreeDScene({
     )));
     setEnvPreset(initialViewState.environment);
     setShowGrid(initialViewState.showGrid);
-    setShowSimulations(initialViewState.showSimulations ?? true);
     setShowGizmoCube(initialViewState.showGizmo);
     setShowControls(initialViewState.showControls ?? false);
     setPhysicsDebug(initialViewState.physicsDebug ?? false);
@@ -3399,6 +3460,39 @@ export function ThreeDScene({
     onRuntimeMarkerPositionChange?.(moduleType, assetId, pos);
     onControlChange?.(markerId, pos, normalizeSceneLayerType(moduleType) === 'characters' ? assetId : undefined);
   }, [onControlChange, onRuntimeMarkerPositionChange]);
+
+  const framedTourRequest = useRef<typeof tourFrameRequest>(null);
+  useEffect(() => {
+    const controls = controlsRef.current;
+    if (!controls || !controlsReady || !scenePostProduction || transforming || placementLabel
+      || !tourFrameRequest || tourFrameRequest.projectId !== projectId
+      || framedTourRequest.current === tourFrameRequest) return;
+    framedTourRequest.current = tourFrameRequest;
+
+    const proceduralY = !terrain && !hasMatchingGroundMapImage
+      ? extraGround.enabled ? extraGround.height : -0.1
+      : undefined;
+    const frame = getProjectTourFrame(
+      [tourModel, tourCharacter].flatMap(marker => marker
+        ? [livePositionsRef.current.get(String(marker.id)) ?? marker.position]
+        : []),
+      metersPerSceneUnit,
+      proceduralY,
+    );
+    setIsAnimating(false);
+    setFocusTarget(null);
+    if (!frame) {
+      zoomToPosition(centerX, centerZ);
+      return;
+    }
+    controls.object.zoom = 1;
+    controls.object.updateProjectionMatrix();
+    controls.target.set(frame.target.x, frame.target.y, frame.target.z);
+    controls.object.position.set(frame.camera.x, frame.camera.y, frame.camera.z);
+    controls.update();
+    // The frame uses the latest Scene state and is applied once per explicit request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tourFrameRequest, controlsReady, scenePostProduction, projectId, transforming, placementLabel]);
 
   const markerWithCurrentPosition = useCallback((marker: any) => {
     const assetId = Number(marker?.data?.id);
@@ -3489,6 +3583,22 @@ export function ThreeDScene({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusRequest]);
+
+  const focusedCharacterRequest = useRef<ThreeDCharacterFocusRequest | null>(null);
+  useEffect(() => {
+    if (!controlsReady || !sceneEnvironmentReady || transforming
+      || !characterFocusRequest || characterFocusRequest.projectId !== projectId
+      || focusedCharacterRequest.current === characterFocusRequest) return;
+    const marker = sceneMarkers.find(candidate => candidate.type === 'characters'
+      && String(candidate.id) === characterFocusRequest.markerId);
+    if (!marker) return;
+
+    focusedCharacterRequest.current = characterFocusRequest;
+    setActiveLayers(current => current.has('characters') ? current : new Set([...current, 'characters']));
+    focusOnMarker(markerWithCurrentPosition(marker));
+    // focusOnMarker is recreated per render. Each request is handled once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [characterFocusRequest, controlsReady, markerWithCurrentPosition, projectId, sceneEnvironmentReady, sceneMarkers, transforming]);
 
   // Sensor focusing is an explicit editor action. It must not replace marker
   // selection or change the camera mode that the user has chosen.
@@ -3642,7 +3752,8 @@ export function ThreeDScene({
   const unitsPerSceneUnit = metersPerSceneUnit / (measurementUnits === 'metric' ? 1 : METRES_PER_FOOT);
   const displayLength = (value: number) => formatProjectSceneLength(value, metersPerSceneUnit, measurementUnits);
   const side = extraGround.enabled ? extraGround.size : groundSize;
-  const surface = terrain ? terrain.name : hasMatchingGroundMapImage ? groundMapAsset?.fileName : 'Procedural ground plane';
+  const surface = terrain ? terrain.name : hasMatchingGroundMapImage ? groundMapAsset?.fileName
+    : groundMap.surface ? STARTER_GROUND_MAPS[groundMap.surface].name : 'Procedural ground plane';
   const width = terrain ? terrain.definition.widthM * terrain.placement.scale / metersPerSceneUnit : hasMatchingGroundMapImage ? groundMap.width : side;
   const length = terrain ? terrain.definition.lengthM * terrain.placement.scale / metersPerSceneUnit : hasMatchingGroundMapImage ? groundMap.length : side;
   const sceneSetupControls = <fieldset disabled={!canEditProject} className="min-w-0 space-y-4">
@@ -3880,6 +3991,23 @@ export function ThreeDScene({
             {groundMapInspector ? <Button type="button" variant="ghost" size="sm" className="h-auto w-full justify-start gap-2 px-2 py-1 text-xs font-normal" onClick={openSceneSetup}><Settings aria-hidden="true" className="size-3.5 shrink-0" />Scene Setup</Button> : <details><summary className="flex cursor-pointer items-center gap-2 px-2 py-1 text-xs"><Settings aria-hidden="true" className="size-3.5 shrink-0" />Scene Setup</summary>{sceneSetupControls}</details>}
             </fieldset>
             <hr className="my-1 border-foreground/10" />
+            <button type="button" onClick={() => setShowGraphicsUsage(visible => !visible)}
+              aria-pressed={showGraphicsUsage}
+              className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-foreground/10">
+              <Gauge aria-hidden="true" className="size-3.5" />
+              {showGraphicsUsage ? 'Hide Graphics Usage' : 'Show Graphics Usage'}
+            </button>
+            <label className="flex items-center justify-between gap-2 px-2 py-1 text-xs">
+              <span>Reduced Graphics</span>
+              <Switch checked={reducedGraphics} onCheckedChange={enabled => {
+                setReducedGraphics(enabled);
+                try {
+                  window.localStorage.setItem('threed:reduced-graphics', enabled ? 'on' : 'off');
+                } catch {
+                  // The current Scene can still use the chosen setting.
+                }
+              }} />
+            </label>
             <button onClick={onAutoRotateToggle} aria-pressed={autoRotate} className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs transition-colors ${autoRotate ? 'bg-foreground/10 text-foreground' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`}>
               <RotateCw className={`h-3.5 w-3.5 ${autoRotate ? 'animate-spin [animation-duration:4s]' : ''}`} />
               {autoRotate ? 'Pause Rotation' : 'Auto-Rotate'}
@@ -4028,6 +4156,8 @@ export function ThreeDScene({
       >
       <Canvas
         showGraphicsBackend={showGraphicsBackend}
+        showGraphicsUsage={showGraphicsUsage}
+        dpr={reducedGraphics ? 0.75 : undefined}
         onWheel={() => {
           if (cameraMode === 'follow') {
             onCameraModeChange?.('stationary');
@@ -4070,7 +4200,7 @@ export function ThreeDScene({
         )}
 
         <ambientLight intensity={visualValue('ambient')} />
-        <ShadowLight intensity={visualValue('sun')} strength={visualValue('shadow')} layout={shadowLayout} centerX={centerX} centerZ={centerZ} azimuth={sunlight.azimuth} elevation={sunlight.elevation} />
+        <ShadowLight intensity={visualValue('sun')} strength={reducedGraphics ? 0 : visualValue('shadow')} layout={shadowLayout} centerX={centerX} centerZ={centerZ} azimuth={sunlight.azimuth} elevation={sunlight.elevation} />
         <directionalLight position={[-5, 5, -5]} intensity={0.22} />
         <hemisphereLight args={['#87CEEB', '#c1bba7', 0.4]} />
 
@@ -4241,6 +4371,7 @@ export function ThreeDScene({
                     ? onBedPlacement
                     : onModelPlacement}
               showVisualGround={effectiveGroundVisualMode === 'procedural'}
+              surface={groundMap.surface}
             />
           </RigidBody>}
 

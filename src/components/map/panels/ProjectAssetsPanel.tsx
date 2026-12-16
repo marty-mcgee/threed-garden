@@ -42,6 +42,7 @@ export function ProjectAssetsPanel({
   resolveRuntimeMarkerPosition,
   onDismiss,
   onSelectAsset,
+  onLocateCharacter,
   selectedSensorId,
   selectedGroupId,
   onSelectGroup,
@@ -84,6 +85,7 @@ export function ProjectAssetsPanel({
   resolveRuntimeMarkerPosition: ThreeDRuntimeMarkerPositionResolver;
   onDismiss: () => void;
   onSelectAsset: (marker: RuntimeMarker) => void;
+  onLocateCharacter?: (marker: RuntimeMarker) => void;
   selectedSensorId?: string | null;
   selectedGroupId?: string | null;
   onSelectGroup: (id: string) => void;
@@ -207,31 +209,43 @@ export function ProjectAssetsPanel({
               const physicsSensors = readPhysicsSensorCuboids(marker.metadata);
               return (
                 <div key={marker.id}>
-                  <button
-                    type="button"
-                    className={`w-full rounded-md border px-2 py-1.5 text-left transition-colors hover:border-cyan-500/60 hover:bg-cyan-500/5 ${
-                      isSelected ? 'border-cyan-500 bg-cyan-500/15 ring-1 ring-cyan-500/40' : modelIssues.length ? 'border-amber-400/60 bg-amber-500/10' : 'bg-card'
-                    }`}
-                    aria-pressed={isSelected}
-                    onClick={() => onSelectAsset(marker)}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-muted text-xs">
-                        {getThreeDIcon(marker.type)}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs font-medium">
-                          <span className="min-w-0 break-words [overflow-wrap:anywhere]">{marker.name}</span>
-                          {modelIssues.length > 0 && <span className="text-[9px] font-semibold text-amber-700 dark:text-amber-300">⚠ File warnings</span>}
-                          {isSelected && <span className="shrink-0 text-[9px] font-semibold uppercase text-cyan-500">Selected</span>}
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      className={`min-w-0 flex-1 rounded-md border px-2 py-1.5 text-left transition-colors hover:border-cyan-500/60 hover:bg-cyan-500/5 ${
+                        isSelected ? 'border-cyan-500 bg-cyan-500/15 ring-1 ring-cyan-500/40' : modelIssues.length ? 'border-amber-400/60 bg-amber-500/10' : 'bg-card'
+                      }`}
+                      aria-pressed={isSelected}
+                      onClick={() => onSelectAsset(marker)}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-muted text-xs">
+                          {getThreeDIcon(marker.type)}
                         </span>
-                        <span className="block break-words text-[10px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
-                          X {formatProjectSceneLength(currentPosition.x, metersPerSceneUnit, measurementUnits)} Y {formatProjectSceneLength(currentPosition.y, metersPerSceneUnit, measurementUnits)} Z {formatProjectSceneLength(currentPosition.z, metersPerSceneUnit, measurementUnits)} · {formatProjectSceneLength(Math.hypot(currentPosition.x, currentPosition.z), metersPerSceneUnit, measurementUnits)} from origin
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs font-medium">
+                            <span className="min-w-0 break-words [overflow-wrap:anywhere]">{marker.name}</span>
+                            {modelIssues.length > 0 && <span className="text-[9px] font-semibold text-amber-700 dark:text-amber-300">⚠ File warnings</span>}
+                            {isSelected && <span className="shrink-0 text-[9px] font-semibold uppercase text-cyan-500">Selected</span>}
+                          </span>
+                          <span className="block break-words text-[10px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+                            X {formatProjectSceneLength(currentPosition.x, metersPerSceneUnit, measurementUnits)} Y {formatProjectSceneLength(currentPosition.y, metersPerSceneUnit, measurementUnits)} Z {formatProjectSceneLength(currentPosition.z, metersPerSceneUnit, measurementUnits)} · {formatProjectSceneLength(Math.hypot(currentPosition.x, currentPosition.z), metersPerSceneUnit, measurementUnits)} from origin
+                          </span>
                         </span>
-                      </span>
-                      <Crosshair className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-cyan-500' : 'text-muted-foreground'}`} />
-                    </div>
-                  </button>
+                        {marker.type !== 'characters' && <Crosshair aria-hidden="true" className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-cyan-500' : 'text-muted-foreground'}`} />}
+                      </div>
+                    </button>
+                    {marker.type === 'characters' && <button
+                      type="button"
+                      className="shrink-0 rounded p-1 text-muted-foreground hover:bg-cyan-500/10 hover:text-foreground disabled:opacity-40"
+                      aria-label={'Zoom + Center on ' + marker.name}
+                      title={'Zoom + Center on ' + marker.name}
+                      disabled={!onLocateCharacter}
+                      onClick={() => onLocateCharacter?.(marker)}
+                    >
+                      <Crosshair aria-hidden="true" className="size-3.5" />
+                    </button>}
+                  </div>
                   {modelIssues.length > 0 && <div className="px-2 py-1 text-[10px] text-amber-800 dark:text-amber-200">
                     <ul>{modelIssues.map(issue => <li key={`${issue.fileName}:${issue.message}`} className="break-words">{issue.fileName} — {issue.message}</li>)}</ul>
                     {canEditProject && <a href={`/admin/threed/models/${modelId}?tab=files`} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 underline">Fix in Admin · Model Files <ExternalLink className="h-3 w-3" /><span className="sr-only"> (opens in a new tab)</span></a>}

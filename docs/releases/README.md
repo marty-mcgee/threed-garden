@@ -8,6 +8,10 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 ## Release records
 
+- [v0.44.1 - ThreeD Project Sharing and Support Views](v0.44.1.md)
+
+- [v0.44.0 - ThreeD Signup and First Project Experience](v0.44.0.md)
+
 - [v0.43.12 - ThreeD Email Verification and Account Access](v0.43.12.md)
 
 - [v0.43.11 - ThreeD Signup Email Verification](v0.43.11.md)

@@ -81,6 +81,8 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  assert.equal(titles.getAppPageTitle('/admin/settings', contract.appTitlePrefix(titleSettings)), 'ThreeD App - Admin - Settings');
  assert.equal(titles.getAppPageTitle('/', contract.appTitlePrefix(titleSettings)), 'ThreeD App');
  assert.equal(titles.getAppPageTitle('/dashboard/scene'), 'ThreeD Garden - Dashboard - Scene');
+ assert.equal(titles.getAppPageTitle('/admin/projects/25/share', 'ThreeD App'), 'ThreeD App - Admin - Projects - #25 - Share');
+ assert.equal(titles.getAppPageTitle('/admin/projects/invitations', 'ThreeD App'), 'ThreeD App - Admin - Projects - Invitations');
  const assemblyPath = '/admin/threed/assembly-groups/05b3b80c-0ed3-4123-8bc0-bf388e45cbef';
  assert.equal(titles.getAppPageTitle(assemblyPath, 'ThreeD App', 'Garden Pavilion'), 'ThreeD App - Admin - Assembly Groups - Garden Pavilion');
  assert.equal(titles.getAppPageTitle(assemblyPath, 'ThreeD App'), 'ThreeD App - Admin - Assembly Groups', 'Loading must not expose a UUID as a page name');

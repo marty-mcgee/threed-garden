@@ -29,5 +29,11 @@ export default defineConfig({
       timeout: 420_000,
       use: captureBrowser,
     },
+    {
+      name: 'starter-scenario',
+      testMatch: '**/starter-scenario.demo.ts',
+      timeout: 720_000,
+      use: { browserName: 'chromium', channel: 'msedge', headless: false },
+    },
   ],
 });

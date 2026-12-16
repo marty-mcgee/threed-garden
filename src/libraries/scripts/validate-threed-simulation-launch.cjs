@@ -38,7 +38,7 @@ assert.equal(participants.simulationLaunchParticipants(launch, context).characte
 for (const changes of [{ allowed: false }, { ready: false }, { busy: true }, { projectId: 99 }, { layers: new Set(['models']) }, { visibleMarkerIds: new Set(['field', 'ball']) },
   { markers: [...markers, markers[0]] }, { position: () => ({ x: NaN, y: 0, z: 0 }) }]) assert.throws(() => participants.simulationLaunchParticipants(launch, { ...context, ...changes }));
 
-const tables = new Proxy({}, { get: (_, table) => new Proxy({ name: table }, { get: (target, key) => key === 'name' ? table : { table, key } }) });
+const tables = new Proxy({}, { get: (_, table) => new Proxy({ name: table }, { get: (target, key) => key === 'tableName' ? table : { table, key } }) });
 const orm = {}; for (const op of ['and', 'or', 'eq', 'asc', 'inArray']) orm[op] = (...args) => ({ op, args });
 orm.sql = (strings, ...values) => ({ op: 'sql', strings, values });
 let records, viewer;
@@ -61,12 +61,12 @@ function value(expr, row) {
 }
 const db = { select(fields) {
   let source, where, joins = [], limit = Infinity, offset = 0;
-  const chain = { from(table) { source = table.name; return chain; }, innerJoin(table, condition) { joins.push([table.name, condition]); return chain; },
+  const chain = { from(table) { source = table.tableName; return chain; }, innerJoin(table, condition) { joins.push([table.tableName, condition]); return chain; },
     where(condition) { where = condition; return chain; }, orderBy() { return chain; }, limit(n) { limit = n; return chain; }, offset(n) { offset = n; return chain; },
     then(resolve, reject) { let rows = (records[source] ?? []).map(row => ({ [source]: row }));
       for (const [table, condition] of joins) rows = rows.flatMap(row => (records[table] ?? []).map(next => ({ ...row, [table]: next })).filter(row => value(condition, row)));
       rows = rows.filter(row => !where || value(where, row));
-      const projected = fields?.total ? [{ total: rows.length }] : rows.slice(offset, offset + limit).map(row => Object.fromEntries(Object.entries(fields).map(([key, expr]) => [key, value(expr, row)])));
+      const projected = fields?.total ? [{ total: rows.length }] : rows.slice(offset, offset + limit).map(row => fields ? Object.fromEntries(Object.entries(fields).map(([key, expr]) => [key, value(expr, row)])) : row[source]);
       return Promise.resolve(projected).then(resolve, reject); },
   }; return chain;
 } };
@@ -443,6 +443,23 @@ async function verifyScenarioReplay() {
   fixture(); records.threedScenarios = []; assert.equal((await read('&id=26')).status, 200, 'No Scenario exists or is required');
   assert.equal((await read('&scenarioId=7')).status, 400); assert.equal((await read('&scenarioId=8')).status, 400);
   assert.equal((await read('&scenarioId=8&id=26')).status, 400); assert.equal((await read('&scenarioId=invalid')).status, 400);
+  fixture();
+  records.threedCharacters = [{ id: 9, modelId: 7, userId: 'owner' }];
+  records.threedModels = [{ id: 7, userId: 'library', isActive: true, status: 'active', isPublic: true, isLibraryItem: true }];
+  records.threedCharacterAnimationAssignments = [];
+  records.threedModelAnimationAssignments = [{ modelId: 7, userId: 'library', actionKey: 'custom_foot', mode: 'assigned', animationId: null }];
+  records.threedAnimationActionSlots.push({ actionKey: 'custom_foot', name: 'Right Foot Soccer', userId: 'library', isActive: true });
+  records.threedAnimationActionSlots = records.threedAnimationActionSlots.filter(slot => slot.userId !== 'owner');
+  for (viewer of ['owner', undefined]) {
+    const shared = await read('&id=26');
+    assert.equal(shared.status, 200);
+    assert.equal(JSON.stringify(shared.body.data.kickMappings), JSON.stringify([{ action: 'custom_foot', points: ['right-foot'] }]));
+  }
+  records.threedModels[0].isPublic = false;
+  assert.equal((await read('&id=26')).body.data.kickMappings.length, 0, 'A private foreign Model must not supply kick mappings');
+  records.threedModels[0].isPublic = true;
+  records.threedAnimationActionSlots.find(slot => slot.userId === 'library').isActive = false;
+  assert.equal((await read('&id=26')).body.data.kickMappings.length, 0, 'An inactive inherited Action Slot must not launch a kick');
   console.log('PASS: actual Project launch API enforces public/owner access, active owned module bindings, no Scenario dependency, participant membership, supported Actions and minimal projection.');
   let ui = launcherFixture(); await ui.rt.flush(); assert.equal(ui.prepares.length, 0, 'Mount never starts'); assert.equal(ui.button().props.disabled, false);
   ui.find(node => node.props?.['aria-label'] === 'Close Simulations').props.onClick(); ui.rt.render();

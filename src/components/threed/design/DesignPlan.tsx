@@ -18,6 +18,8 @@ import type { ModelPlanImage } from '@/libraries/services/threed/models/model-pl
 import { terrainHeightAt, terrainPlanCells, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 import { wallFootprint } from '@/libraries/services/threed/design/geometry';
 
+import type { RuntimeMarker } from '@/libraries/types/map';
+
 type FloorTool = 'floor' | 'deck' | 'patio';
 export type DesignTool = 'objects' | 'railing' | 'stairs' | 'wall-cutout' | 'select' | 'wall' | FloorTool | 'roof' | 'door' | 'window' | 'cutout' | 'skylight' | 'pan';
 function isFloorTool(tool: DesignTool): tool is FloorTool {
@@ -41,6 +43,8 @@ interface Props {
   onGroupChange?: (groups: ThreeDGroup[]) => void;
   onMixedMove?: (doc: DesignDocument, ids: string[], dx: number, dz: number) => void;
   selectAllRequest?: number;
+  characters?: readonly RuntimeMarker[];
+  selectedCharacterId?: string | null;
   placedModelIds?: string[]; selectedModel?: DesignModelSelection | null; onSaveModel?: SaveDesignModel; modelBusy?: boolean; lockedLevelIds?: string[]; onToggleLock?: (id: string) => void; visibleLevelIds?: string[]; onToggleLevel?: (id: string) => void; contextActions?: DesignContextGroup[]; showObjectLabels?: boolean; onShowObjectLabelsChange?: (show: boolean) => void; showMeasurements?: boolean; onShowMeasurementsChange?: (show: boolean) => void; selectedModelId?: string | null; modelImages?: ModelPlanImage[]; terrain?: ProjectTerrainSurface | null; metersPerSceneUnit?: number; onModelSelect?: (id: string) => void; measurementUnits?: 'imperial' | 'metric'; frameRequest?: { id: string; sequence: number } | null; drawingActions?: (groupControls: ReactNode) => ReactNode; planView?: PlanView; onViewChange?: (view: PlanView) => void; toolbarHost?: HTMLDivElement | null; embedded?: boolean; active?: boolean; disabled?: boolean; document: DesignDocument; displayDocument?: DesignDocument; activeLevelId: string; selected: string | null; tool: DesignTool; gridSnap: boolean;
   onSelect: (id: string | null) => void; onCommit: (doc: DesignDocument) => void;
   onPreview: (doc: DesignDocument | null) => void; onMessage: (text: string) => void;
@@ -214,7 +218,7 @@ function planDimensionChains(points: PlanPoint[], scale: number, units: 'imperia
   });
 }
 
-export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds, onGroupChange, onMixedMove, selectAllRequest = 0, selectedModel, onSaveModel, modelBusy = false, lockedLevelIds = [], onToggleLock, visibleLevelIds, onChooseLevel, onMoveToLevel, movedLevelSelection, onToggleLevel, onOpenDetailsCard, contextActions = [], showObjectLabels, onShowObjectLabelsChange, showMeasurements, onShowMeasurementsChange, selectedModelId, modelImages = [], terrain, getElevationCamera, metersPerSceneUnit = 1, onModelSelect, measurementUnits = 'imperial', frameRequest, drawingActions, planView, onViewChange, toolbarHost, embedded = false, active: enabled = true, disabled = false, document: doc, displayDocument = doc, activeLevelId, selected, tool, gridSnap, onSelect, onCommit, onPreview, onMessage, onDrawComplete, cancelToken }: Props) {
+export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds, onGroupChange, onMixedMove, selectAllRequest = 0, selectedModel, onSaveModel, modelBusy = false, lockedLevelIds = [], onToggleLock, visibleLevelIds, onChooseLevel, onMoveToLevel, movedLevelSelection, onToggleLevel, onOpenDetailsCard, contextActions = [], showObjectLabels, onShowObjectLabelsChange, showMeasurements, onShowMeasurementsChange, selectedModelId, modelImages = [], characters = [], selectedCharacterId, terrain, getElevationCamera, metersPerSceneUnit = 1, onModelSelect, measurementUnits = 'imperial', frameRequest, drawingActions, planView, onViewChange, toolbarHost, embedded = false, active: enabled = true, disabled = false, document: doc, displayDocument = doc, activeLevelId, selected, tool, gridSnap, onSelect, onCommit, onPreview, onMessage, onDrawComplete, cancelToken }: Props) {
   const [connectFloors, setConnectFloors] = useState(true);
   const [splitStart, setSplitStart] = useState<string | null>(null);
   const [connectWalls, setConnectWalls] = useState(true);
@@ -1124,10 +1128,26 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
   const gridFeet = planGridFeet(view.scale), grid = gridFeet * 12 * INCH * view.scale;
   const selectedWall = doc.walls.find(wall => wall.id === selected);
   const modelPoints = (images: ModelPlanImage[]) => images.flatMap(image => { const [a,b,c] = image.corners; return [a,b,c,{x:b.x+c.x-a.x,z:b.z+c.z-a.z}].map(p => ({x:p.x*metersPerSceneUnit,z:p.z*metersPerSceneUnit})); });
-  const selectionPoints = selectedModelId ? modelPoints(modelImages.filter(image => image.id === selectedModelId)) : selectedWall ? wallFootprint(doc, selectedWall) : entityPoints(doc, selected);
+  const planCharacters = characters.flatMap(character => {
+    const x = character.position.x * metersPerSceneUnit;
+    const z = character.position.z * metersPerSceneUnit;
+    return Number.isFinite(x) && Number.isFinite(z) ? [{ id: character.id, name: character.name, x, z }] : [];
+  });
+  const selectedCharacter = planCharacters.find(character => character.id === selectedCharacterId);
+  const selectionPoints = selectedCharacter ? [selectedCharacter]
+    : selectedModelId ? modelPoints(modelImages.filter(image => image.id === selectedModelId))
+      : selectedWall ? wallFootprint(doc, selectedWall) : entityPoints(doc, selected);
   const xTicks = rulerTicks(view.x, view.scale, size.width, measurementUnits), zTicks = rulerTicks(view.y, view.scale, size.height, measurementUnits);
   function fitPlan(selection = false) {
-    const next = framePlan(selection ? selectionPoints : [...visible.nodes, ...(visible.stairs ?? []).flatMap(stair => stairFootprint(displayDocument, stair)), ...visible.walls.flatMap(wall => wallFootprint(displayDocument, wall)), ...modelPoints(modelImages)], size); if (next) setView(next);
+    const points = selection ? selectionPoints : [
+      ...visible.nodes,
+      ...(visible.stairs ?? []).flatMap(stair => stairFootprint(displayDocument, stair)),
+      ...visible.walls.flatMap(wall => wallFootprint(displayDocument, wall)),
+      ...modelPoints(modelImages),
+      ...planCharacters,
+    ];
+    const next = framePlan(points, size);
+    if (next) setView(next);
   }
   const framedRequest = useRef<typeof frameRequest>(null);
   useEffect(() => {
@@ -1140,7 +1160,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
   const viewGroup: DesignContextGroup = { label: 'Design plan navigation', color: 'text-cyan-700 dark:text-cyan-300', actions: [
     { label: labelsVisible ? 'Hide Object Labels' : 'Show Object Labels', icon: Tags, active: labelsVisible, run: () => (onShowObjectLabelsChange ?? setLocalLabels)(!labelsVisible) },
     { label: measurementsVisible ? 'Hide Dimensions' : 'Show Dimensions', icon: Ruler, active: measurementsVisible, run: toggleMeasurements },
-    { label: 'Fit Plan', icon: Maximize, disabled: !visible.nodes.length && !modelImages.length, run: () => fitPlan() },
+    { label: 'Fit Plan', icon: Maximize, disabled: !visible.nodes.length && !modelImages.length && !planCharacters.length, run: () => fitPlan() },
     { label: 'Zoom to Selection', icon: Focus, disabled: !selectionPoints.length, run: () => fitPlan(true) },
     { label: 'Reset View', icon: RotateCcw, run: () => setView({ x: 80, y: 80, scale: 45 }) },
   ] };
@@ -1581,6 +1601,16 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
         </>}
         {outlines.map(({ points, outlineOnly }, index) => <polygon key={index} data-selection-outline="" points={polygon(points)} pointerEvents="none"
           fill={outlineOnly ? 'none' : '#fbbf24'} fillOpacity=".24" stroke="#fde047" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeDasharray="7 2" />)}
+        {planCharacters.map(character => {
+          const { x, z } = character;
+          const isSelected = character.id === selectedCharacterId;
+          return <g key={character.id} data-plan-character={character.id} pointerEvents="none"
+            transform={'translate(' + x + ' ' + z + ') scale(' + 1 / view.scale + ')'}>
+            <circle r={isSelected ? 7 : 5} fill={isSelected ? '#22d3ee' : '#c4b5fd'} stroke="#101827" strokeWidth={1.5} />
+            {isSelected && labelsVisible && <text x={11} y={4} fill="#e0f2fe" stroke="#091423"
+              strokeWidth={3} paintOrder="stroke" fontSize={11}>{character.name}</text>}
+          </g>;
+        })}
       </g>
       <g data-testid="design-rulers" pointerEvents="none" fontSize="10" fill="#cbd5e1">
         <title>Project coordinates in {measurementUnits === 'metric' ? 'metres' : 'feet'}. +X points right; +Z points down. Cyan axes mark zero.</title>

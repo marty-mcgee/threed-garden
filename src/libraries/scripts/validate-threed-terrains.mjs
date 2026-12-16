@@ -29,6 +29,17 @@ import {
 } from '../services/threed/terrains/terrain-core.ts';
 
 const definition = generateTerrainDefinition(17);
+const flatGarden = terrainCore.generateStarterTerrain('garden', 1);
+const gentleMeadow = terrainCore.generateStarterTerrain('meadow', 1);
+assert.equal(flatGarden.widthM, 24);
+assert.equal(gentleMeadow.widthM, 32);
+assert.equal(flatGarden.heightsM.length, 289);
+assert.equal(gentleMeadow.heightsM.length, 289);
+assert(flatGarden.heightsM.every(height => height === 0));
+assert(gentleMeadow.heightsM.some(height => height !== 0));
+assert(gentleMeadow.heightsM.every(height => Math.abs(height) < 1));
+assert.deepEqual(terrainCore.parseTerrainDefinition(flatGarden), flatGarden);
+assert.deepEqual(terrainCore.parseTerrainDefinition(gentleMeadow), gentleMeadow);
 // Previously saved noise metadata remains readable without running a second generator.
 const noiseRecipe = { version: 1, seed: 0.61, heightM: 90, scale: 0.3, detail: 0.5, fuzziness: 0.01 };
 const natural = parseTerrainDefinition({ ...definition, appearance: { color: definition.appearance.color, noiseRecipe } });

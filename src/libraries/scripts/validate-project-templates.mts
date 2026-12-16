@@ -8,6 +8,7 @@ import {
 } from '../services/project/project-templates.ts';
 import {
   createProjectTourState,
+  getProjectTourFrame,
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
 } from '../services/project/project-tour-core.ts';
 
@@ -44,21 +45,42 @@ const checks: Array<{ name: string; run: () => void }> = [
     },
   },
   {
-    name: 'Project Tour recommends Environment, Model, and Character in order',
+    name: 'Project Tour recommends Environment, Model, Character, and Scene testing in order',
     run: () => {
       assert.equal(createProjectTourState({ hasEnvironment: false, hasSceneModel: false, hasCharacter: false }).currentStep?.key, 'environment');
       assert.equal(createProjectTourState({ hasEnvironment: true, hasSceneModel: false, hasCharacter: false }).currentStep?.key, 'model');
       assert.equal(createProjectTourState({ hasEnvironment: true, hasSceneModel: true, hasCharacter: false }).currentStep?.key, 'character');
+      assert.equal(createProjectTourState({ hasEnvironment: true, hasSceneModel: true, hasCharacter: true }).currentStep?.key, 'review');
     },
   },
   {
-    name: 'Project Tour completion derives only from existing Project foundations',
+    name: 'Project Tour completes its review only when the Scene reports its ground and both assets',
     run: () => {
-      const state = createProjectTourState({ hasEnvironment: true, hasSceneModel: true, hasCharacter: true });
-      assert.equal(state.completedStepCount, 3);
-      assert.equal(state.totalStepCount, 3);
+      const foundation = { hasEnvironment: true, hasSceneModel: true, hasCharacter: true };
+      assert.equal(createProjectTourState(foundation).completedStepCount, 3);
+      const sceneReadiness = { hasGround: true, hasModel: true, hasCharacter: true };
+      const state = createProjectTourState({ ...foundation, sceneReadiness });
+      assert.equal(state.completedStepCount, 4);
+      assert.equal(state.totalStepCount, 4);
+      assert.equal(createProjectTourState({ ...foundation, hasCharacter: false, sceneReadiness }).isComplete, false);
+      for (const key of ['hasGround', 'hasModel', 'hasCharacter'] as const) {
+        assert.equal(createProjectTourState({ ...foundation, sceneReadiness: { ...sceneReadiness, [key]: false } }).currentStep?.key, 'review');
+      }
       assert.equal(state.currentStep, null);
       assert.equal(state.isComplete, true);
+    },
+  },
+  {
+    name: 'Project Tour frames valid placements above the procedural surface at Project scale',
+    run: () => {
+      const positions = [{ x: -8, y: -100, z: 6 }, { x: 2, y: 0, z: 2 }];
+      const frame = getProjectTourFrame(positions, 0.3048, -0.1);
+      assert.deepEqual(frame?.target, { x: -3, y: -0.05, z: 4 });
+      assert.ok(frame && frame.camera.y > 0);
+      const feet = getProjectTourFrame([positions[1]], 0.3048, -0.1);
+      const metres = getProjectTourFrame([positions[1]], 1, -0.1);
+      assert.ok(feet && metres && feet.camera.y > metres.camera.y);
+      assert.equal(getProjectTourFrame([{ x: NaN, y: 0, z: 1 }], 1), null);
     },
   },
 ];

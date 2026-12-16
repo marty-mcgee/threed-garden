@@ -571,6 +571,16 @@ export function generateTerrainDefinition(seed: number, widthM = 40, lengthM = 4
   return parseTerrainDefinition({ formatVersion: 1, widthM, lengthM, columns, rows, heightsM: generatedHeights, appearance: { color: '#58823f', generation: { version: 1, seed, reliefM, hillSize, detail, ...transitions } } });
 }
 
+export const STARTER_TERRAINS = {
+  garden: { name: 'Flat Garden', widthM: 24, reliefM: 0 },
+  meadow: { name: 'Gentle Meadow', widthM: 32, reliefM: 0.8 },
+} as const;
+
+export function generateStarterTerrain(starter: keyof typeof STARTER_TERRAINS, seed: number): TerrainDefinition {
+  const { widthM, reliefM } = STARTER_TERRAINS[starter];
+  return generateTerrainDefinition(seed, widthM, widthM, 17, 17, { reliefM, hillSize: 1.2, detail: 0.15 });
+}
+
 export function sculptTerrainDefinition(
   definition: TerrainDefinition,
   xM: number,

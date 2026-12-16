@@ -278,7 +278,7 @@ export interface ThreeDModelLibraryItem {
   }>;
 }
 
-/** Owner-scoped Character record eligible for Garden/Ecctrl Project placement. */
+/** Owned Character or public template eligible for Garden/Ecctrl Project placement. */
 export interface ThreeDCharacterLibraryItem {
   id: number;
   name: string;
@@ -287,7 +287,8 @@ export interface ThreeDCharacterLibraryItem {
   movementType: string | null;
   scale: string | number | null;
   scaleMultiplier: string | number | null;
-  model: ThreeDModel;
+  model?: ThreeDModel;
+  canManage: boolean;
   libraryAccess: {
     eligible: true;
     runtime: 'garden' | 'ecctrl';

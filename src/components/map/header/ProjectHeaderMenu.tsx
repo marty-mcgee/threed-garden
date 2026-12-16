@@ -16,6 +16,7 @@ import {
   ScanSearch,
   ChevronDown,
   ChevronRight,
+  Share2,
 } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -52,6 +53,7 @@ export function ProjectHeaderMenu({
   onOpenEnvironment,
   onOpenProjectTour,
   onOpenProjectSettings,
+  shareHref,
 }: {
   canEditProject?: boolean;
   selectedProjectId: string | null;
@@ -78,6 +80,7 @@ export function ProjectHeaderMenu({
   onOpenEnvironment: (id: string) => void;
   onOpenProjectTour: () => void;
   onOpenProjectSettings: () => void;
+  shareHref?: string;
 }) {
   const menuBounds = useToolbarMenuBounds(isOpen);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -185,6 +188,9 @@ export function ProjectHeaderMenu({
           </div>
 
           <div className="border-t pt-2">
+            {shareHref && <Button asChild variant="ghost" size="sm" className="h-auto min-h-7 w-full justify-start px-2 py-1 text-left text-xs">
+              <Link href={shareHref} prefetch={false}><Share2 className="size-3.5" aria-hidden /> Share Project</Link>
+            </Button>}
             <Button type="button" variant="ghost" size="sm" className="h-auto min-h-7 w-full flex-wrap justify-start whitespace-normal px-2 py-1 text-left text-xs text-muted-foreground" disabled={!canEditProject} onClick={canEditProject ? onOpenProjectSettings : undefined}>
               <ExternalLink className="h-3.5 w-3.5" /> Project Settings &amp; Admin
             </Button>

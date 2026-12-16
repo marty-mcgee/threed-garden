@@ -1,6 +1,6 @@
 {
   "name": "threed-garden",
-  "version": "0.43.12",
+  "version": "0.44.1",
   "private": true,
   "packageManager": "npm@11.6.2",
   "scripts": {
@@ -31,6 +31,7 @@
     "test:browser": "playwright test --project=smoke",
     "capture:demo": "playwright test --project=project-20",
     "capture:scenario": "playwright test --project=project-21",
+    "capture:starter-scenario": "playwright test --project=starter-scenario",
     "capture:convert": "node --import tsx src/libraries/scripts/convert-capture.ts"
   },
   "dependencies": {

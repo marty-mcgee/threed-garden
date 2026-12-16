@@ -182,7 +182,7 @@ const tasks = {
   'threed-simulation-results': [node('validate-threed-simulation-results-schema.cjs'), node('validate-threed-simulation-results.cjs'), node('validate-threed-simulation-results-admin.cjs')],
   'threed-library-collections': [ts('validate-threed-library-collections.mts')],
   'threed-task-privacy': [node('validate-threed-task-privacy.cjs'), node('validate-threed-task-bulk.cjs'), node('validate-threed-task-reorder-ui.cjs')],
-  'threed-project-session': [['node', '--import', 'tsx', `${scripts}/validate-threed-project-session.mts`], node('validate-public-scene-api.cjs'), node('validate-project-asset-warnings.cjs'), ['node', '--import', 'tsx', `${scripts}/validate-scene-loading-policy.mts`]],
+  'threed-project-session': [['node', '--import', 'tsx', `${scripts}/validate-threed-project-session.mts`], node('validate-public-scene-api.cjs'), node('validate-project-support-view.cjs'), node('validate-project-asset-warnings.cjs'), ['node', '--import', 'tsx', `${scripts}/validate-scene-loading-policy.mts`]],
   'threed-mqtt': [['node', '--import', 'tsx', 'src/libraries/services/threed/mqtt/validate.mts']],
   'threed-assembly-persistence': [
     ['node', '--conditions=react-server', '--import', 'tsx', `${scripts}/validate-assembly-persistence.mts`],

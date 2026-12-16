@@ -1,5 +1,6 @@
 'use client';
 import { DetailsSectionScope, PersistentDetails } from './PersistentDetails';
+import { calibratedThreeDModelPlacementMultiplier } from '@/libraries/services/threed/markers/model-visual-fit-core';
 import { DetailsCardActionsProvider, DetailsCardActionsSlot } from './DetailsCardActions';
 import { SceneMultimediaDetails } from '../multimedia/SceneMultimediaDetails';
 import { readPhysicsSensorCuboids, type PhysicsSensorDraftOptions } from '@/libraries/services/threed/physics/sensor-cuboid-core';
@@ -930,6 +931,7 @@ export function DetailsCard({ metersPerSceneUnit, selectedSensorId, sensorDraftO
           initialPlacementRole={selected.metadata?.placementRole === 'environment' ? 'environment' : 'object'}
           initialCollisionMode={resolveProjectModelCollisionMode(selected.metadata)}
           baseModelScale={Number(d.scale ?? 1)}
+          calibratedScaleMultiplier={calibratedThreeDModelPlacementMultiplier(d)}
           updating={updatingModelInstanceId === modelInstanceId}
           deleting={deletingModelInstanceId === modelInstanceId}
           moveActive={movingModelInstanceId === modelInstanceId}

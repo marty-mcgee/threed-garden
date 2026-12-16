@@ -66,6 +66,7 @@ const flush=async()=>{for(let i=0;i<24;i++)await Promise.resolve();};
  assert.equal(one(tree,n=>n.type==='units').props.value,'imperial');assert(!text(tree).includes('Unsaved Project changes'));
  assert.equal(one(tree,n=>n.type==='link').props.href,'/dashboard/scene?projectId=17');
  assert.equal(all(tree,n=>n.type==='fieldset' && n.props.disabled).length,0);
+ assert.equal(one(one(tree,n=>n.type==='label'&&text(n).trim()==='Simulations Panel'),n=>n.type==='input').props.checked,false);
  assert(one(tree,n=>n.type==='select'&&n.props['aria-label']==='Saved View Mode').props.value==='3d');
  props.detailsDirty=true;parent.projectId=parent.projectScopeRef.current=17;parent.formData={...parent.formData,name:'Details only'};tree=render();
  transport=async(url,options)=>{assert.equal(url,'/api/project?id=17');submitted=JSON.parse(options.body);return {ok:true,json:async()=>({success:true,data:{id:17,...parent.formData,config:{unrelated:true}}})};};

@@ -12,6 +12,28 @@ export interface CategorizedThreeDModel {
   libraryReadiness: { status: 'ready' | 'needs_configuration' | 'unavailable' };
 }
 
+export type ModelLibraryView = 'ready' | 'starter' | 'environments' | 'all';
+
+export function filterModelLibraryView<T extends CategorizedThreeDModel & {
+  modelType: string;
+  filePath: string;
+  files: readonly { fileSize: number | null }[];
+}>(models: readonly T[], view: ModelLibraryView): T[] {
+  if (view === 'all') return [...models];
+  return models.filter(model => {
+    if (model.libraryReadiness.status !== 'ready') return false;
+    if (view === 'ready') return true;
+    const isEnvironment = model.categories.some(category => category.slug === 'maps');
+    if (view === 'environments') return isEnvironment;
+    if (isEnvironment) return false;
+    if (model.modelType === 'procedural' && !model.filePath) return true;
+    // Keep the starter selection small. Full Library browsing remains available.
+    return model.files.length > 0
+      && model.files.every(file => file.fileSize !== null && file.fileSize > 0)
+      && model.files.reduce((bytes, file) => bytes + (file.fileSize ?? 0), 0) <= 2 * 1024 * 1024;
+  });
+}
+
 export interface ThreeDModelLibraryCollection extends ThreeDModelLibraryCategory {
   modelCount: number;
 }

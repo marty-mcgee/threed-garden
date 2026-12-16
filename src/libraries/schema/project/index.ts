@@ -125,11 +125,50 @@ export const projectUserPermissions = pgTable('project_user_permissions', {
   id: serial('id').primaryKey(),
   userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
   projectId: integer('project_id').references(() => project.id, { onDelete: 'cascade' }),
-  role: text('role').$type<'contributor' | 'editor'>().notNull(),
+  role: text('role').$type<'contributor' | 'editor' | 'blocked'>().notNull(),
 }, table => [
-  check('project_user_permissions_role', sql`${table.role} in ('contributor', 'editor')`),
+  check('project_user_permissions_role', sql`${table.role} in ('contributor', 'editor') or (${table.role} = 'blocked' and ${table.projectId} is not null)`),
   uniqueIndex('project_user_permissions_specific').on(table.userId, table.projectId).where(sql`${table.projectId} is not null`),
   uniqueIndex('project_user_permissions_all').on(table.userId).where(sql`${table.projectId} is null`),
+]);
+
+export const projectShareInvitations = pgTable('project_share_invitations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: integer('project_id').notNull().references(() => project.id, { onDelete: 'cascade' }),
+  ownerUserId: text('owner_user_id').notNull(),
+  recipientEmail: text('recipient_email').notNull(),
+  role: text('role').$type<'support' | 'contributor' | 'editor'>().notNull(),
+  reason: text('reason'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+  acceptedByUserId: text('accepted_by_user_id'),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+}, table => [
+  index('project_share_invite_project_idx').on(table.projectId, table.createdAt),
+  index('project_share_invite_recipient_idx').on(table.recipientEmail, table.expiresAt),
+  check('project_share_invite_role', sql`${table.role} in ('support', 'contributor', 'editor')`),
+  check('project_share_invite_lifetime', sql`${table.expiresAt} > ${table.createdAt}`),
+  check('project_share_invite_acceptance', sql`(${table.acceptedAt} is null) = (${table.acceptedByUserId} is null)`),
+  check('project_share_invite_reason', sql`(${table.role} = 'support' and ${table.reason} is not null and char_length(trim(${table.reason})) between 1 and 500) or (${table.role} <> 'support' and ${table.reason} is null)`),
+]);
+
+// Retain the audit identities after a User or Project is removed.
+export const projectSupportSessions = pgTable('project_support_sessions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  actorUserId: text('actor_user_id').notNull(),
+  projectOwnerId: text('project_owner_id').notNull(),
+  projectId: integer('project_id').notNull(),
+  reason: text('reason').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  endedAt: timestamp('ended_at', { withTimezone: true }),
+  invitationId: uuid('invitation_id'),
+}, table => [
+  uniqueIndex('project_support_sessions_invitation_unique').on(table.invitationId),
+  index('idx_project_support_sessions_owner_created').on(table.projectOwnerId, table.createdAt),
+  check('project_support_lifetime', sql`${table.expiresAt} > ${table.createdAt}`),
+  check('project_support_reason_length', sql`char_length(trim(${table.reason})) between 1 and 500`),
 ]);
 
 export const projectThreed = pgTable('project_threed', {

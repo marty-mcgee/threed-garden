@@ -126,7 +126,11 @@ npm run capture:demo
 
 The command opens `http://localhost:4444/dashboard/scene?projectId=20&view=design` in a fresh guest session, waits for the Scene, and records the Design-to-3D switch. Each run creates a directory under `reference/captures/` containing `capture.webm`, `01-design.png`, `02-scene.png`, `demo.mp4`, and `poster.webp`. The terminal reports the render backend and MP4 dimensions and duration. A capture failure preserves any files already recorded.
 
-Set `THREED_CAPTURE_BASE_URL` for a different loopback HTTP address. Demo commands use Playwright's full Chromium in headless mode. Set `THREED_CAPTURE_BROWSER=edge` to use installed Edge or `THREED_CAPTURE_HEADED=1` to see the browser during recording. Play the export to check the first and final views before adding it to documentation.
+To build and record a private starter Soccer Scenario, run `npm run capture:starter-scenario` with the local App running and Microsoft Edge installed. Sign in in the dedicated Edge window. The recorder creates a ThreeD Starter Project with Flat Grass, one Character, and one movable ball, then saves the Run to the Ball and Kick the Ball Simulations in order. After both saved results pass verification, it exports an MP4 and WebP poster under `reference/captures/`.
+
+Set `THREED_CAPTURE_STARTER_SCENARIO_ID` to replay an existing private starter Scenario with the same account.
+
+Set `THREED_CAPTURE_BASE_URL` for a different loopback HTTP address. Public demo commands use Playwright's full Chromium in headless mode. Set `THREED_CAPTURE_BROWSER=edge` to use installed Edge or `THREED_CAPTURE_HEADED=1` to see the browser during recording. Play the export to check the first and final views before adding it to documentation.
 
 To capture the public Project 21 **Soccer Run + Kick** Scenario from the running local App:
 

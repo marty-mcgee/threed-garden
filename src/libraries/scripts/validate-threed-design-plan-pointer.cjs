@@ -215,6 +215,42 @@ function fixture(overrides = {}) {
   assert.equal(f.calls.commit.length, 1);
 }
 
+{
+  const character = { id: 'characters-24', name: 'Farmer Kathryn', position: { x: -373.3, y: 238, z: -227.6 } };
+  for (const scale of [0.05, 5]) {
+    const f = fixture({
+      metersPerSceneUnit: 0.3048,
+      characters: [character],
+      selectedCharacterId: character.id,
+      planView: { x: 300, y: 200, scale },
+    });
+    const marker = flatten(f.tree).find(node => node.props['data-plan-character'] === character.id);
+    assert(marker, 'Design renders the Character above imported Model art');
+    assert.equal(marker.props.transform, 'translate(' + character.position.x * 0.3048 + ' ' + character.position.z * 0.3048 + ') scale(' + 1 / scale + ')');
+    assert.equal(marker.props.pointerEvents, 'none', 'Character marks must not block Design tool gestures');
+    assert.equal(flatten(marker).find(node => node.type === 'circle').props.r, 7);
+    assert.equal(flatten(marker).find(node => node.type === 'text').props.children, character.name);
+  }
+  const plan = fixture({
+    document: document.newDesign(),
+    characters: [
+      character,
+      { ...character, id: 'characters-25', position: { x: 10, y: 0, z: 10 } },
+      { ...character, id: 'characters-invalid', position: { x: Infinity, y: 0, z: 0 } },
+    ],
+    selectedCharacterId: character.id,
+    metersPerSceneUnit: 0.3048,
+    planView: { x: 300, y: 200, scale: 0.05 },
+  });
+  for (const label of ['Fit Plan', 'Zoom to Selection']) {
+    const action = flatten(plan.tree).find(node => node.type === 'action' && node.props.label === label);
+    assert.equal(action.props.disabled, false, `${label} includes Characters`);
+    action.props.onClick();
+    const lastView = plan.calls.view.at(-1);
+    assert(Number.isFinite(lastView.x) && Number.isFinite(lastView.y) && lastView.scale > 0.05);
+  }
+}
+
 // Terrain footprint remains visible above an opaque Model plan image.
 {
   const definition = terrain.generateTerrainDefinition(1);

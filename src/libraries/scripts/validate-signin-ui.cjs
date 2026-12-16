@@ -46,11 +46,23 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
 
 
 (async()=>{
- for (const [search, expected] of [['', '/admin'], ['?from=plans', '/plans'], ['?from=https://example.test', '/admin']]) {
+ const invitation = '386f8e4e-aa60-44b5-9aa5-09a00ce342ad';
+ const invitationPath = '/admin/projects/invitations';
+ const sharing = load('src/libraries/services/project/sharing-contract.ts', {});
+ const destinations = [
+  ['', '/admin'],
+  ['?from=plans', '/plans'],
+  ['?from=https://example.test', '/admin'],
+  ['?from=project-invitations', invitationPath],
+  ['?from=admin-project-invitations&invite=' + invitation, invitationPath + '?invite=' + invitation + '#invite-' + invitation],
+  ['?from=admin-project-invitations&invite=//example.test', invitationPath],
+ ];
+ for (const [search, expected] of destinations) {
  const h=harness();let calls=[],pending=[],navigation=[];
  const form=load('src/app/auth/sign-in/page.tsx',{
  react:h.react,'react/jsx-runtime':{jsx:element,jsxs:element},'lucide-react':{},'next/navigation':{useRouter:()=>({push:path=>navigation.push(path),refresh(){}})},'next-auth/react':{signIn:(provider,input)=>{calls.push({provider,input});return new Promise(resolve=>pending.push(resolve));}},
  '@/components/auth/AuthBrand':{AuthBrand:'auth-brand'},
+ '@/libraries/services/project/sharing-contract':sharing,
  '@/components/ui/card':{Card:'card',CardContent:'content',CardHeader:'header'},'@/components/ui/button':{Button:'button'},'@/components/ui/input':{Input:'input'},'@/components/ui/label':{Label:'label'},'next/link':{default:'link'}
  }, {window:{location:{search}}, URLSearchParams});
  const render=()=>h.render(()=>form.default());let tree=render();

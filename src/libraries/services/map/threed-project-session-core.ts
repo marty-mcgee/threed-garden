@@ -188,8 +188,11 @@ export function buildThreeDProjectSession(
 export async function fetchThreeDProjectSession(
   projectId: string,
   signal: AbortSignal,
+  supportSessionId?: string,
 ): Promise<ThreeDProjectSessionResult> {
-  const response = await fetch(`/api/map/threed?projectId=${projectId}`, { signal, cache: 'no-store' });
+  const query = new URLSearchParams({ projectId });
+  if (supportSessionId) query.set('support', supportSessionId);
+  const response = await fetch(`/api/map/threed?${query}`, { signal, cache: 'no-store' });
   const result = await response.json();
   return buildThreeDProjectSession(result, projectId);
 }

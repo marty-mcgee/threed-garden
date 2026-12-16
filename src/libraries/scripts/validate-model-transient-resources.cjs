@@ -22,6 +22,7 @@ function moduleSource(path, dependencies) {
   return exports;
 }
 const resources = moduleSource('src/libraries/services/threed/models/model-transient-resources.ts', { three: THREE });
+const { createModelSourceLoadQueue } = moduleSource('src/libraries/services/threed/models/model-source-load-queue.ts', {});
 const lighting = moduleSource('src/libraries/services/threed/models/model-lighting-material.ts', { three: THREE });
 const markerSource = fs.readFileSync('src/components/threed/markers/ModelMarker3D.tsx', 'utf8');
 const parsed = ts.createSourceFile('marker.tsx', markerSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -64,6 +65,7 @@ const once = fixture => {
 function harness() {
   const states = [];
   const modelCache = new Map();
+  const acquireModelSourceSlot = createModelSourceLoadQueue(2);
   const loadQueue = [];
   const results = [];
   let cursor = 0;
@@ -74,6 +76,8 @@ function harness() {
   let failCompletion = false;
   const context = {
     THREE,
+    AbortController,
+    acquireModelSourceSlot,
     modelCache,
     ...resources,
     ...lighting,
@@ -275,6 +279,35 @@ function harness() {
   assert.equal(lightDisposals, litMaterials.length, 'Light-boost clones have their own disposal ownership');
   assert.equal(bright.results[0].assignment.disposals, 1);
   assert.equal(bright.results[0].texture.disposals, 1);
+  const queue = createModelSourceLoadQueue(2);
+  const signal = new AbortController().signal;
+  const releaseFirst = await queue(signal);
+  const releaseSecond = await queue(signal);
+  const cancelled = new AbortController();
+  const skipped = queue(cancelled.signal);
+  let thirdStarted = false;
+  const third = queue(signal).then(release => {
+    thirdStarted = true;
+    return release;
+  });
+  cancelled.abort();
+  await assert.rejects(skipped, { name: 'AbortError' });
+  assert.equal(thirdStarted, false, 'A cancelled queued load does not free an in-use slot');
+  releaseFirst();
+  const releaseThird = await third;
+  let fourthStarted = false;
+  const fourth = queue(signal).then(release => {
+    fourthStarted = true;
+    return release;
+  });
+  releaseFirst();
+  await Promise.resolve();
+  assert.equal(fourthStarted, false, 'Releasing twice cannot exceed the concurrency limit');
+  releaseSecond();
+  const releaseFourth = await fourth;
+  releaseThird();
+  releaseFourth();
+  console.log('PASS Model source queue: two active loads, queued cancellation, and idempotent release.');
   console.log('PASS transient Model previews: cache isolation, default cache preservation, deduplicated resource disposal, late cancellation, assignment ownership, failure and lighting clones.');
 })().catch(error => {
   console.error(error);

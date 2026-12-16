@@ -20,8 +20,13 @@ In the Scene menu, **Show Design Transparency** enables the transparency slider 
 
 - Select the Project name to view status, save the complete Project, change Projects, or open its Admin page.
 - Use the view buttons in their displayed order: **3D, Design, 2D, Combined**. Design contains the editable architectural plan; 2D is the geographic Map.
-- Use **Tools → Project Tour** for guided Project setup and Help. The Project menu also opens the Tour.
+- In **Tools → Project Tour**, start with **Flat Grass**, **Flat Soil**, or a **Terrain**. **Flat Garden** is 24 m square and level. **Gentle Meadow** is 32 m square with low relief. Use **Browse Environment Models** for imported maps. The next step opens **Starter Objects** in the Model Library. **All Models** is available under **Library View**.
+- In **Review Your Scene**, use **Frame Scene** to bring the starter ground and placed assets into view, then select **Save Project**. Taking control of the Character is optional. In Design view, **Fit Plan** and **Zoom to Selection** include placed Characters.
 - Open **Scene > Scene Setup** for ground dimensions, Ground Map, lighting and Environment Model. The Scene menu also provides view and layer controls.
+- Open a Project with `&view=2d` in its Scene URL to use the map without starting the 3D renderer. Once you switch to a 3D-capable view, ThreeD retains the renderer for later view switches in that Project.
+- Turn on **Scene > Reduced Graphics** to lower the Canvas pixel ratio to 0.75 and turn off sun shadows. The App remembers this on the current browser when storage is available. To use it from the first frame of a Project, add `&graphics=low` to its Scene URL. Use `&graphics=standard` for a standard-quality comparison.
+- Turn on **Scene > Show Graphics Usage** to see tracked renderer memory, texture and geometry counts, and Canvas buffer dimensions. The readout samples the Scene once a second. Browser, driver, CPU, Physics, and other tabs also use memory beyond what the renderer tracks.
+- Inspect a Library Model using its saved thumbnail and details. Choose **Open 3D Preview** to load the interactive Model and **Close 3D Preview** to release its temporary rendering resources.
 - In 3D, Design or Combined mode, select **Add** to choose Shapes, Models, Characters, FarmBots, Beds or Plantings. In the Model Library, use **All Models** or a collection, then optionally narrow results by readiness or name. Collections describe reusable Library Models; Project Assets lists instances already placed in the Project. **Inspect** previews a reusable Model; **Place** adds another instance.
 - In 2D-only mode, **Add Model** retains the Map-supported Model placement workflow.
 - While a marker is awaiting placement or a Model is awaiting repositioning, the header shows the active operation. Select its X button to cancel that complete Scene operation.
@@ -32,6 +37,8 @@ In the Scene menu, **Show Design Transparency** enables the transparency slider 
 When a nested Physics Sensor is selected in Project Assets, its focused inspector presents the parent asset, **Place it in the Scene** controls, detection and group settings, then precise geometry fields. **Save Sensor** appears after a changed form value; **Remove sensor** is an optional action at the bottom. See [Physics Sensors and Sensor Groups](../developers/THREED_PHYSICS_SENSORS.md) for the full workflow.
 
 The toolbar separates Project guidance from live Scene presentation: **Project Tour** owns setup/Help and **Scene** owns Scene presentation. The **DetailsCard** remains responsible for the selected marker's actions and editing. See [ThreeD Ground Maps](THREED_GROUND_MAPS.md) for image-ground setup and alignment.
+
+The **Polygon Farm Demo FBX** starts at its calibrated scale when placed from the Model Library. To correct an earlier placement, select the farm environment from **Project Assets**, open **Project Placement** in its DetailsCard, choose **Use Calibrated Scale**, then **Save Model**. If you placed other objects while the farm was oversized, use their move controls to set their positions on the corrected ground.
 
 Select a placed Model and click the **Duplicate Model** icon in its DetailsCard. The Project saves a separate placement named with `(Copy)` beside the original. The copy uses the same Library Model and retains the saved placement settings, including scale, rotation, offsets, transform lock, visibility, and physics. Its sensors retain their Sensor Group assignments and start with their own counts. Use **Save Model** to apply any edits you want to include before duplicating.
 

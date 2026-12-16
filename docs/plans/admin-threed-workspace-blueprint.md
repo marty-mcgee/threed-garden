@@ -43,6 +43,8 @@ The Super Admin Users list shows read-only **Signup Authentication** and **Email
 
 Session roles and server-side Super Admin checks use the current account's active status, deletion status and saved email verification. Users mutations protect the last eligible Super Admin when changing a role or email or deleting an account.
 
+**Projects → Project Invitations** uses the shared workspace header, with recipient-scoped Received Invitations and owner-scoped Sent Invitations. **Manage Invitations** opens the selected Project’s **Share Project** editor in Admin. Recipients can reopen accepted Contributor and Editor invitations while their grant is active. Owners can review requests after acceptance, cancellation or expiry. Actions open the canonical Project Scene or Support View. [Project invitation workflow](../users/ADMIN_GUIDE.md#accept-project-invitations)
+
 ### Accepted Simulation reference — October 15, 2026
 
 The Developer accepted the v0.26.4 Simulation list, editor and Results workflow as a reference for Admin pages, API routes, CRUD forms and front-end UX, and authorized applying its conventions where they fit. This extends the existing Models/Characters blueprint; it does not replace module-specific contracts or introduce a generic CRUD framework.

@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-14",
+  "generatedAt": "2026-12-16",
   "branch": "main",
-  "head": "f8960b8ec0657776175ef00cd884ec9a7b138438",
-  "version": "0.43.12",
+  "head": "193e8a0a4b3f88cec5efb779a8f769cfb60eb13c",
+  "version": "0.44.1",
   "summary": {
-    "tables": 102,
-    "columns": 1338,
-    "foreignKeys": 192,
+    "tables": 104,
+    "columns": 1358,
+    "foreignKeys": 193,
     "enums": 37,
     "ormRelations": 161,
     "applicationLinks": 52
@@ -3321,7 +3321,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 184,
+      "line": 223,
       "columns": [
         {
           "name": "id",
@@ -3525,7 +3525,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 165,
+      "line": 204,
       "columns": [
         {
           "name": "id",
@@ -3636,6 +3636,305 @@
         }
       ],
       "checks": [],
+      "uniqueConstraints": [],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "project_share_invitations",
+      "name": "project_share_invitations",
+      "exportName": "projectShareInvitations",
+      "domain": "project",
+      "source": "../../src/libraries/schema/project/index.ts",
+      "sourcePath": "src/libraries/schema/project/index.ts",
+      "line": 135,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "project_id",
+          "property": "projectId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "owner_user_id",
+          "property": "ownerUserId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "recipient_email",
+          "property": "recipientEmail",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "role",
+          "property": "role",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "reason",
+          "property": "reason",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "created_at",
+          "property": "createdAt",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "now()"
+        },
+        {
+          "name": "expires_at",
+          "property": "expiresAt",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "accepted_at",
+          "property": "acceptedAt",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "accepted_by_user_id",
+          "property": "acceptedByUserId",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "revoked_at",
+          "property": "revokedAt",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "project_share_invite_project_idx",
+          "columns": [
+            "project_id",
+            "created_at"
+          ],
+          "unique": false,
+          "where": null
+        },
+        {
+          "name": "project_share_invite_recipient_idx",
+          "columns": [
+            "recipient_email",
+            "expires_at"
+          ],
+          "unique": false,
+          "where": null
+        }
+      ],
+      "checks": [
+        {
+          "name": "project_share_invite_role",
+          "expression": "\"project_share_invitations\".\"role\" in ('support', 'contributor', 'editor')"
+        },
+        {
+          "name": "project_share_invite_lifetime",
+          "expression": "\"project_share_invitations\".\"expires_at\" > \"project_share_invitations\".\"created_at\""
+        },
+        {
+          "name": "project_share_invite_acceptance",
+          "expression": "(\"project_share_invitations\".\"accepted_at\" is null) = (\"project_share_invitations\".\"accepted_by_user_id\" is null)"
+        },
+        {
+          "name": "project_share_invite_reason",
+          "expression": "(\"project_share_invitations\".\"role\" = 'support' and \"project_share_invitations\".\"reason\" is not null and char_length(trim(\"project_share_invitations\".\"reason\")) between 1 and 500) or (\"project_share_invitations\".\"role\" <> 'support' and \"project_share_invitations\".\"reason\" is null)"
+        }
+      ],
+      "uniqueConstraints": [],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "project_support_sessions",
+      "name": "project_support_sessions",
+      "exportName": "projectSupportSessions",
+      "domain": "project",
+      "source": "../../src/libraries/schema/project/index.ts",
+      "sourcePath": "src/libraries/schema/project/index.ts",
+      "line": 157,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "actor_user_id",
+          "property": "actorUserId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "project_owner_id",
+          "property": "projectOwnerId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "project_id",
+          "property": "projectId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "reason",
+          "property": "reason",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "created_at",
+          "property": "createdAt",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "now()"
+        },
+        {
+          "name": "expires_at",
+          "property": "expiresAt",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "ended_at",
+          "property": "endedAt",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "invitation_id",
+          "property": "invitationId",
+          "type": "uuid",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "project_support_sessions_invitation_unique",
+          "columns": [
+            "invitation_id"
+          ],
+          "unique": true,
+          "where": null
+        },
+        {
+          "name": "idx_project_support_sessions_owner_created",
+          "columns": [
+            "project_owner_id",
+            "created_at"
+          ],
+          "unique": false,
+          "where": null
+        }
+      ],
+      "checks": [
+        {
+          "name": "project_support_lifetime",
+          "expression": "\"project_support_sessions\".\"expires_at\" > \"project_support_sessions\".\"created_at\""
+        },
+        {
+          "name": "project_support_reason_length",
+          "expression": "char_length(trim(\"project_support_sessions\".\"reason\")) between 1 and 500"
+        }
+      ],
       "uniqueConstraints": [],
       "primaryKey": [
         "id"
@@ -3800,7 +4099,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 135,
+      "line": 174,
       "columns": [
         {
           "name": "id",
@@ -3924,7 +4223,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 216,
+      "line": 255,
       "columns": [
         {
           "name": "id",
@@ -4249,7 +4548,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 150,
+      "line": 189,
       "columns": [
         {
           "name": "id",
@@ -4438,7 +4737,7 @@
       "checks": [
         {
           "name": "project_user_permissions_role",
-          "expression": "\"project_user_permissions\".\"role\" in ('contributor', 'editor')"
+          "expression": "\"project_user_permissions\".\"role\" in ('contributor', 'editor') or (\"project_user_permissions\".\"role\" = 'blocked' and \"project_user_permissions\".\"project_id\" is not null)"
         }
       ],
       "uniqueConstraints": [],
@@ -19201,6 +19500,22 @@
       "status": "declared"
     },
     {
+      "id": "fk:project_share_invitations:project_share_invitations_project_id_project_id_fk",
+      "from": "project_share_invitations",
+      "fromColumns": [
+        "project_id"
+      ],
+      "to": "project",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_share_invitations_project_id_project_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
       "id": "fk:project_threed:project_threed_user_id_user_id_fk",
       "from": "project_threed",
       "fromColumns": [
@@ -25584,7 +25899,7 @@
     "src/libraries/schema/index.ts": "68a1a17d6221f62f6721326c37cd7ec84c22c6a07936fdd0c085b5d0d04dd97f",
     "src/libraries/schema/learn/index.ts": "dd533b5333f11d489963527b0cfd391caefad9c222028df3ece8c4824cce41b8",
     "src/libraries/schema/multimedia/index.ts": "32dc00a422eea666255bc08c0401c7b659659c3383ba16af447f44b2565b3b9d",
-    "src/libraries/schema/project/index.ts": "da8499cebb6dd0e3a55b5a38da8f42221fb9b9c64a1b698e6791d25d4edb03b6",
+    "src/libraries/schema/project/index.ts": "c0ac3e798294868acd98ee3a00de1cfe63225181ab6749085ea15af2f0f9dc32",
     "src/libraries/schema/settings/index.ts": "36c9ce83d70c4517b44952899574a47c68798551b3c1a63992819e89063ced55",
     "src/libraries/schema/threed/album-associations.ts": "f1dfc1d4701a484c1d0b8cd8582768aa61b9585b19a6d3c693ab9c2cc619dff8",
     "src/libraries/schema/threed/groups.ts": "c74c0789eb35c6d2894b5d935d84680b75d50549bc785515afbca6bb46e505f7",
