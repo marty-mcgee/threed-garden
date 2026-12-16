@@ -1,12 +1,14 @@
 # ThreeD Garden release history
 
-GitHub verified [v0.43.12](v0.43.12.md#production-status) in Production. This patch requires a verified email for Super Admin access. The [v0.43.11 release record](v0.43.11.md#production-status) tracks the earlier rollout of signup email codes.
+GitHub verified [v0.44.1](v0.44.1.md#production-status) in Production on December 15, 2026. This release adds Project Sharing and Support Views and includes the [v0.44.0 first-Project and signup changes](v0.44.0.md#production-rollout).
 
 Version-specific scope, checks, acceptance and production confirmations live in the corresponding release file. Preparation is not deployment; follow the evidence recorded in each file. [Current version/status](../../CONTEXT.md) is maintained separately from this index.
 
 [Preserved entry-point history](history/2026-10-17/README.md) retains former README, AGENTS, CONTEXT and documentation-hub narration, including superseded statuses and unique acceptance evidence. [Repository maintenance record](../plans/repository-maintenance-2026-10-17.md).
 
 ## Release records
+
+- [v0.44.2 - ThreeD Shared Project DetailsCards](v0.44.2.md)
 
 - [v0.44.1 - ThreeD Project Sharing and Support Views](v0.44.1.md)
 

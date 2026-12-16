@@ -18,6 +18,19 @@ Design a space in 2D, explore it in 3D and put its Characters in motion. In [Thr
 
 ## Latest features
 
+### First Projects and sharing in v0.44.x
+
+- **Build your first Scene.** Start a private ThreeD Starter Project, then open **Tools → Project Tour** to choose an environment, place a Model and Character, and try Character controls. New Projects open in **Design** with the Simulations overlay hidden until you open **Tools → Simulations**. [First Project walkthrough](https://threedgarden.com/learn/first-project) · [v0.44.0 release notes](docs/releases/v0.44.0.md)
+- **Share a Project.** Choose **Share Project** from the Project menu to invite a Contributor or Editor or grant 30 minutes of read-only Temporary Support for a private Project. Recipients accept invitations in **Admin → Projects → Project Invitations**. Ongoing access appears under **Shared With Me**. [v0.44.1 release notes](docs/releases/v0.44.1.md)
+- **Inspect shared assets.** Use **Open DetailsCard** in a shared Scene to inspect a Model, Character, Bed, Planting, or FarmBot and zoom to it. [v0.44.2 release notes](docs/releases/v0.44.2.md)
+
+### Scene, demos, and signup in v0.43.x
+
+- **Scene and physics.** Switch Surface Modes with a fade. **Scene Setup → Show Graphics Backend Label** shows whether the Canvas is using WebGPU or WebGL 2. The label defaults to Off and saves per Project. Run + Kick has smoother transitions and configurable **Target Handoff**. Physics Sensors support goal setup, direction checks, and entry counts. The Character DetailsCard combines placement and movement settings under **Position + Physics**. [Character DetailsCard](docs/releases/v0.43.9.md) · [Platform](docs/releases/v0.43.0.md) · [Target Handoff](docs/releases/v0.43.7.md) · [Physics Sensors](docs/releases/v0.43.8.md)
+- **Playwright demos.** Find the Inglenook Home Design and sequential Soccer walkthroughs in ThreeD Learn. The Multimedia demo album also has the simultaneous Soccer run. Published recordings appear as Reference Media in their Projects. The developer capture workflow exports H.264 MP4 and WebP posters. [Project Video Walkthroughs](https://threedgarden.com/learn/guides/project-video-walkthroughs) · [Demo album](https://threedgarden.com/dashboard/multimedia?albumId=29) · [Capture setup](docs/developers/LOCAL_DEVELOPMENT.md#browser-captures)
+- **Public signup.** Cloudflare Turnstile and shared rate limits protect signup, with Resend email-code verification when enabled. Super Admin access requires an active, non-deleted account with a verified email. [Signup protection](docs/releases/v0.43.10.md) · [Email verification](docs/releases/v0.43.11.md) · [Account access](docs/releases/v0.43.12.md)
+- **Developer setup.** Bootstrap an empty development database with `npm run db:bootstrap`. Production builds run independently of the App server. [Fresh database setup](docs/developers/LOCAL_DEVELOPMENT.md#fresh-developer-database)
+
 ### Subscriber catalog and Stripe Billing in v0.42.12
 
 [Plans + Pricing](https://threedgarden.com/plans) lists approved recurring prices and lets signed-in subscribers review or change their plans. New subscriptions and plan changes use Stripe Checkout or the Stripe customer portal. **My Account** brings together saved work and personal preferences. **Billing Reports** summarizes Projects, Simulation outcomes, tracked Scenario runs, and recorded Model File sizes.
@@ -33,7 +46,7 @@ Super Admins can grant Contributor or Editor access to one Project or All Projec
 
 ### Scene rendering in v0.41.x
 
-**Shipped in v0.41.0.** The 3D Scene and Model previews use React Three Fiber 10.0.0-alpha.6 and Drei 11.0.0-alpha.8. Ground Map images retain their photographic colors, and shadows update when needed. Saving a Project keeps loaded FBX geometry and textures in place when their inputs are unchanged. In the 2D Design plan, a Model keeps its last valid top view while its bounds update. Models without a saved top view can generate one with WebGPU or WebGL. [Release details](docs/releases/v0.41.0.md)
+**Shipped in v0.41.0.** The 3D Scene and Model previews moved to the React Three Fiber 10 and Drei 11 prerelease lines. Ground Map images retain their photographic colors, and shadows update when needed. Saving a Project keeps loaded FBX geometry and textures in place when their inputs are unchanged. In the 2D Design plan, a Model keeps its last valid top view while its bounds update. Models without a saved top view can generate one with WebGPU or WebGL. [Release details](docs/releases/v0.41.0.md)
 
 **Physics.** Rapier remains the Scene physics engine, with React Three Rapier 2.2.0 and Ecctrl 2.0.2. In release testing, all six Characters in Project 21 reached and kicked the ball both at normal render cadence and with 115 ms between rendered frames. The team evaluated Jolt in isolation and chose to continue with Rapier. [Jolt evaluation](docs/plans/v0.41.1-jolt.md)
 
@@ -462,7 +475,7 @@ ThreeD is actively developed. Use the [current context](CONTEXT.md) for acceptan
 - **Asset compatibility:** supported file formats do not guarantee that every third-party asset, rig, or material will work. Review dependencies and previews.
 - **Actions and Results:** animation previews, world Actions, and Simulation execution are distinct. Captured Results describe supported browser-scene execution and observations.
 - **Hardware:** physical FarmBot commands remain disabled; current connectivity is read-only.
-- **Access and delivery:** Project editing, public visibility, and file delivery follow their existing access rules. Team collaboration, confidential asset hosting, and website embedding should not be assumed.
+- **Access and delivery:** Project owners can share individual Projects through invitations. Project editing, public visibility, and file delivery follow their own access rules.
 - **Runtime:** 3D rendering depends on the browser and graphics hardware. Multimedia playback also depends on codec support and available files.
 - **Images:** README screenshots show the interface at their capture dates and may differ from current controls.
 
@@ -489,7 +502,8 @@ ThreeD is actively developed. Use the [current context](CONTEXT.md) for acceptan
 | 🟧 Movement and physics | Rapier · Ecctrl |
 | 🟩 Maps and persistence | Leaflet · Neon Postgres · Drizzle ORM |
 | 🎨 Interface | Tailwind CSS · shadcn/ui · Radix UI |
-| 🔐 Authentication | Auth.js / NextAuth |
+| 🔐 Authentication | Auth.js / NextAuth · Cloudflare Turnstile · Upstash Redis · Resend |
+| 🎬 Browser captures | Playwright · FFmpeg |
 | ☁ Asset integrations | Vercel Blob · AWS S3 |
 | 🤖 Device status | MQTT and FarmBot integration |
 

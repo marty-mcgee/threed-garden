@@ -144,6 +144,36 @@ function checkWiring(node) {
 }
 checkWiring(page);
 assert(mounted, 'Dashboard wires native Design to the same Project selection callback');
+
+function findDetailsCard(node) {
+  return ts.isJsxSelfClosingElement(node) && node.tagName.getText(page) === 'DetailsCard'
+    ? node
+    : ts.forEachChild(node, findDetailsCard);
+}
+const assetCard = findDetailsCard(page);
+assert(assetCard, 'The Scene renders a shared asset DetailsCard');
+const gates = [];
+for (let parent = assetCard.parent; parent; parent = parent.parent) {
+  if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+    gates.push(parent.left.getText(page));
+  }
+}
+assert.deepEqual(gates, ['canInspectProjectAssets'], 'The owner-only editor gate must not enclose the shared DetailsCard');
+const cardReadOnly = assetCard.attributes.properties.find(prop => ts.isJsxAttribute(prop) && prop.name.text === 'readOnly');
+assert.equal(cardReadOnly?.initializer.expression.getText(page), '!canEditProject');
+
+const inspectAsset = (access, supportView, loading = false) => {
+  const scope = { loading, selectedProjectId: '25', projectAccess: access, canEditProject: access?.canEdit === true, supportView };
+  const sharedModelOptions = evaluate(declaration(page, 'sharedModelOptions'), scope);
+  return evaluate(declaration(page, 'canInspectProjectAssets'), { ...scope, sharedModelOptions });
+};
+assert(inspectAsset({ projectId: '25', canEdit: true }));
+assert(inspectAsset({ projectId: '25', canEdit: false, sharedModelOptions: [] }), 'Collaborators can inspect even without a Model they can add');
+assert(inspectAsset({ projectId: '25', canEdit: false }, { projectId: '25' }), 'Temporary Support can inspect a loaded Project');
+assert(!inspectAsset({ projectId: '25', canEdit: false }), 'Ordinary guest access does not mount collaborator details');
+assert(!inspectAsset({ projectId: '24', sharedModelOptions: [] }), 'Stale sharing grants cannot open details for a different Project');
+assert(!inspectAsset(null, { projectId: '25' }), 'Support must load the authorized Project before inspection');
+assert(!inspectAsset({ projectId: '25', canEdit: false }, { projectId: '25' }, true), 'Inspect only after the current Project finishes loading');
 assert.equal(surfaceCallbacks, 2, 'Both geographic/3D surfaces clear architecture when selecting a Model');
 
 const firstModel = { id: 11, markerId: 'first', markerType: 'models', threedId: 1 };

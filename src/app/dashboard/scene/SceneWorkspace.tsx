@@ -3321,6 +3321,8 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
 
   const sharedModelOptions = !loading && projectAccess?.projectId === String(selectedProjectId)
     ? projectAccess?.sharedModelOptions : undefined;
+  const canInspectProjectAssets = !loading && projectAccess?.projectId === selectedProjectId
+    && (canEditProject || supportView?.projectId === selectedProjectId || sharedModelOptions !== undefined);
   async function addSharedModel(fields: FormData) {
     if (!selectedProjectId || placingModelRef.current) return;
     const option = sharedModelOptions?.find(item => item.threedId + ':' + item.modelId === fields.get('model'));
@@ -4269,8 +4271,10 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         onWatchGroup={watchSensorGroup}
         editingDisabled={Boolean(transform.session)}
       />}
-      <div hidden={groupInspector !== null || Boolean(groundMapInspector?.open && viewMode !== '2d')}>
+      </>}
+      {canInspectProjectAssets && <div hidden={groupInspector !== null || Boolean(groundMapInspector?.open && viewMode !== '2d')}>
       <DetailsCard
+        readOnly={!canEditProject}
         ballCenterSource={ballCenterSource}
         metersPerSceneUnit={metersPerSceneUnit}
         selected={selectedMarker || selectedIncident}
@@ -4373,8 +4377,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         onDeleteCharacterInstance={handleDeleteCharacterInstance}
         deletingCharacterMarkerId={deletingCharacterMarkerId}
       />
-      </div>
-      </>}
+      </div>}
       </div>
       </div>
       

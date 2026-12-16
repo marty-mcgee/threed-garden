@@ -1,5 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { createRequire } from 'node:module';
+import { DetailsCard } from '../../components/map/details/DetailsCard';
 import assert from 'node:assert/strict';
 import { PhysicsSensorCuboidsEditor } from '../../components/map/details/PhysicsSensorCuboidsEditor';
 import { SceneTransformWorkspace } from '../../components/threed/transform/SceneTransformWorkspace';
@@ -19,6 +21,60 @@ const second=render('b');
 assert(second.includes('value="Entrance B"') && !second.includes('Entrance A'));
 assert(first.indexOf('Save Sensor')<first.indexOf('value="Entrance A"'));
 console.log('PASS: parent lists both sensors without forms; each sensor inspector renders only its own seven transform fields and actions.');
+
+
+// Match the session context used by the TSX components loaded through CommonJS.
+const { SessionProvider } = createRequire(import.meta.url)('next-auth/react') as typeof import('next-auth/react');
+const noAction = () => {};
+const assetCardProps = {
+  readOnly: true,
+  projectId: '25',
+  onClose: noAction,
+  sceneAvailable: true,
+  controlledCharacterId: null,
+  liveControlledCharacterPosition: null,
+  onTakeControl: noAction,
+  onReleaseControl: noAction,
+  onZoomCenter: noAction,
+  onSetActionTarget: noAction,
+  onDuplicateModel: noAction,
+  onDuplicateCharacter: noAction,
+  onUpdateModelInstance: noAction,
+  onDeleteModelInstance: noAction,
+  onMoveModelToggle: noAction,
+  onUpdateCharacterPosition: noAction,
+  onDeleteCharacterInstance: noAction,
+  onUpdateBedInstance: noAction,
+  onDeleteBedInstance: noAction,
+  onUpdatePlantingInstance: noAction,
+  onDeletePlantingInstance: noAction,
+  onUpdateFarmBotInstance: noAction,
+  onDeleteFarmBotInstance: noAction,
+  onUpdatePhysicsSensors: async () => true,
+  onBeginPhysicsSensorPlacement: noAction,
+  onCancelPhysicsSensorPlacement: noAction,
+};
+for (const type of ['models', 'characters', 'beds', 'plantings', 'farmbots']) {
+  const markup = renderToStaticMarkup(React.createElement(SessionProvider, {
+    session: null,
+    children: React.createElement(DetailsCard, {
+      ...assetCardProps,
+      selected: {
+        id: `${type}-instance`,
+        type,
+        name: `Shared ${type} asset`,
+        position: { x: 3, y: 0, z: 5 },
+        data: { id: 7, modelId: 9, instanceId: 7, projectMarkerId: 7, isMovable: true, filePath: '/fixture.fbx' },
+        metadata: { source: 'project-marker' },
+      },
+    }),
+  }));
+  assert(markup.includes(`Shared ${type} asset`));
+  assert(markup.includes('X:3.0 Y:0.0 Z:5.0'));
+  assert(markup.includes('Zoom and center marker') && markup.includes('Close marker details'));
+  assert.doesNotMatch(markup, /<input|<select|<textarea|\/admin\/|Take Control|Use as Action Target|Duplicate Model|Duplicate Character|Transform Sensor/);
+}
+console.log('PASS: shared Models, Characters, Beds, Plantings and FarmBots render inspection details without owner controls.');
 
 // Exercise the actual page handlers with state-setter spies: menu operations
 // must not clear selection or dismiss the independent Assets workspace.
