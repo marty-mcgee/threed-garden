@@ -932,7 +932,7 @@ export function DetailsCard({ readOnly = false, metersPerSceneUnit, selectedSens
           initialPlacementRole={selected.metadata?.placementRole === 'environment' ? 'environment' : 'object'}
           initialCollisionMode={resolveProjectModelCollisionMode(selected.metadata)}
           baseModelScale={Number(d.scale ?? 1)}
-          calibratedScaleMultiplier={calibratedThreeDModelPlacementMultiplier(d)}
+          calibratedScaleMultiplier={calibratedThreeDModelPlacementMultiplier(d, metersPerSceneUnit)}
           updating={updatingModelInstanceId === modelInstanceId}
           deleting={deletingModelInstanceId === modelInstanceId}
           moveActive={movingModelInstanceId === modelInstanceId}

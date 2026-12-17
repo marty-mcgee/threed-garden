@@ -190,6 +190,8 @@ const completedTour = renderToStaticMarkup(React.createElement(ProjectSetupPanel
   sceneReadiness: { hasGround: true, hasModel: true, hasCharacter: true },
 }));
 assert.match(completedTour, />Save Project<\/button>/);
+assert.match(completedTour, /href="\/learn\/guides\/project-video-walkthroughs"/);
+assert.doesNotMatch(pendingTour, /Watch Project Walkthroughs/);
 assert.match(completedTour, /role="progressbar"[^>]*aria-valuenow="4"/);
 assert.match(outOfOrderTour, /Recommended Next . Step (?:<!-- -->)?1/);
 assert.match(outOfOrderTour, /role="progressbar"[^>]*aria-valuenow="2"/);

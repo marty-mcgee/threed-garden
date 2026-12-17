@@ -36,22 +36,31 @@ export function calculateThreeDModelInstanceScale(
 }
 
 /**
- * Placement calibration for the original farm environment FBX. The public
- * Farm Project uses an effective scale of 0.02 for this file. Match the
- * primary file rather than the editable Model name or a database ID so a
- * Library copy retains the same default.
+ * Placement calibration for verified legacy FBX exports. Match the primary
+ * file rather than a Model name or ID so reusable copies keep the default.
  */
 export function calibratedThreeDModelPlacementMultiplier(model: {
   modelType?: unknown;
   filePath?: unknown;
   fileSize?: unknown;
   scale?: unknown;
-} | null | undefined): number | null {
-  if (model?.modelType !== 'fbx' || model.fileSize !== 15_644_096 || typeof model.filePath !== 'string') return null;
+} | null | undefined, metersPerSceneUnit = 0.3048): number | null {
+  if (model?.modelType !== 'fbx' || typeof model.filePath !== 'string') return null;
   const fileName = model.filePath.split(/[?#]/, 1)[0].split('/').at(-1);
-  if (fileName !== 'Polygon_Farm_Demo_FBX.fbx') return null;
 
-  const multiplier = 0.02 / calculateThreeDModelInstanceScale(
+  let effectiveScale: number;
+  if (fileName === 'Polygon_Farm_Demo_FBX.fbx' && model.fileSize === 15_644_096) {
+    // Preserve the effective scale used by the original public Farm Project.
+    effectiveScale = 0.02;
+  } else if (fileName === 'SM_Prop_Watering_Can_01.fbx' && model.fileSize === 53_024) {
+    // The verified FBX uses centimetres. Place it at its physical size in this Project.
+    if (!Number.isFinite(metersPerSceneUnit) || metersPerSceneUnit <= 0) return null;
+    effectiveScale = 0.01 / metersPerSceneUnit;
+  } else {
+    return null;
+  }
+
+  const multiplier = effectiveScale / calculateThreeDModelInstanceScale(
     typeof model.scale === 'number' || typeof model.scale === 'string' ? model.scale : 1,
     1,
   );

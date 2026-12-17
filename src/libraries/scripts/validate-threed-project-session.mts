@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 import {
   buildThreeDProjectSession,
+  fetchThreeDProjectSession,
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
 } from '../services/map/threed-project-session-core.ts';
 
@@ -54,7 +55,23 @@ assert.deepEqual(buildThreeDProjectSession({ success: false, error: 'Unavailable
 });
 console.log('✓ Project session response preserves bounded API failures');
 
-console.log('Validated 2 ThreeD Project session groups.');
+const originalFetch = globalThis.fetch;
+try {
+  globalThis.fetch = async () => new Response('not found', { status: 404 });
+  assert.deepEqual(await fetchThreeDProjectSession('8', new AbortController().signal), {
+    success: false,
+    error: 'Project Unavailable',
+    unavailable: true,
+  });
+  globalThis.fetch = async () => Response.json({ success: false, error: 'Service unavailable' }, { status: 503 });
+  assert.deepEqual(await fetchThreeDProjectSession('8', new AbortController().signal), {
+    success: false,
+    error: 'Service unavailable',
+  });
+} finally {
+  globalThis.fetch = originalFetch;
+}
+console.log('✓ Project access 404 is distinct from a temporary API failure');
 
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
 const { canReadSceneProject, canRenderAssignedModel } = await import('../services/project/scene-read-policy.ts');

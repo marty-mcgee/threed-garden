@@ -12,6 +12,8 @@ In the 3D Scene, Walls start with horizontal siding, Roofs with staggered shingl
 
 In the Scene menu, **Show Design Transparency** enables the transparency slider for the 3D Scene. **Save Project** keeps both the switch and the percentage. Clear **Scene Default** in Appearance to enter an object transparency from 0 to 100. Check it again to inherit the Scene setting. An explicit object transparency takes precedence over the Scene percentage, including 0% (opaque). An explicit object color takes precedence over its type color. Reset appearance restores the defaults.
 
+If the Scene shows **Project Unavailable**, check the Project link. If you were invited to a private Project, sign in with the invited email and open [Project Invitations](/admin/projects/invitations). Temporary Support opens from its own Support View link.
+
 ## Dashboard workspace header
 
 ![Design combines Scene and editable plan; 3D shows the Scene; 2D shows a map; Combined shows Scene and map.](../../public/learn/illustrations/view-modes.svg)
@@ -21,7 +23,7 @@ In the Scene menu, **Show Design Transparency** enables the transparency slider 
 - Select the Project name to view status, save the complete Project, change Projects, or open its Admin page.
 - Use the view buttons in their displayed order: **3D, Design, 2D, Combined**. Design contains the editable architectural plan; 2D is the geographic Map.
 - In **Tools → Project Tour**, start with **Flat Grass**, **Flat Soil**, or a **Terrain**. **Flat Garden** is 24 m square and level. **Gentle Meadow** is 32 m square with low relief. Use **Browse Environment Models** for imported maps. The next step opens **Starter Objects** in the Model Library. **All Models** is available under **Library View**.
-- In **Review Your Scene**, use **Frame Scene** to bring the starter ground and placed assets into view, then select **Save Project**. Taking control of the Character is optional. In Design view, **Fit Plan** and **Zoom to Selection** include placed Characters.
+- In **Review Your Scene**, use **Frame Scene** to bring the starter ground and placed assets into view, then select **Save Project**. Taking control of the Character is optional. In Design view, **Fit Plan** and **Zoom to Selection** include placed Characters. **Watch Project Walkthroughs** opens the Inglenook and Soccer demos in a new tab.
 - Open **Scene > Scene Setup** for ground dimensions, Ground Map, lighting and Environment Model. The Scene menu also provides view and layer controls.
 - Open a Project with `&view=2d` in its Scene URL to use the map without starting the 3D renderer. Once you switch to a 3D-capable view, ThreeD retains the renderer for later view switches in that Project.
 - Turn on **Scene > Reduced Graphics** to lower the Canvas pixel ratio to 0.75 and turn off sun shadows. The App remembers this on the current browser when storage is available. To use it from the first frame of a Project, add `&graphics=low` to its Scene URL. Use `&graphics=standard` for a standard-quality comparison.

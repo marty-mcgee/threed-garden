@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { Box, CheckCircle2, ExternalLink, Focus, Map, Sparkles, User, X } from 'lucide-react';
 import { useProjectOverlayPosition } from './ProjectOverlayLayout';
@@ -193,6 +194,19 @@ export function ProjectSetupPanel({
                 <div className="mt-2 flex flex-wrap gap-2">
                   <Button type="button" size="sm" variant="outline" disabled={controlsBusy} onClick={onFrameScene}>Frame Scene</Button>
                   <Button type="button" size="sm" className="bg-emerald-600 text-xs text-white hover:bg-emerald-500" disabled={controlsBusy} onClick={onSaveProject}>Save Project</Button>
+                </div>
+                <div className="mt-3 border-t border-emerald-400/20 pt-2">
+                  <p className="text-xs text-muted-foreground">See the Inglenook floor plan in 3D and watch a Soccer Scenario run.</p>
+                  <Link
+                    href="/learn/guides/project-video-walkthroughs"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1 inline-flex items-center gap-1.5 rounded-sm text-xs font-medium text-emerald-700 underline underline-offset-2 dark:text-emerald-300"
+                  >
+                    Watch Project Walkthroughs
+                    <ExternalLink className="size-3" aria-hidden="true" />
+                    <span className="sr-only"> (opens in a new tab)</span>
+                  </Link>
                 </div>
               </div>
             )}

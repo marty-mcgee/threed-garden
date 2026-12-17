@@ -32,7 +32,7 @@ export interface ThreeDProjectSessionData {
 
 export type ThreeDProjectSessionResult =
   | { success: true; session: ThreeDProjectSessionData }
-  | { success: false; error: string };
+  | { success: false; error: string; unavailable?: true };
 
 function normalizePositions<T extends Record<string, any[]>>(records: T): T {
   const normalized: Record<string, any[]> = {};
@@ -193,6 +193,9 @@ export async function fetchThreeDProjectSession(
   const query = new URLSearchParams({ projectId });
   if (supportSessionId) query.set('support', supportSessionId);
   const response = await fetch(`/api/map/threed?${query}`, { signal, cache: 'no-store' });
+  if (response.status === 404) {
+    return { success: false, error: 'Project Unavailable', unavailable: true };
+  }
   const result = await response.json();
   return buildThreeDProjectSession(result, projectId);
 }

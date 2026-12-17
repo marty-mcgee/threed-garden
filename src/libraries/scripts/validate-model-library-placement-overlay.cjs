@@ -17,6 +17,18 @@ assert.equal(calibratedScale({ ...farm, scale: '0.02' }), 1, 'Retain calibration
 assert.equal(calibratedScale({ ...farm, fileSize: 141_088 }), null, 'Different files keep their Library scale');
 assert.equal(calibratedScale({ ...farm, filePath: '/SM_Prop_Scarecrow_01.fbx' }), null);
 assert.equal(calibratedScale({ ...farm, modelType: 'glb' }), null);
+const wateringCan = {
+  ...farm,
+  id: 2071,
+  modelName: 'Renamed Watering Can',
+  filePath: 'https://fixture.invalid/SM_Prop_Watering_Can_01.fbx?version=1',
+  fileSize: 53_024,
+};
+assert.equal(calibratedScale(wateringCan, 0.3048), 0.01 / 0.3048);
+assert.equal(calibratedScale(wateringCan, 1), 0.01);
+assert.equal(combinedScale('0.5', calibratedScale({ ...wateringCan, scale: '0.5' }, 1)), 0.01);
+assert.equal(calibratedScale({ ...wateringCan, fileSize: 53_025 }), null);
+assert.equal(calibratedScale(wateringCan, 0), null);
 assert.equal(calibratedScale(null), null);
 assert.equal(combinedScale('0.02', 1), 0.02, 'The separate Scare Crow keeps its authored scale');
 
@@ -111,7 +123,7 @@ console.log('PASS: Calibrated Scale stages an editable saved instance without mo
   const picks = {};
   const pickContext = {
     useCallback: fn => fn, placementThreedId: 2, placingModel: false, inspectedLibraryModelId: null,
-    libraryModels: [farm, model], calibratedThreeDModelPlacementMultiplier: calibratedScale,
+    libraryModels: [farm, model, wateringCan], metersPerSceneUnit: 0.3048, calibratedThreeDModelPlacementMultiplier: calibratedScale,
     setPlacementScaleMultiplier: value => picks.scale = value,
     setInspectedLibraryModelId: value => picks.id = value,
     setPlacementModel: value => picks.placement = value,
@@ -126,12 +138,15 @@ console.log('PASS: Calibrated Scale stages an editable saved instance without mo
   picks.scale = '0.025';
   pickContext.beginModelLibraryPlacement(farm);
   assert.equal(picks.scale, '0.025', 'Preserve an explicit scale for the same Model');
+  pickContext.inspectModelLibraryItem(wateringCan.id);
+  assert.equal(Number(picks.scale), 0.01 / 0.3048);
   pickContext.inspectModelLibraryItem(model.id);
   assert.equal(picks.scale, '1');
 
   for (const [success, projectTourLibrary, selected, inspectedLibraryModelId, placementScaleMultiplier, expectedScale] of [
     [true, null, model, 1, '1', 1],
     [true, 'models', farm, null, '1', 0.02],
+    [true, 'models', wateringCan, null, '1', 0.01 / 0.3048],
     [true, 'models', farm, farm.id, '0.025', 0.025],
     [false, 'models', model, 1, '1', 1],
   ]) {
@@ -140,7 +155,7 @@ console.log('PASS: Calibrated Scale stages an editable saved instance without mo
     const runtime = { id: created.markerId, type: 'models', data: { id: 1, projectMarkerId: 77 } };
     const context = { console: { error() {} }, useCallback: fn => fn, placementModel: selected,
       modelPlacementDraft: { rotationY: '0' }, placementScaleMultiplier, inspectedLibraryModelId, selectedProjectId: '17',
-      calibratedThreeDModelPlacementMultiplier: calibratedScale,
+      metersPerSceneUnit: 0.3048, calibratedThreeDModelPlacementMultiplier: calibratedScale,
       placementThreedId: 2, placementModelRole: 'object', projectTourLibrary, placingModelRef: { current: false },
       data: { threed: { raw: { models: [] } } },
       groundMapInspector: { setOpen: value => calls.ground = value },

@@ -15,7 +15,9 @@ import { ProjectSensorPicker } from '@/components/map/panels/ProjectSensorPicker
 import { SensorGroupInspector } from '@/components/map/details/SensorGroupInspector';
 
 import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { PROJECT_INVITATIONS_PATH } from '@/libraries/services/project/sharing-contract';
 import { useSession } from 'next-auth/react';
 import type { ModelPlanImage } from '@/libraries/services/threed/models/model-plan-image';
 import { DesignWorkspace } from '@/components/threed/design/DesignWorkspace';
@@ -274,6 +276,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     multimediaWorkspaceProviderRef.current = capture;
   }, []);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(projectIdParam);
+  const [unavailableProjectId, setUnavailableProjectId] = useState<string | null>(null);
   const canEditProject = projectAccess?.projectId === String(selectedProjectId) && projectAccess.canEdit;
   const {
     loading,
@@ -387,6 +390,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   const [placementThreedId, setPlacementThreedId] = useState<number | null>(null);
   const [modelPlacementDraft, setModelPlacementDraft] = useState({ x: '0', y: '0', z: '0', rotationY: '0' });
   const [placementScaleMultiplier, setPlacementScaleMultiplier] = useState('1');
+  const [metersPerSceneUnit, setMetersPerSceneUnit] = useState(0.3048);
   const [placementModelRole, setPlacementModelRole] = useState<'object' | 'environment'>('object');
   const [placingModel, setPlacingModel] = useState(false);
   const [placingCharacter, setPlacingCharacter] = useState(false);
@@ -615,14 +619,14 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     if (!activeSceneOperation?.cancellable) return;
     setMovingModelInstance(null);
     setPlacementModel(null);
-    setPlacementScaleMultiplier(String(calibratedThreeDModelPlacementMultiplier(placementModel) ?? 1));
+    setPlacementScaleMultiplier(String(calibratedThreeDModelPlacementMultiplier(placementModel, metersPerSceneUnit) ?? 1));
     if (projectTourLibrary !== 'models') setPlacementModelRole('object');
     setPlacementCharacter(null);
     setPlacementFarmBot(null);
     setBedPlacementActive(false);
     setPlantingPlacementActive(false);
     setPlacingPhysicsSensor(null);
-  }, [activeSceneOperation, placementModel, projectTourLibrary]);
+  }, [activeSceneOperation, metersPerSceneUnit, placementModel, projectTourLibrary]);
   
   // ✅ Live Data Status Indicator
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -646,7 +650,6 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   const [architecturePreview, setArchitecturePreview] = useState<DesignDocument | null>(null);
   const [architectureVisibility, setArchitectureVisibility] = useState<{ levelId?: string | string[]; showRoofs: boolean }>({ showRoofs: true });
   const [architectureSaveError, setArchitectureSaveError] = useState('');
-  const [metersPerSceneUnit, setMetersPerSceneUnit] = useState(0.3048);
   const projectSaveBusy = useRef(false);
   const architectureKey = selectedProjectId ?? '';
   if (!architectureDrafts.current.has(architectureKey)) architectureDrafts.current.set(architectureKey, projectArchitectureDraft());
@@ -921,7 +924,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         const created = uniqueModels.find(model => model.id === selectModelId);
         if (created && created.libraryReadiness.status === 'ready') {
           setInspectedLibraryModelId(created.id);
-          setPlacementScaleMultiplier(String(calibratedThreeDModelPlacementMultiplier(created) ?? 1));
+          setPlacementScaleMultiplier(String(calibratedThreeDModelPlacementMultiplier(created, metersPerSceneUnit) ?? 1));
           setPlacementModel(created);
           selectedReady = true;
         }
@@ -939,7 +942,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     } finally {
       setLoadingLibraryModels(false);
     }
-  }, [loadingLibraryModels]);
+  }, [loadingLibraryModels, metersPerSceneUnit]);
 
   const createSceneShape = useCallback(async (name: string, shape: ModelFallbackShape) => {
     if (!selectedProjectId || !placementThreedId) throw new Error('Choose a Project with a ThreeD module.');
@@ -977,19 +980,19 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
       return;
     }
     if (inspectedLibraryModelId !== model.id) {
-      setPlacementScaleMultiplier(String(calibratedThreeDModelPlacementMultiplier(model) ?? 1));
+      setPlacementScaleMultiplier(String(calibratedThreeDModelPlacementMultiplier(model, metersPerSceneUnit) ?? 1));
     }
     setInspectedLibraryModelId(model.id);
     setPlacementModel(model);
-  }, [inspectedLibraryModelId, placementThreedId, placingModel]);
+  }, [inspectedLibraryModelId, metersPerSceneUnit, placementThreedId, placingModel]);
 
   const inspectModelLibraryItem = useCallback((modelId: number | null) => {
     if (modelId !== inspectedLibraryModelId) {
       const model = libraryModels.find(item => item.id === modelId);
-      setPlacementScaleMultiplier(String(calibratedThreeDModelPlacementMultiplier(model) ?? 1));
+      setPlacementScaleMultiplier(String(calibratedThreeDModelPlacementMultiplier(model, metersPerSceneUnit) ?? 1));
     }
     setInspectedLibraryModelId(modelId);
-  }, [inspectedLibraryModelId, libraryModels]);
+  }, [inspectedLibraryModelId, libraryModels, metersPerSceneUnit]);
 
   const beginCharacterLibraryPlacement = useCallback((character: ThreeDCharacterLibraryItem) => {
     setPlacementCharacter(character);
@@ -1709,6 +1712,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   // ✅ Load the active Project through the sequenced session boundary.
   const loadData = useCallback(async () => {
     await loadProjectSession(selectedProjectId, (outcome) => {
+      setUnavailableProjectId(outcome.status === 'unavailable' ? selectedProjectId : null);
       try {
       if (outcome.status === 'default') {
         setProjectTerrain(null);
@@ -1782,8 +1786,9 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
       }
       setData(getDefaultMapData());
       setProjectAccess(null);
-      setProjectInfo({ name: 'Error Loading Data', hasData: false });
+      setProjectInfo(outcome.status === 'unavailable' ? null : { name: 'Error Loading Data', hasData: false });
       setIsDefaultView(true);
+      if (outcome.status === 'unavailable') return;
       showToastRef.current(
         outcome.status === 'api-error' ? outcome.error : 'Failed to load data',
         'error',
@@ -1823,7 +1828,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     }
     const scaleMultiplier = inspectedLibraryModelId === placementModel?.id
       ? Number(placementScaleMultiplier)
-      : calibratedThreeDModelPlacementMultiplier(placementModel) ?? 1;
+      : calibratedThreeDModelPlacementMultiplier(placementModel, metersPerSceneUnit) ?? 1;
     if (
       !selectedProjectId
       || !placementModel
@@ -1916,6 +1921,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     inspectedLibraryModelId,
     placementModel,
     placementScaleMultiplier,
+    metersPerSceneUnit,
     placementModelRole,
     placementThreedId,
     projectTourLibrary,
@@ -3368,6 +3374,22 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     { name: 'rotationZ', label: 'Rotate Z (°)', value: Number(selectedMarker?.data?.rotationZ ?? 0) * 180 / Math.PI },
     { name: 'scaleMultiplier', label: 'Scale', value: Number(selectedMarker?.data?.scaleMultiplier ?? 1), min: 0.0001, max: 10000 },
   ] as const : [];
+  if (!loading && unavailableProjectId !== null && unavailableProjectId === selectedProjectId) {
+    return <section aria-labelledby="project-unavailable-title" className="mx-auto max-w-3xl px-4 py-10">
+      <div className="threed-workspace-panel space-y-3 rounded-xl border p-6">
+        <h1 id="project-unavailable-title" className="text-xl font-semibold">Project Unavailable</h1>
+        <p className="text-sm text-muted-foreground">
+          Check the Project link and make sure you have access.
+          {session?.user?.id && ' If you received an invitation, open it from Project Invitations.'}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline"><Link href="/dashboard">Back to Dashboard</Link></Button>
+          {session?.user?.id && <Button asChild><Link href={PROJECT_INVITATIONS_PATH}>Project Invitations</Link></Button>}
+        </div>
+      </div>
+    </section>;
+  }
+
   return (
     <ProjectPresentationBoundary projectId={selectedProjectId} mapOnly={viewMode === '2d'}>
     <SceneMultimediaProvider projectId={selectedProjectId} initialWorkspace={savedMultimediaWorkspace} workspaceSavedAt={savedMultimediaWorkspace ? initialProjectViewState?.savedAt : undefined} onRegisterWorkspace={registerMultimediaWorkspace} onOpenProjectPreview={() => { setWeatherProjectId(null); setMultimediaProjectId(selectedProjectId); }}>
@@ -3948,7 +3970,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         }}
         onCancelPlacement={() => {
           setPlacementModel(null);
-          setPlacementScaleMultiplier(String(calibratedThreeDModelPlacementMultiplier(inspectedLibraryModel) ?? 1));
+          setPlacementScaleMultiplier(String(calibratedThreeDModelPlacementMultiplier(inspectedLibraryModel, metersPerSceneUnit) ?? 1));
           if (projectTourLibrary !== 'models') setPlacementModelRole('object');
         }}
         onClose={() => {

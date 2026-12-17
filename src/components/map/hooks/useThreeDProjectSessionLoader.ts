@@ -10,6 +10,7 @@ import {
 export type ThreeDProjectSessionLoadOutcome =
   | { status: 'default' }
   | { status: 'loaded'; session: ThreeDProjectSessionData }
+  | { status: 'unavailable' }
   | { status: 'api-error'; error: string }
   | { status: 'network-error'; error: unknown }
   | { status: 'cancelled' };
@@ -44,7 +45,7 @@ export function useThreeDProjectSessionLoader(supportSessionId?: string) {
           const result = await fetchThreeDProjectSession(projectId, abortController.signal, supportSessionId);
           outcome = result.success
             ? { status: 'loaded', session: result.session }
-            : { status: 'api-error', error: result.error };
+            : result.unavailable ? { status: 'unavailable' } : { status: 'api-error', error: result.error };
         } catch (error) {
           outcome = abortController.signal.aborted || loadSequenceRef.current !== loadSequence
             ? { status: 'cancelled' }
