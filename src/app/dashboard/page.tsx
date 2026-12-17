@@ -2,8 +2,8 @@
 // Dashboard Homepage: Project Discovery Hub for the Dual-Surface Platform
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { ProjectTemplateDialog } from '@/components/map/panels/ProjectTemplateDialog';
 import { useWorkspaceSettings } from '@/components/settings/WorkspaceSettingsProvider';
@@ -20,12 +20,23 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 
 import { readDashboardProjectPage, mergeDashboardProjects, filterDashboardProjects, type DashboardProject } from '@/libraries/services/dashboard/project-discovery';
+import { FIRST_PROJECT_INTENT, FIRST_PROJECT_SIGN_UP_HREF } from '@/libraries/config/app-links';
 
 export default function DashboardHomePage() {
+  return <Suspense fallback={<p role="status" className="p-4 text-sm">Loading Projects…</p>}>
+    <DashboardProjects />
+  </Suspense>;
+}
+
+function DashboardProjects() {
   const { preferences } = useWorkspaceSettings();
   const router = useRouter();
+  const firstProject = useSearchParams().get('start') === FIRST_PROJECT_INTENT;
   const { status } = useSession();
   const [creating, setCreating] = useState(false);
+  useEffect(() => {
+    if (firstProject && status === 'unauthenticated') router.replace(FIRST_PROJECT_SIGN_UP_HREF);
+  }, [firstProject, router, status]);
   const createProject = () => {
     if (status === 'loading') return;
     if (status !== 'authenticated') {
@@ -35,7 +46,16 @@ export default function DashboardHomePage() {
     setCreating(true);
   };
   const signedIn = status === 'authenticated';
-  const createDialog = <ProjectTemplateDialog open={creating} onOpenChange={setCreating} onCreated={id => router.push(`/dashboard/scene?projectId=${id}`)} />;
+  const setCreateDialogOpen = (open: boolean) => {
+    setCreating(open);
+    if (firstProject && !open) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('start');
+      window.history.replaceState(null, '', url);
+    }
+  };
+  const createDialog = <ProjectTemplateDialog open={creating || (signedIn && firstProject)}
+    onOpenChange={setCreateDialogOpen} onCreated={id => router.push(`/dashboard/scene?projectId=${id}`)} />;
   const [projects, setProjects] = useState<DashboardProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

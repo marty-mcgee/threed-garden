@@ -52,6 +52,7 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  const destinations = [
   ['', '/admin'],
   ['?from=plans', '/plans'],
+  ['?from=first-project', '/dashboard?start=first-project'],
   ['?from=https://example.test', '/admin'],
   ['?from=project-invitations', invitationPath],
   ['?from=admin-project-invitations&invite=' + invitation, invitationPath + '?invite=' + invitation + '#invite-' + invitation],
@@ -63,6 +64,7 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  react:h.react,'react/jsx-runtime':{jsx:element,jsxs:element},'lucide-react':{},'next/navigation':{useRouter:()=>({push:path=>navigation.push(path),refresh(){}})},'next-auth/react':{signIn:(provider,input)=>{calls.push({provider,input});return new Promise(resolve=>pending.push(resolve));}},
  '@/components/auth/AuthBrand':{AuthBrand:'auth-brand'},
  '@/libraries/services/project/sharing-contract':sharing,
+ '@/libraries/config/app-links':load('src/libraries/config/app-links.ts', {}),
  '@/components/ui/card':{Card:'card',CardContent:'content',CardHeader:'header'},'@/components/ui/button':{Button:'button'},'@/components/ui/input':{Input:'input'},'@/components/ui/label':{Label:'label'},'next/link':{default:'link'}
  }, {window:{location:{search}}, URLSearchParams});
  const render=()=>h.render(()=>form.default());let tree=render();

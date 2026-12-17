@@ -1,11 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { APP_DEMO_HREF } from '@/libraries/config/app-links';
+import Image from 'next/image';
+import { APP_DEMO_HREF, FIRST_PROJECT_START_HREF, FIRST_PROJECT_VIDEO_POSTER, FIRST_PROJECT_WALKTHROUGH_HREF } from '@/libraries/config/app-links';
 import { ArrowRight } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { PublicFooter } from '@/components/layout/PublicFooter';
-import GardenHero from '@/components/home/GardenHero';
 import { ModuleIcon } from '@/components/settings/ModuleAppearanceProvider';
 import { HomeMultimedia } from '@/components/home/HomeMultimedia';
 import { HomeShowcase, HomeOnboarding, HomeQuestions } from '@/components/home/HomeIntroduction';
@@ -102,15 +102,20 @@ export default function HomePage() {
             <div className="min-w-0">
               <p className="mb-5 text-sm font-semibold uppercase tracking-[.16em] text-emerald-800 dark:text-emerald-200">ThreeD Garden &middot; An open-source workspace</p>
               <h1 id="home-title" className="max-w-xl text-4xl font-bold leading-tight tracking-tight text-foreground sm:text-5xl lg:text-6xl">Plan your space.<br /><span className="text-emerald-800 dark:text-emerald-200">Build your world.</span></h1>
-              <p className="mt-6 max-w-lg text-lg leading-relaxed text-foreground/85">Explore garden layouts, architectural ideas and interactive Scenes in ThreeD App.</p>
-              <p className="mt-4 max-w-lg leading-relaxed text-muted-foreground">Start with a look around. Rotate the garden preview, discover public Projects or follow a guide to see what you can create.</p>
+              <p className="mt-6 max-w-lg text-lg leading-relaxed text-foreground/85">Draw a garden layout in 2D and explore the same space in 3D. Save your Project and pick up where you left off.</p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <Button asChild variant="success" className={largeActionClassName}><Link href={APP_DEMO_HREF}>Explore a Demo<ArrowRight aria-hidden="true" /></Link></Button>
-                <Button asChild variant="outline" className={largeActionClassName + ' ' + greenOutlineClassName}><Link href="/learn">Learn ThreeD</Link></Button>
+                <Button asChild variant="success" className={largeActionClassName}><Link href={FIRST_PROJECT_START_HREF}>Create Your First Project<ArrowRight aria-hidden="true" /></Link></Button>
+                <Button asChild variant="outline" className={largeActionClassName + ' ' + greenOutlineClassName}><Link href={FIRST_PROJECT_WALKTHROUGH_HREF}>Watch the Walkthrough</Link></Button>
               </div>
-              <p className="mt-4 text-sm leading-relaxed text-muted-foreground">No account needed for this illustrative garden preview. Creating and saving your own Projects requires sign-in.</p>
             </div>
-            <div tabIndex={-1} className="min-w-0 scroll-mt-20 rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-500"><GardenHero /></div>
+            <Link href={FIRST_PROJECT_WALKTHROUGH_HREF} className="group min-w-0 overflow-hidden rounded-2xl border bg-card shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-500">
+              <div className="relative aspect-video">
+                <Image src={FIRST_PROJECT_VIDEO_POSTER} alt="A starter garden Project in the ThreeD workspace" fill sizes="(min-width: 1024px) 52vw, 100vw" loading="eager" className="object-cover" />
+              </div>
+              <span className="flex items-center justify-between gap-3 px-4 py-3 text-sm font-medium">
+                First Project Video · 46 seconds <ArrowRight aria-hidden="true" className="size-4" />
+              </span>
+            </Link>
           </div>
         </section>
         <section aria-labelledby="explore-title" className="mx-auto max-w-7xl px-6 py-12 sm:py-16">

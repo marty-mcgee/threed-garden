@@ -7,7 +7,8 @@ import "./globals.css";
 import { inter } from "./fonts";
 import AppPageTitle from '@/components/layout/AppPageTitle';
 import { readMetaTags } from '@/libraries/services/settings/meta-tags';
-import { appTitlePrefix, defaultMetaTags, metaTagsMetadata } from '@/libraries/config/meta-tags';
+import { appTitlePrefix, defaultMetaTags } from '@/libraries/config/meta-tags';
+import { publicDiscoveryMetadata } from '@/libraries/config/public-discovery';
 // import { NowPlayingBar } from '@/components/multimedia/NowPlayingBar';
 
 const readPageMetaTags = cache(async () => {
@@ -21,7 +22,7 @@ const readPageMetaTags = cache(async () => {
 
 export async function generateMetadata(): Promise<Metadata> {
   const requestHeaders = await headers();
-  return metaTagsMetadata(await readPageMetaTags(), requestHeaders.get('x-threed-page-path') ?? '/');
+  return publicDiscoveryMetadata(await readPageMetaTags(), requestHeaders.get('x-threed-page-path') ?? '/');
 }
 
 export default async function RootLayout({

@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight, BookOpen, Rocket } from 'lucide-react';
-import { APP_DEMO_HREF } from '@/libraries/config/app-links';
-import { LearnGuideIllustration } from '@/components/learn/LearnGuideIllustration';
+import { APP_DEMO_HREF, FIRST_PROJECT_START_HREF, FIRST_PROJECT_VIDEO_POSTER } from '@/libraries/config/app-links';
+import { LearnMultimediaVideo } from '@/components/learn/LearnMultimediaVideo';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 
@@ -16,8 +16,12 @@ export default function FirstProjectPage() {
   return <main className="threed-presentation mx-auto max-w-7xl space-y-6 px-6 py-10 text-base leading-relaxed">
     <Link href="/learn" className="inline-flex min-h-11 items-center underline underline-offset-4">Back to Learn ThreeD</Link>
     <Card className="threed-workspace-panel threed-presentation-surface threed-presentation-featured mx-auto max-w-5xl scroll-mt-24 gap-0 rounded-2xl shadow-sm"><CardContent className="space-y-5 p-6 sm:p-10"><h1 className="flex items-center gap-2 text-2xl font-semibold"><Rocket aria-hidden="true" className="size-4 text-emerald-600 dark:text-emerald-400" />Your first Project</h1>
-      <LearnGuideIllustration topic="first-project" />
-      <p>Public Projects are for exploring. To make and save changes, <Link className="underline" href="/auth/sign-in">sign in</Link> or <Link className="underline" href="/auth/sign-up">create an account</Link>, then create your own Project. New accounts can manage their own content.</p>
+      <p>Start with a flat garden surface, place an object and a Character, then save and reopen your Project.</p>
+      <Button asChild variant="success" size="lg" className={actionClassName}><Link href={FIRST_PROJECT_START_HREF}>Create Your First Project<ArrowRight aria-hidden="true" /></Link></Button>
+      <figure id="walkthrough" className="scroll-mt-24 space-y-2">
+        <LearnMultimediaVideo mediaId={43} poster={FIRST_PROJECT_VIDEO_POSTER} label="First Project video walkthrough" />
+        <figcaption className="text-sm text-muted-foreground">A 46-second silent recording of the Project Tour. Follow the written steps below.</figcaption>
+      </figure>
       <figure className="space-y-3">
         <a href="/learn/screenshots/create-project-template.png" target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-xl border focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring" aria-label="View the full-size Create a Project from a Template screenshot (opens in a new tab)">
           <Image src="/learn/screenshots/create-project-template.png" alt="Actual App Create a Project from a Template dialog showing Blank Project, selected ThreeD Starter and Complete App, with Project Name, Description, Public Project, Cancel and Create & Open Project controls." width={2560} height={1392} sizes="(min-width: 1024px) 944px, 100vw" className="h-auto w-full" />
@@ -25,12 +29,16 @@ export default function FirstProjectPage() {
         <figcaption className="text-sm text-muted-foreground">Create a Project from a Template — actual App screenshot supplied November 14, 2026. ThreeD Starter is selected; enter a Project Name to enable Create &amp; Open Project. Select the image to inspect the controls at full size.</figcaption>
       </figure>
       <ol className="list-decimal space-y-2 pl-5">
-        <li>On <Link className="underline" href="/dashboard">Dashboard</Link>, choose <strong>Create Project</strong>. In the Project workspace, you can also use <strong>Select Project → Create New Project</strong> or choose <strong>New Project</strong> from the menu of a Project you own. Select <strong>ThreeD Starter</strong>, enter a <strong>Project Name</strong>, then choose <strong>Create &amp; Open Project</strong>.</li>
-        <li>Open <strong>Tools → Project Tour</strong> for setup guidance. Choose <strong>Design</strong> to show the 2D Design Canvas below the 3D Scene.</li>
-        <li>Choose <strong>Wall</strong> in the 2D toolbar and click two points. Switch to <strong>Select</strong>, right-click the Wall, and choose <strong>Open DetailsCard</strong>. You can also select the Wall under <strong>Project Assets → Architecture</strong>. Change <strong>Height</strong> in the card and check the result in the 3D Scene.</li>
+        <li>Choose <strong>Create Your First Project</strong> and sign up or sign in if prompted. Keep <strong>ThreeD Starter</strong> selected, enter a <strong>Project Name</strong>, then choose <strong>Create &amp; Open Project</strong>.</li>
+        <li>In <strong>Project Tour</strong>, choose <strong>Flat Soil</strong> or <strong>Flat Grass</strong>. The Tour is also available from <strong>Tools → Project Tour</strong>.</li>
+        <li>Place a lightweight Model such as the watering can from <strong>Starter Objects</strong>, then place one Character. In <strong>Review Your Scene</strong>, choose <strong>Frame Scene</strong> and check that you can see both placements on the ground.</li>
         <li>Choose <strong>Save ThreeD Project</strong> from the Project menu or use the toolbar Save icon. Wait for <strong>ThreeD Project saved</strong> before leaving. If an error appears, read it and keep your draft open.</li>
-        <li>Return to <Link className="underline" href="/dashboard">Dashboard</Link> and reopen your Project. Choose <strong>Design</strong>, select the Wall under <strong>Project Assets → Architecture</strong>, and check its saved height in DetailsCard.</li>
+        <li>Return to <Link className="underline" href="/dashboard">Dashboard</Link> and reopen your Project under <strong>My Projects</strong>. Check that the chosen ground, Model and Character are still visible.</li>
       </ol>
+      <section aria-labelledby="wall-heading" className="space-y-3 border-t pt-5">
+        <h2 id="wall-heading" className="text-xl font-semibold">Try Drawing a Wall</h2>
+        <p>Choose <strong>Design</strong> to show the 2D Design Canvas. Choose <strong>Wall</strong>, click two points, then switch to <strong>Select</strong>. Select the Wall under <strong>Project Assets → Architecture</strong> and change its <strong>Height</strong> in the DetailsCard. Check the 3D Scene, then save and reopen the Project.</p>
+      </section>
       <section id="deck-and-railing" aria-labelledby="deck-heading" className="scroll-mt-24 space-y-4 border-t pt-5">
         <h2 id="deck-heading" className="text-xl font-semibold">Draw a Deck and add a Railing</h2>
         <figure className="space-y-2">
@@ -55,11 +63,13 @@ export default function FirstProjectPage() {
           </figure>
         </div>
       </section>
-      <p className="text-sm text-muted-foreground">No account yet? <Link href={APP_DEMO_HREF} className="underline">Explore the Garden Project</Link> for orbit and zoom, or browse public Projects from Dashboard. Public access does not grant permission to save changes.</p>
+      <p className="text-sm text-muted-foreground"><Link href={APP_DEMO_HREF} className="underline">Explore Inglenook Home Design</Link> to see a finished Project in Design view.</p>
       <div className="flex flex-wrap gap-3">
-        <Button asChild variant="success" size="lg" className={actionClassName}><Link href="/dashboard/scene"><Rocket aria-hidden="true" />Open Project workspace<ArrowRight aria-hidden="true" /></Link></Button>
         <Button asChild variant="outline" size="lg" className={actionClassName}><Link href="/learn#how-to"><BookOpen aria-hidden="true" />Choose a guide</Link></Button>
       </div>
+      <p className="text-sm text-muted-foreground">
+        <a className="underline underline-offset-4" href="https://github.com/marty-mcgee/threed-garden/discussions">Share First Project Feedback</a> in public GitHub Discussions. Leave out account details and private Project links.
+      </p>
     </CardContent></Card>
   </main>;
 }

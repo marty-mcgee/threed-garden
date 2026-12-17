@@ -4,7 +4,7 @@ import { ArrowRight } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { Button } from '@/components/ui/button';
-import { APP_DEMO_HREF } from '@/libraries/config/app-links';
+import { APP_DEMO_HREF, FIRST_PROJECT_WALKTHROUGH_HREF } from '@/libraries/config/app-links';
 import { redirect } from 'next/navigation';
 import { auth } from '@/libraries/auth';
 import { changePlanURL, checkoutContext, checkoutURL, currentOffers, currentSubscription, logPlansFailure, ownCustomer } from '@/libraries/services/billing/checkout';
@@ -46,6 +46,24 @@ function highlightsForPlan(name: string) {
   return tier === 'plus' || tier === 'pro' || tier === 'ultra' ? tierHighlights[tier] : undefined;
 }
 
+function comparablePlanName(name: string) {
+  return name.trim().toLowerCase().replace(/ (monthly|yearly|annual|annually)$/, '');
+}
+
+function sharedYearlySavings(offers: Awaited<ReturnType<typeof currentOffers>>) {
+  const yearlyOffers = offers.filter(rate => rate.interval === 'year');
+  if (yearlyOffers.length === 0) return null;
+  const savings = new Set<number>();
+  for (const yearly of yearlyOffers) {
+    const monthly = offers.filter(rate => rate.interval === 'month'
+      && comparablePlanName(rate.name) === comparablePlanName(yearly.name));
+    if (yearly.count !== 1 || monthly.length !== 1 || monthly[0].count !== 1 || monthly[0].amount <= 0) return null;
+    savings.add(Math.floor((monthly[0].amount * 12 - yearly.amount) * 100 / (monthly[0].amount * 12)));
+  }
+  const [percentage] = savings;
+  return savings.size === 1 && percentage > 0 ? percentage : null;
+}
+
 const planCardColors = [
   'border-emerald-500/35 from-emerald-100/90 dark:from-emerald-950/70',
   'border-sky-500/35 from-sky-100/90 dark:from-sky-950/70',
@@ -77,16 +95,31 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
     const selectedInterval = intervals.find(interval => interval === query.billing) ??
       intervals.find(interval => interval === 'month') ?? intervals[0];
     const visibleOffers = offers.filter(rate => rate.interval === selectedInterval);
-    stage = 'billing-customer';
-    const customer = user?.id && await ownCustomer(ctx, user.id);
-    stage = 'stripe-subscription';
-    const subscription = customer && await currentSubscription(ctx.stripe, customer);
+    const yearlySavings = sharedYearlySavings(offers);
+    let customer: string | null = null;
+    let subscription: Awaited<ReturnType<typeof currentSubscription>> = null;
+    let subscriptionUnavailable = false;
+    if (user?.id && offers.length > 0) {
+      try {
+        stage = 'billing-customer';
+        customer = await ownCustomer(ctx, user.id);
+        stage = 'stripe-subscription';
+        if (customer) subscription = await currentSubscription(ctx.stripe, customer);
+      } catch (error) {
+        logPlansFailure(stage, error);
+        subscriptionUnavailable = true;
+      }
+    }
     let receipt;
     if (customer && query.session_id && /^cs_[A-Za-z0-9_]{1,240}$/.test(query.session_id)) {
-      stage = 'stripe-checkout-receipt';
-      const session = await ctx.stripe.checkout.sessions.retrieve(query.session_id);
-      if (session.customer === customer && session.client_reference_id === user?.id && session.status === 'complete')
-        receipt = 'Checkout complete. Payment status: ' + session.payment_status.replaceAll('_', ' ') + '.';
+      try {
+        const session = await ctx.stripe.checkout.sessions.retrieve(query.session_id);
+        if (session.customer === customer && session.client_reference_id === user?.id && session.status === 'complete')
+          receipt = 'Checkout complete. Payment status: ' + session.payment_status.replaceAll('_', ' ') + '.';
+      } catch (error) {
+        logPlansFailure('stripe-checkout-receipt', error);
+        receipt = 'Checkout status is temporarily unavailable.';
+      }
     }
     content = <>
       {intervals.length > 1 && (
@@ -96,7 +129,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
               aria-current={interval === selectedInterval ? 'true' : undefined}
               className="rounded-lg px-4 py-2 text-sm font-medium capitalize aria-[current=true]:bg-background aria-[current=true]:shadow-sm">
               {interval === 'year' ? (
-                <>Yearly <span className="font-semibold text-amber-700 dark:text-amber-300">(Save 25%)</span></>
+                <>Yearly {yearlySavings !== null && <span className="font-semibold text-amber-700 dark:text-amber-300">(Save {yearlySavings}%)</span>}</>
               ) : interval === 'day' ? 'Daily' : interval === 'semi_year' ? 'Semiannual' : interval + 'ly'}
             </Link>
           ))}
@@ -104,6 +137,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
       )}
       {notice}
       {receipt && <p role="status">{receipt}</p>}
+      {subscriptionUnavailable && <p role="alert">{messages.unavailable}</p>}
       {!ctx.scope.liveMode && <p className="text-center text-sm text-amber-600">Test mode · No real charges</p>}
       {!offers.length && <p>There are no plans available for signup.</p>}
       <div className="grid justify-center gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),22rem))]">{visibleOffers.map((rate, index) => { const highlights = highlightsForPlan(rate.name); const isCurrent = subscription && subscription.priceIds.includes(rate.id); return <article key={rate.id} className={`flex min-w-0 flex-col gap-4 rounded-2xl border border-t-4 bg-card bg-gradient-to-b to-card p-6 shadow-sm ${planCardColors[index % planCardColors.length]}`}>
@@ -115,7 +149,9 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
           </ul>
         </div>}
         <p className="mt-auto border-t pt-4 text-4xl font-bold tabular-nums">{new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(rate.amount / 100)} <span className="text-sm font-normal text-muted-foreground">USD / {rate.count === 1 ? rate.interval : rate.count + ' ' + rate.interval + 's'}</span></p>
-        {user?.id ? isCurrent ? (
+        {subscriptionUnavailable ? (
+          <Button type="button" variant="outline" className="min-h-11 w-full rounded-xl" disabled>Payment Options Unavailable</Button>
+        ) : user?.id ? isCurrent ? (
           <Button type="button" variant="outline" className="min-h-11 w-full rounded-xl" disabled>Current Plan</Button>
         ) : <form action={choose}>
           {subscription && <input type="hidden" name="intent" value="change" />}
@@ -126,7 +162,14 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
     </>;
   } catch (error) {
     logPlansFailure(stage, error);
-    content = <>{notice}<p role="alert">Plan details are temporarily unavailable. Please try again.</p></>;
+    content = <div className="mx-auto max-w-xl space-y-3 rounded-xl border bg-card p-5 text-center">
+      {notice}
+      <p role="alert">Plan details are temporarily unavailable. Please try again.</p>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button asChild variant="outline"><Link href="/plans">Retry Plans</Link></Button>
+        <Button asChild variant="outline"><Link href={FIRST_PROJECT_WALKTHROUGH_HREF}>Watch the First Project Video</Link></Button>
+      </div>
+    </div>;
   }
   return (
     <div className="threed-presentation flex min-h-dvh flex-col">

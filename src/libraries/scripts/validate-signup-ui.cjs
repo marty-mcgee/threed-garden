@@ -4,7 +4,7 @@ const element = (type, props) => ({ type, props });
 function load(file, modules, globals = {}) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
-    exports, Error, require: key => key === '@/libraries/auth/registration-policy' ? registrationPolicy : key === '@/libraries/utils/input-validation' ? require('../utils/input-validation.ts') : key === '@/components/settings/SettingsSection' ? {SettingsSection:'settings-section'} : modules[key] ?? require(key), ...globals,
+    exports, Error, require: key => key === '@/libraries/auth/registration-policy' ? registrationPolicy : key === '@/libraries/config/app-links' ? appLinks : key === '@/libraries/utils/input-validation' ? require('../utils/input-validation.ts') : key === '@/components/settings/SettingsSection' ? {SettingsSection:'settings-section'} : modules[key] ?? require(key), ...globals,
   });
   return exports;
 }
@@ -14,6 +14,7 @@ const registrationPolicy = {
   registrationEnabled: true,
   assertRegistrationEnabled() {},
 };
+const appLinks = load('src/libraries/config/app-links.ts', {});
 const contract = load('src/libraries/config/module-appearance.ts', {});
 function harness() {
   const slots = []; let index = 0, dirty = false, component, tree;
@@ -106,6 +107,7 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  const renderVerification = () => verifyHarness.render(() => verificationForm.default({
    siteKey: 'public-site-key',
    requireEmailVerification: true,
+   firstProject: true,
  }));
  let verificationTree = renderVerification();
  const getField = id => find(verificationTree, node => node.type === 'input' && node.props.id === id);
@@ -152,8 +154,8 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  assert.equal(posts.at(-1).body.code, 'VvnEJcT6eWr_');
  assert.equal(signins.length, 2);
  assert.equal(signins.at(-1).email, 'new@example.test');
- assert.deepEqual(destinations, ['/dashboard']);
- console.log('PASS signup email verification UI: challenge, email-only request, resend reset, code submission, and sign-in after verified creation.');
+ assert.deepEqual(destinations, ['/dashboard?start=first-project']);
+ console.log('PASS signup email verification UI: challenge, email-only request, resend reset, code submission, and First Project continuation after verified creation.');
 
  const widgetHarness = harness();
  const tokens = [];

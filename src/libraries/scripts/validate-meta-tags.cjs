@@ -16,6 +16,9 @@ function load(file, modules, globals = {}) {
 }
 
 const contract=load('src/libraries/config/meta-tags.ts',{});
+const appLinks=load('src/libraries/config/app-links.ts',{});
+const discovery=load('src/libraries/config/public-discovery.ts',{'./app-links':appLinks,'./meta-tags':contract});
+const sitemap=load('src/app/sitemap.ts',{'@/libraries/config/public-discovery':discovery});
 const authSchema=load('src/libraries/schema/auth/index.ts',{});
 const superAdmin=load('src/libraries/auth/super-admin.ts',{'server-only':{},'@/libraries/schema/auth':authSchema});
 const roles=load('src/libraries/config/user-roles.ts',{});
@@ -58,6 +61,38 @@ const request=(body,origin='https://example.test')=>new Request('https://example
  const custom=contract.metaTagsMetadata({...initial,enabled:true,tags:[{name:'og:title',content:'Saved sharing title'}]});
  assert.equal(custom.openGraph.title,'Saved sharing title');assert.equal(custom.openGraph.images[0].url,contract.defaultSocialImage);
  assert.deepEqual(clone(contract.metaTagsMetadata({...blank,enabled:false})),clone(defaults));
+ const entryPaths = ['/', '/learn', '/learn/first-project'];
+ const entryUrls = entryPaths.map(path => new URL(path, contract.defaultPublicSiteUrl).href);
+ assert.deepEqual(clone(sitemap.default()), entryUrls.map(url => ({ url })));
+ assert(fs.readFileSync('public/robots.txt', 'utf8').split(/\r?\n/).includes('Sitemap: ' + new URL('/sitemap.xml', contract.defaultPublicSiteUrl).href));
+ for (const [index, path] of entryPaths.entries()) {
+   const preview = discovery.publicDiscoveryMetadata(initial, path);
+   assert.equal(preview.openGraph.url, entryUrls[index]);
+   assert.equal(preview.twitter.card, 'summary_large_image');
+   assert.equal(preview.twitter.title, preview.openGraph.title);
+   assert(preview.openGraph.description);
+   for (const { url, alt } of preview.openGraph.images) {
+     const imageUrl = new URL(url);
+     assert.equal(imageUrl.origin, new URL(contract.defaultPublicSiteUrl).origin);
+     assert(fs.existsSync('public' + imageUrl.pathname));
+     assert(alt);
+   }
+ }
+ for (const path of ['/dashboard/scene', '/admin/projects', '/learn/guides/private', '/learn/first-project?draft=1']) {
+   assert.deepEqual(clone(discovery.publicDiscoveryMetadata(initial, path)), clone(contract.metaTagsMetadata(initial, path)));
+ }
+ const curatedOverride = discovery.publicDiscoveryMetadata({
+   ...initial,
+   enabled: true,
+   tags: [
+     { name: 'og:title', content: 'Saved sharing title' },
+     { name: 'og:image', content: 'https://example.test/saved.png' },
+     { name: 'twitter:card', content: 'summary' },
+   ],
+ }, '/learn/first-project');
+ assert.equal(curatedOverride.openGraph.title, 'Saved sharing title');
+ assert.deepEqual(clone(curatedOverride.twitter.images), ['https://example.test/saved.png']);
+ assert.equal(curatedOverride.twitter.card, 'summary');
  const image=fs.readFileSync('public/assets/social/project-workspace.png');
  assert.equal(image.subarray(1,4).toString(),'PNG');assert(image.readUInt32BE(16)>=1200);assert(image.readUInt32BE(20)>=630);
  const input={...initial,enabled:true,tags:[{name:'description',content:'Garden & "design" <script>'},{name:'og:title',content:'Garden'},{name:'og:image',content:'https://example.test/image.png'},{name:'robots',content:'noindex, follow'},{name:'twitter:card',content:'summary_large_image'}]};

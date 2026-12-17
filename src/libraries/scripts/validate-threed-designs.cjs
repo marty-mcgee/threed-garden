@@ -138,22 +138,31 @@ for (const view of ['design', '2d', '3d', 'combined']) assert.equal(viewStateCor
 // Execute the actual Dashboard mode callback, including busy-transition cancellation.
 const sceneSource = fs.readFileSync('src/app/dashboard/scene/SceneWorkspace.tsx', 'utf8');
 const sceneAst = ts.createSourceFile('page.tsx', sceneSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-let modeCallback;
+let modeCallback, modeHandler;
 function findMode(node) {
   if (ts.isJsxAttribute(node) && node.name.getText(sceneAst) === 'onViewModeChange') modeCallback = node.initializer.expression.getText(sceneAst);
+  if (ts.isFunctionDeclaration(node) && node.name?.text === 'handleViewModeChange') modeHandler = node.getText(sceneAst);
   ts.forEachChild(node, findMode);
 }
-findMode(sceneAst); assert(modeCallback);
+findMode(sceneAst);
+assert.equal(modeCallback, 'handleViewModeChange');
+assert(modeHandler);
 const calls = []; let allowTransition = false;
-const changeMode = vm.runInNewContext(ts.transpileModule(`(${modeCallback})`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, {
+const changeMode = vm.runInNewContext(ts.transpileModule(`(${modeHandler})`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, {
   Event, URL,
   window: { dispatchEvent(event) { calls.push(event.type); return event.type !== 'threed:design:transition' || allowTransition; }, location: { href: 'http://local/dashboard/scene?projectId=15' }, history: { state: {}, replaceState(state, title, url) { calls.push(url.searchParams.get('view')); } } },
   cancelActiveSceneOperation: () => calls.push('cancel'), setControlledCharacterId: id => calls.push(['control', id]), setLiveControlledCharacterPosition: position => calls.push(['position', position]),
-  groundMapInspector: null, transform: { cancel: () => calls.push('transform') }, setIsSceneAddMenuOpen: () => {}, setViewMode: mode => calls.push(['mode', mode]),
+  groundMapInspector: { setOpen: open => calls.push(['ground map', open]) },
+  transform: { cancel: () => calls.push('transform') },
+  setIsSceneAddMenuOpen: open => calls.push(['add menu', open]),
+  setViewMode: mode => calls.push(['mode', mode]),
 });
 changeMode('design'); assert.equal(calls.length, 1, 'Busy editor must prevent the entire transition.');
 calls.length = 0; allowTransition = true; changeMode('design');
 assert(calls.includes('cancel')); assert(calls.includes('threed:design:entered')); assert(calls.includes('design')); assert.deepEqual(calls.at(-1), ['mode', 'design']);
+calls.length = 0;
+changeMode('2d');
+assert.deepEqual(calls, ['threed:design:transition', '2d', ['ground map', false], 'transform', ['add menu', false], ['mode', '2d']]);
 const react = require('react');
 const toolbar = load('src/components/map/header/ProjectSceneToolbar.tsx', {
   './useToolbarMenuBounds': { useToolbarMenuBounds: () => ({ ref: null, style: undefined }) },

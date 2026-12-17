@@ -57,6 +57,12 @@ Visitors review active fixed-rate USD subscriptions at `/plans`. My account link
 
 Apply [the checkout receipt migration](../developers/sql/billing-checkout-receipts.sql) before enabling checkout. Production on Vercel returns to https://threedgarden.com/plans. Local checkout uses AUTH_URL or NEXTAUTH_URL. Set STRIPE_CHECKOUT_RETURN_ORIGIN to override the checkout origin independently of sign-in (HTTPS in Live). In each Stripe environment register `/api/billing/webhook` for checkout.session.completed, checkout.session.async_payment_succeeded and checkout.session.async_payment_failed. Set STRIPE_TEST_WEBHOOK_SECRET and STRIPE_LIVE_WEBHOOK_SECRET to the respective signing secrets. The selected environment's key needs Checkout Sessions write and Subscriptions read in addition to existing Customer and catalog permissions. Receipts store Stripe references and payment status. Card details stay in Stripe.
 
+## Production Plans troubleshooting
+
+If both billing intervals show the unavailable message, open the Vercel production runtime logs and search for `Plans page failed` after opening `/plans`. The page can return HTTP 200 while its catalog lookup fails. The diagnostic includes a stage and, when Stripe provides them, a status and request ID. [Vercel runtime logs](https://vercel.com/docs/logs/runtime)
+
+If the stage is `stripe-account` and the status is 403, Stripe rejected the App's `GET /v1/account` verification before it read prices. Find the request in Stripe Workbench. In the API key editor, find `/v1/account` and check **Accounts → Read** in the **Permissions** column for the key mapped to the current ThreeD Stripe Environment. Click **Continue**, review the changes, then complete Stripe's final save. Retest both intervals after saving. If the key value changes, update its Vercel Production variable and redeploy so the new deployment uses it. [Stripe API keys](https://docs.stripe.com/keys) · [Vercel environment variables](https://vercel.com/docs/environment-variables)
+
 ## Self-service plan changes
 
 Plans identifies the current rate by Stripe Price ID. Other plan cards open Stripe Customer Portal to review the requested switch. ThreeD reads the resulting subscription directly from Stripe on return.

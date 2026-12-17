@@ -176,6 +176,7 @@ interface UnifiedMapViewProps {
   onRejectedCharacterMarkerRepair?: (recordId: number) => Promise<void>;
   /** Reports that the ThreeD loader and Scene introduction have completed. */
   onThreeDPresentationComplete?: () => void;
+  onOpen2DView?: () => void;
   tourFrameRequest?: { projectId: number } | null;
   onTourSceneReadiness?: (projectId: number, readiness: ProjectTourSceneReadiness) => void;
   onResourceIssuesChange?: (projectId: number | undefined, issues: SceneResourceIssue[]) => void;
@@ -292,6 +293,7 @@ export function UnifiedMapView({
   onRejectedProjectMarkerDelete,
   onRejectedCharacterMarkerRepair,
   onThreeDPresentationComplete,
+  onOpen2DView,
   tourFrameRequest,
   onTourSceneReadiness,
   onResourceIssuesChange,
@@ -804,6 +806,7 @@ export function UnifiedMapView({
         placementPhysicsSensor={placementPhysicsSensor}
         onPhysicsSensorPlacement={onPhysicsSensorPlacement}
         onPresentationComplete={onThreeDPresentationComplete}
+        onOpen2DView={onOpen2DView}
         tourFrameRequest={tourFrameRequest}
         onTourSceneReadiness={onTourSceneReadiness}
         onResourceIssuesChange={onResourceIssuesChange}

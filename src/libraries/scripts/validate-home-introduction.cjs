@@ -19,6 +19,11 @@ function harness() {
   const slots = [], effects = [];
   let index, dirty, component, tree;
   const react = {
+    useRef() {
+      const i = index++;
+      slots[i] ??= { current: {} };
+      return slots[i];
+    },
     useState(initial) {
       const i = index++;
       slots[i] ??= { value: initial };
@@ -49,6 +54,13 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 async function main() {
   const h = harness(), requests = [];
   let audio;
+  let observeVisibility;
+  let observing = false;
+  class IntersectionObserver {
+    constructor(callback) { observeVisibility = callback; }
+    observe() { observing = true; }
+    disconnect() { observing = false; }
+  }
   class Audio {
     constructor() { audio = this; this.events = {}; this.src = ''; this.plays = 0; }
     pause() {}
@@ -66,8 +78,19 @@ async function main() {
     '@/components/multimedia/MultimediaPlayer': { MultimediaPlayer: 'Player' },
     '@/components/multimedia/AlbumLyrics': { AlbumLyrics: 'Lyrics' },
     '@/components/ui/button': { Button: 'button' },
-  }, { Audio, AbortController, fetch: (url, options) => new Promise(resolve => requests.push({ url, options, resolve })) });
+  }, { Audio, AbortController, IntersectionObserver, fetch: (url, options) => new Promise(resolve => requests.push({ url, options, resolve })) });
   let tree = h.render(HomeMultimedia);
+  assert.match(text(tree), /Take a moment to listen/);
+  assert.doesNotMatch(text(tree), /Loading featured/);
+  assert.equal(audio, undefined);
+  assert.equal(requests.length, 0);
+  assert.equal(observing, true);
+  observeVisibility([{ isIntersecting: false }]);
+  h.render();
+  assert.equal(requests.length, 0);
+  observeVisibility([{ isIntersecting: true }]);
+  tree = h.render();
+  assert.equal(observing, false);
   assert.match(text(tree), /Loading featured/);
   requests.shift().resolve({ ok: false }); await flush(); tree = h.render();
   assert.match(text(tree), /could not be loaded/);
@@ -97,7 +120,7 @@ async function main() {
     '@/libraries/config/app-links': load('src/libraries/config/app-links.ts', {}),
     'react/jsx-runtime': require('react/jsx-runtime'),
     'next/link': { default: link },
-    'next/image': { default: ({ sizes, ...props }) => React.createElement('img', props) },
+    'next/image': { default: ({ fill, sizes, ...props }) => React.createElement('img', props) },
     'lucide-react': { ArrowRight: () => null },
     '@/components/ui/button': { Button: ({ children }) => children },
     '@/components/layout/AppHeader': { AppHeader: () => null },
@@ -130,10 +153,12 @@ async function main() {
   const intro = load('src/components/home/HomeIntroduction.tsx', modules);
   const html = renderToStaticMarkup(React.createElement(load('src/app/page.tsx', { ...modules, '@/components/home/HomeIntroduction': intro }).default));
   for (const phrase of ['Plan your space.', 'Real Projects.', 'A simple place to start.', 'Before you get started.']) assert(html.includes(phrase), 'Initial HTML includes '+phrase);
+  assert.match(html, /href="\/dashboard\?start=first-project"[^>]*>Create Your First Project/);
+  assert.match(html, /href="\/learn\/first-project#walkthrough"[^>]*>Watch the Walkthrough/);
   assert.match(html, /aria-label="Footer"[\s\S]*href="\/plans"[^>]*>Plans \+ Pricing<\/a>/);
   assert.equal((html.match(/<details/g) || []).length, 4);
   for (const id of [5, 15, 17]) assert(html.includes(`projectId=${id}&amp;view=design`));
   for (const name of ['garden-project', 'project-design', 'soccer-project']) assert(fs.existsSync(`public/home/showcase/${name}.png`));
-  console.log('PASS Home: initial HTML, actual capture links, FAQ, public API envelopes, loading/error/retry/empty, rejected playback, media errors, no autoplay and cleanup (mock boundaries).');
+  console.log('PASS Home: initial HTML, capture links, FAQ, deferred Multimedia discovery, loading/error/retry/empty, rejected playback, media errors, no autoplay and cleanup (mock boundaries).');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

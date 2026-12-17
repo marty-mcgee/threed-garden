@@ -94,8 +94,15 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  const facebookDraft = { ...titleSettings, tags: [{ name: 'fb:app_id', content: '123456789012345' }] };
  const facebookTree = loadingUi.MetaTagsSettings({ editor: { ...suggestionEditor, draft: facebookDraft } });
  assert(text(facebookTree).includes('<meta property="fb:app_id" content="123456789012345" />'));
- const root=load('src/app/layout.tsx',{'next/headers':{headers:async()=>new Map([['x-threed-page-path','/learn']])},'./providers':{},'./globals.css':{},'./fonts':{},'@/components/layout/AppPageTitle':{},'react/jsx-runtime':{jsx:element,jsxs:element},'@/libraries/services/settings/meta-tags':{readMetaTags:async()=>{if(unavailable)throw Error('offline');return stored}},'@/libraries/config/meta-tags':contract},{console:{warn(){}}});
- assert.equal((await root.generateMetadata()).authors[0].name,'Developer');unavailable=true;assert.equal((await root.generateMetadata()).description,contract.defaultDescription);assert(!rootSource.includes('dangerouslySetInnerHTML'));
+ const discovery = load('src/libraries/config/public-discovery.ts', {
+   './meta-tags': contract,
+   './app-links': load('src/libraries/config/app-links.ts', {}),
+ }, { URL });
+ const root=load('src/app/layout.tsx',{'next/headers':{headers:async()=>new Map([['x-threed-page-path','/learn']])},'./providers':{},'./globals.css':{},'./fonts':{},'@/components/layout/AppPageTitle':{},'react/jsx-runtime':{jsx:element,jsxs:element},'@/libraries/services/settings/meta-tags':{readMetaTags:async()=>{if(unavailable)throw Error('offline');return stored}},'@/libraries/config/meta-tags':contract,'@/libraries/config/public-discovery':discovery},{console:{warn(){}}});
+ assert.equal((await root.generateMetadata()).authors[0].name,'Developer');
+ unavailable=true;
+ assert.equal((await root.generateMetadata()).openGraph.title,'Learn ThreeD Garden');
+ assert(!rootSource.includes('dangerouslySetInnerHTML'));
  const { PHASE_PRODUCTION_BUILD } = require('next/constants');
  const nextConfig = load('next.config.ts', {}).default(PHASE_PRODUCTION_BUILD);
  const proxy = load('src/proxy.ts', { 'next/server': { NextResponse: { next: value => value } } }, { Headers });

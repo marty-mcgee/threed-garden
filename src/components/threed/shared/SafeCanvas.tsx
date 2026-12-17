@@ -6,11 +6,12 @@ import { Component, useEffect, useRef, useState, useSyncExternalStore, type Reac
 import { isRecursionFailure, renderFailsafe } from './render-failsafe';
 import { SceneSurfaceViewport } from './SceneSurfaceViewport';
 
-export function StoppedViewport() {
+export function StoppedViewport({ children }: { children?: ReactNode }) {
   return <div role="alert" className="flex h-full min-h-32 w-full items-center justify-center bg-background/95 p-4 text-foreground">
     <div className="max-w-md text-sm">
       <p className="font-semibold">3D rendering stopped for safety</p>
       <p className="mt-2">A rendering failure occurred. Save any available Project edits before reloading. Close other 3D tabs or previews first. Rendering will not restart automatically.</p>
+      {children}
     </div>
   </div>;
 }

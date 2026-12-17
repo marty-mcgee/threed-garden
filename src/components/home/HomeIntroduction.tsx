@@ -1,5 +1,6 @@
 import Image from 'next/image';
 import { PROJECT_SHOWCASE } from '@/libraries/config/project-showcase';
+import { FIRST_PROJECT_START_HREF, FIRST_PROJECT_WALKTHROUGH_HREF } from '@/libraries/config/app-links';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -33,9 +34,9 @@ export function HomeOnboarding() {
   return <section aria-labelledby="home-start-title" className="mx-auto max-w-7xl border-t px-6 py-12">
     <h2 id="home-start-title" className="text-3xl font-semibold tracking-tight">A simple place to start.</h2>
     <ol className="mt-8 grid gap-8 md:grid-cols-3">
-      <li><span className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">01 / Explore</span><h3 className="mt-3 text-xl font-semibold">Choose a Project</h3><p className="mt-3 leading-relaxed text-muted-foreground">Open one of the examples above. Give the Scene time to load its Models and textures.</p></li>
-      <li><span className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">02 / Look around</span><h3 className="mt-3 text-xl font-semibold">Try a different view</h3><p className="mt-3 leading-relaxed text-muted-foreground">Use the Project view controls to explore Design, 3D, 2D or Combined. The guide explains the controls.</p><Link href="/learn" className="mt-2 inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">Explore the Learn guides</Link></li>
-      <li><span className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">03 / Create</span><h3 className="mt-3 text-xl font-semibold">Make it your own</h3><p className="mt-3 leading-relaxed text-muted-foreground">When you are ready, sign in and create your own Project from Dashboard. Use Project Save to keep your changes.</p><Link href="/dashboard" className="mt-2 inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">Go to Dashboard</Link></li>
+      <li><h3 className="text-xl font-semibold">Watch the First Project Video</h3><p className="mt-3 leading-relaxed text-muted-foreground">See how to place an object and a Character, then save and reopen the Project.</p><Link href={FIRST_PROJECT_WALKTHROUGH_HREF} className="mt-2 inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">Watch the Walkthrough</Link></li>
+      <li><h3 className="text-xl font-semibold">Create a ThreeD Starter</h3><p className="mt-3 leading-relaxed text-muted-foreground">Start on flat ground and use the Project Tour to choose your first placements.</p><Link href={FIRST_PROJECT_START_HREF} className="mt-2 inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">Create Your First Project</Link></li>
+      <li><h3 className="text-xl font-semibold">Save and Reopen</h3><p className="mt-3 leading-relaxed text-muted-foreground">Save your changes and return to My Projects on the Dashboard to continue.</p></li>
     </ol>
   </section>;
 }
@@ -43,7 +44,7 @@ export function HomeOnboarding() {
 const questions = [
   {
     question: 'What can I explore without an account?',
-    answer: 'Try the garden preview, open available public Projects, browse public Multimedia and read Learn guides. Private content and editing remain protected.',
+    answer: 'Watch the First Project video, open available public Projects, browse public Multimedia and read Learn guides. Private content and editing remain protected.',
   },
   {
     question: 'Can I save changes to a public Project?',
@@ -51,7 +52,7 @@ const questions = [
   },
   {
     question: 'What browser or device do I need?',
-    answer: 'Interactive 3D needs a browser and device with WebGL support. Large Scenes can take longer to load on slower devices. The Home garden has a static fallback, and Learn guides remain useful without interacting with a Scene.',
+    answer: 'Interactive 3D needs a supported graphics device and browser. Large Scenes can take longer on slower devices. You can follow the video and written Learn guides without opening a 3D Scene.',
   },
   {
     question: 'Is ThreeD App open source?',

@@ -1,7 +1,7 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { signIn } from 'next-auth/react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, BookOpen, Box, Eye, EyeOff, LoaderCircle, LogIn, Music2, Sprout } from 'lucide-react';
@@ -11,6 +11,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { projectInvitationPath } from '@/libraries/services/project/sharing-contract';
+import { FIRST_PROJECT_INTENT, FIRST_PROJECT_SIGN_UP_HREF, FIRST_PROJECT_START_HREF } from '@/libraries/config/app-links';
+
+function SignUpLink() {
+  const firstProject = useSearchParams().get('from') === FIRST_PROJECT_INTENT;
+  return <Button asChild variant="outline" className="min-h-11 w-full rounded-lg">
+    <Link href={firstProject ? FIRST_PROJECT_SIGN_UP_HREF : '/auth/sign-up'}>Create an Account</Link>
+  </Button>;
+}
 
 export default function SignInPage() {
   const router = useRouter();
@@ -42,6 +50,7 @@ export default function SignInPage() {
       const from = params.get('from');
       const destination = from === 'admin-project-invitations' || from === 'project-invitations'
         ? projectInvitationPath(params.get('invite'))
+        : from === FIRST_PROJECT_INTENT ? FIRST_PROJECT_START_HREF
         : from === 'plans' ? '/plans' : from === 'dashboard' ? '/dashboard' : '/admin';
       router.push(destination);
       router.refresh();
@@ -103,7 +112,9 @@ export default function SignInPage() {
               </form>
               <div className="mt-6 border-t border-border/60 pt-5 text-center text-sm">
                 <p className="mb-3 text-muted-foreground">New to ThreeD?</p>
-                <Button asChild variant="outline" className="min-h-11 w-full rounded-lg"><Link href="/auth/sign-up">Create an Account</Link></Button>
+                <Suspense fallback={<Button asChild variant="outline" className="min-h-11 w-full rounded-lg"><Link href="/auth/sign-up">Create an Account</Link></Button>}>
+                  <SignUpLink />
+                </Suspense>
               </div>
             </CardContent>
           </Card>

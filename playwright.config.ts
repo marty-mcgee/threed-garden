@@ -18,6 +18,20 @@ export default defineConfig({
       use: { browserName: 'chromium' },
     },
     {
+      name: 'first-project',
+      testMatch: '**/first-project.onboarding.ts',
+      timeout: 90_000,
+      expect: { timeout: 20_000 },
+      use: { ...captureBrowser, actionTimeout: 20_000, navigationTimeout: 30_000 },
+    },
+    {
+      name: 'public-marketing',
+      testMatch: '**/public-marketing.smoke.ts',
+      timeout: 90_000,
+      expect: { timeout: 15_000 },
+      use: { ...captureBrowser, actionTimeout: 15_000, navigationTimeout: 30_000 },
+    },
+    {
       name: 'project-20',
       testMatch: '**/project-20.demo.ts',
       timeout: 150_000,

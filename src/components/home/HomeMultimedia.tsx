@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ComponentProps } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import Link from 'next/link';
 import { MultimediaPlayer } from '@/components/multimedia/MultimediaPlayer';
 import { AlbumLyrics } from '@/components/multimedia/AlbumLyrics';
@@ -11,6 +11,8 @@ type Album = PlayerProps['album'];
 type Track = PlayerProps['track'];
 
 export function HomeMultimedia() {
+  const section = useRef<HTMLElement>(null);
+  const [showPlayer, setShowPlayer] = useState(false);
   const [album, setAlbum] = useState<Album | null>(null);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,6 +29,21 @@ export function HomeMultimedia() {
   const currentTrack = tracks[currentTrackIndex];
 
   useEffect(() => {
+    const target = section.current;
+    if (!target || showPlayer) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setShowPlayer(true);
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setShowPlayer(true);
+    }, { rootMargin: '200px 0px' });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [showPlayer]);
+
+  useEffect(() => {
+    if (!showPlayer) return;
     const controller = new AbortController();
     setLoading(true);
     setError('');
@@ -67,9 +84,10 @@ export function HomeMultimedia() {
     };
     void load();
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, showPlayer]);
 
   useEffect(() => {
+    if (!showPlayer) return;
     const element = new Audio();
     element.preload = 'metadata';
     setAudio(element);
@@ -78,7 +96,7 @@ export function HomeMultimedia() {
       element.removeAttribute('src');
       element.load();
     };
-  }, []);
+  }, [showPlayer]);
 
   useEffect(() => {
     if (!audio) return;
@@ -149,13 +167,13 @@ export function HomeMultimedia() {
     return `${Math.floor(value / 60)}:${Math.floor(value % 60).toString().padStart(2, '0')}`;
   };
 
-  return <section aria-labelledby="home-multimedia-title" className="threed-presentation-surface border-y px-6 py-12">
+  return <section ref={section} aria-labelledby="home-multimedia-title" className="threed-presentation-surface border-y px-6 py-12">
     <div className="mx-auto max-w-7xl">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div><h2 id="home-multimedia-title" className="text-3xl font-semibold tracking-tight">Take a moment to listen.</h2><p className="mt-3 text-muted-foreground">Featured Multimedia from the public library. Playback starts when you choose Play.</p></div>
         <Link href="/dashboard/multimedia" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">Explore Multimedia</Link>
       </div>
-      {loading && <p role="status" className="py-8 text-muted-foreground">Loading featured Multimedia…</p>}
+      {showPlayer && loading && <p role="status" className="py-8 text-muted-foreground">Loading featured Multimedia…</p>}
       {!loading && error && <div className="flex flex-wrap items-center gap-3"><p role="alert">{error}</p><Button variant="outline" onClick={retry}>Retry Multimedia</Button></div>}
       {!loading && !error && (!album || !currentTrack) && <div className="flex flex-wrap items-center gap-3"><p role="status" className="text-muted-foreground">No featured Tracks are available right now. Explore the library for more media.</p><Button variant="outline" onClick={retry}>Refresh Multimedia</Button></div>}
       {!loading && !error && album && currentTrack && <>

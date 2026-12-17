@@ -99,6 +99,7 @@ import {
 } from '@/components/map/UnifiedMapView';
 import {
   MapLayerConfig,
+  type MapViewMode,
   ProjectThreeDMarkerRecord,
   RuntimeMarker,
   ThreeDCharacterFocusRequest,
@@ -3291,6 +3292,23 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     }
   }
 
+  function handleViewModeChange(mode: MapViewMode) {
+    if (!window.dispatchEvent(new Event('threed:design:transition', { cancelable: true }))) return;
+    if (mode === 'design') {
+      cancelActiveSceneOperation();
+      setControlledCharacterId(null);
+      setLiveControlledCharacterPosition(null);
+      window.dispatchEvent(new Event('threed:design:entered'));
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', mode);
+    window.history.replaceState(window.history.state, '', url);
+    groundMapInspector?.setOpen(false);
+    transform.cancel();
+    if (mode === '2d') setIsSceneAddMenuOpen(false);
+    setViewMode(mode);
+  }
+
   // Keep Project data loading visually continuous with the ThreeD Scene
   // presentation that follows it.
   if (loading) {
@@ -3691,19 +3709,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
           onDuplicateProject={openDuplicateDialog}
           selectedProjectId={selectedProjectId}
           viewMode={viewMode}
-          onViewModeChange={(mode) => {
-            if (!window.dispatchEvent(new Event('threed:design:transition', { cancelable: true }))) return;
-            if (mode === 'design') {
-              cancelActiveSceneOperation(); setControlledCharacterId(null); setLiveControlledCharacterPosition(null);
-              window.dispatchEvent(new Event('threed:design:entered'));
-            }
-            const url = new URL(window.location.href); url.searchParams.set('view', mode);
-            window.history.replaceState(window.history.state, '', url);
-            groundMapInspector?.setOpen(false);
-            transform.cancel();
-            if (mode === '2d') setIsSceneAddMenuOpen(false);
-            setViewMode(mode);
-          }}
+          onViewModeChange={handleViewModeChange}
           presentationComplete={isThreeDPresentationComplete}
 
           sceneAddMenuOpen={isSceneAddMenuOpen}
@@ -4142,6 +4148,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
                 projectId={selectedProjectId ? Number(selectedProjectId) : null}
                 supportSessionId={supportView?.sessionId}
                 onThreeDPresentationComplete={handleThreeDPresentationComplete}
+                onOpen2DView={() => handleViewModeChange('2d')}
                 environmentControlsCloseRequest={environmentControlsCloseRequest}
                 scenarioStartRequest={scenarioStartRequest}
                 sensorGroupMonitorRequest={sensorGroupMonitorRequest}

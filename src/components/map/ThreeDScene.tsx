@@ -2,6 +2,7 @@
 'use client';
 
 import { SceneMultimediaBridge } from './multimedia/SceneMultimediaBridge';
+import { FIRST_PROJECT_WALKTHROUGH_HREF } from '@/libraries/config/app-links';
 import { modelPlanImage, type ModelPlanImage } from '@/libraries/services/threed/models/model-plan-image';
 import type { ModelPlanCapture } from '@/libraries/services/threed/models/model-plan-capture';
 import { ProjectMeasurementUnits } from '@/components/project/ProjectMeasurementUnits';
@@ -329,6 +330,7 @@ interface ThreeDSceneProps {
   onPhysicsSensorPlacement?: (position: { x: number; y: number; z: number }) => void;
   /** Reports that the loader and Scene introduction have both completed. */
   onPresentationComplete?: () => void;
+  onOpen2DView?: () => void;
   tourFrameRequest?: { projectId: number } | null;
   onTourSceneReadiness?: (projectId: number, readiness: ProjectTourSceneReadiness) => void;
   onResourceIssuesChange?: (projectId: number | undefined, issues: SceneResourceIssue[]) => void;
@@ -2305,6 +2307,7 @@ export function ThreeDScene({
   placementPhysicsSensor,
   onPhysicsSensorPlacement,
   onPresentationComplete,
+  onOpen2DView,
   tourFrameRequest,
   onTourSceneReadiness,
   onResourceIssuesChange,
@@ -4131,7 +4134,20 @@ export function ThreeDScene({
         Left-click: Select • Right-click: Zoom
       </div> */}
 
-      {renderFailure ? <StoppedViewport /> : physicsFailed ? (
+      {renderFailure ? (
+        <StoppedViewport>
+          <div className="mt-3 flex flex-wrap items-center gap-x-3">
+            {onOpen2DView && (
+              <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={onOpen2DView}>
+                Open 2D View
+              </Button>
+            )}
+            <a href={FIRST_PROJECT_WALKTHROUGH_HREF} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">
+              Watch the First Project Walkthrough (opens in a new tab)
+            </a>
+          </div>
+        </StoppedViewport>
+      ) : physicsFailed ? (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/90 p-4">
           <div className="w-80 rounded border border-red-400/40 bg-black p-4 text-center text-white shadow-xl">
             <div className="text-sm font-semibold text-red-300">ThreeD physics stopped</div>
