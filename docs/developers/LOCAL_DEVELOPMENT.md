@@ -4,32 +4,71 @@
 
 Use Node.js 24.x and the npm version declared by `packageManager` in `package.json` (currently 11.6.2). `.nvmrc` selects Node 24; `package-lock.json` is the dependency lockfile and must be committed with dependency changes. Use `npm ci` for clean local installations and CI. CI explicitly installs the declared npm version before `npm ci`, then checks that installation leaves the committed lockfile unchanged. Use `npm install` with the same npm version only when intentionally changing dependencies and review the resulting lockfile delta. Different npm versions can rewrite lockfile metadata even when installation succeeds.
 
-```bash
+Install dependencies from the repository root.
+
+```sh
 npm ci
+```
+
+Create an untracked `.env.local` in the app root. Set these runtime values for your installation.
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Connection string for the database the running ThreeD App uses. |
+| `NEXTAUTH_URL` | App origin. Use `http://localhost:4444` for the default local server. |
+| `NEXTAUTH_SECRET` | A secret generated for this installation to protect authentication sessions. |
+
+For Neon connections, replace `sslmode=require` with `sslmode=verify-full` in `DATABASE_URL` and, if used, `THREED_BOOTSTRAP_DATABASE_URL`. Keep any other URL parameters, such as `channel_binding=require`. This makes certificate and hostname verification explicit and clears the node-postgres SSL-mode warning. Restart the local App after changing `.env.local`. [Neon connection guidance](https://neon.com/docs/guides/fly)
+
+For a new database, complete [Fresh Developer Database](#fresh-developer-database) before starting the App. With an initialized ThreeD database, you can start the App as soon as the runtime settings are in place.
+
+```sh
 npm run dev
 ```
 
-`npm start` is a shortcut for the same development server. `npm run build` creates a production build and exits. Run `npm run next:start` to serve it. Production builds use Turbopack worker threads on supported Node versions to avoid opening loopback TCP ports for compiler workers. Next.js falls back to child processes on Node versions affected by its worker-thread teardown warning.
+Open [localhost:4444](http://localhost:4444). To create your first local User or enable verified signup, follow [Public Signup Protection](#public-signup-protection). For access to Super Admin features, complete email verification and follow [First Super Admin bootstrap](SUPER_ADMIN_BOOTSTRAP.md). Optional content has its own setup through the [Learn starter guides](THREED_LEARN.md#guide-setup), [Multimedia seed import](#multimedia-seed-import), and [Traffic module import](#traffic-module-import).
 
-Open `http://localhost:4444`. Create an untracked `.env.local` in the project root and populate it with your own development values and never commit it.
+`npm start` is a shortcut for the same development server. `npm run build` creates a production build and exits. Run `npm run next:start` to serve it. Production builds use Turbopack worker threads on supported Node versions to avoid opening loopback TCP ports for compiler workers. Next.js falls back to child processes on Node versions affected by its worker-thread teardown warning.
 
 ## Fresh developer database
 
-Create an empty PostgreSQL database or an isolated Neon development branch with an empty `public` schema. Install dependencies with `npm ci`, then supply that database URL explicitly as the process variable `THREED_BOOTSTRAP_DATABASE_URL` and run:
+1. Create a separate PostgreSQL database for this installation with an empty `public` schema. In Neon, select the intended development project, branch, and database in **Connect**. Turn off **Connection pooling** to copy the direct connection string.
+2. Set the two database variables in `.env.local`. Both must refer to the same new development database.
 
-```bash
-npm run db:bootstrap
-```
+   | Variable | Value |
+   | --- | --- |
+   | `DATABASE_URL` | The App's runtime connection string. A direct URL works for a simple local setup. A pooled URL can be used for the running App. |
+   | `THREED_BOOTSTRAP_DATABASE_URL` | The direct connection string for the one-time schema install. If `DATABASE_URL` is already a direct URL for this database, copy the same value here. |
 
-Bootstrap generates and applies the current Drizzle schema in one transaction, including the Album association cleanup triggers. It uses the explicit bootstrap URL and refuses a populated `public` schema. This is the setup path for a new database. The SQL under `docs/developers/sql/` documents targeted upgrades to existing databases.
+   A typical local `.env.local` uses the same value twice.
 
-Set the App's `DATABASE_URL` to your development database in `.env.local`. After creating your first User, follow [First Super Admin bootstrap](SUPER_ADMIN_BOOTSTRAP.md) for the audited promotion. Starter data is optional. See the [Learn starter guides](THREED_LEARN.md#guide-setup), Multimedia and Traffic imports below for their separate commands.
+   ```dotenv
+   DATABASE_URL=<direct-development-database-url>
+   THREED_BOOTSTRAP_DATABASE_URL=<direct-development-database-url>
+   ```
+
+3. Install the schema from the repository root with **`npm run db:bootstrap`**. When you keep the target in `.env.local`, use Node to load that file and run the script entry point directly.
+
+   ```sh
+   node --env-file=.env.local --import tsx src/libraries/scripts/bootstrap-fresh-database.mts
+   ```
+
+   When the target is already set in the shell or CI process, run the npm command directly.
+
+   ```sh
+   npm run db:bootstrap
+   ```
+
+   Plain `npm run db:bootstrap` reads `THREED_BOOTSTRAP_DATABASE_URL` from the process environment. It needs the explicit bootstrap target because an existing `DATABASE_URL` could point to a shared or production database. With `--env-file`, Node gives a previously exported variable precedence, so confirm that any exported bootstrap target points to your new database.
+4. Wait for `Created the ThreeD schema and Album association cleanup. ThreeD App DB installed successfully.` You can then remove the one-time `THREED_BOOTSTRAP_DATABASE_URL` setting and run the App with `DATABASE_URL`.
+
+The bootstrap generates the schema from the checkout's Drizzle definitions, installs it and the Album association cleanup triggers in one transaction, and refuses a database with existing objects in `public`. Users and starter content are created separately. Use [Database Schema Commands](#database-schema-commands) for work on an existing database.
 
 `npm run validate -- drizzle-workflow` exercises the same bootstrap in in-memory PostgreSQL without development credentials.
 
 ## Database schema commands
 
-Use the native Drizzle Kit commands defined in `package.json`, running from the repository root:
+For a fresh installation, use [Fresh Developer Database](#fresh-developer-database). The `db:migrate` script prints development guidance. For schema work on an existing database, run the native Drizzle Kit commands from the repository root.
 
 ```bash
 npm run db:generate

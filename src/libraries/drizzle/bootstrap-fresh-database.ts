@@ -32,7 +32,7 @@ export async function bootstrapFreshDatabase(execute: ExecuteBootstrapStatement)
     ) AS occupied
   `);
   if (state?.occupied !== false) {
-    throw new FreshDatabaseBootstrapError('Database bootstrap requires an empty public schema.');
+    throw new FreshDatabaseBootstrapError('ThreeD App Database bootstrap requires an empty public schema.');
   }
 
   const statements = await generateMigration(generateDrizzleJson({}), generateDrizzleJson(schema));

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { APP_DEMO_HREF, FIRST_PROJECT_WALKTHROUGH_HREF } from '@/libraries/config/app-links';
 import { redirect } from 'next/navigation';
 import { auth } from '@/libraries/auth';
-import { changePlanURL, checkoutContext, checkoutURL, currentOffers, currentSubscription, logPlansFailure, ownCustomer } from '@/libraries/services/billing/checkout';
+import { changePlanURL, checkoutContext, checkoutURL, currentOffers, currentSubscription, hasPaidCheckoutReceipt, logPlansFailure, ownCustomer } from '@/libraries/services/billing/checkout';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Plans + Pricing | ThreeD Garden' };
@@ -111,11 +111,23 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
       }
     }
     let receipt;
-    if (customer && query.session_id && /^cs_[A-Za-z0-9_]{1,240}$/.test(query.session_id)) {
+    let savedReceipt = false;
+    if (customer && user?.id && query.session_id && /^cs_[A-Za-z0-9_]{1,240}$/.test(query.session_id)) {
       try {
         const session = await ctx.stripe.checkout.sessions.retrieve(query.session_id);
-        if (session.customer === customer && session.client_reference_id === user?.id && session.status === 'complete')
+        if (session.customer === customer && session.client_reference_id === user.id && session.status === 'complete') {
           receipt = 'Checkout complete. Payment status: ' + session.payment_status.replaceAll('_', ' ') + '.';
+          if (session.payment_status === 'paid' && typeof session.subscription === 'string') {
+            savedReceipt = await hasPaidCheckoutReceipt(ctx, user.id, {
+              sessionId: session.id,
+              customerId: customer,
+              subscriptionId: session.subscription,
+            }).catch(error => {
+              logPlansFailure('billing-checkout-receipt', error);
+              return false;
+            });
+          }
+        }
       } catch (error) {
         logPlansFailure('stripe-checkout-receipt', error);
         receipt = 'Checkout status is temporarily unavailable.';
@@ -136,7 +148,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
         </nav>
       )}
       {notice}
-      {receipt && <p role="status">{receipt}</p>}
+      {receipt && <p role="status">{receipt}{savedReceipt && ' Payment receipt saved.'}</p>}
       {subscriptionUnavailable && <p role="alert">{messages.unavailable}</p>}
       {!ctx.scope.liveMode && <p className="text-center text-sm text-amber-600">Test mode · No real charges</p>}
       {!offers.length && <p>There are no plans available for signup.</p>}

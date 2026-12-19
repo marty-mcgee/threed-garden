@@ -403,10 +403,19 @@ async function verify(pg) {
   assert.equal((await notify('c', 'checkout.session.completed', 'paid', 1, 'wrong')).status, 400);
   await notify('a', 'checkout.session.completed', 'paid', 1);
   assert.equal((await pg.query('select * from billing_checkout_receipts')).rows.length, 0);
+  const receipt = { sessionId: 'cs_fixture', customerId: 'cus_transport', subscriptionId: 'sub_fixture' };
   await notify('c', 'checkout.session.completed', 'unpaid', 1);
+  assert.equal(await flow.hasPaidCheckoutReceipt(catalogContext, 'c', receipt), false);
   await notify('c', 'checkout.session.async_payment_succeeded', 'paid', 2);
   await notify('c', 'checkout.session.completed', 'unpaid', 1);
   assert.deepEqual((await pg.query('select payment_status from billing_checkout_receipts')).rows, [{ payment_status: 'paid' }]);
+  assert.equal(await flow.hasPaidCheckoutReceipt(catalogContext, 'c', receipt), true);
+  assert.equal(await flow.hasPaidCheckoutReceipt(catalogContext, 'a', receipt), false);
+  const liveContext = { ...catalogContext, scope: { ...catalogContext.scope, liveMode: true } };
+  assert.equal(await flow.hasPaidCheckoutReceipt(liveContext, 'c', receipt), false);
+  for (const key of Object.keys(receipt)) {
+    assert.equal(await flow.hasPaidCheckoutReceipt(catalogContext, 'c', { ...receipt, [key]: 'other' }), false);
+  }
   console.log('Passed Billing Admin CRUD and Stripe Customer creation, owner checks, concurrent retries, scope isolation and recovery (mock Stripe, isolated PostgreSQL).');
 }
 

@@ -2,7 +2,7 @@ import 'server-only';
 import Stripe from 'stripe';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/libraries/db/client';
-import { billing, billingPlans, billingStripeCustomers } from '@/libraries/schema/billing';
+import { billing, billingCheckoutReceipts, billingPlans, billingStripeCustomers } from '@/libraries/schema/billing';
 import { stripeCustomerConfig } from './stripe-config';
 import { readStripeLiveMode } from './stripe-mode';
 import { isSubscriberPrice } from './offer-eligibility';
@@ -82,6 +82,26 @@ export async function ownCustomer({ scope }: Context, userId: string) {
     .where(and(eq(billing.userId, userId),
       eq(billingStripeCustomers.liveMode, scope.liveMode)));
   return row?.customer ?? null;
+}
+
+export async function hasPaidCheckoutReceipt(
+  { scope }: Context,
+  userId: string,
+  { sessionId, customerId, subscriptionId }: { sessionId: string; customerId: string; subscriptionId: string },
+) {
+  const [receipt] = await db.select({ sessionId: billingCheckoutReceipts.sessionId })
+    .from(billingCheckoutReceipts)
+    .innerJoin(billingStripeCustomers, eq(billingStripeCustomers.requestId, billingCheckoutReceipts.customerLink))
+    .innerJoin(billing, eq(billing.id, billingStripeCustomers.billingId))
+    .where(and(
+      eq(billing.userId, userId),
+      eq(billingStripeCustomers.liveMode, scope.liveMode),
+      eq(billingStripeCustomers.customerId, customerId),
+      eq(billingCheckoutReceipts.sessionId, sessionId),
+      eq(billingCheckoutReceipts.subscriptionId, subscriptionId),
+      eq(billingCheckoutReceipts.paymentStatus, 'paid'),
+    ));
+  return Boolean(receipt);
 }
 
 export async function currentSubscription(stripe: Stripe, customer: string) {

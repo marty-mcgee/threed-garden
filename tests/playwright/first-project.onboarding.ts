@@ -65,6 +65,7 @@ for (const width of [390, 1440]) {
 
     await page.getByRole('link', { name: 'Create Your First Project', exact: true }).click();
     await expect(page).toHaveURL(localDemoUrl('/auth/sign-up?from=first-project'));
+    await expect(page.getByRole('heading', { level: 1, name: /^(Create New User|Sign Up Temporarily Unavailable)$/ })).toBeVisible();
     await page.getByRole('link', { name: 'Sign In', exact: true }).click();
     await expect(page).toHaveURL(localDemoUrl('/auth/sign-in?from=first-project'));
     await expect(page.getByRole('link', { name: 'Create an Account' })).toHaveAttribute('href', '/auth/sign-up?from=first-project');

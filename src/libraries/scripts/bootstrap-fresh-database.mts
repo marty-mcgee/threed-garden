@@ -21,7 +21,7 @@ async function main(): Promise<void> {
   try {
     await client.connect();
     await drizzle(client).transaction(tx => bootstrapFreshDatabase(statement => tx.execute(statement)));
-    console.log('Created the ThreeD schema and Album association cleanup.');
+    console.log('Created the ThreeD schema and Album association cleanup. ThreeD App DB installed successfully.');
   } finally {
     await client.end();
   }

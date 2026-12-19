@@ -51,15 +51,33 @@ const find = (node, predicate) => {
 const text = node => Array.isArray(node) ? node.map(text).join('') : node && typeof node === 'object' ? text(node.props?.children) : typeof node === 'string' ? node : '';
 
 
+const { AuthPageLayout } = load('src/components/auth/AuthPageLayout.tsx', {
+  'react/jsx-runtime': { jsx: element, jsxs: element },
+  'lucide-react': {},
+  'next/link': { default: 'link' },
+  '@/components/ui/button': { Button: 'nav-button' },
+});
+
+function assertSignupNavigation(tree) {
+  assert.equal(tree.type, AuthPageLayout);
+  const nav = find(AuthPageLayout(tree.props), node => node.type === 'nav');
+  assert.equal(nav.props['aria-label'], 'Sign-up navigation');
+  assert.equal(find(nav, node => node.type === 'link' && text(node) === 'ThreeD Garden').props.href, '/');
+  assert.equal(find(nav, node => node.type === 'link' && text(node) === 'Back to Home').props.href, '/');
+  assert.equal(find(nav, node => node.type === 'link' && text(node) === 'Plans + Pricing').props.href, '/plans');
+}
+
 (async()=>{
  const h=harness();let posts=[],signins=[],navigated=false, rejectChallenge=true;
  const form=load('src/components/auth/SignUpForm.tsx',{
  react:h.react,'react/jsx-runtime':{jsx:element,jsxs:element},'next/navigation':{useRouter:()=>({replace(){navigated=true},refresh(){}})},'next-auth/react':{signIn:async(provider,input)=>{signins.push(input);return {error:'failed',ok:false}}},
  '@/components/auth/AuthBrand':{AuthBrand:'auth-brand'},
+ '@/components/auth/AuthPageLayout':{AuthPageLayout},
  '@/components/auth/SignupTurnstile':{SignUpTurnstile:'challenge'},
  '@/components/ui/card':{Card:'card',CardContent:'content',CardHeader:'header',CardTitle:'title'},'@/components/ui/button':{Button:'button'},'@/components/ui/input':{Input:'input'},'@/components/ui/label':{Label:'label'},'next/link':{default:'link'}
  },{fetch:async(url,init)=>{posts.push({url,init});return {ok:!rejectChallenge,status:rejectChallenge?403:JSON.parse(init.body).step==='request'?202:201,json:async()=>rejectChallenge?{error:'Try the security check again.'}:{created:true}}}});
  const render=()=>h.render(()=>form.default({siteKey:'public-site-key'}));let tree=render();
+ assertSignupNavigation(tree);
  assert(find(tree,n=>n.type==='auth-brand'));
  for(const [id,value] of Object.entries({name:'New',email:'NEW@example.test',password:'password123',confirmPassword:'password123'})){find(tree,n=>n.type==='input'&&n.props.id===id).props.onChange({target:{value}});tree=render();}
  await find(tree,n=>n.type==='form').props.onSubmit({preventDefault(){}});
@@ -82,6 +100,7 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  await find(tree,n=>n.type==='form').props.onSubmit({preventDefault(){}});assert.equal(posts.length,2);
  assert(find(tree, node => node.type === 'link' && node.props.href === '/auth/sign-in?from=dashboard'));
  registrationPolicy.registrationEnabled=false;tree=render();
+ assertSignupNavigation(tree);
  assert(!find(tree,n=>n.type==='form'));assert(!find(tree,n=>n.type==='input'));assert(text(tree).includes(registrationPolicy.registrationPausedMessage));assert(find(tree,n=>n.type==='link'&&n.props.href==='/auth/sign-in'));assert.equal(posts.length,2);
 
  registrationPolicy.registrationEnabled = true;
@@ -93,6 +112,7 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
    'next/navigation': { useRouter: () => ({ replace: path => destinations.push(path), refresh() {} }) },
    'next-auth/react': { signIn: async (_, input) => { signins.push(input); return { ok: true }; } },
    '@/components/auth/AuthBrand': { AuthBrand: 'auth-brand' },
+   '@/components/auth/AuthPageLayout': { AuthPageLayout },
    '@/components/auth/SignupTurnstile': { SignUpTurnstile: 'challenge' },
    '@/components/ui/card': { Card: 'card', CardContent: 'content', CardHeader: 'header', CardTitle: 'title' },
    '@/components/ui/button': { Button: 'button' },
@@ -110,6 +130,7 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
    firstProject: true,
  }));
  let verificationTree = renderVerification();
+ assertSignupNavigation(verificationTree);
  const getField = id => find(verificationTree, node => node.type === 'input' && node.props.id === id);
  const fill = (id, value) => {
    getField(id).props.onChange({ target: { value } });

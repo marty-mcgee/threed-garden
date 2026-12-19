@@ -35,6 +35,7 @@ async function show({ billing = {}, query = {}, signedIn = false, stripe = {}, p
       ownCustomer: async () => 'cus_example',
       currentOffers: async () => priceOffers,
       currentSubscription: async () => null,
+      hasPaidCheckoutReceipt: async () => false,
       logPlansFailure: stage => stages.push(stage),
       ...billing,
     },
@@ -70,22 +71,44 @@ async function main() {
   assert.doesNotMatch(subscriptionUnavailable.html, /name="price"/);
   assert.deepEqual(subscriptionUnavailable.stages, ['stripe-subscription']);
 
-  const completedSession = { customer: 'cus_example', client_reference_id: 'test-user', status: 'complete', payment_status: 'paid' };
-  const showReceipt = session => show({
+  const completedSession = { id: 'cs_fixture', customer: 'cus_example', client_reference_id: 'test-user',
+    status: 'complete', payment_status: 'paid', subscription: 'sub_fixture' };
+  const showReceipt = (session, billing = {}) => show({
     query: { session_id: 'cs_fixture' },
     signedIn: true,
-    billing: { currentSubscription: async () => ({ priceIds: ['price_month'] }) },
+    billing: { currentSubscription: async () => ({ priceIds: ['price_month'] }), ...billing },
     stripe: { checkout: { sessions: { retrieve: async () => session } } },
   });
   const purchased = await showReceipt(completedSession);
   assert.match(purchased.html, /Checkout complete. Payment status: paid./);
   assert.match(purchased.html, /disabled=""[^>]*>Current Plan/);
+  assert.doesNotMatch(purchased.html, /Payment receipt saved/);
   assert.deepEqual(purchased.stages, []);
 
+  let checks = 0;
+  const saved = await showReceipt(completedSession, { hasPaidCheckoutReceipt: async (context, userId, reference) => {
+    checks += 1;
+    assert.equal(context.scope.liveMode, true);
+    assert.equal(userId, 'test-user');
+    assert.deepEqual({ ...reference }, { sessionId: 'cs_fixture', customerId: 'cus_example', subscriptionId: 'sub_fixture' });
+    return true;
+  } });
+  assert.equal(checks, 1);
+  assert.match(saved.html, /Payment status: paid. Payment receipt saved./);
+
+  const missingReceipt = await showReceipt(completedSession, { hasPaidCheckoutReceipt: fail });
+  assert.match(missingReceipt.html, /Payment status: paid./);
+  assert.doesNotMatch(missingReceipt.html, /Payment receipt saved/);
+  assert.deepEqual(missingReceipt.stages, ['billing-checkout-receipt']);
+
   for (const overrides of [{ customer: 'cus_other' }, { client_reference_id: 'other-user' }, { status: 'open' }]) {
-    const unconfirmed = await showReceipt({ ...completedSession, ...overrides });
-    assert.doesNotMatch(unconfirmed.html, /Checkout complete|Payment status:/);
+    const unconfirmed = await showReceipt({ ...completedSession, ...overrides }, {
+      hasPaidCheckoutReceipt: async () => { checks += 1; return true; },
+    });
+    assert.doesNotMatch(unconfirmed.html, /Checkout complete|Payment status:|Payment receipt saved/);
   }
+
+  assert.equal(checks, 1);
 
   const receiptUnavailable = await show({
     query: { session_id: 'cs_fixture' },

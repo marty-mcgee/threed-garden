@@ -63,11 +63,14 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  const form=load('src/app/auth/sign-in/page.tsx',{
  react:h.react,'react/jsx-runtime':{jsx:element,jsxs:element},'lucide-react':{},'next/navigation':{useRouter:()=>({push:path=>navigation.push(path),refresh(){}})},'next-auth/react':{signIn:(provider,input)=>{calls.push({provider,input});return new Promise(resolve=>pending.push(resolve));}},
  '@/components/auth/AuthBrand':{AuthBrand:'auth-brand'},
+ '@/components/auth/AuthPageLayout':{AuthPageLayout:'auth-page-layout'},
  '@/libraries/services/project/sharing-contract':sharing,
  '@/libraries/config/app-links':load('src/libraries/config/app-links.ts', {}),
  '@/components/ui/card':{Card:'card',CardContent:'content',CardHeader:'header'},'@/components/ui/button':{Button:'button'},'@/components/ui/input':{Input:'input'},'@/components/ui/label':{Label:'label'},'next/link':{default:'link'}
  }, {window:{location:{search}}, URLSearchParams});
  const render=()=>h.render(()=>form.default());let tree=render();
+ assert.equal(tree.type, 'auth-page-layout');
+ assert.equal(tree.props.navigationLabel, 'Sign-in navigation');
  assert(find(tree,n=>n.type==='auth-brand'));
  for(const [id,value] of Object.entries({email:'me@example.test',password:'secret123'})){find(tree,n=>n.type==='input'&&n.props.id===id).props.onChange({target:{value}});tree=render();}
  find(tree,n=>n.props?.['aria-label']==='Show password').props.onClick();tree=render();assert.equal(find(tree,n=>n.props?.id==='password').props.type,'text');

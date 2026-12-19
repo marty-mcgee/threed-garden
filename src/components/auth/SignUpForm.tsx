@@ -4,7 +4,8 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { signIn } from 'next-auth/react';
 import { AuthBrand } from '@/components/auth/AuthBrand';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { AuthPageLayout } from '@/components/auth/AuthPageLayout';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -117,153 +118,156 @@ export default function SignUpForm({
 
   if (!registrationEnabled || unavailableMessage) {
     return (
-      <div className="flex min-h-svh items-center justify-center bg-gradient-to-br from-emerald-500/10 via-background to-blue-500/10 p-4 text-foreground">
-        <Card className="w-full max-w-md rounded-2xl border-border/60 border-t-emerald-500/50 bg-card/95 py-7 shadow-xl shadow-black/5 sm:py-8">
-          <CardHeader className="items-center gap-3">
-            <AuthBrand />
-            <CardTitle className="text-2xl text-center">Sign Up Temporarily Unavailable</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p role="status" className="text-center text-sm text-muted-foreground">{unavailableMessage ?? registrationPausedMessage}</p>
-            <Button asChild className="w-full"><Link href={firstProject ? FIRST_PROJECT_SIGN_IN_HREF : '/auth/sign-in'}>Sign In</Link></Button>
-            <div className="text-center text-sm"><Link href="/" className="text-primary hover:underline">Return Home</Link></div>
-          </CardContent>
-        </Card>
-      </div>
+      <AuthPageLayout navigationLabel="Sign-up navigation">
+        <div className="flex flex-1 items-center justify-center py-10 md:py-16">
+          <Card className="w-full max-w-md rounded-2xl border-border/60 border-t-emerald-500/50 bg-card/95 py-7 shadow-xl shadow-black/5 sm:py-8">
+            <CardHeader className="items-center gap-3">
+              <AuthBrand />
+              <h1 className="text-center text-2xl font-semibold leading-none">Sign Up Temporarily Unavailable</h1>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p role="status" className="text-center text-sm text-muted-foreground">{unavailableMessage ?? registrationPausedMessage}</p>
+              <Button asChild className="w-full"><Link href={firstProject ? FIRST_PROJECT_SIGN_IN_HREF : '/auth/sign-in'}>Sign In</Link></Button>
+            </CardContent>
+          </Card>
+        </div>
+      </AuthPageLayout>
     );
   }
 
   return (
-    <div className="flex min-h-svh items-center justify-center bg-gradient-to-br from-emerald-500/10 via-background to-blue-500/10 p-4 text-foreground">
-      <Card className="w-full max-w-md rounded-2xl border-border/60 border-t-emerald-500/50 bg-card/95 py-7 shadow-xl shadow-black/5 sm:py-8">
-        <CardHeader className="items-center gap-3">
-          <AuthBrand />
-          <CardTitle className="text-2xl text-center">Create New User</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {error && (
-            <div role="alert" className="mb-4 rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-3 text-sm text-destructive">
-              {error}
-            </div>
-          )}
-          <form onSubmit={handleSubmit} className="space-y-4" aria-busy={loading}>
-            {codeRequested && (
-              <p role="status" className="text-sm text-muted-foreground">
-                If this address is eligible for a new account, you’ll receive a verification code. If no code arrives, check your spam folder or try another email address.
-              </p>
+    <AuthPageLayout navigationLabel="Sign-up navigation">
+      <div className="flex flex-1 items-center justify-center py-10 md:py-16">
+        <Card className="w-full max-w-md rounded-2xl border-border/60 border-t-emerald-500/50 bg-card/95 py-7 shadow-xl shadow-black/5 sm:py-8">
+          <CardHeader className="items-center gap-3">
+            <AuthBrand />
+            <h1 className="text-center text-2xl font-semibold leading-none">Create New User</h1>
+          </CardHeader>
+          <CardContent>
+            {error && (
+              <div role="alert" className="mb-4 rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-3 text-sm text-destructive">
+                {error}
+              </div>
             )}
-            {!requestingCode && <div className="space-y-2">
-              <Label htmlFor="name">Name</Label>
-              <Input
-                id="name"
-                className="h-12 rounded-lg bg-background"
-                maxLength={100}
-                autoComplete="name"
-                placeholder="Your Name"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                required
-                disabled={loading || created}
-              />
-            </div>}
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                className="h-12 rounded-lg bg-background"
-                maxLength={254}
-                autoComplete="email"
-                type="email"
-                placeholder="you@example.com"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                required
-                readOnly={codeRequested}
-                disabled={loading || created}
-              />
-            </div>
-            {codeRequested && (
-              <div className="space-y-2">
-                <Label htmlFor="verification-code">Verification Code</Label>
+            <form onSubmit={handleSubmit} className="space-y-4" aria-busy={loading}>
+              {codeRequested && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  If this address is eligible for a new account, you’ll receive a verification code. If no code arrives, check your spam folder or try another email address.
+                </p>
+              )}
+              {!requestingCode && <div className="space-y-2">
+                <Label htmlFor="name">Name</Label>
                 <Input
-                  id="verification-code"
+                  id="name"
                   className="h-12 rounded-lg bg-background"
-                  value={verificationCode}
-                  onChange={event => setVerificationCode(event.target.value)}
-                  autoComplete="one-time-code"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  maxLength={12}
+                  maxLength={100}
+                  autoComplete="name"
+                  placeholder="Your Name"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   required
                   disabled={loading || created}
                 />
+              </div>}
+              <div className="space-y-2">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  className="h-12 rounded-lg bg-background"
+                  maxLength={254}
+                  autoComplete="email"
+                  type="email"
+                  placeholder="you@example.com"
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  required
+                  readOnly={codeRequested}
+                  disabled={loading || created}
+                />
               </div>
-            )}
-            {!requestingCode && (
-              <>
+              {codeRequested && (
                 <div className="space-y-2">
-                  <Label htmlFor="password">Password</Label>
+                  <Label htmlFor="verification-code">Verification Code</Label>
                   <Input
-                    id="password"
+                    id="verification-code"
                     className="h-12 rounded-lg bg-background"
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder="••••••••"
-                    value={formData.password}
-                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    value={verificationCode}
+                    onChange={event => setVerificationCode(event.target.value)}
+                    autoComplete="one-time-code"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    maxLength={12}
                     required
-                    minLength={8}
-                    disabled={loading}
+                    disabled={loading || created}
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="confirmPassword">Confirm Password</Label>
-                  <Input
-                    id="confirmPassword"
-                    className="h-12 rounded-lg bg-background"
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder="••••••••"
-                    value={formData.confirmPassword}
-                    onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-                    required
-                    disabled={loading}
-                  />
-                </div>
-              </>
-            )}
-            {siteKey && needsChallenge && !created && <SignUpTurnstile key={challengeAttempt} siteKey={siteKey} onToken={setChallengeToken} />}
-            <Button type="submit" className="h-12 w-full rounded-lg bg-emerald-700 font-medium text-white hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700" disabled={loading || created || needsChallenge && !challengeToken}>
-              {requestingCode
-                ? loading ? 'Sending Code…' : 'Send Verification Code'
-                : loading ? 'Creating Account…' : 'Create New User'}
-            </Button>
-            {codeRequested && !created && (
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full"
-                disabled={loading}
-                onClick={() => {
-                  setCodeRequested(false);
-                  setVerificationCode('');
-                  setChallengeToken(undefined);
-                  setError(null);
-                  setFormData(previous => ({ ...previous, password: '', confirmPassword: '' }));
-                }}
-              >
-                Use a Different Email or Request a New Code
+              )}
+              {!requestingCode && (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="password">Password</Label>
+                    <Input
+                      id="password"
+                      className="h-12 rounded-lg bg-background"
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder="••••••••"
+                      value={formData.password}
+                      onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                      required
+                      minLength={8}
+                      disabled={loading}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="confirmPassword">Confirm Password</Label>
+                    <Input
+                      id="confirmPassword"
+                      className="h-12 rounded-lg bg-background"
+                      type="password"
+                      autoComplete="new-password"
+                      placeholder="••••••••"
+                      value={formData.confirmPassword}
+                      onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
+                      required
+                      disabled={loading}
+                    />
+                  </div>
+                </>
+              )}
+              {siteKey && needsChallenge && !created && <SignUpTurnstile key={challengeAttempt} siteKey={siteKey} onToken={setChallengeToken} />}
+              <Button type="submit" className="h-12 w-full rounded-lg bg-emerald-700 font-medium text-white hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-700" disabled={loading || created || needsChallenge && !challengeToken}>
+                {requestingCode
+                  ? loading ? 'Sending Code…' : 'Send Verification Code'
+                  : loading ? 'Creating Account…' : 'Create New User'}
               </Button>
-            )}
-          </form>
-          <div className="mt-4 text-center text-sm text-muted-foreground">
-            {!created && <>Already have an account?{' '}</>}
-            <Link href={firstProject ? FIRST_PROJECT_SIGN_IN_HREF : '/auth/sign-in?from=dashboard'} className="text-primary hover:underline">
-              Sign In
-            </Link>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+              {codeRequested && !created && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  disabled={loading}
+                  onClick={() => {
+                    setCodeRequested(false);
+                    setVerificationCode('');
+                    setChallengeToken(undefined);
+                    setError(null);
+                    setFormData(previous => ({ ...previous, password: '', confirmPassword: '' }));
+                  }}
+                >
+                  Use a Different Email or Request a New Code
+                </Button>
+              )}
+            </form>
+            <div className="mt-4 text-center text-sm text-muted-foreground">
+              {!created && <>Already have an account?{' '}</>}
+              <Link href={firstProject ? FIRST_PROJECT_SIGN_IN_HREF : '/auth/sign-in?from=dashboard'} className="text-primary hover:underline">
+                Sign In
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </AuthPageLayout>
   );
 }

@@ -8,7 +8,7 @@ Design a space in 2D, explore it in 3D and put its Characters in motion. In [Thr
 ![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)
 ![Three.js](https://img.shields.io/badge/Three.js-111827?logo=threedotjs&logoColor=white)
 
-**[🎮 Explore the demo](https://threedgarden.com/dashboard/scene?projectId=20&view=design)** · **[📚 Learn ThreeD](https://threedgarden.com/learn)** · **[🚀 Create your first Project](https://threedgarden.com/learn/first-project)** · **[💻 Run locally](#run-locally)**
+**[🎮 Explore the demo](https://threedgarden.com/dashboard/scene?projectId=20&view=design)** · **[📚 Learn ThreeD](https://threedgarden.com/learn)** · **[🚀 Create your first Project](https://threedgarden.com/learn/first-project)** · **[💻 Install ThreeD Locally](#run-locally)**
 
 [Latest features](#latest-features) · [Scenarios](#simulations) · [Animation mappings](#characters) · [Why build with ThreeD App?](#why-build-with-threed-app) · [Structural basics](#structural-basics) · [Modules](#modules)
 
@@ -508,17 +508,34 @@ ThreeD is actively developed. Use the [current context](CONTEXT.md) for acceptan
 | 🤖 Device status | MQTT and FarmBot integration |
 
 <a id="run-locally"></a>
-## 💻 Run locally
+## 💻 Installation Process
 
-Use **Node.js 24** and **npm 11.6.2**, matching [.nvmrc](.nvmrc) and [package.json](package.json). Create an untracked `.env.local` with your development database and authentication settings, including `DATABASE_URL` and `NEXTAUTH_SECRET`. [Local development](docs/developers/LOCAL_DEVELOPMENT.md)
+First-time ThreeD Garden setup uses **Node.js 24**, **npm 11.6.2**, and a development PostgreSQL database.
 
-For a new database, install the dependencies and run the [fresh Drizzle bootstrap](docs/developers/LOCAL_DEVELOPMENT.md#fresh-developer-database) before starting the App.
+1. From the repository root, install dependencies with `npm ci`. Use `npm install --global npm@11.6.2` if you need the repository's npm version.
+2. Choose a development PostgreSQL database. For a fresh installation, create an empty database in your development environment. In an untracked `.env.local`, set `DATABASE_URL`, `NEXTAUTH_URL`, and `NEXTAUTH_SECRET` for this installation. [Environment settings](docs/developers/LOCAL_DEVELOPMENT.md#setup)
+3. For an empty database, run **`npm run db:bootstrap`** once before starting the App. `THREED_BOOTSTRAP_DATABASE_URL` usually has the same value as `DATABASE_URL`. If the App uses Neon's pooled URL, give bootstrap the direct URL for the same database. [Fresh database setup](docs/developers/LOCAL_DEVELOPMENT.md#fresh-developer-database)
 
-```bash
-npm install --global npm@11.6.2
-npm ci
-npm run dev
-```
+   For a typical local setup, put both values in `.env.local`. Replace the placeholders with the same direct URL from your new development database.
+
+   ```dotenv
+   DATABASE_URL=<direct-development-database-url>
+   THREED_BOOTSTRAP_DATABASE_URL=<direct-development-database-url>
+   ```
+
+   Run the bootstrap entry point with Node loading the file.
+
+   ```sh
+   node --env-file=.env.local --import tsx src/libraries/scripts/bootstrap-fresh-database.mts
+   ```
+
+   If `THREED_BOOTSTRAP_DATABASE_URL` is already exported in your shell, run the npm script directly.
+
+   ```sh
+   npm run db:bootstrap
+   ```
+
+4. Run `npm run dev`. If your development database already has the ThreeD schema, skip step 3. You can remove `THREED_BOOTSTRAP_DATABASE_URL` once the schema is installed. The running App uses `DATABASE_URL`.
 
 Open [localhost:4444](http://localhost:4444). The main Scene route is `/dashboard/scene`. `npm start` is also a development-server command; use `npm run next:start` to serve an existing production build. Coding agents must leave Developer servers and their active installation untouched; see [AGENTS.md](AGENTS.md).
 
