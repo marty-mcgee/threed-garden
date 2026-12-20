@@ -1,40 +1,25 @@
 # First Super Admin bootstrap
 
-The Users Module requires the current PostgreSQL account to have the `super_admin` role, `is_active = true`, `is_deleted = false`, and a saved `email_verified` timestamp. The App checks these values when it refreshes a session and again for protected database operations.
+The Users Module requires the signed-in ThreeD account to have the `super_admin` role, `is_active = true`, `is_deleted = false`, and a saved `email_verified` timestamp. The App checks these values when it refreshes the session and before protected database operations.
 
-Developer confirmed the audit SQL and first-Super-Admin bootstrap succeeded on October 27, 2026. Do not rerun bootstrap on that initialized database. The instructions below apply to another installation or database. Browser permission checks remain separate.
+## Set Up the First Super Admin
 
-## Manual activation order
+1. Install the schema in the intended database and enable verified signup. [Fresh Developer Database](LOCAL_DEVELOPMENT.md#fresh-developer-database) and [Email Ownership Verification](LOCAL_DEVELOPMENT.md#email-ownership-verification)
+2. Add `THREED_INSTALL_ADMIN_EMAIL=owner@example.com` to the installation's server environment. Use the email address of the person who should own the first Super Admin account. Start the App with these settings.
+3. Open `/app/install` on that installation. Choose **Create New User** and complete the emailed code, or choose **Sign In** if the designated account is already verified. Both paths return to setup.
+4. Select **Finish Setup**. The App assigns the role and opens **Admin > Users**.
 
-1. For a new database, run the [fresh Drizzle bootstrap](LOCAL_DEVELOPMENT.md#fresh-developer-database). It creates the Users and role audit tables. On an older installation, check the [audit upgrade](sql/user-role-audit-super-admin.sql) and [User soft-delete upgrade](sql/user-soft-delete.sql) against the existing schema before promoting anyone.
-2. Start the App against the intended database with signup email verification enabled. Create your User through the sign-up form and complete the emailed code.
-3. Identify the verified account by its immutable User ID. A read-only query can confirm the intended row and its eligibility.
-4. From the repository root, run the eligibility check below. It connects to the configured database but makes no writes.
-5. After confirming the database target and schema prerequisites, run with --apply. This is a live database write performed by the installing developer.
-6. Reload App Settings and Admin > Users. Confirm Super Admin controls work and ordinary Admin accounts cannot access User records.
-
-Read-only eligibility check:
-
-    SELECT id, email, role, is_active, is_deleted, email_verified
-    FROM public."user" WHERE email = 'YOUR_ACCOUNT_EMAIL';
-
-    node src/libraries/scripts/bootstrap-super-admin.cjs --user-id "YOUR_EXISTING_USER_ID"
-
-Explicit promotion:
-
-    node src/libraries/scripts/bootstrap-super-admin.cjs --user-id "YOUR_EXISTING_USER_ID" --apply
-
-The command reads DATABASE_URL from the existing environment or local Next.js development environment files. It does not print credentials or load an arbitrary environment supplied by a web request. Verify the intended database in your developer environment before running it. --help loads no database or environment files.
+Once setup succeeds, remove `THREED_INSTALL_ADMIN_EMAIL` from the server environment. The installer also closes automatically when it finds an existing Super Admin or a recorded Super Admin promotion.
 
 ## Safeguards and audit meaning
 
-The command permits only an existing active, non-deleted account with a verified email and the User or Admin role. Any existing Super Admin closes bootstrap. A shared transaction lock serializes bootstrap with App role writes. Promotion and audit insert commit together.
-
-For this developer-operated bootstrap, actor_user_id and target_user_id both identify the promoted account: the installing developer attests to that identity. This is not a claim of a browser-authenticated action. Later App role changes record the authenticated Super Admin as actor. Database operators retain database-level authority outside App guards.
+The installer checks the signed-in account against the server-configured email and the current database record. It requires an active, non-deleted account with a verified email. A shared transaction lock serializes the promotion with existing role writes. The role change and audit entry commit together. The audit identifies the signed-in account as both actor and target.
 
 Once initialized, an eligible Super Admin can promote another active User with a verified email in **Admin → Users**. Role changes, email changes and soft deletion cannot remove the last eligible Super Admin.
 
 Before deploying to an existing installation, confirm an active Super Admin shows **Email Verification** as **Yes**. If none does, use the currently deployed Admin editor to promote an account that completed signup email verification. The signup form verifies new accounts. Existing accounts retain their saved verification state.
+
+The existing operator CLI remains available for maintenance. It uses the local installation's `DATABASE_URL`. Run `npm run db:bootstrap-super-admin -- --help` for usage.
 
 ## Ordinary Admin follow-up
 

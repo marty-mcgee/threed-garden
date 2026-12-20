@@ -1,6 +1,6 @@
 {
   "name": "threed-garden",
-  "version": "0.44.5",
+  "version": "0.44.6",
   "private": true,
   "packageManager": "npm@11.6.2",
   "scripts": {
@@ -12,6 +12,7 @@
     "start": "next dev -p 4444",
     "next:start": "next start -p 4444",
     "db:bootstrap": "node --import tsx src/libraries/scripts/bootstrap-fresh-database.mts",
+    "db:bootstrap-super-admin": "node src/libraries/scripts/bootstrap-super-admin.cjs",
     "db:generate": "node ./node_modules/drizzle-kit/bin.cjs generate --config=src/libraries/drizzle/drizzle.generate.config.ts",
     "db:migrate": "echo 'Use db:push for development'",
     "db:push": "node ./node_modules/drizzle-kit/bin.cjs push --config=src/libraries/drizzle/drizzle.config.ts --strict",

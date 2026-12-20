@@ -17,6 +17,7 @@ Create an untracked `.env.local` in the app root. Set these runtime values for y
 | `DATABASE_URL` | Connection string for the database the running ThreeD App uses. |
 | `NEXTAUTH_URL` | App origin. Use `http://localhost:4444` for the default local server. |
 | `NEXTAUTH_SECRET` | A secret generated for this installation to protect authentication sessions. |
+| `THREED_INSTALL_ADMIN_EMAIL` | The verified email eligible for first Super Admin setup at `/app/install`. Set only while initializing this installation. |
 
 For Neon connections, replace `sslmode=require` with `sslmode=verify-full` in `DATABASE_URL` and, if used, `THREED_BOOTSTRAP_DATABASE_URL`. Keep any other URL parameters, such as `channel_binding=require`. This makes certificate and hostname verification explicit and clears the node-postgres SSL-mode warning. Restart the local App after changing `.env.local`. [Neon connection guidance](https://neon.com/docs/guides/fly)
 
@@ -26,7 +27,7 @@ For a new database, complete [Fresh Developer Database](#fresh-developer-databas
 npm run dev
 ```
 
-Open [localhost:4444](http://localhost:4444). To create your first local User or enable verified signup, follow [Public Signup Protection](#public-signup-protection). For access to Super Admin features, complete email verification and follow [First Super Admin bootstrap](SUPER_ADMIN_BOOTSTRAP.md). Optional content has its own setup through the [Learn starter guides](THREED_LEARN.md#guide-setup), [Multimedia seed import](#multimedia-seed-import), and [Traffic module import](#traffic-module-import).
+Open [localhost:4444](http://localhost:4444). To create your first local User or enable verified signup, follow [Public Signup Protection](#public-signup-protection). On a fresh installation, open `/app/install` to create or sign in to a verified account and finish [First Super Admin Setup](SUPER_ADMIN_BOOTSTRAP.md#set-up-the-first-super-admin). Optional content has its own setup through the [Learn starter guides](THREED_LEARN.md#guide-setup), [Multimedia seed import](#multimedia-seed-import), and [Traffic module import](#traffic-module-import).
 
 `npm start` is a shortcut for the same development server. `npm run build` creates a production build and exits. Run `npm run next:start` to serve it. Production builds use Turbopack worker threads on supported Node versions to avoid opening loopback TCP ports for compiler workers. Next.js falls back to child processes on Node versions affected by its worker-thread teardown warning.
 

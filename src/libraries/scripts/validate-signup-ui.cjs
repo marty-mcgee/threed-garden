@@ -104,79 +104,83 @@ function assertSignupNavigation(tree) {
  assert(!find(tree,n=>n.type==='form'));assert(!find(tree,n=>n.type==='input'));assert(text(tree).includes(registrationPolicy.registrationPausedMessage));assert(find(tree,n=>n.type==='link'&&n.props.href==='/auth/sign-in'));assert.equal(posts.length,2);
 
  registrationPolicy.registrationEnabled = true;
- const verifyHarness = harness();
- const destinations = [];
- const verificationForm = load('src/components/auth/SignUpForm.tsx', {
-   react: verifyHarness.react,
-   'react/jsx-runtime': { jsx: element, jsxs: element },
-   'next/navigation': { useRouter: () => ({ replace: path => destinations.push(path), refresh() {} }) },
-   'next-auth/react': { signIn: async (_, input) => { signins.push(input); return { ok: true }; } },
-   '@/components/auth/AuthBrand': { AuthBrand: 'auth-brand' },
-   '@/components/auth/AuthPageLayout': { AuthPageLayout },
-   '@/components/auth/SignupTurnstile': { SignUpTurnstile: 'challenge' },
-   '@/components/ui/card': { Card: 'card', CardContent: 'content', CardHeader: 'header', CardTitle: 'title' },
-   '@/components/ui/button': { Button: 'button' },
-   '@/components/ui/input': { Input: 'input' },
-   '@/components/ui/label': { Label: 'label' },
-   'next/link': { default: 'link' },
- }, { fetch: async (url, init) => {
-   const body = JSON.parse(init.body);
-   posts.push({ url, body });
-   return { ok: true, status: body.step === 'request' ? 202 : 201 };
- } });
- const renderVerification = () => verifyHarness.render(() => verificationForm.default({
-   siteKey: 'public-site-key',
-   requireEmailVerification: true,
-   firstProject: true,
- }));
- let verificationTree = renderVerification();
- assertSignupNavigation(verificationTree);
- const getField = id => find(verificationTree, node => node.type === 'input' && node.props.id === id);
- const fill = (id, value) => {
-   getField(id).props.onChange({ target: { value } });
-   verificationTree = renderVerification();
- };
- const submit = async () => {
-   await find(verificationTree, node => node.type === 'form').props.onSubmit({ preventDefault() {} });
-   verificationTree = renderVerification();
- };
- assert(!getField('password'));
- fill('email', 'NEW@example.test');
- find(verificationTree, node => node.type === 'challenge').props.onToken('email-challenge');
- verificationTree = renderVerification();
- await submit();
- const sent = posts.at(-1).body;
- assert.equal(sent.step, 'request');
- assert.equal(sent.email, 'NEW@example.test');
- assert.equal(sent.challengeToken, 'email-challenge');
- assert.equal(Object.keys(sent).length, 3);
- assert.equal(signins.length, 1);
- assert.deepEqual(destinations, []);
- assert(getField('email').props.readOnly);
- assert(!find(verificationTree, node => node.type === 'challenge'));
- assert.match(text(verificationTree), /If this address is eligible for a new account, you’ll receive a verification code/);
- assert.match(text(verificationTree), /try another email address/);
- find(verificationTree, node => node.type === 'button' && node.props.type === 'button').props.onClick();
- verificationTree = renderVerification();
- assert(!getField('email').props.readOnly);
- assert(!getField('password'));
- assert(find(verificationTree, node => node.type === 'button' && node.props.type === 'submit').props.disabled);
- find(verificationTree, node => node.type === 'challenge').props.onToken('retry-challenge');
- verificationTree = renderVerification();
- await submit();
- for (const [id, value] of Object.entries({
-   name: 'New',
-   'verification-code': 'VvnEJcT6eWr_',
-   password: 'password123',
-   confirmPassword: 'password123',
- })) fill(id, value);
- await submit();
- assert.equal(posts.at(-1).body.step, 'complete');
- assert.equal(posts.at(-1).body.code, 'VvnEJcT6eWr_');
- assert.equal(signins.length, 2);
- assert.equal(signins.at(-1).email, 'new@example.test');
- assert.deepEqual(destinations, ['/dashboard?start=first-project']);
- console.log('PASS signup email verification UI: challenge, email-only request, resend reset, code submission, and First Project continuation after verified creation.');
+ for (const install of [false, true]) {
+  const initialSignIns = signins.length;
+  const verifyHarness = harness();
+  const destinations = [];
+  const verificationForm = load('src/components/auth/SignUpForm.tsx', {
+    react: verifyHarness.react,
+    'react/jsx-runtime': { jsx: element, jsxs: element },
+    'next/navigation': { useRouter: () => ({ replace: path => destinations.push(path), refresh() {} }) },
+    'next-auth/react': { signIn: async (_, input) => { signins.push(input); return { ok: true }; } },
+    '@/components/auth/AuthBrand': { AuthBrand: 'auth-brand' },
+    '@/components/auth/AuthPageLayout': { AuthPageLayout },
+    '@/components/auth/SignupTurnstile': { SignUpTurnstile: 'challenge' },
+    '@/components/ui/card': { Card: 'card', CardContent: 'content', CardHeader: 'header', CardTitle: 'title' },
+    '@/components/ui/button': { Button: 'button' },
+    '@/components/ui/input': { Input: 'input' },
+    '@/components/ui/label': { Label: 'label' },
+    'next/link': { default: 'link' },
+  }, { fetch: async (url, init) => {
+    const body = JSON.parse(init.body);
+    posts.push({ url, body });
+    return { ok: true, status: body.step === 'request' ? 202 : 201 };
+  } });
+  const renderVerification = () => verifyHarness.render(() => verificationForm.default({
+    siteKey: 'public-site-key',
+    requireEmailVerification: true,
+    firstProject: !install,
+    install,
+  }));
+  let verificationTree = renderVerification();
+  assertSignupNavigation(verificationTree);
+  const getField = id => find(verificationTree, node => node.type === 'input' && node.props.id === id);
+  const fill = (id, value) => {
+    getField(id).props.onChange({ target: { value } });
+    verificationTree = renderVerification();
+  };
+  const submit = async () => {
+    await find(verificationTree, node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+    verificationTree = renderVerification();
+  };
+  assert(!getField('password'));
+  fill('email', 'NEW@example.test');
+  find(verificationTree, node => node.type === 'challenge').props.onToken('email-challenge');
+  verificationTree = renderVerification();
+  await submit();
+  const sent = posts.at(-1).body;
+  assert.equal(sent.step, 'request');
+  assert.equal(sent.email, 'NEW@example.test');
+  assert.equal(sent.challengeToken, 'email-challenge');
+  assert.equal(Object.keys(sent).length, 3);
+  assert.equal(signins.length, initialSignIns);
+  assert.deepEqual(destinations, []);
+  assert(getField('email').props.readOnly);
+  assert(!find(verificationTree, node => node.type === 'challenge'));
+  assert.match(text(verificationTree), /If this address is eligible for a new account, you’ll receive a verification code/);
+  assert.match(text(verificationTree), /try another email address/);
+  find(verificationTree, node => node.type === 'button' && node.props.type === 'button').props.onClick();
+  verificationTree = renderVerification();
+  assert(!getField('email').props.readOnly);
+  assert(!getField('password'));
+  assert(find(verificationTree, node => node.type === 'button' && node.props.type === 'submit').props.disabled);
+  find(verificationTree, node => node.type === 'challenge').props.onToken('retry-challenge');
+  verificationTree = renderVerification();
+  await submit();
+  for (const [id, value] of Object.entries({
+    name: 'New',
+    'verification-code': 'VvnEJcT6eWr_',
+    password: 'password123',
+    confirmPassword: 'password123',
+  })) fill(id, value);
+  await submit();
+  assert.equal(posts.at(-1).body.step, 'complete');
+  assert.equal(posts.at(-1).body.code, 'VvnEJcT6eWr_');
+  assert.equal(signins.length, initialSignIns + 1);
+  assert.equal(signins.at(-1).email, 'new@example.test');
+  assert.deepEqual(destinations, [install ? '/app/install' : '/dashboard?start=first-project']);
+ }
+ console.log('PASS signup email verification UI: challenge, email-only request, resend reset, code submission, and First Project or App Setup continuation.');
 
  const widgetHarness = harness();
  const tokens = [];

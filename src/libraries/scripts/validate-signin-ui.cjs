@@ -53,6 +53,7 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
   ['', '/admin'],
   ['?from=plans', '/plans'],
   ['?from=first-project', '/dashboard?start=first-project'],
+  ['?from=install', '/app/install'],
   ['?from=https://example.test', '/admin'],
   ['?from=project-invitations', invitationPath],
   ['?from=admin-project-invitations&invite=' + invitation, invitationPath + '?invite=' + invitation + '#invite-' + invitation],

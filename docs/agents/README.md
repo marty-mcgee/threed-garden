@@ -20,6 +20,8 @@ Read [AGENTS.md](../../AGENTS.md) and [CONTEXT.md](../../CONTEXT.md) fully befor
 
 Use `$prepare-threed-app-version` in Codex when the Developer requests a new release candidate. [ThreeD App version preparation workflow](skills/prepare-threed-app-version/SKILL.md)
 
+Use `$threed-release-and-test-sync` for next-patch preparation followed by synchronization and verification of the [separate TEST installation](../../.agents/skills/threed-release-and-test-sync/SKILL.md).
+
 Follow the Admin pre-edit rule in [AGENTS.md](../../AGENTS.md#prove-act-document). Use `$apply-threed-admin-page-blueprint` to select the [repository skill](../../.agents/skills/apply-threed-admin-page-blueprint/SKILL.md) in Codex. It loads the [canonical Blueprint skill](skills/apply-threed-admin-page-blueprint/SKILL.md). The [rollout plan](../plans/admin-threed-workspace-blueprint.md#rollout-across-top-modules) tracks the four Top Modules.
 
 Use `$manage-threed-learn-guides` for [saved Learn Guide work](../../.agents/skills/manage-threed-learn-guides/SKILL.md), including verification of Guide IDs and reader links.

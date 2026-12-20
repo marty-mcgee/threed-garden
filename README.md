@@ -536,6 +536,7 @@ First-time ThreeD Garden setup uses **Node.js 24**, **npm 11.6.2**, and a develo
    ```
 
 4. Run `npm run dev`. If your development database already has the ThreeD schema, skip step 3. You can remove `THREED_BOOTSTRAP_DATABASE_URL` once the schema is installed. The running App uses `DATABASE_URL`.
+5. To set up the first Super Admin, configure `THREED_INSTALL_ADMIN_EMAIL` on the server, open `/app/install`, and follow the verified signup or sign-in flow. [Set Up the First Super Admin](docs/developers/SUPER_ADMIN_BOOTSTRAP.md#set-up-the-first-super-admin)
 
 Open [localhost:4444](http://localhost:4444). The main Scene route is `/dashboard/scene`. `npm start` is also a development-server command; use `npm run next:start` to serve an existing production build. Coding agents must leave Developer servers and their active installation untouched; see [AGENTS.md](AGENTS.md).
 

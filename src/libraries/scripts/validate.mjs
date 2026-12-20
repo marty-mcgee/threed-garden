@@ -104,7 +104,7 @@ const tasks = {
     node('validate-signup-email-verification.cjs'),
     node('validate-signin-ui.cjs'),
   ],
-  'users-admin': [node('validate-super-admin-bootstrap.cjs'),node('validate-user-roles.cjs'),node('validate-users-admin.cjs'),node('validate-users-admin-ui.cjs'),node('validate-user-access.cjs')],
+  'users-admin': [node('validate-super-admin-bootstrap.cjs'),node('validate-browser-installation.cjs'),node('validate-user-roles.cjs'),node('validate-users-admin.cjs'),node('validate-users-admin-ui.cjs'),node('validate-user-access.cjs')],
   'module-appearance': [node('validate-module-appearance.cjs'),node('validate-module-appearance-ui.cjs')],
   'workspace-settings': [
     node('validate-workspace-settings.cjs'),

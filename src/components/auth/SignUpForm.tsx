@@ -12,20 +12,27 @@ import { Label } from '@/components/ui/label';
 import Link from 'next/link';
 import { registrationEnabled, registrationPausedMessage } from '@/libraries/auth/registration-policy';
 import { SignUpTurnstile } from '@/components/auth/SignupTurnstile';
-import { FIRST_PROJECT_SIGN_IN_HREF, FIRST_PROJECT_START_HREF } from '@/libraries/config/app-links';
+import { FIRST_PROJECT_SIGN_IN_HREF, FIRST_PROJECT_START_HREF, INSTALL_HREF, INSTALL_SIGN_IN_HREF } from '@/libraries/config/app-links';
 
 export default function SignUpForm({
   siteKey,
   unavailableMessage,
   requireEmailVerification = false,
   firstProject = false,
+  install = false,
 }: {
   siteKey?: string;
   unavailableMessage?: string;
   requireEmailVerification?: boolean;
   firstProject?: boolean;
+  install?: boolean;
 }) {
   const router = useRouter();
+  const signInHref = install ? INSTALL_SIGN_IN_HREF
+    : firstProject ? FIRST_PROJECT_SIGN_IN_HREF : '/auth/sign-in?from=dashboard';
+  const signInMessage = install
+    ? 'Your account was created. Use Sign In below to finish setup.'
+    : 'Your account was created. Use Sign In below to continue to the Dashboard.';
   const submitting = useRef(false);
   const [created, setCreated] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -96,15 +103,15 @@ export default function SignUpForm({
       });
 
       if (!result || result.error || !result.ok) {
-        setError('Your account was created. Use Sign In below to continue to the Dashboard.');
+        setError(signInMessage);
         setLoading(false);
         return;
       }
 
-      router.replace(firstProject ? FIRST_PROJECT_START_HREF : '/dashboard');
+      router.replace(install ? INSTALL_HREF : firstProject ? FIRST_PROJECT_START_HREF : '/dashboard');
       router.refresh();
     } catch {
-      setError(accountCreated ? 'Your account was created. Use Sign In below to continue to the Dashboard.' : 'Signup could not be completed. Please try again.');
+      setError(accountCreated ? signInMessage : 'Signup could not be completed. Please try again.');
     } finally {
       submitting.current = false;
       if (needsChallenge && !accountCreated) {
@@ -127,7 +134,7 @@ export default function SignUpForm({
             </CardHeader>
             <CardContent className="space-y-4">
               <p role="status" className="text-center text-sm text-muted-foreground">{unavailableMessage ?? registrationPausedMessage}</p>
-              <Button asChild className="w-full"><Link href={firstProject ? FIRST_PROJECT_SIGN_IN_HREF : '/auth/sign-in'}>Sign In</Link></Button>
+              <Button asChild className="w-full"><Link href={install ? INSTALL_SIGN_IN_HREF : firstProject ? FIRST_PROJECT_SIGN_IN_HREF : '/auth/sign-in'}>Sign In</Link></Button>
             </CardContent>
           </Card>
         </div>
@@ -261,7 +268,7 @@ export default function SignUpForm({
             </form>
             <div className="mt-4 text-center text-sm text-muted-foreground">
               {!created && <>Already have an account?{' '}</>}
-              <Link href={firstProject ? FIRST_PROJECT_SIGN_IN_HREF : '/auth/sign-in?from=dashboard'} className="text-primary hover:underline">
+              <Link href={signInHref} className="text-primary hover:underline">
                 Sign In
               </Link>
             </div>

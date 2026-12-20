@@ -12,12 +12,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { projectInvitationPath } from '@/libraries/services/project/sharing-contract';
-import { FIRST_PROJECT_INTENT, FIRST_PROJECT_SIGN_UP_HREF, FIRST_PROJECT_START_HREF } from '@/libraries/config/app-links';
+import { FIRST_PROJECT_INTENT, FIRST_PROJECT_SIGN_UP_HREF, FIRST_PROJECT_START_HREF, INSTALL_HREF, INSTALL_INTENT, INSTALL_SIGN_UP_HREF } from '@/libraries/config/app-links';
 
 function SignUpLink() {
-  const firstProject = useSearchParams().get('from') === FIRST_PROJECT_INTENT;
+  const from = useSearchParams().get('from');
+  const signUpHref = from === INSTALL_INTENT ? INSTALL_SIGN_UP_HREF
+    : from === FIRST_PROJECT_INTENT ? FIRST_PROJECT_SIGN_UP_HREF : '/auth/sign-up';
   return <Button asChild variant="outline" className="min-h-11 w-full rounded-lg">
-    <Link href={firstProject ? FIRST_PROJECT_SIGN_UP_HREF : '/auth/sign-up'}>Create an Account</Link>
+    <Link href={signUpHref}>Create an Account</Link>
   </Button>;
 }
 
@@ -51,6 +53,7 @@ export default function SignInPage() {
       const from = params.get('from');
       const destination = from === 'admin-project-invitations' || from === 'project-invitations'
         ? projectInvitationPath(params.get('invite'))
+        : from === INSTALL_INTENT ? INSTALL_HREF
         : from === FIRST_PROJECT_INTENT ? FIRST_PROJECT_START_HREF
         : from === 'plans' ? '/plans' : from === 'dashboard' ? '/dashboard' : '/admin';
       router.push(destination);
