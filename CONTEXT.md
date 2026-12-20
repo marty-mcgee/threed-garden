@@ -2,9 +2,11 @@
 
 ## Current checkpoint
 
-[v0.44.7 candidate](docs/releases/v0.44.7.md) reloads the Admin session after first Super Admin setup. TypeScript, six focused checks, all 117 offline CI tasks, and the guarded production build passed. The isolated Edge check verified a fresh Admin document after a mocked successful promotion. The final clean install passed with the lockfile unchanged. Signed-in TEST acceptance is pending.
+[v0.44.8](docs/releases/v0.44.8.md) adds **Admin Login** to the completed browser installer and documents separate TEST setup in the README. All 117 offline CI tasks, the guarded build, and the final clean install passed. GitHub verified v0.44.7 as the current Production baseline. The [public marketing pilot](docs/plans/public-marketing-pilot.md) tracks signed-in Starter persistence, participant results, Google indexing, and hosted Checkout with a dedicated Stripe TEST account.
 
-Marty confirmed [v0.44.6](docs/releases/v0.44.6.md) in Production and tested first Super Admin setup on port 7777. GitHub verified Production at `c0ae0998`. The local follow-up opens a fresh Admin document after Finish Setup commits the role, addressing the manual refresh needed on TEST. TypeScript and the installer, signup, and Admin sidebar checks passed. The signed-in TEST replay of the follow-up is pending.
+[v0.44.7](docs/releases/v0.44.7.md) is verified in Production at `0dcad0f6` and reloads the Admin session after first Super Admin setup. TypeScript, six focused checks, all 117 offline CI tasks, and the guarded production build passed. The isolated Edge check verified a fresh Admin document after a mocked successful promotion. The final clean install passed with the lockfile unchanged. Marty accepted the [local TEST deployment](docs/releases/v0.44.7.md#local-test-acceptance) on port 7777 after successful database bootstrap, developer signup, and first Super Admin setup. The hosted TEST deployment and dedicated Stripe setup are pending.
+
+Marty confirmed [v0.44.6](docs/releases/v0.44.6.md) in Production and tested first Super Admin setup on port 7777. GitHub verified Production at `c0ae0998`. The local follow-up opens a fresh Admin document after Finish Setup commits the role, addressing the manual refresh needed on TEST. TypeScript and the installer, signup, and Admin sidebar checks passed. See the v0.44.7 checkpoint above for acceptance.
 
 Marty confirmed [v0.44.5](docs/releases/v0.44.5.md#production-status) in Production and GitHub Releases. GitHub verified both at `10b7f52a` on December 19, 2026 Pacific time. The release documents the ThreeD App Installation Process, clarifies fresh database bootstrap messages, and shares Sign In navigation with Sign Up.
 

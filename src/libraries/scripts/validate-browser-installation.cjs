@@ -107,6 +107,8 @@ async function verify() {
     assert(find(guest, node => node.props.href === '/auth/sign-up?from=install'));
     assert(find(guest, node => node.props.href === '/auth/sign-in?from=install'));
     assert.equal(find(guest, node => node.type === FinishSetupForm), undefined);
+    const adminLogin = node => node.props.children === 'Admin Login' && node.props.href === '/auth/sign-in';
+    assert.equal(find(guest, adminLogin), undefined);
     session = { user: owner };
     const control = find(await render(), node => node.type === FinishSetupForm);
     const action = FinishSetupForm(control.props).props.action;
@@ -138,11 +140,14 @@ async function verify() {
     completed = true;
     FinishSetupForm(control.props);
     assert.deepEqual(navigations, ['/admin/users']);
-    assert.equal(find(await render(), node => node.type === FinishSetupForm), undefined);
+    session = undefined;
+    const completedPage = await render();
+    assert.equal(find(completedPage, node => node.type === FinishSetupForm), undefined);
+    assert(find(completedPage, adminLogin));
     await setOwner({ role: 'user' });
     assert.equal(await installer.readInstallationStatus(owner.id), 'complete');
     assert.equal(await installer.completeInstallation(owner.id), false);
-    console.log('PASS browser installation: authorized account, action rechecks, atomic audit rollback, one successful promotion, fresh Admin navigation after commit, and permanent closure (isolated PostgreSQL).');
+    console.log('PASS browser installation: authorized account, action rechecks, atomic audit rollback, one successful promotion, fresh Admin navigation after commit, completed-page login, and permanent closure (isolated PostgreSQL).');
   } finally {
     await postgres.close();
   }

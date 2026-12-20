@@ -61,7 +61,14 @@ export default async function InstallPage({ searchParams }: { searchParams: Prom
               </p>
             )}
             {status === 'disabled' && <p>Setup is disabled. Set <code>THREED_INSTALL_ADMIN_EMAIL</code> on the server to the email address of the first Super Admin.</p>}
-            {status === 'complete' && <p>Super Admin setup is already complete.</p>}
+            {status === 'complete' && (
+              <>
+                <p>Super Admin setup is already complete.</p>
+                <Button asChild className="min-h-11 w-full rounded-lg bg-emerald-700 text-white hover:bg-emerald-800">
+                  <Link href="/auth/sign-in">Admin Login</Link>
+                </Button>
+              </>
+            )}
             {status === 'sign-in' && (
               <>
                 <p>Sign in with the verified account designated for this installation.</p>

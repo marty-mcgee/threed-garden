@@ -9,7 +9,7 @@ The Users Module requires the signed-in ThreeD account to have the `super_admin`
 3. Open `/app/install` on that installation. Choose **Create New User** and complete the emailed code, or choose **Sign In** if the designated account is already verified. Both paths return to setup.
 4. Select **Finish Setup**. The App assigns the role and opens **Admin > Users**.
 
-Once setup succeeds, remove `THREED_INSTALL_ADMIN_EMAIL` from the server environment. The installer also closes automatically when it finds an existing Super Admin or a recorded Super Admin promotion.
+Once setup succeeds, remove `THREED_INSTALL_ADMIN_EMAIL` from the server environment. The installer also closes automatically when it finds an existing Super Admin or a recorded Super Admin promotion. If you return while the installer is configured and setup is complete, choose **Admin Login** to sign in and open Admin.
 
 ## Safeguards and audit meaning
 

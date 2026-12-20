@@ -24,6 +24,8 @@ Design a space in 2D, explore it in 3D and put its Characters in motion. In [Thr
 - **Share a Project.** Choose **Share Project** from the Project menu to invite a Contributor or Editor or grant 30 minutes of read-only Temporary Support for a private Project. Recipients accept invitations in **Admin → Projects → Project Invitations**. Ongoing access appears under **Shared With Me**. [v0.44.1 release notes](docs/releases/v0.44.1.md)
 - **Inspect shared assets.** Use **Open DetailsCard** in a shared Scene to inspect a Model, Character, Bed, Planting, or FarmBot and zoom to it. [v0.44.2 release notes](docs/releases/v0.44.2.md)
 
+- **Set up a fresh installation.** The browser installer creates the first Super Admin session and offers **Admin Login** when setup is already complete. Run separate installations for development and TEST. [Installation Process](#-installation-process) · [v0.44.8 release notes](docs/releases/v0.44.8.md)
+
 ### Scene, demos, and signup in v0.43.x
 
 - **Scene and physics.** Switch Surface Modes with a fade. **Scene Setup → Show Graphics Backend Label** shows whether the Canvas is using WebGPU or WebGL 2. The label defaults to Off and saves per Project. Run + Kick has smoother transitions and configurable **Target Handoff**. Physics Sensors support goal setup, direction checks, and entry counts. The Character DetailsCard combines placement and movement settings under **Position + Physics**. [Character DetailsCard](docs/releases/v0.43.9.md) · [Platform](docs/releases/v0.43.0.md) · [Target Handoff](docs/releases/v0.43.7.md) · [Physics Sensors](docs/releases/v0.43.8.md)
@@ -536,9 +538,15 @@ First-time ThreeD Garden setup uses **Node.js 24**, **npm 11.6.2**, and a develo
    ```
 
 4. Run `npm run dev`. If your development database already has the ThreeD schema, skip step 3. You can remove `THREED_BOOTSTRAP_DATABASE_URL` once the schema is installed. The running App uses `DATABASE_URL`.
-5. To set up the first Super Admin, configure `THREED_INSTALL_ADMIN_EMAIL` on the server, open `/app/install`, and follow the verified signup or sign-in flow. [Set Up the First Super Admin](docs/developers/SUPER_ADMIN_BOOTSTRAP.md#set-up-the-first-super-admin)
+5. To set up the first Super Admin, configure `THREED_INSTALL_ADMIN_EMAIL` on the server, open `/app/install`, and follow the verified signup or sign-in flow. Select **Finish Setup** to open Admin, or use **Admin Login** when setup is already complete. [Set Up the First Super Admin](docs/developers/SUPER_ADMIN_BOOTSTRAP.md#set-up-the-first-super-admin)
 
 Open [localhost:4444](http://localhost:4444). The main Scene route is `/dashboard/scene`. `npm start` is also a development-server command; use `npm run next:start` to serve an existing production build. Coding agents must leave Developer servers and their active installation untouched; see [AGENTS.md](AGENTS.md).
+
+### Separate TEST installation
+
+Run TEST from a separate checkout with its own development database, `NEXTAUTH_SECRET`, and `NEXTAUTH_URL` set to `http://localhost:7777`. Bootstrap the TEST database and complete verified signup and first Super Admin setup there. [First Super Admin setup](docs/developers/SUPER_ADMIN_BOOTSTRAP.md) · [Release and TEST Sync](.agents/skills/threed-release-and-test-sync/SKILL.md)
+
+For the public launch, the pilot plan covers signed-in Save and reopen checks in Edge and Firefox, a ten-person First Project pilot, Google indexing verification, and a hosted HTTPS Checkout rehearsal with a dedicated Stripe TEST account. [Public marketing pilot](docs/plans/public-marketing-pilot.md)
 
 ### Checks and production build
 
