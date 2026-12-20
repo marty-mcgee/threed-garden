@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
+import { FinishSetupForm } from './FinishSetupForm';
 import { redirect } from 'next/navigation';
 import { AuthBrand } from '@/components/auth/AuthBrand';
 import { AuthPageLayout } from '@/components/auth/AuthPageLayout';
@@ -30,7 +31,8 @@ async function finishSetup() {
   } catch {
     redirect(`${INSTALL_HREF}?notice=unavailable`);
   }
-  redirect(completed ? '/admin/users' : INSTALL_HREF);
+  if (!completed) redirect(INSTALL_HREF);
+  return true;
 }
 
 export default async function InstallPage({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
@@ -80,9 +82,7 @@ export default async function InstallPage({ searchParams }: { searchParams: Prom
             {status === 'ready' && (
               <>
                 <p>Finish setup to assign the first Super Admin role to <strong className="break-all">{user?.email}</strong>.</p>
-                <form action={finishSetup}>
-                  <Button type="submit" className="min-h-11 w-full rounded-lg bg-emerald-700 text-white hover:bg-emerald-800">Finish Setup</Button>
-                </form>
+                <FinishSetupForm finishSetupAction={finishSetup} />
               </>
             )}
           </CardContent>

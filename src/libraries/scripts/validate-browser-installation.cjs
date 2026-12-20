@@ -8,7 +8,7 @@ const { isValidElement } = require('react');
 const ts = require('typescript');
 require('tsx/cjs');
 
-function load(file, modules) {
+function load(file, modules, browser) {
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -17,9 +17,10 @@ function load(file, modules) {
     },
   }).outputText;
   const exports = {};
-  new Function('exports', 'require', code)(
+  new Function('exports', 'require', 'window', code)(
     exports,
     name => Object.hasOwn(modules, name) ? modules[name] : require(name),
+    browser,
   );
   return exports;
 }
@@ -76,7 +77,17 @@ async function verify() {
 
     let session;
     let origin = 'http://localhost:7777';
+    const navigations = [];
+    let completed = false;
+    const { FinishSetupForm } = load('src/app/app/install/FinishSetupForm.tsx', {
+      react: {
+        useActionState: action => [completed, action, false],
+        useEffect: effect => effect(),
+      },
+      '@/components/ui/button': { Button: 'button' },
+    }, { location: { replace: url => navigations.push(url) } });
     const { default: page } = load('src/app/app/install/page.tsx', {
+      './FinishSetupForm': { FinishSetupForm },
       'next/link': { default: 'link' },
       'next/headers': { headers: async () => new Headers(origin ? { origin } : {}) },
       'next/navigation': { redirect: destination => { throw new Error(destination); } },
@@ -95,9 +106,11 @@ async function verify() {
     const guest = await render();
     assert(find(guest, node => node.props.href === '/auth/sign-up?from=install'));
     assert(find(guest, node => node.props.href === '/auth/sign-in?from=install'));
-    assert.equal(find(guest, node => node.type === 'form'), undefined);
+    assert.equal(find(guest, node => node.type === FinishSetupForm), undefined);
     session = { user: owner };
-    const action = find(await render(), node => node.type === 'form').props.action;
+    const control = find(await render(), node => node.type === FinishSetupForm);
+    const action = FinishSetupForm(control.props).props.action;
+    assert.deepEqual(navigations, []);
     assert.equal(await readRole(), 'user');
     origin = undefined;
     await assert.rejects(action(), { message: '/app/install' });
@@ -112,7 +125,8 @@ async function verify() {
     assert.equal(await readRole(), 'user');
     await db.execute(sql`ALTER TABLE user_role_audit DROP CONSTRAINT fixture_reject_audit`);
     const outcomes = await Promise.allSettled([action(), action()]);
-    assert.deepEqual(outcomes.map(outcome => outcome.reason.message).sort(), ['/admin/users', '/app/install']);
+    assert.deepEqual(outcomes.filter(outcome => outcome.status === 'fulfilled').map(outcome => outcome.value), [true]);
+    assert.deepEqual(outcomes.filter(outcome => outcome.status === 'rejected').map(outcome => outcome.reason.message), ['/app/install']);
     const [audit, ...extra] = await db.select().from(userRoleAudit);
     assert.equal(extra.length, 0);
     assert.equal(audit.actorUserId, owner.id);
@@ -120,11 +134,15 @@ async function verify() {
     assert.equal(audit.previousRole, 'user');
     assert.equal(audit.newRole, 'super_admin');
     assert.equal(await readRole(), 'super_admin');
-    assert.equal(find(await render(), node => node.type === 'form'), undefined);
+    assert.deepEqual(navigations, []);
+    completed = true;
+    FinishSetupForm(control.props);
+    assert.deepEqual(navigations, ['/admin/users']);
+    assert.equal(find(await render(), node => node.type === FinishSetupForm), undefined);
     await setOwner({ role: 'user' });
     assert.equal(await installer.readInstallationStatus(owner.id), 'complete');
     assert.equal(await installer.completeInstallation(owner.id), false);
-    console.log('PASS browser installation: authorized account, action rechecks, atomic audit rollback, one successful promotion, and permanent closure (isolated PostgreSQL).');
+    console.log('PASS browser installation: authorized account, action rechecks, atomic audit rollback, one successful promotion, fresh Admin navigation after commit, and permanent closure (isolated PostgreSQL).');
   } finally {
     await postgres.close();
   }
