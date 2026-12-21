@@ -22,7 +22,7 @@ import { SceneResourceFeedback } from './presentation/SceneResourceFeedback';
 import { HighResolutionEnvironmentBackground, ProceduralDaylightBackground, ShadowLight, InteractiveGround } from './presentation/SceneEnvironment';
 import { BallContactShadow } from './presentation/BallContactShadow';
 import { buildTerrainGeometry, ProjectTerrainGround } from './presentation/ProjectTerrainGround';
-import { getProjectTourFrame, type ProjectTourSceneReadiness } from '@/libraries/services/project/project-tour-core';
+import { getProjectTourFrame, type ProjectTourFrameRequest, type ProjectTourSceneReadiness } from '@/libraries/services/project/project-tour-core';
 import { terrainSpawnFloorY, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { useProjectOverlayPosition } from './panels/ProjectOverlayLayout';
@@ -331,7 +331,7 @@ interface ThreeDSceneProps {
   /** Reports that the loader and Scene introduction have both completed. */
   onPresentationComplete?: () => void;
   onOpen2DView?: () => void;
-  tourFrameRequest?: { projectId: number } | null;
+  tourFrameRequest?: ProjectTourFrameRequest | null;
   onTourSceneReadiness?: (projectId: number, readiness: ProjectTourSceneReadiness) => void;
   onResourceIssuesChange?: (projectId: number | undefined, issues: SceneResourceIssue[]) => void;
   /** Incremented by the Project toolbar when another mutually exclusive menu opens. */
@@ -1286,7 +1286,7 @@ function ProjectModelMarkerBody({
   placementActive: boolean;
   onPlacementHover?: (position: { x: number; y: number; z: number }) => void;
   onPlacementClick?: (position: { x: number; y: number; z: number }) => void;
-  onModelRuntimeSettled?: (markerId: string) => void;
+  onModelRuntimeSettled?: (markerId: string, bounds: ModelCollisionBounds | null) => void;
   characterSpawnPositions: Array<{ x: number; y: number; z: number }>;
   projectId?: number;
   onSensorPhysicsEvent?: (event: Readonly<ThreeDPhysicsEventV1>) => void;
@@ -1425,11 +1425,11 @@ function ProjectModelMarkerBody({
   });
   useEffect(() => {
     if (isMovableBall) {
-      if (modelVisualSettled || modelLoadFailed) onModelRuntimeSettled?.(String(marker.id));
+      if (modelVisualSettled || modelLoadFailed) onModelRuntimeSettled?.(String(marker.id), collisionBounds);
       return;
     }
-    if (stationaryCollisionReady) onModelRuntimeSettled?.(String(marker.id));
-  }, [isMovableBall, marker.id, modelLoadFailed, modelVisualSettled, onModelRuntimeSettled, stationaryCollisionReady]);
+    if (stationaryCollisionReady) onModelRuntimeSettled?.(String(marker.id), collisionBounds);
+  }, [isMovableBall, marker.id, collisionBounds, modelLoadFailed, modelVisualSettled, onModelRuntimeSettled, stationaryCollisionReady]);
   useEffect(() => {
     if (!physicsDebug) return;
     console.debug('[ThreeD Model Collision]', {
@@ -2595,24 +2595,22 @@ export function ThreeDScene({
   const modelSettlementKey = `${projectId ?? 'none'}:${requiredModelMarkerKey}`;
   const [modelSettlement, setModelSettlement] = useState<{
     key: string;
-    markerIds: Set<string>;
-  }>(() => ({ key: modelSettlementKey, markerIds: new Set() }));
-  const handleModelRuntimeSettled = useCallback((markerId: string) => {
+    bounds: Map<string, ModelCollisionBounds | null>;
+  }>(() => ({ key: modelSettlementKey, bounds: new Map() }));
+  const handleModelRuntimeSettled = useCallback((markerId: string, bounds: ModelCollisionBounds | null) => {
     setModelSettlement((current) => {
-      const currentMarkerIds = current.key === modelSettlementKey
-        ? current.markerIds
-        : new Set<string>();
-      if (currentMarkerIds.has(markerId)) return current;
-      const nextMarkerIds = new Set(currentMarkerIds);
-      nextMarkerIds.add(markerId);
-      return { key: modelSettlementKey, markerIds: nextMarkerIds };
+      const currentBounds = current.key === modelSettlementKey ? current.bounds : undefined;
+      if (currentBounds?.get(markerId) === bounds) return current;
+      const nextBounds = new Map(currentBounds);
+      nextBounds.set(markerId, bounds);
+      return { key: modelSettlementKey, bounds: nextBounds };
     });
   }, [modelSettlementKey]);
-  const settledModelMarkerIds = modelSettlement.key === modelSettlementKey
-    ? modelSettlement.markerIds
-    : new Set<string>();
+  const settledModels = modelSettlement.key === modelSettlementKey
+    ? modelSettlement.bounds
+    : new Map<string, ModelCollisionBounds | null>();
   const allRequiredModelsSettled = requiredModelMarkerIds.every(
-    (markerId) => settledModelMarkerIds.has(markerId),
+    (markerId) => settledModels.has(markerId),
   );
   const requiredCharacterMarkerIds = useMemo(() => sceneMarkers
     .filter((marker) => normalizeSceneLayerType(marker.type) === 'characters')
@@ -2728,7 +2726,7 @@ export function ThreeDScene({
     }
   }, [onPresentationComplete, scenePostProduction]);
   const settledModelCount = requiredModelMarkerIds.filter(
-    (markerId) => settledModelMarkerIds.has(markerId),
+    (markerId) => settledModels.has(markerId),
   ).length;
   const modelProgress = requiredModelMarkerIds.length === 0
     ? 1
@@ -3201,7 +3199,7 @@ export function ThreeDScene({
     && (marker.data?.status ?? 'active') === 'active'
   ) : [];
   const tourModel = tourMarkers.find(marker => normalizeSceneLayerType(marker.type) === 'models'
-    && !isProjectModelEnvironment(marker.metadata) && settledModelMarkerIds.has(String(marker.id)));
+    && !isProjectModelEnvironment(marker.metadata) && settledModels.has(String(marker.id)));
   const tourCharacter = tourMarkers.find(marker => normalizeSceneLayerType(marker.type) === 'characters'
     && settledCharacterMarkerIds.has(String(marker.id)));
   const tourRuntimeReady = scenePostProduction && !physicsFailed && !renderFailure && !resourcesPending && !resourceFailed;
@@ -3470,18 +3468,40 @@ export function ThreeDScene({
     if (!controls || !controlsReady || !scenePostProduction || transforming || placementLabel
       || !tourFrameRequest || tourFrameRequest.projectId !== projectId
       || framedTourRequest.current === tourFrameRequest) return;
+    const markerId = tourFrameRequest.markerId;
+    const placedModel = markerId ? sceneMarkers.find(marker => String(marker.id) === markerId) : tourModel;
+    if ((markerId || tourFrameRequest.modelOnly) && !placedModel) return;
+    if (placedModel && !settledModels.has(String(placedModel.id))) return;
     framedTourRequest.current = tourFrameRequest;
+    if (markerId && (selectedMarker && String(selectedMarker.id) !== markerId
+      || !visibleMarkers.some(marker => String(marker.id) === markerId))) return;
 
     const proceduralY = !terrain && !hasMatchingGroundMapImage
       ? extraGround.enabled ? extraGround.height : -0.1
       : undefined;
-    const frame = getProjectTourFrame(
-      [tourModel, tourCharacter].flatMap(marker => marker
-        ? [livePositionsRef.current.get(String(marker.id)) ?? marker.position]
-        : []),
-      metersPerSceneUnit,
-      proceduralY,
-    );
+    const modelPosition = placedModel && (livePositionsRef.current.get(String(placedModel.id)) ?? placedModel.position);
+    const bounds = placedModel && settledModels.get(String(placedModel.id));
+    const points = modelPosition ? [modelPosition] : [];
+    if (bounds && modelPosition && placedModel) {
+      const rotation = new THREE.Euler(
+        Number(placedModel.data?.rotationX ?? 0),
+        Number(placedModel.data?.rotationYInstance ?? 0),
+        Number(placedModel.data?.rotationZ ?? 0),
+      );
+      const center = new THREE.Vector3(...bounds.center);
+      const halfExtents = new THREE.Vector3(...bounds.halfExtents);
+      const modelToWorld = new THREE.Matrix4().makeRotationFromEuler(rotation)
+        .setPosition(modelPosition.x, modelPosition.y, modelPosition.z);
+      const worldBounds = new THREE.Box3(center.clone().sub(halfExtents), center.add(halfExtents))
+        .applyMatrix4(modelToWorld);
+      points.push(worldBounds.min, worldBounds.max);
+    }
+    if (!markerId && !tourFrameRequest.modelOnly && tourCharacter) {
+      points.push(livePositionsRef.current.get(String(tourCharacter.id)) ?? tourCharacter.position);
+    }
+    const camera = controls.object;
+    const frame = getProjectTourFrame(points, metersPerSceneUnit, proceduralY,
+      camera instanceof THREE.PerspectiveCamera ? { fov: camera.fov, aspect: camera.aspect } : undefined);
     setIsAnimating(false);
     setFocusTarget(null);
     if (!frame) {
@@ -3495,7 +3515,8 @@ export function ThreeDScene({
     controls.update();
     // The frame uses the latest Scene state and is applied once per explicit request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tourFrameRequest, controlsReady, scenePostProduction, projectId, transforming, placementLabel]);
+  }, [tourFrameRequest, controlsReady, scenePostProduction, projectId, transforming, placementLabel,
+    sceneMarkers, settledModels, visibleMarkers, selectedMarker]);
 
   const markerWithCurrentPosition = useCallback((marker: any) => {
     const assetId = Number(marker?.data?.id);

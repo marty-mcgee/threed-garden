@@ -172,6 +172,8 @@ export function ProceduralDaylightBackground() {
 export function ShadowLight({ centerX, centerZ, azimuth, elevation, layout, intensity, strength }: { intensity: number; strength: number; layout: object; centerX: number; centerZ: number; azimuth: number; elevation: number }) {
   const lightRef = useRef<THREE.DirectionalLight>(null);
   const { scene } = useThree();
+  const shadowsEnabled = strength > 0;
+  const shadowLayout = shadowsEnabled ? layout : null;
   // Refit when the Project layout changes. Moving casters still draw into
   // the same shadow map on each frame.
   useLayoutEffect(() => {
@@ -196,7 +198,7 @@ export function ShadowLight({ centerX, centerZ, azimuth, elevation, layout, inte
       }
       object.children.forEach(includeCaster);
     }
-    includeCaster(scene);
+    if (shadowLayout) includeCaster(scene);
     if (bounds.isEmpty()) bounds.setFromCenterAndSize(new THREE.Vector3(centerX, 0, centerZ), new THREE.Vector3(60, 10, 60));
     // Include the ground below elevated casters. Round to stable increments
     // so Character motion doesn't continuously rescale the shadow map.
@@ -211,13 +213,14 @@ export function ShadowLight({ centerX, centerZ, azimuth, elevation, layout, inte
     light.target.position.copy(center);
     light.target.updateMatrixWorld();
     light.position.copy(position);
+    if (!shadowsEnabled) return;
     camera.left = camera.bottom = -radius;
     camera.right = camera.top = radius;
     camera.near = 0.5;
     camera.far = radius * 4;
     camera.updateProjectionMatrix();
-  }, [scene, layout, centerX, centerZ, azimuth, elevation]);
-  return <directionalLight ref={lightRef} intensity={intensity} shadow-intensity={strength} shadow-normalBias={0.02} shadow-bias={-0.00005} castShadow={strength > 0} shadow-mapSize-width={4096} shadow-mapSize-height={4096} />;
+  }, [scene, shadowLayout, centerX, centerZ, azimuth, elevation, shadowsEnabled]);
+  return <directionalLight ref={lightRef} intensity={intensity} shadow-intensity={strength} shadow-normalBias={0.02} shadow-bias={-0.00005} castShadow={shadowsEnabled} shadow-mapSize-width={4096} shadow-mapSize-height={4096} />;
 }
 
 // Interactive Ground with shadow catching + left-click deselect
@@ -236,7 +239,7 @@ export function InteractiveGround({
   const grassMaterialRef = useRef<THREE.MeshStandardMaterial>(null);
   useLayoutEffect(() => {
     const material = grassMaterialRef.current;
-    if (!material || surface !== 'grass') return;
+    if (!showVisualGround || !material || surface !== 'grass') return;
     const texture = createGrassTexture();
     material.map = texture;
     material.needsUpdate = true;
@@ -247,7 +250,7 @@ export function InteractiveGround({
       }
       texture.dispose();
     };
-  }, [size, showVisualGround, surface]);
+  }, [showVisualGround, surface]);
   useLayoutEffect(() => {
     const repeat = Math.max(size / tileSize, 1);
     grassMaterialRef.current?.map?.repeat.set(repeat, repeat);

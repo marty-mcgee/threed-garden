@@ -93,37 +93,58 @@ const libraryBody = page.slice(libraryBodyStart, page.indexOf('    if (loadingLi
 assert(libraryStart >= 0);
 const librarySetters = [...new Set(libraryBody.match(/\bset[A-Z]\w*/g) ?? [])];
 const libraryCalls: string[] = [];
-new Function('initialRole', 'fromProjectTour', ...librarySetters, libraryBody)('object', false, ...librarySetters.map(setter => () => libraryCalls.push(setter)));
+const openLibrary = new Function('initialRole', 'fromProjectTour', 'fromProjectAssets',
+  'MAPS_MODEL_CATEGORY_SLUG', 'STARTER_OBJECTS_CATEGORY_SLUG', ...librarySetters, libraryBody);
+openLibrary('object', false, false, 'maps', 'starter-objects', ...librarySetters.map(setter => () => libraryCalls.push(setter)));
 assert(!libraryCalls.includes('setIsProjectSetupOpen') && !libraryCalls.includes('setIsScenariosOpen'), 'Model Library opening preserves overlays');
 const guidedLibraryChanges = new Map<string, unknown>();
-new Function('initialRole', 'fromProjectTour', ...librarySetters, libraryBody)('environment', true,
+openLibrary('environment', true, false, 'maps', 'starter-objects',
   ...librarySetters.map(setter => (value: unknown) => guidedLibraryChanges.set(setter, value)));
 assert.equal(guidedLibraryChanges.get('setProjectTourLibrary'), 'models');
-assert.equal(guidedLibraryChanges.get('setLibraryCategorySlug'), 'all');
-assert.equal(guidedLibraryChanges.get('setLibraryView'), 'environments');
-new Function('initialRole', 'fromProjectTour', ...librarySetters, libraryBody)('object', true,
+assert.equal(guidedLibraryChanges.get('setLibraryCategorySlug'), 'maps');
+openLibrary('object', true, false, 'maps', 'starter-objects',
   ...librarySetters.map(setter => (value: unknown) => guidedLibraryChanges.set(setter, value)));
-assert.equal(guidedLibraryChanges.get('setLibraryView'), 'starter');
+assert.equal(guidedLibraryChanges.get('setLibraryCategorySlug'), 'all', 'The Tour opens All Models by default');
 assert.equal(guidedLibraryChanges.get('setLibraryModelSearch'), '');
+openLibrary('object', false, true, 'maps', 'starter-objects',
+  ...librarySetters.map(setter => (value: unknown) => guidedLibraryChanges.set(setter, value)));
+assert.equal(guidedLibraryChanges.get('setLibraryCategorySlug'), 'starter-objects');
+assert.equal(guidedLibraryChanges.get('setProjectTourLibrary'), null);
+assert.equal(guidedLibraryChanges.get('setModelLibraryFromAssets'), true);
+openLibrary('object', true, true, 'maps', 'starter-objects',
+  ...librarySetters.map(setter => (value: unknown) => guidedLibraryChanges.set(setter, value)));
+const tourVisibility = page.match(/const showProjectTour = ([\s\S]+?);/)?.[1];
+assert(tourVisibility, 'Project Tour visibility is available for the regression check');
+const isTourVisible = new Function('isProjectSetupOpen', 'projectTourLibrary', 'isModelLibraryOpen',
+  'modelLibraryFromAssets', 'isCharacterLibraryOpen', 'return ' + tourVisibility);
+const source = guidedLibraryChanges.get('setProjectTourLibrary');
+assert.equal(isTourVisible(true, source, true, guidedLibraryChanges.get('setModelLibraryFromAssets'), false), true,
+  'Selecting Starter Objects in Project Assets keeps the open Tour visible');
+assert.equal(isTourVisible(false, source, true, true, false), false, 'A closed Tour stays closed');
+assert.equal(isTourVisible(true, 'models', true, false, false), false, 'The Tour button retains its existing library handoff');
+assert.equal(isTourVisible(true, source, false, false, false), true, 'Closing the library keeps the Tour visible');
 // A Tour opens automatically once, after loading an editable empty Project.
 const tourEffectStart = page.indexOf('    if (loading || handledProjectTourAutoOpen.current === selectedProjectId) return;');
 assert(tourEffectStart >= 0);
 const tourEffectBody = page.slice(tourEffectStart, page.indexOf('  }, [', tourEffectStart));
-const autoOpenTour = new Function('loading', 'handledProjectTourAutoOpen', 'selectedProjectId', 'initialProjectViewState', 'projectRuntimeMarkers', 'setIsProjectSetupOpen', tourEffectBody);
+const autoOpenTour = new Function('loading', 'handledProjectTourAutoOpen', 'selectedProjectId', 'initialProjectViewState', 'projectRuntimeMarkers', 'setIsProjectSetupOpen', 'setIsProjectAssetsOpen', tourEffectBody);
 const opened: boolean[] = [];
+const assetsOpened: boolean[] = [];
+const recordAssetsOpen = (open: boolean) => assetsOpened.push(open);
 const considered = { current: null };
 const recordTourOpen = (open: boolean) => opened.push(open);
-autoOpenTour(true, considered, '15', null, [], recordTourOpen);
+autoOpenTour(true, considered, '15', null, [], recordTourOpen, recordAssetsOpen);
 assert.equal(considered.current, null);
-autoOpenTour(false, considered, '15', null, [], recordTourOpen);
-autoOpenTour(false, considered, '15', null, [1], recordTourOpen);
-autoOpenTour(false, considered, '15', null, [], recordTourOpen);
+autoOpenTour(false, considered, '15', null, [], recordTourOpen, recordAssetsOpen);
+autoOpenTour(false, considered, '15', null, [1], recordTourOpen, recordAssetsOpen);
+autoOpenTour(false, considered, '15', null, [], recordTourOpen, recordAssetsOpen);
 assert.deepEqual(opened, [true]);
 for (const saved of [{ projectTourOpen: false }, { projectTourOpen: true }, { scenario: { panelOpen: true } }]) {
-  autoOpenTour(false, { current: null }, '15', saved, [], recordTourOpen);
+  autoOpenTour(false, { current: null }, '15', saved, [], recordTourOpen, recordAssetsOpen);
 }
-autoOpenTour(false, { current: null }, '15', null, [1], recordTourOpen);
+autoOpenTour(false, { current: null }, '15', null, [1], recordTourOpen, recordAssetsOpen);
 assert.deepEqual(opened, [true], 'Saved visibility and populated Scenes suppress automatic opening');
+assert.deepEqual(assetsOpened, [true], 'Project Assets opens with the automatic Tour');
 for (const name of ['openProjectAssets', 'openProjectSetup', 'handleEnvironmentControlsOpenChange']) {
   const start = page.indexOf(`const ${name} = useCallback(`);
   assert(start >= 0);
@@ -177,10 +198,15 @@ const tourProps = {
   onOpenProjectSettings: markTourAction,
   controlsBusy: false,
   onFrameScene: markTourAction,
+  onFrameModel: markTourAction,
   onSaveProject: markTourAction,
+  saveMessage: 'Project saved',
+  saveFailed: false,
 };
 const outOfOrderTour = renderToStaticMarkup(React.createElement(ProjectSetupPanel, tourProps));
 const testProps = { ...tourProps, hasEnvironment: true };
+const modelPlaced = renderToStaticMarkup(React.createElement(ProjectSetupPanel, { ...testProps, hasCharacter: false }));
+assert.match(modelPlaced, /Frame Placed Model/);
 const pendingTour = renderToStaticMarkup(React.createElement(ProjectSetupPanel, testProps));
 assert.match(pendingTour, /Frame Scene/);
 assert.match(pendingTour, /aria-label="Step 4: Review Your Scene" aria-current="step"/);
@@ -190,6 +216,7 @@ const completedTour = renderToStaticMarkup(React.createElement(ProjectSetupPanel
   sceneReadiness: { hasGround: true, hasModel: true, hasCharacter: true },
 }));
 assert.match(completedTour, />Save Project<\/button>/);
+assert.match(completedTour, /role="status"[^>]*>Project saved<\/p>/);
 assert.match(completedTour, /href="\/learn\/guides\/project-video-walkthroughs"/);
 assert.doesNotMatch(pendingTour, /Watch Project Walkthroughs/);
 assert.match(completedTour, /role="progressbar"[^>]*aria-valuenow="4"/);

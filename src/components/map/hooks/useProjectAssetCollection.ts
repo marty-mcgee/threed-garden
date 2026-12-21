@@ -7,7 +7,6 @@ import { getThreeDLabel } from '@/libraries/utils/map-helpers';
 
 interface ProjectAssetCollection {
   assetTypes: string[];
-  assetTypeCounts: Map<string, number>;
   visibleAssets: RuntimeMarker[];
 }
 
@@ -20,12 +19,6 @@ export function useProjectAssetCollection(
     const normalizedSearch = search.trim().toLowerCase();
     const assetTypes = Array.from(new Set(markers.map((marker) => marker.type)))
       .sort((left, right) => getThreeDLabel(left).localeCompare(getThreeDLabel(right)));
-    const assetTypeCounts = new Map<string, number>();
-
-    markers.forEach((marker) => {
-      assetTypeCounts.set(marker.type, (assetTypeCounts.get(marker.type) ?? 0) + 1);
-    });
-
     const visibleAssets = markers
       .filter((marker) => (
         typeFilter === 'all' || marker.type === typeFilter
@@ -45,6 +38,6 @@ export function useProjectAssetCollection(
         || left.id.localeCompare(right.id)
       ));
 
-    return { assetTypes, assetTypeCounts, visibleAssets };
+    return { assetTypes, visibleAssets };
   }, [markers, search, typeFilter]);
 }

@@ -29,6 +29,27 @@ export interface ProjectThreeDMarkerSnapshotInput {
   metadata: Record<string, unknown>;
 }
 
+/** Confirm returned placements before replacing the current Scene or acknowledging Save. */
+export function confirmsProjectMarkerSnapshot(expected: readonly ProjectThreeDMarkerSnapshotInput[], saved: unknown): boolean {
+  if (!Array.isArray(saved) || saved.length !== expected.length) return false;
+  const savedById = new Map(saved.map(row => [row?.markerId, row]));
+  // The server stores placement coordinates with three decimals.
+  const matchesCoordinate = (actual: unknown, value: number) =>
+    (typeof actual === 'number' || (typeof actual === 'string' && actual.trim() !== ''))
+    && Number(actual) === Number(value.toFixed(3));
+  return expected.every(marker => {
+    const row = savedById.get(marker.markerId);
+    if (row?.markerType !== marker.moduleType || row.sourceAssetId !== marker.assetId) return false;
+    if (marker.moduleType !== 'models' && marker.moduleType !== 'characters') return true;
+    const transformKeys = marker.moduleType === 'models'
+      ? ['scaleMultiplier', 'rotationX', 'rotationYInstance', 'rotationZ'] : ['scaleMultiplier', 'rotation'];
+    return matchesCoordinate(row.positionX, marker.position.x)
+      && matchesCoordinate(row.positionY, marker.position.y)
+      && matchesCoordinate(row.positionZ, marker.position.z)
+      && transformKeys.every(key => marker.data[key] === undefined || row.data?.[key] === marker.data[key]);
+  });
+}
+
 export type ProjectMarkerSnapshotErrorCode =
   | 'overlapping_characters'
   | 'invalid_snapshot'

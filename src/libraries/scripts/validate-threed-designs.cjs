@@ -12,6 +12,7 @@ const root = 'src/libraries/services/threed/design/';
 const sceneUnits = load('src/libraries/services/threed/scene-units.ts');
 const measurementUnits = load('src/libraries/services/project/measurement-units.ts', {'../threed/scene-units':sceneUnits});
 const metaTags = load('src/libraries/config/meta-tags.ts', {'@/libraries/utils/input-validation': require('../utils/input-validation.ts')});
+const { confirmsProjectMarkerSnapshot } = require('../services/threed/markers/project-marker-snapshot-core.ts');
 const viewStateCore = require('../services/threed/markers/project-view-state-core.ts');
 const configuration = load('src/libraries/services/project/configuration.ts', {'@/libraries/config/meta-tags':metaTags,'./measurement-units':measurementUnits,'../threed/markers/project-view-state-core':viewStateCore});
 const document = load(root+'document.ts', {'../scene-units':sceneUnits}), history = load(root+'history.ts', {'./document':document});
@@ -344,7 +345,7 @@ async function checkClientSave(model,view) {
  const drafts={current:new Map([['15',draft]])};
  const scene = { ...view.threeD, designTransparency: false, designTransparencyValue: 37 };
 const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:null,measurementUnits:'imperial'}}},selectedProjectId:'15',canEditProject:true,loading:false,savingProjectMarkers:false,projectSaveBusy:{current:false},saveRequestRef:{current:0},architectureDrafts:drafts,acknowledgeArchitecture:architecture.acknowledgeArchitecture,parseProjectArchitecture:architecture.parseProjectArchitecture,
- placingModelRef:{current:false},unconfirmedModelCopies:{current:new Set()},
+ placingModelRef:{current:false},placingCharacterRef:{current:false},confirmsProjectMarkerSnapshot,setLastProjectSaveId:()=>{},unconfirmedModelCopies:{current:new Set()},
  physicsSensorSaveBusy:{current:false},pendingPhysicsSensorSave:{current:null},placingPhysicsSensor:null,
  projectTerrain:null,confirmsTerrainPlacement:(requested,saved)=>requested===null && saved==null,setSavedTerrainPlacement:()=>{},
  projectMarkerSnapshotProviderRef:{current:()=>[model]},showToastRef:{current:()=>{}},setSavingProjectMarkers:()=>{},setArchitectureSaveError:value=>feedback=value,
@@ -365,6 +366,8 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  const callback=vm.runInNewContext(compile('('+clientSaveSource+')'),context);
  context.placingModelRef.current=true;await callback();assert.equal(transportCount,0,'Project Save waits for a Model placement.');
  context.placingModelRef.current=false;
+ context.placingCharacterRef.current=true;await callback();assert.equal(transportCount,0,'Project Save waits for a Character placement.');
+ context.placingCharacterRef.current=false;
  context.unconfirmedModelCopies.current.add('15');await callback();assert.equal(transportCount,0,'Project Save waits for an unconfirmed Model copy.');
  context.unconfirmedModelCopies.current.clear();
  context.physicsSensorSaveBusy.current = true;
@@ -380,7 +383,7 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  assert.equal(body.projectId,15);assert.equal(body.markers[0].data.filePath,model.data.filePath);assert.equal(body.architecture.document.openings[0].id,'door');
  assert.deepEqual(body.viewState.multimedia,{open:true,albumId:28,trackId:71,reference:savedFileOverlay},'Project Save captures the selected Track and the open reference file');
  drafts.current.set('15',newer);
- finish({ok:true,json:async()=>({success:true,data:{projectId:15,markers:[model],markerCount:1,architecture:captured}})});await pending;
+ finish({ok:true,json:async()=>({success:true,data:{projectId:15,markers:[{ markerId:model.markerId, markerType:model.moduleType, sourceAssetId:model.assetId, positionX:10, positionY:0, positionZ:5, data:model.data }],markerCount:1,architecture:captured}})});await pending;
  assert.equal(feedback,'');assert.equal(drafts.current.get('15').saved,JSON.stringify(source),'Successful Save must acknowledge the captured source.');
  assert(architecture.architectureIsDirty(drafts.current.get('15')));assert.equal(drafts.current.get('15').history.present.name,'Edited during Save');assert.equal(context.projectSaveBusy.current,false);
  context.canEditProject=false;await callback();assert.equal(transportCount,1,'Nonowners cannot dispatch Project Save.');context.canEditProject=true;
@@ -391,6 +394,8 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  context.projectSaveBusy.current=false;context.loading=true;await callback();assert.match(feedback,/loading/);context.loading=false;
  const unconfirmed=callback();finish({ok:true,json:async()=>({success:true,data:{projectId:15,markers:[],markerCount:0}})});await unconfirmed;
  assert.match(feedback,/did not confirm/);assert(architecture.architectureIsDirty(drafts.current.get('15')));
+ const incomplete=callback();finish({ok:true,json:async()=>({success:true,data:{projectId:15,markers:[],markerCount:0,architecture:body.architecture}})});await incomplete;
+ assert.match(feedback,/could not confirm the saved placements/);assert(architecture.architectureIsDirty(drafts.current.get('15')));
  // Latest editor state -> actual client Save -> PUT transaction -> GET -> session -> actual Dashboard hydration.
  const multimediaSection = 'threed:details:v1:assets:15:multimedia';
  drafts.current.set('15',{...draft,workspace:{...workspace.defaultDesignWorkspace(),plan:{x:-321,y:224,scale:73},showMeasurements:true,visibleLevelIds:[],lockedLevelIds:['ground'],selectedEntityId:'door',split:62,sections:{'design:properties':false,[multimediaSection]:false}}});

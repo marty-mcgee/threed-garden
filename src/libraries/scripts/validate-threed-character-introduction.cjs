@@ -65,7 +65,7 @@ assert.match(route, /CHARACTER_SPAWN_CLEARANCE \*\* 2/, 'Server clearance shares
     const calls = [];
     const context = {
       selectedProjectId: '16', placementThreedId: 1, placementCharacter: { name: 'Farmer', libraryAccess: { runtime: 'ecctrl' } },
-      placingCharacterRef: { current: false }, characterPlacementScopeRef: { current: { projectId: '16' } },
+      placingCharacterRef: { current: false }, projectPlacementScopeRef: { current: { projectId: '16' } },
       copiedCharacterPlacements: { current: new Map() },
       projectTourLibrary,
       createProjectCharacterLibraryPlacementRequest: input => input,
@@ -87,9 +87,9 @@ assert.match(route, /CHARACTER_SPAWN_CLEARANCE \*\* 2/, 'Server clearance shares
     const h = placementHarness(); const pending = h.place({ x: 0, y: 0, z: 0 });
     await h.place({ x: 1, y: 0, z: 0 });
     assert.equal(h.calls.filter(c => c[0] === 'fetch').length, 1, 'Duplicate input sends one request');
-    if (change === 'other') h.context.characterPlacementScopeRef.current = { projectId: '17' };
-    if (change === 'return') h.context.characterPlacementScopeRef.current = { projectId: '16' };
-    if (change === 'unmount') h.context.characterPlacementScopeRef.current = { projectId: null };
+    if (change === 'other') h.context.projectPlacementScopeRef.current = { projectId: '17' };
+    if (change === 'return') h.context.projectPlacementScopeRef.current = { projectId: '16' };
+    if (change === 'unmount') h.context.projectPlacementScopeRef.current = { projectId: null };
     h.reply(change !== 'failure'); await pending;
     assert.equal(h.calls.filter(c => c[0] === 'transaction').length, change === 'same' ? 1 : 0, 'Only the original current session receives placement');
     assert.equal(h.calls.filter(c => c[0] === 'draft').length, change === 'same' ? 1 : 0, 'Stale/failed responses retain current drafts');

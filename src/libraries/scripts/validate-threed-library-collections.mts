@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 import {
-  buildThreeDModelLibraryCollections,
+  buildThreeDModelCategoryOptions,
   filterThreeDModelLibrary,
 // @ts-expect-error Native Node TypeScript imports use explicit extensions.
 } from '../services/threed/models/model-library-collections-core.ts';
@@ -16,11 +16,11 @@ const models = [
 ];
 
 assert.deepEqual(
-  buildThreeDModelLibraryCollections(models).map(({ slug, modelCount }) => [slug, modelCount]),
-  [['farming', 2], ['soccer', 2]],
+  buildThreeDModelCategoryOptions(models).map(({ slug, modelCount }) => [slug, modelCount]),
+  [['farming', 2], ['maps', 0], ['soccer', 2], ['starter-objects', 0]],
 );
-assert.deepEqual(filterThreeDModelLibrary(models, 'all', '', 'all').map(model => model.id), [1, 2, 3, 4]);
-assert.deepEqual(filterThreeDModelLibrary(models, 'soccer', '', 'ready').map(model => model.id), [1, 2]);
-assert.deepEqual(filterThreeDModelLibrary(models, 'farming', 'ball', 'all').map(model => model.id), [2]);
-assert.deepEqual(filterThreeDModelLibrary(models, 'all', 'prop', 'unavailable').map(model => model.id), [4]);
-console.log('PASS: assigned collections are counted once per Model, multi-category Models remain discoverable, and search/readiness preserve unassigned All Models access.');
+assert.deepEqual(filterThreeDModelLibrary(models, 'all', '').map(model => model.id), [1, 2, 3, 4]);
+assert.deepEqual(filterThreeDModelLibrary(models, 'soccer', '').map(model => model.id), [1, 2]);
+assert.deepEqual(filterThreeDModelLibrary(models, 'farming', 'ball').map(model => model.id), [2]);
+assert.deepEqual(filterThreeDModelLibrary(models, 'all', 'prop').map(model => model.id), [4]);
+console.log('PASS: assigned Model Categories are counted once per Model, multi-category Models remain discoverable, and search preserves unassigned All Models access.');

@@ -41,7 +41,7 @@ import type {
 import { ThreeDProjectLoadingPresentation } from '@/components/map/presentation/ThreeDProjectLoadingPresentation';
 
 export type ProjectThreeDMarkerSnapshotProvider = () => ProjectThreeDMarkerSnapshotInput[];
-import type { ProjectTourSceneReadiness } from '@/libraries/services/project/project-tour-core';
+import type { ProjectTourFrameRequest, ProjectTourSceneReadiness } from '@/libraries/services/project/project-tour-core';
 
 export type ProjectThreeDViewStateProvider = () => ProjectThreeDViewState;
 export type ProjectMapViewStateProvider = () => ProjectMapViewState;
@@ -177,7 +177,7 @@ interface UnifiedMapViewProps {
   /** Reports that the ThreeD loader and Scene introduction have completed. */
   onThreeDPresentationComplete?: () => void;
   onOpen2DView?: () => void;
-  tourFrameRequest?: { projectId: number } | null;
+  tourFrameRequest?: ProjectTourFrameRequest | null;
   onTourSceneReadiness?: (projectId: number, readiness: ProjectTourSceneReadiness) => void;
   onResourceIssuesChange?: (projectId: number | undefined, issues: SceneResourceIssue[]) => void;
   environmentControlsCloseRequest?: number;

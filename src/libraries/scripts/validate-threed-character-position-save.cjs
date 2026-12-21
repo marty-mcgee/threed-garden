@@ -97,6 +97,9 @@ const savePosition = (ok) => callback('src/app/dashboard/scene/SceneWorkspace.ts
     projectConfigurationRef: { current: { projectId: '5', stamp: { savedAt: null, measurementUnits: 'imperial' } } },
     canEditProject: true, loading: false, projectSaveBusy: { current: false },
     placingModelRef: { current: false },
+    placingCharacterRef: { current: false },
+    confirmsProjectMarkerSnapshot: require('../services/threed/markers/project-marker-snapshot-core.ts').confirmsProjectMarkerSnapshot,
+    setLastProjectSaveId() {},
     physicsSensorSaveBusy: { current: false },
     pendingPhysicsSensorSave: { current: null },
     placingPhysicsSensor: null,
@@ -111,7 +114,15 @@ const savePosition = (ok) => callback('src/app/dashboard/scene/SceneWorkspace.ts
     PROJECT_VIEW_STATE_VERSION: 1, viewMode: '3d', panelHeight: 500, cameraMode: 'stationary',
     scenarioPanelState: { selected: null, guide: { kind: 'soccer', environmentId: '', groupId: '', farmbotId: '' } },
     isScenariosOpen: false, isProjectSetupOpen: true, overlayPositions: { sensors: { x: 1, y: 0.2 } },
-    fetch: async (url, options) => { requests.push({ url, ...options }); return { ok: true, json: async () => ({ success: true, data: { projectId: 5, architecture: JSON.parse(options.body).architecture, markerCount: 1, markers: [] } }) }; },
+    fetch: async (url, options) => {
+      requests.push({ url, ...options });
+      const input = JSON.parse(options.body);
+      const markers = input.markers.map(({ markerId, moduleType, assetId, position, data }) => ({
+        markerId, markerType: moduleType, sourceAssetId: assetId,
+        positionX: position.x.toFixed(3), positionY: position.y.toFixed(3), positionZ: position.z.toFixed(3), data,
+      }));
+      return { ok: true, json: async () => ({ success: true, data: { projectId: 5, architecture: input.architecture, markerCount: markers.length, markers } }) };
+    },
   };
   projectSaveContext.captureProjectWorkspace = callback('src/app/dashboard/scene/SceneWorkspace.tsx', 'captureProjectWorkspace', projectSaveContext);
   projectSaveContext.captureProjectSnapshot = callback('src/app/dashboard/scene/SceneWorkspace.tsx', 'captureProjectSnapshot', projectSaveContext);

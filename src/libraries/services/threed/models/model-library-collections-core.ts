@@ -3,6 +3,7 @@ export interface ThreeDModelLibraryCategory {
   name: string;
   slug: string;
   parentId: number | null;
+  isStarterCategory?: boolean;
 }
 
 export interface CategorizedThreeDModel {
@@ -12,49 +13,48 @@ export interface CategorizedThreeDModel {
   libraryReadiness: { status: 'ready' | 'needs_configuration' | 'unavailable' };
 }
 
-export type ModelLibraryView = 'ready' | 'starter' | 'environments' | 'all';
+export const STARTER_OBJECTS_CATEGORY_SLUG = 'starter-objects';
 
-export function filterModelLibraryView<T extends CategorizedThreeDModel & {
-  modelType: string;
-  filePath: string;
-  files: readonly { fileSize: number | null }[];
-}>(models: readonly T[], view: ModelLibraryView): T[] {
-  if (view === 'all') return [...models];
-  return models.filter(model => {
-    if (model.libraryReadiness.status !== 'ready') return false;
-    if (view === 'ready') return true;
-    const isEnvironment = model.categories.some(category => category.slug === 'maps');
-    if (view === 'environments') return isEnvironment;
-    if (isEnvironment) return false;
-    if (model.modelType === 'procedural' && !model.filePath) return true;
-    // Keep the starter selection small. Full Library browsing remains available.
-    return model.files.length > 0
-      && model.files.every(file => file.fileSize !== null && file.fileSize > 0)
-      && model.files.reduce((bytes, file) => bytes + (file.fileSize ?? 0), 0) <= 2 * 1024 * 1024;
-  });
-}
+export const MAPS_MODEL_CATEGORY_SLUG = 'maps';
 
-export interface ThreeDModelLibraryCollection extends ThreeDModelLibraryCategory {
+export interface ThreeDModelCategoryOption {
+  slug: string;
+  name: string;
   modelCount: number;
 }
 
-export function buildThreeDModelLibraryCollections(
+function isStarterObject(model: CategorizedThreeDModel): boolean {
+  return model.libraryReadiness.status === 'ready'
+    && model.categories.some(category => category.slug === STARTER_OBJECTS_CATEGORY_SLUG && category.isStarterCategory)
+    && !model.categories.some(category => category.slug === MAPS_MODEL_CATEGORY_SLUG);
+}
+
+export function buildThreeDModelCategoryOptions(
   models: readonly CategorizedThreeDModel[],
-): ThreeDModelLibraryCollection[] {
-  const collections = new Map<string, ThreeDModelLibraryCollection>();
+): ThreeDModelCategoryOption[] {
+  const categories = new Map<string, ThreeDModelCategoryOption>();
 
   for (const model of models) {
     const seenCategories = new Set<string>();
-    for (const category of model.categories) {
-      if (seenCategories.has(category.slug)) continue;
-      seenCategories.add(category.slug);
-      const existing = collections.get(category.slug);
+    for (const { slug, name } of model.categories) {
+      if (slug === 'all' || slug === STARTER_OBJECTS_CATEGORY_SLUG || seenCategories.has(slug)) continue;
+      seenCategories.add(slug);
+      const existing = categories.get(slug);
       if (existing) existing.modelCount += 1;
-      else collections.set(category.slug, { ...category, modelCount: 1 });
+      else categories.set(slug, { slug, name, modelCount: 1 });
     }
   }
 
-  return [...collections.values()].sort((left, right) => (
+  if (!categories.has(MAPS_MODEL_CATEGORY_SLUG)) {
+    categories.set(MAPS_MODEL_CATEGORY_SLUG, { slug: MAPS_MODEL_CATEGORY_SLUG, name: 'Maps', modelCount: 0 });
+  }
+  categories.set(STARTER_OBJECTS_CATEGORY_SLUG, {
+    slug: STARTER_OBJECTS_CATEGORY_SLUG,
+    name: 'Starter Objects',
+    modelCount: models.filter(isStarterObject).length,
+  });
+
+  return [...categories.values()].sort((left, right) => (
     left.name.localeCompare(right.name) || left.slug.localeCompare(right.slug)
   ));
 }
@@ -63,12 +63,12 @@ export function filterThreeDModelLibrary<T extends CategorizedThreeDModel>(
   models: readonly T[],
   categorySlug: string,
   search: string,
-  readiness: 'all' | CategorizedThreeDModel['libraryReadiness']['status'],
 ): T[] {
   const normalizedSearch = search.trim().toLowerCase();
-  return models.filter((model) => (
-    (categorySlug === 'all' || model.categories.some((category) => category.slug === categorySlug))
-    && (normalizedSearch.length === 0 || model.modelName.toLowerCase().includes(normalizedSearch))
-    && (readiness === 'all' || model.libraryReadiness.status === readiness)
-  ));
+  return models.filter(model => {
+    if (normalizedSearch && !model.modelName.toLowerCase().includes(normalizedSearch)) return false;
+    if (categorySlug === 'all') return true;
+    if (categorySlug === STARTER_OBJECTS_CATEGORY_SLUG) return isStarterObject(model);
+    return model.categories.some(category => category.slug === categorySlug);
+  });
 }

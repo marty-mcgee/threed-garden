@@ -7,6 +7,12 @@ import { modelSelection } from '@/libraries/services/threed/models/model-primary
 // app/api/threed/models/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/libraries/auth';
+import { activeSuperAdminScope } from '@/libraries/auth/super-admin';
+import { User } from '@/libraries/schema/auth';
+import {
+  STARTER_OBJECTS_CATEGORY_SLUG,
+  type ThreeDModelLibraryCategory,
+} from '@/libraries/services/threed/models/model-library-collections-core';
 import { db } from '@/libraries/db/client';
 import { 
   threedModels,
@@ -32,7 +38,7 @@ import { isThreeDModelMaterialChannel } from '@/libraries/services/threed/models
 
 type ModelWithFiles = import('@/libraries/services/threed/models/model-primary-file').ResolvedModel & {
   files: Array<typeof threedModelFiles.$inferSelect>;
-  categories: Array<Pick<typeof threedModelCategories.$inferSelect, 'id' | 'name' | 'slug' | 'parentId'>>;
+  categories: ThreeDModelLibraryCategory[];
   materialAssignments: ModelMaterialAssignment[];
 };
 
@@ -74,14 +80,24 @@ async function loadCategoriesByModelIds(modelIds: number[]): Promise<Map<number,
       name: threedModelCategories.name,
       slug: threedModelCategories.slug,
       parentId: threedModelCategories.parentId,
+      isStarterCategory: sql<boolean>`(${eq(threedModelCategories.slug, STARTER_OBJECTS_CATEGORY_SLUG)}
+        and ${eq(threedModelCategories.isActive, true)}
+        and ${activeSuperAdminScope()})`,
     })
     .from(threedModelCategoryAssignments)
     .innerJoin(threedModelCategories, eq(threedModelCategoryAssignments.categoryId, threedModelCategories.id))
+    .innerJoin(User, eq(User.id, threedModelCategories.userId))
     .where(inArray(threedModelCategoryAssignments.modelId, modelIds))
     .orderBy(asc(threedModelCategories.sortOrder), asc(threedModelCategories.name));
   for (const row of rows) {
     const categories = byModel.get(row.modelId) ?? [];
-    categories.push({ id: row.id, name: row.name, slug: row.slug, parentId: row.parentId });
+    categories.push({
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+      parentId: row.parentId,
+      ...(row.isStarterCategory ? { isStarterCategory: true } : {}),
+    });
     byModel.set(row.modelId, categories);
   }
   return byModel;
@@ -253,7 +269,9 @@ function serializeLibraryModel(model: ModelWithFiles, viewerUserId: string) {
     isPublic: model.isPublic,
     isLibraryItem: model.isLibraryItem,
     canManage: model.userId === viewerUserId,
-    categories: model.categories,
+    categories: model.isPublic && model.isLibraryItem ? model.categories : model.categories.map(
+      ({ id, name, slug, parentId }) => ({ id, name, slug, parentId }),
+    ),
     materialAssignments: model.materialAssignments,
     libraryReadiness: createThreeDModelLibraryReadiness(model),
     files: model.files.map((file) => ({

@@ -91,7 +91,7 @@ function verifyModeUpdates(node) {
  ts.forEachChild(node, verifyModeUpdates);
 }
 verifyModeUpdates(source);
-assert.equal(guardedActions, 13, 'Viewport-requiring actions include Character Locate, starter ground selection, and Frame Scene');
+assert.equal(guardedActions, 14, 'Viewport-requiring actions include Character Locate, starter ground selection, Frame Scene, and Frame Placed Model');
 console.log('PASS: viewport-requiring actions preserve visible 3D modes, including Character Zoom + Center.');
 
 const accessCore = { exports: {} };
@@ -111,7 +111,7 @@ async function checkCopyPlacement() {
  let library = [{ ...characterFixture, name: 'Old entry' }];
  let record = characterFixture;
  const context = {
-  characterPlacementScopeRef: { current: session },
+  projectPlacementScopeRef: { current: session },
   canEditProject: true, selectedProjectId: '18', characterCopy: { placement: savedPlacement, id: 3, threedId: 7 },
   copiedCharacterPlacements: { current: new Map() },
   characterCopyBusy: false, projectSaveBusy: { current: false }, projectThreeDModules: [{ id: 2 }, { id: 7 }],
@@ -139,7 +139,7 @@ async function checkCopyPlacement() {
  await assert.rejects(run(108), /Review its Character status and Model/);
  record = characterFixture;
  const pending = run(108);
- context.characterPlacementScopeRef.current = { projectId: '19' };
+ context.projectPlacementScopeRef.current = { projectId: '19' };
  await assert.rejects(pending, /Reopen the Project/);
  assert.equal(placements.length, 2);
  console.log('PASS: Place Copy reads the exact owned Character, arms normal Garden or Ecctrl placement, and ignores stale Project replies.');
@@ -166,7 +166,7 @@ async function checkCopiedCharacterSpawn() {
   ...dependencies,
   selectedProjectId: '18', placementThreedId: 7, projectTourLibrary: null,
   placementCharacter: { ...characterFixture, scaleMultiplier: 3, libraryAccess: { runtime: 'ecctrl' } },
-  placingCharacterRef: { current: false }, characterPlacementScopeRef: { current: { projectId: '18' } },
+  placingCharacterRef: { current: false }, projectPlacementScopeRef: { current: { projectId: '18' } },
   copiedCharacterPlacements: { current: new Map([[108, savedPlacement]]) },
   data, buildThreeDRuntimeMarkerResult, applyThreeDProjectClientTransaction,
   setPlacingCharacter() {}, setPlacementCharacter() {},

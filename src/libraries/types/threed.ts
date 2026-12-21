@@ -275,6 +275,7 @@ export interface ThreeDModelLibraryItem {
     name: string;
     slug: string;
     parentId: number | null;
+    isStarterCategory?: boolean;
   }>;
 }
 

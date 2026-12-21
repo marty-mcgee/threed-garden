@@ -47,10 +47,11 @@ function nodes(node) {
   return [node, ...nodes(node.props?.children)];
 }
 const model = { id: 1, modelName: 'Table', modelType: 'obj', categories: [], libraryReadiness: { status: 'ready', primaryFileAvailable: true, issues: [] } };
-let placed, inspected;
-const props = { isOpen: true, projectModules: [], collections: [], search: '', visibleModels: [model], inspectedModel: model, inspectedModelId: 1,
+let placed, inspected, selectedCategory;
+const props = { isOpen: true, projectModules: [], categories: [{ slug: 'starter-objects', name: 'Starter Objects', modelCount: 1 }], selectedCategorySlug: 'starter-objects', allModelCount: 1, search: '', visibleModels: [model], inspectedModel: model, inspectedModelId: 1,
   selectedModuleId: 2, placementScaleMultiplier: '1', placementDraft: { x: '0', y: '0', z: '0', rotationY: '0' },
-  onPlaceAtCoordinates: value => placed = value, onInspectModel: value => inspected = value };
+  onPlaceAtCoordinates: value => placed = value, onInspectModel: value => inspected = value,
+  onSelectedCategoryChange: value => selectedCategory = value };
 for (const dockHost of [null, {}]) {
   const root = exportsObject.ThreeDModelLibraryPanel({ ...props, dockHost });
   const [librarySurface, overlay] = root.props.children;
@@ -58,6 +59,12 @@ for (const dockHost of [null, {}]) {
   assert.equal(overlay.type, 'section');
   assert.equal(overlay.props['aria-label'], 'Place Asset in Project from Library');
   assert.ok(!nodes(library).some(n => n.props.children === 'Place at Coordinates'));
+  const categories = nodes(library).filter(n => n.type === 'select');
+  assert.equal(categories.length, 1);
+  assert.ok(nodes(library).some(n => n.props.children === 'Model Category'));
+  assert.equal(categories[0].props.value, 'starter-objects');
+  categories[0].props.onChange({ target: { value: 'all' } });
+  assert.equal(selectedCategory, 'all');
   const button = nodes(overlay).find(n => n.props.children === 'Place at Coordinates');
   assert.equal(button.props.disabled, false); button.props.onClick(); assert.equal(placed, model);
   nodes(library).find(n => n.props['aria-label'] === 'Inspect Table').props.onClick(); assert.equal(inspected, 1);
@@ -157,6 +164,7 @@ console.log('PASS: Calibrated Scale stages an editable saved instance without mo
       modelPlacementDraft: { rotationY: '0' }, placementScaleMultiplier, inspectedLibraryModelId, selectedProjectId: '17',
       metersPerSceneUnit: 0.3048, calibratedThreeDModelPlacementMultiplier: calibratedScale,
       placementThreedId: 2, placementModelRole: 'object', projectTourLibrary, placingModelRef: { current: false },
+      projectPlacementScopeRef: { current: { projectId: '17' } },
       data: { threed: { raw: { models: [] } } },
       groundMapInspector: { setOpen: value => calls.ground = value },
       fetch: async (_url, request) => {
@@ -171,19 +179,23 @@ console.log('PASS: Calibrated Scale stages an editable saved instance without mo
     };
     for (const setter of ['setPlacingModel', 'setPlacementModel', 'setPlacementScaleMultiplier', 'setPlacementModelRole',
       'setSensorInspector', 'setGroupInspector', 'setSelectedIncident', 'setSelectedMarker', 'setInspectedLibraryModelId',
-      'setIsModelLibraryOpen', 'setIsProjectAssetsOpen', 'setIsScenariosOpen', 'setIsSetupMenuOpen', 'setIsProjectSetupOpen', 'setProjectTourLibrary']) {
+      'setIsModelLibraryOpen', 'setIsProjectAssetsOpen', 'setIsScenariosOpen', 'setIsSetupMenuOpen', 'setIsProjectSetupOpen',
+      'setProjectTourLibrary', 'setCameraMode', 'setTourFrameRequest']) {
       context[setter] = value => calls[setter] = value;
     }
     vm.runInNewContext(ts.transpileModule(callback, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context);
     await context.handleModelPlacement({ x: 0, y: 0, z: 0 });
     if (success) {
-      assert.equal(calls.setSelectedMarker, runtime);
+      assert.equal(calls.setSelectedMarker, projectTourLibrary ? null : runtime);
       assert.equal(calls.transaction.markers.upsert[0].id, 77);
       assert.equal(calls.setIsModelLibraryOpen, false);
       assert.equal(calls.setInspectedLibraryModelId, null);
       assert.equal(calls.setIsProjectAssetsOpen, true);
       assert.equal(calls.setIsProjectSetupOpen, projectTourLibrary ? undefined : false);
       assert.equal(calls.setProjectTourLibrary, null);
+      assert.equal(calls.setTourFrameRequest?.markerId, projectTourLibrary ? runtime.id : undefined);
+      assert.equal(calls.setTourFrameRequest?.projectId, projectTourLibrary ? 17 : undefined);
+      assert.equal(calls.setCameraMode, projectTourLibrary ? 'stationary' : undefined);
       assert.equal(calls.setSensorInspector, null); assert.equal(calls.setGroupInspector, null);
       assert.equal(calls.ground, false); assert.equal(calls.architecture, null);
     } else {
@@ -195,5 +207,5 @@ console.log('PASS: Calibrated Scale stages an editable saved instance without mo
     }
     assert.equal(context.placingModelRef.current, false);
   }
-  console.log('PASS: actual Model placement callback selects the created Project instance and reveals DetailsCard only on successful persistence.');
+  console.log('PASS: ordinary Model placement opens DetailsCard; Tour placement keeps it clear and frames the saved instance.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

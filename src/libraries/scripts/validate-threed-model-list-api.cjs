@@ -72,6 +72,9 @@ const mocks = {
   '@/libraries/auth': { auth: async () => signedIn ? { user: { id: 'owner' } } : null },
   '@/libraries/db/client': { db },
   '@/libraries/schema/threed': schema,
+  '@/libraries/schema/auth': schema,
+  '@/libraries/auth/super-admin': { activeSuperAdminScope: () => ({ kind: 'activeSuperAdminScope' }) },
+  '@/libraries/services/threed/models/model-library-collections-core': require('../services/threed/models/model-library-collections-core.ts'),
   'drizzle-orm': orm,
   '@/libraries/db/sequence': {},
   '@/libraries/services/threed/models/model-companion-core': {},
@@ -300,6 +303,30 @@ async function searchOwnershipChecks() {
     [{ id: 81, modelId: 1159, fileType: 'model', filePath: retainedRigShape.filePath }], [], []]);
   assert.deepEqual(sourceLibrary.body.data[0].metadata, { activeSource: 'shape', fallbackShape: 'box' });
   assert.equal(sourceLibrary.body.data[0].libraryReadiness.status, 'ready', 'Inactive retained FBX does not require texture configuration for active Shape');
+  const starterCategory = {
+    id: 8,
+    name: 'Starter Objects',
+    slug: 'starter-objects',
+    parentId: null,
+    isStarterCategory: true,
+  };
+  const starter = await run('scope=library', [
+    [{ count: 2 }], [
+      { ...shared, id: 42, isPublic: true, isLibraryItem: true },
+      { ...shared, id: 43, userId: 'owner', isPublic: false, isLibraryItem: true },
+    ], [
+      { ...starterCategory, modelId: 42 },
+      { ...starterCategory, modelId: 43 },
+    ], [], [],
+  ]);
+  assert.deepEqual(starter.body.data[0].categories, [starterCategory]);
+  assert.equal(starter.body.data[1].categories[0].isStarterCategory, undefined);
+  assert.deepEqual(plain(queries[2].selection.isStarterCategory.args), [
+    { kind: 'eq', args: ['threedModelCategories.slug', 'starter-objects'] },
+    { kind: 'eq', args: ['threedModelCategories.isActive', true] },
+    { kind: 'activeSuperAdminScope' },
+  ]);
+
   const invalidShape = await run('scope=library', [
     [{ count: 1 }], [{ ...shared, metadata: { fallbackShape: 'unknown', privateNotes: 'owner only' } }], [], [], [],
   ]);

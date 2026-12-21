@@ -15,11 +15,10 @@ import {
 import type { MapViewMode } from '@/libraries/types/map';
 import type { ThreeDModelLibraryItem } from '@/libraries/types/threed';
 import { ThreeDModelLibraryPreview } from '@/components/threed/models/ThreeDModelLibraryPreview';
-import type { ThreeDModelLibraryCollection } from '@/libraries/services/threed/models/model-library-collections-core';
-
-type ModelCategory = ThreeDModelLibraryItem['categories'][number];
-
-import type { ModelLibraryView } from '@/libraries/services/threed/models/model-library-collections-core';
+import {
+  STARTER_OBJECTS_CATEGORY_SLUG,
+  type ThreeDModelCategoryOption,
+} from '@/libraries/services/threed/models/model-library-collections-core';
 
 const READINESS_LABELS = {
   ready: 'Ready',
@@ -53,15 +52,12 @@ interface ThreeDModelLibraryPanelProps {
   projectModules: ThreeDModuleOption[];
   selectedModuleId: number | null;
   onSelectedModuleChange: (moduleId: number) => void;
-  collections: ThreeDModelLibraryCollection[];
+  categories: ThreeDModelCategoryOption[];
   selectedCategorySlug: string;
   onSelectedCategoryChange: (slug: string) => void;
   search: string;
   onSearchChange: (value: string) => void;
   allModelCount: number;
-  modelCount: number;
-  libraryView: ModelLibraryView;
-  onLibraryViewChange: (view: ModelLibraryView) => void;
   visibleModels: ThreeDModelLibraryItem[];
   inspectedModel: ThreeDModelLibraryItem | null;
   inspectedModelId: number | null;
@@ -77,6 +73,7 @@ interface ThreeDModelLibraryPanelProps {
   loading: boolean;
   placing: boolean;
   fromProjectTour?: boolean;
+  fromProjectAssets?: boolean;
   onBeginPlacement: (model: ThreeDModelLibraryItem) => void;
   onDuplicateModel: (model: ThreeDModelLibraryItem) => void;
   onCancelPlacement: () => void;
@@ -90,15 +87,12 @@ export function ThreeDModelLibraryPanel({
   projectModules,
   selectedModuleId,
   onSelectedModuleChange,
-  collections,
+  categories,
   selectedCategorySlug,
   onSelectedCategoryChange,
   search,
   onSearchChange,
   allModelCount,
-  modelCount,
-  libraryView,
-  onLibraryViewChange,
   visibleModels,
   inspectedModel,
   inspectedModelId,
@@ -114,6 +108,7 @@ export function ThreeDModelLibraryPanel({
   loading,
   placing,
   fromProjectTour,
+  fromProjectAssets,
   onBeginPlacement,
   onDuplicateModel,
   onCancelPlacement,
@@ -285,7 +280,7 @@ export function ThreeDModelLibraryPanel({
     <div className="threed-workspace-panel threed-scene-panel-surface threed-scene-sidebar-size threed-model-library-panel absolute bottom-0 left-0 top-[38px] z-40 flex flex-col overflow-y-auto overscroll-contain [&>*]:shrink-0 rounded-md border p-3 shadow-xl backdrop-blur-md" role="region" aria-label="ThreeD Model Library" style={dockHost ? { position: 'relative', top: 0, left: 0, width: '100%', maxWidth: '100%', height: '100%' } : undefined}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <div>
-          <div className="flex items-center gap-2"><h2 className="flex items-center gap-2 text-sm font-semibold"><Box aria-hidden="true" className="h-4 w-4 text-violet-700 dark:text-violet-300" />ThreeD Model Library</h2><ModelFieldHelp label="Model Library">Browse reusable Models. Inspect opens a preview; Place adds another instance to this Project. Use Project Assets to select an existing instance. Collections organize the Library independently of Project assignments.</ModelFieldHelp></div>
+          <div className="flex items-center gap-2"><h2 className="flex items-center gap-2 text-sm font-semibold"><Box aria-hidden="true" className="h-4 w-4 text-violet-700 dark:text-violet-300" />ThreeD Model Library</h2><ModelFieldHelp label="Model Library">Browse reusable Models. Inspect opens a preview; Place adds another instance to this Project. Use Project Assets to select an existing instance. Use Model Categories to find reusable Models.</ModelFieldHelp></div>
         </div>
         <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Close Model Library" disabled={placing} onClick={onClose}>
           <X className="h-3.5 w-3.5" />
@@ -295,9 +290,9 @@ export function ThreeDModelLibraryPanel({
       {placementRole === 'environment' && !projectModules.length && (
         <p role="status" className="px-2 text-xs text-muted-foreground">Add a ThreeD Module in the Project’s Modules and assets tab in Admin to place an Environment Model.</p>
       )}
-      {fromProjectTour && (
+      {(fromProjectTour || fromProjectAssets) && (
         <Button type="button" variant="outline" size="sm" className="mb-2 self-start text-xs" disabled={placing} onClick={onClose}>
-          Back to Project Tour
+          {fromProjectAssets ? 'Back to Project Assets' : 'Back to Project Tour'}
         </Button>
       )}
 
@@ -313,26 +308,17 @@ export function ThreeDModelLibraryPanel({
       )}
 
       <label className="mb-2 block text-xs">
-        <span className="mb-1 block text-muted-foreground">Library View</span>
-        <select className="h-8 w-full rounded-md border bg-background px-2 text-xs" value={libraryView} disabled={placing || Boolean(placementModel)}
-          onChange={event => onLibraryViewChange(event.target.value as ModelLibraryView)}>
-          <option value="ready">Ready to Place</option>
-          <option value="starter">Starter Objects</option>
-          <option value="environments">Environment Models</option>
-          <option value="all">All Models</option>
-        </select>
-      </label>
-      <label className="mb-2 block text-xs">
-        <span className="mb-1 block text-muted-foreground">Collection</span>
+        <span className="mb-1 block text-muted-foreground">Model Category</span>
         <select
           className="h-8 w-full min-w-0 max-w-full rounded-md border bg-background px-2 text-xs"
           value={selectedCategorySlug}
-          onChange={(event) => onSelectedCategoryChange(event.target.value)}
+          disabled={placing || Boolean(placementModel)}
+          onChange={event => onSelectedCategoryChange(event.target.value)}
         >
-          <option value="all">All Collections ({modelCount})</option>
-          {collections.map((collection) => (
-            <option key={collection.slug} value={collection.slug}>
-              {collection.name} ({collection.modelCount})
+          <option value="all">All Models ({allModelCount})</option>
+          {categories.map(category => (
+            <option key={category.slug} value={category.slug}>
+              {category.name} ({category.modelCount})
             </option>
           ))}
         </select>
@@ -371,7 +357,10 @@ export function ThreeDModelLibraryPanel({
           </div>
         ) : visibleModels.length === 0 ? (
           <p className="py-6 text-center text-xs text-muted-foreground">
-            {allModelCount === 0 ? 'No active public Library models are available.' : 'No Library models match these filters.'}
+            {selectedCategorySlug === STARTER_OBJECTS_CATEGORY_SLUG
+              && categories.find(category => category.slug === selectedCategorySlug)?.modelCount === 0
+              ? 'No Models are available in Starter Objects. Choose All Models to browse the Library.'
+              : allModelCount === 0 ? 'No active public Library models are available.' : 'No Library models match these filters.'}
           </p>
         ) : (
           <div className="grid grid-cols-2 gap-2">
@@ -413,13 +402,13 @@ export function ThreeDModelLibraryPanel({
                     <div className="text-[10px] uppercase text-muted-foreground">{model.modelType}</div>
                     <ModelReadinessBadge model={model} />
                   </div>
-                  <div className="mt-1 flex min-h-4 flex-wrap gap-1" aria-label={`${model.modelName} collections`}>
+                  <div className="mt-1 flex min-h-4 flex-wrap gap-1" aria-label={`${model.modelName} categories`}>
                     {model.categories.length > 0 ? model.categories.map((category) => (
                       <span key={category.id} className="max-w-full truncate rounded bg-muted px-1 py-0.5 text-[9px] text-muted-foreground">
                         {category.name}
                       </span>
                     )) : (
-                      <span className="text-[9px] text-muted-foreground">No collection</span>
+                      <span className="text-[9px] text-muted-foreground">No Category</span>
                     )}
                   </div>
                   <Button type="button" size="sm" variant={readyToPlace ? 'default' : 'outline'} className="mt-1.5 h-6 w-full text-[10px]" disabled={placing || (readyToPlace && !selectedModuleId)} draggable={false} onClick={(event) => { event.stopPropagation(); if (readyToPlace) onBeginPlacement(model); else onInspectModel(model.id); }}>

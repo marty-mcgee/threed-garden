@@ -3,35 +3,23 @@
 import { useMemo } from 'react';
 import type { ThreeDModelLibraryItem } from '@/libraries/types/threed';
 import {
-  buildThreeDModelLibraryCollections,
+  buildThreeDModelCategoryOptions,
   filterThreeDModelLibrary,
-  filterModelLibraryView,
-  type ModelLibraryView,
-  type ThreeDModelLibraryCollection as ModelLibraryCollection,
 } from '@/libraries/services/threed/models/model-library-collections-core';
 
-interface ThreeDModelLibraryCollection {
-  collections: ModelLibraryCollection[];
-  modelCount: number;
-  selectedCategorySlug: string;
-  inspectedModel: ThreeDModelLibraryItem | null;
-  visibleModels: ThreeDModelLibraryItem[];
-}
-
-export function useThreeDModelLibraryCollection(
+export function useThreeDModelLibraryCategories(
   models: ThreeDModelLibraryItem[],
   categorySlug: string,
   inspectedModelId: number | null,
   search: string,
-  view: ModelLibraryView,
-): ThreeDModelLibraryCollection {
-  return useMemo(() => {
-    const inspectedModel = models.find((model) => model.id === inspectedModelId) ?? null;
-    const availableModels = filterModelLibraryView(models, view);
-    const collections = buildThreeDModelLibraryCollections(availableModels);
-    const selectedCategorySlug = collections.some((collection) => collection.slug === categorySlug) ? categorySlug : 'all';
-    const visibleModels = filterThreeDModelLibrary(availableModels, selectedCategorySlug, search, 'all');
+) {
+  const categories = useMemo(() => buildThreeDModelCategoryOptions(models), [models]);
+  const selectedCategorySlug = categories.some(category => category.slug === categorySlug) ? categorySlug : 'all';
+  const inspectedModel = models.find(model => model.id === inspectedModelId) ?? null;
+  const visibleModels = useMemo(
+    () => filterThreeDModelLibrary(models, selectedCategorySlug, search),
+    [models, selectedCategorySlug, search],
+  );
 
-    return { collections, modelCount: availableModels.length, selectedCategorySlug, inspectedModel, visibleModels };
-  }, [categorySlug, inspectedModelId, models, search, view]);
+  return { categories, selectedCategorySlug, inspectedModel, visibleModels };
 }

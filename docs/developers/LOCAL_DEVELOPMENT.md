@@ -152,6 +152,20 @@ npm run test:browser
 
 GitHub Actions runs the smoke test on Ubuntu when a pull request to `main` or a push to `main` changes Playwright tests, configuration, conversion scripts, or dependency inputs. You can also launch **Playwright smoke** from the Actions tab. The workflow exports the fixture through `capture:convert` and checks that both the H.264 MP4 and WebP poster retain the 640 × 360 capture size. After the checks pass, the workflow uploads four files to the `playwright-smoke` artifact. The source PNG and WebM and the converted MP4 and WebP are kept for seven days. Browser replay archives and other generated test files stay in the runner's workspace. [Workflow](../../.github/workflows/playwright-smoke.yml)
 
+### Measure Scene graphics performance
+
+With the local App running, use a public Project to measure Scene readiness and idle frame intervals. The benchmark opens one guest browser, blocks write requests, and checks hardware acceleration before opening the Project. It reports the Canvas backend, tracked graphics memory, resource counts, and buffer size. Use Reduced Graphics first for large scenes.
+
+```sh
+npx playwright install firefox
+node --import tsx tests/playwright/scene-benchmark.ts edge 21 low
+node --import tsx tests/playwright/scene-benchmark.ts firefox 8 low
+```
+
+Project 21 is the Soccer Scene and Project 8 is the Farm Demo. Edge uses the installed browser. Set `THREED_CAPTURE_HEADED=1` if your browser exposes hardware acceleration only in a visible window. Compare measurements with the same browser, Project, and graphics setting. Review the private Starter workflow separately using its signed-in owner.
+
+### Export demo recordings
+
 Install FFmpeg and FFprobe for export. The converter checks `THREED_FFMPEG_PATH` and `THREED_FFPROBE_PATH` in the command environment first, then looks for the executables in the ignored `reference/capture-tools/` folder, and finally searches `PATH`. For a local Windows setup, place `ffmpeg.exe` and `ffprobe.exe` directly in that folder. Linux and macOS use `ffmpeg` and `ffprobe` without the `.exe` extension. The FFmpeg build must support H.264 via `libx264` and WebP via `libwebp`. Playwright uses its own separately installed recording helper.
 
 With the local App running, use `npx playwright test --project=first-project` to check the public Home and Learn pages, guest signup navigation, and private ThreeD Starter creation at phone and desktop widths. The onboarding test uses a mock session and Project creation response, then checks the Scene destination. The graphics recovery test disables WebGPU and WebGL in the test browser and checks that the walkthrough opens in a new tab and that the original Project switches to 2D. The video recovery test simulates a video file delivery failure and checks that the poster stays visible and Retry requests a fresh playback response. Use the same loopback URL and browser options as the demo commands below.

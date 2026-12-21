@@ -14,7 +14,12 @@ type Album = {
   artist: string;
 };
 
-export function ProjectMultimediaAssets({ projectId, search, canEdit = false }: { projectId: string; search: string; canEdit?: boolean }) {
+export function ProjectMultimediaAssets({ projectId, search, canEdit = false, defaultOpen = false }: {
+  projectId: string;
+  search: string;
+  canEdit?: boolean;
+  defaultOpen?: boolean;
+}) {
   const multimedia = useSceneMultimedia();
   const projectMultimedia = multimedia?.projectId === Number(projectId) ? multimedia : null;
   const { data: session, status } = useSession();
@@ -51,11 +56,11 @@ export function ProjectMultimediaAssets({ projectId, search, canEdit = false }: 
   }, [projectId, search, offset, retry, key, status]);
 
   const current = result?.key === key ? result : null;
-  return <PersistentDetails storageId="multimedia" open className="rounded-md border border-foreground/10 p-1">
-    <summary className="cursor-pointer px-1 py-2 text-xs font-semibold">
+  return <PersistentDetails storageId="multimedia" open={defaultOpen} className="rounded-lg border border-border bg-card p-2">
+    <summary className="cursor-pointer rounded px-1 py-1 text-xs font-semibold hover:bg-muted">
       <ModuleIcon moduleKey="multimedia" className="mr-1 inline size-3.5" />Multimedia
     </summary>
-    <div className="space-y-2 text-xs" aria-live="polite">
+    <div className="mt-2 space-y-2 text-xs" aria-live="polite">
       {canEdit && status === 'authenticated' && <ProjectReferenceMedia key={scope} projectId={projectId} search={search} />}
       {!current && <p>Loading Albums…</p>}
       {current?.error && <p role="alert">{current.error}</p>}

@@ -22,8 +22,11 @@ export function ProjectSetupPanel({
   hasCharacter,
   hasSceneModel,
   sceneReadiness,
+  saveMessage,
+  saveFailed,
   controlsBusy,
   onFrameScene,
+  onFrameModel,
   onSaveProject,
   onClose,
   onAddEnvironment,
@@ -40,8 +43,11 @@ export function ProjectSetupPanel({
   hasCharacter: boolean;
   hasSceneModel: boolean;
   sceneReadiness?: ProjectTourSceneReadiness;
+  saveMessage: string;
+  saveFailed: boolean;
   controlsBusy: boolean;
   onFrameScene: () => void;
+  onFrameModel: () => void;
   onSaveProject: () => void;
   onClose: () => void;
   onAddEnvironment: () => void;
@@ -68,7 +74,7 @@ export function ProjectSetupPanel({
 
   return (
     <section ref={overlay.ref} style={overlay.style}
-      className={`threed-workspace-panel threed-toolbar-dropdown-surface absolute left-1/2 top-10 z-30 w-[min(28rem,calc(100%_-_2rem))] -translate-x-1/2 max-h-[calc(100%_-_4rem)] overflow-y-auto overscroll-contain rounded-xl border border-white/10 shadow-2xl backdrop-blur-md transition-opacity opacity-100`}
+      className={`threed-workspace-panel threed-toolbar-dropdown-surface absolute right-3 top-10 z-30 w-[min(28rem,calc(100%_-_2rem))] max-h-[calc(100%_-_4rem)] overflow-y-auto overscroll-contain rounded-xl border border-white/10 shadow-2xl backdrop-blur-md transition-opacity opacity-100`}
       aria-labelledby="project-setup-title"
     >
       <div className="h-1 bg-gradient-to-r from-cyan-400 via-blue-500 to-indigo-500" />
@@ -146,6 +152,12 @@ export function ProjectSetupPanel({
                       Open {tour.currentStep.key === 'character' ? 'Character Library' : 'Model Library'}
                     </Button>
                   )}
+                  {tour.currentStep.key === 'character' && hasSceneModel && (
+                    <Button type="button" size="sm" variant="outline" className="mt-2 text-xs" disabled={controlsBusy} onClick={onFrameModel}>
+                      <Focus aria-hidden="true" className="size-3.5" />
+                      Frame Placed Model
+                    </Button>
+                  )}
                   {tour.currentStep.key === 'review' && (
                     <div className="mt-2 space-y-2">
                       <p role="status" className="text-xs text-muted-foreground">
@@ -195,6 +207,9 @@ export function ProjectSetupPanel({
                   <Button type="button" size="sm" variant="outline" disabled={controlsBusy} onClick={onFrameScene}>Frame Scene</Button>
                   <Button type="button" size="sm" className="bg-emerald-600 text-xs text-white hover:bg-emerald-500" disabled={controlsBusy} onClick={onSaveProject}>Save Project</Button>
                 </div>
+                <p role="status" className={`mt-2 text-xs ${saveFailed ? 'text-destructive' : 'text-muted-foreground'}`}>
+                  {saveMessage}
+                </p>
                 <div className="mt-3 border-t border-emerald-400/20 pt-2">
                   <p className="text-xs text-muted-foreground">See the Inglenook floor plan in 3D and watch a Soccer Scenario run.</p>
                   <Link

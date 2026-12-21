@@ -16,6 +16,7 @@ import {
 import {
   MAX_PROJECT_MARKER_SNAPSHOT_ROWS,
   ProjectMarkerSnapshotError,
+  confirmsProjectMarkerSnapshot,
   parseProjectThreeDMarkerSnapshot,
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
 } from '../services/threed/markers/project-marker-snapshot-core.ts';
@@ -1329,6 +1330,22 @@ assert.equal(validSavedSnapshot[0].name, 'Farmer');
 assert.deepEqual(validSavedSnapshot[0].position, { x: 2.1254, y: 0, z: -4 });
 assert.equal(validSavedSnapshot[0].positionSource, 'runtime');
 validationStep('Explicit Project-save snapshots normalize marker identity and position');
+
+const savedCharacterPlacement = {
+  markerId: 'characters-9', markerType: 'characters', sourceAssetId: 9,
+  positionX: '2.125', positionY: '0.000', positionZ: '-4.000', data: { rotation: 45 },
+};
+const expectedModelPlacement = { ...validSavedSnapshot[0], markerId: 'models-3', moduleType: 'models' as const, assetId: 3, data: { scaleMultiplier: 1.5 } };
+const savedModelPlacement = { ...savedCharacterPlacement, markerId: 'models-3', markerType: 'models', sourceAssetId: 3, data: { scaleMultiplier: 1.5 } };
+const expectedPlacements = [{ ...validSavedSnapshot[0], data: { rotation: 45 } }, expectedModelPlacement];
+assert.equal(confirmsProjectMarkerSnapshot(expectedPlacements, [savedModelPlacement, savedCharacterPlacement]), true);
+assert.equal(confirmsProjectMarkerSnapshot(expectedPlacements, [savedModelPlacement]), false);
+assert.equal(confirmsProjectMarkerSnapshot(expectedPlacements, [savedModelPlacement, { ...savedCharacterPlacement, positionX: '2.126' }]), false);
+assert.equal(confirmsProjectMarkerSnapshot(expectedPlacements, [savedModelPlacement, { ...savedCharacterPlacement, positionY: null }]), false);
+assert.equal(confirmsProjectMarkerSnapshot(expectedPlacements, [{ ...savedModelPlacement, data: { scaleMultiplier: 1 } }, savedCharacterPlacement]), false);
+assert.equal(confirmsProjectMarkerSnapshot(expectedPlacements, [savedModelPlacement, savedModelPlacement]), false);
+assert.equal(confirmsProjectMarkerSnapshot(expectedPlacements, [savedModelPlacement, { ...savedCharacterPlacement, data: { rotation: 90 } }]), false);
+validationStep('Project Save confirms both placements after database rounding and rejects incomplete or stale results');
 
 assert.throws(
   () => parseProjectThreeDMarkerSnapshot([

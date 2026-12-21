@@ -125,6 +125,7 @@ vm.runInNewContext(code('src/app/api/map/threed/route.ts'), {
         return exports;
       }
       if (name === '@/libraries/db/read-retry') return readRetry;
+      if (name === '@/libraries/auth/super-admin') return { activeSuperAdminScope: () => ({}) };
       if (name === '@/libraries/services/threed/models/model-material-override-core') return require('../services/threed/models/model-material-override-core.ts');
       if (name === '@/libraries/db/connection-diagnostics') return diagnostics;
       if (name === 'next/server') return { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } };

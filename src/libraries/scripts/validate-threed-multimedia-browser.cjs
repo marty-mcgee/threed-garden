@@ -219,8 +219,10 @@ createRoot(document.getElementById('root')).render(<App/>);
       const details = 'document.querySelector(\'[data-testid="multimedia-assets"] details\')';
       const savedOpen = 'window.__assetsWorkspace.sections["threed:details:v1:assets:7:multimedia"]';
       const toggle = () => evaluate(`${details}.querySelector('summary').click()`);
-      await waitFor(`${details}?.open === true`);
-      assert.equal(await evaluate(savedOpen), undefined, 'Legacy workspaces use the open default.');
+      await waitFor(`${details}?.open === false`);
+      assert.equal(await evaluate(savedOpen), undefined, 'The collapsed default leaves the saved workspace untouched.');
+      await toggle();
+      await waitFor(`${details}.open && ${savedOpen} === true`);
       await toggle();
       await waitFor(`${details}.open === false && ${savedOpen} === false`);
       await evaluate(`window.__collapsedAssets=${details};window.__setAssetSearch('Project')`);
@@ -238,7 +240,7 @@ createRoot(document.getElementById('root')).render(<App/>);
       await waitFor(`!${details}.open && ${savedOpen} === false`);
       await evaluate('window.__restoreAssetSections();window.__setAssetSearch("")');
       await waitFor(`${details}.open && ${savedOpen} === true`);
-      console.log('PASS native Project Assets Multimedia: default open, search remount, and saved open/closed state restored from Project workspace JSON.');
+      console.log('PASS native Project Assets Multimedia: default collapsed, search remount, and saved open/closed state restored from Project workspace JSON.');
     }
     for (const [theme, width] of [['dark', 1440], ['light', 375]]) {
       await call('Emulation.setDeviceMetricsOverride', { width, height: 950, deviceScaleFactor: 1, mobile: false });

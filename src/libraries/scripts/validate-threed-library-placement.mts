@@ -26,7 +26,7 @@ assert.throws(() => buildThreeDModelAdminPayload({ ...proceduralForm, modelType:
 console.log('✓ File-free procedural Models create while imported Models still require a file');
 
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
-const { filterModelLibraryView } = await import('../services/threed/models/model-library-collections-core.ts');
+const { buildThreeDModelCategoryOptions, filterThreeDModelLibrary, MAPS_MODEL_CATEGORY_SLUG, STARTER_OBJECTS_CATEGORY_SLUG } = await import('../services/threed/models/model-library-collections-core.ts');
 const pot = {
   id: 1,
   modelName: 'Flower Pot',
@@ -45,11 +45,31 @@ const farm = {
 const missing = { ...pot, id: 3, libraryReadiness: { status: 'unavailable' as const } };
 const unknownSize = { ...pot, id: 4, files: [{ fileSize: null }] };
 const primitive = { ...pot, id: 5, modelType: 'procedural', filePath: '', files: [] };
-const modelsByView = [pot, farm, missing, unknownSize, primitive];
-assert.deepEqual(filterModelLibraryView(modelsByView, 'starter').map(model => model.id), [1, 5]);
-assert.deepEqual(filterModelLibraryView(modelsByView, 'environments').map(model => model.id), [2]);
-assert.deepEqual(filterModelLibraryView(modelsByView, 'ready').map(model => model.id), [1, 2, 4, 5]);
-assert.deepEqual(filterModelLibraryView(modelsByView, 'all'), modelsByView);
+const barn = {
+  ...pot, id: 6, modelName: 'Synty: Bld Barn 01', modelType: 'fbx',
+  filePath: 'https://fixture/SM_Bld_Barn_01.fbx', files: [{ fileSize: 360_304 }],
+};
+const greenhouse = {
+  ...pot, id: 7, categories: [{ id: 2, slug: 'buildings', name: 'Buildings', parentId: null }],
+};
+const starterCategory = {
+  id: 8,
+  name: 'Starter Objects',
+  slug: STARTER_OBJECTS_CATEGORY_SLUG,
+  parentId: null,
+  isStarterCategory: true,
+};
+const wateringCan = { ...pot, id: 8, modelName: 'Synty: Prop Watering Can 01', categories: [starterCategory] };
+const categorizedModels = [
+  pot, farm, missing, unknownSize, primitive, barn, greenhouse, wateringCan,
+  { ...pot, id: 9, categories: [{ ...starterCategory, isStarterCategory: false }] },
+  { ...missing, id: 10, categories: [starterCategory] },
+];
+assert.deepEqual(filterThreeDModelLibrary(categorizedModels, STARTER_OBJECTS_CATEGORY_SLUG, '').map(model => model.id), [8]);
+assert.deepEqual(filterThreeDModelLibrary(categorizedModels, MAPS_MODEL_CATEGORY_SLUG, '').map(model => model.id), [2]);
+assert.deepEqual(filterThreeDModelLibrary(categorizedModels, 'buildings', '').map(model => model.id), [7]);
+assert.deepEqual(filterThreeDModelLibrary(categorizedModels, 'all', ''), categorizedModels);
+assert.equal(buildThreeDModelCategoryOptions(categorizedModels).find(category => category.slug === STARTER_OBJECTS_CATEGORY_SLUG)?.modelCount, 1);
 
 const position = { x: 12.5, y: 3, z: -8.25 };
 

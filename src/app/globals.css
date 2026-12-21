@@ -471,6 +471,60 @@
 .threed-design-properties-access {
   display: none;
 }
+.threed-design-sidebar {
+  display: contents;
+}
+@container threed-design (width > 56rem) {
+  .threed-design-workspace[data-design-active="true"] .threed-design-layout {
+    display: grid;
+    grid-template-columns: clamp(14rem, 24cqw, 18rem) minmax(0, 1fr);
+    grid-template-rows: auto 6px minmax(0, 1fr);
+  }
+  .threed-design-workspace[data-design-active="true"] .threed-design-sidebar {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+    border-inline-end: 1px solid var(--border);
+    background: var(--threed-surface-color);
+  }
+  .threed-design-workspace[data-design-active="true"] :is([data-testid="design-viewing-area"], .threed-design-divider, [data-testid="design-bottom-panel"]) {
+    grid-column: 2;
+  }
+  .threed-design-workspace[data-design-active="true"] .threed-design-assets-dock {
+    display: flex;
+    max-height: 55%;
+    flex-direction: column;
+  }
+  .threed-design-workspace[data-design-active="true"] .threed-design-sidebar :is(.threed-design-assets-dock, .threed-compact-sidebar) {
+    width: 100%;
+  }
+  .threed-design-workspace[data-design-active="true"] .threed-design-sidebar .threed-compact-sidebar {
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  .threed-design-workspace[data-design-active="true"] .threed-design-sidebar #project-assets-panel {
+    height: auto;
+    flex: 0 1 auto;
+  }
+  .threed-design-workspace[data-design-active="true"] .threed-design-properties-host {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+  }
+  .threed-design-workspace[data-design-active="true"] .threed-design-assets-dock:not(:empty) + .threed-design-properties-host {
+    border-block-start: 1px solid var(--border);
+  }
+  .threed-design-workspace[data-design-active="true"] .threed-design-properties-host .threed-design-properties {
+    flex: 1;
+  }
+}
 /* Non-Design views retain the established floating left-panel placement. */
 .threed-design-workspace[data-design-active="false"] .threed-design-assets-dock {
   position: absolute;
@@ -495,7 +549,8 @@
   }
   .threed-design-layout > [data-testid="design-viewing-area"],
   .threed-design-layout > [data-testid="design-bottom-panel"]:not([hidden]),
-  .threed-design-layout .threed-design-editor {
+  .threed-design-layout .threed-design-editor,
+  .threed-design-properties-host:not([hidden]) {
     display: contents;
   }
   .threed-design-layout > [role="separator"] {
@@ -531,6 +586,16 @@
     z-index: auto;
     pointer-events: auto;
   }
+  .threed-design-workspace[data-design-active="true"] .threed-design-assets-dock {
+    display: flex;
+    height: auto;
+    max-height: clamp(14rem, 55dvh, 32rem);
+    flex-direction: column;
+  }
+  .threed-design-workspace[data-design-active="true"] .threed-design-assets-dock #project-assets-panel {
+    height: auto;
+  }
+
   .threed-design-assets-dock:empty {
     display: none;
   }
@@ -557,6 +622,9 @@
   max-height: calc(100% - var(--threed-toolbar-height, 38px) - max(8px, env(safe-area-inset-bottom)));
 }
 .threed-design-workspace .threed-design-assets-dock #project-assets-panel {
+  position: relative;
+  top: 0;
+  height: 100%;
   max-height: 100%;
 }
 .threed-toolbar-dropdown-surface:hover,
@@ -573,6 +641,78 @@
 .threed-toolbar-dropdown-surface textarea {
   background-color: var(--threed-field-background);
 }
+
+/* Match field and list spacing in the Project Assets and Design Properties sidebars. */
+.threed-scene-panel-surface:where(#project-assets-panel, .threed-design-properties) {
+  :is(input:where(:not([type]), [type="text"], [type="search"], [type="number"]), select, textarea, ul > li) {
+    background-color: var(--card);
+    padding-block: 0.25rem;
+    padding-inline: 0.5rem;
+  }
+
+  ul {
+    background-color: var(--card);
+  }
+
+  .threed-project-assets-search {
+    padding-inline: 2rem 2.25rem;
+  }
+
+  ul > li + li {
+    margin-block-start: 0.25rem;
+  }
+}
+
+/* Match sidebar edges when one panel has more to scroll. */
+.threed-sidebar-scroll {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+.threed-project-assets-content {
+  .threed-project-assets-filter {
+    @apply rounded-lg border-border;
+    background-color: var(--card);
+  }
+
+  .threed-project-assets-filter:focus-visible {
+    @apply rounded-lg;
+    outline-offset: -3px;
+  }
+}
+
+.threed-asset-category-menu[data-slot="select-content"] {
+  z-index: 1100;
+  width: var(--radix-select-trigger-width);
+  min-width: 0;
+  max-width: var(--radix-select-content-available-width);
+  border-color: var(--border);
+  border-radius: 0.5rem;
+  background-color: var(--card);
+  color: var(--foreground);
+
+  [data-slot="select-item"] {
+    min-height: 2rem;
+    padding-block: 0.25rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@media (any-pointer: coarse) {
+  .threed-asset-category-menu[data-slot="select-content"] [data-slot="select-item"] {
+    min-height: 2.75rem;
+  }
+  .threed-compact-sidebar :is(.threed-sidebar-close, .threed-sidebar-clear) {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  .threed-project-assets-content .threed-project-assets-search {
+    padding-inline-end: 3.25rem;
+  }
+}
+
 @media (hover: none) {
   .threed-workspace-panel.threed-details-surface,
   .threed-workspace-panel.threed-toolbar-dropdown-surface,
@@ -747,4 +887,98 @@ button.threed-field-help {
 }
 .threed-design-sections > details[open] > :not(summary) {
   margin-top: 0.5rem;
+}
+
+/* Compact form spacing for the Project Assets and Design Properties sidebars. */
+.threed-compact-sidebar {
+  --threed-sidebar-panel-inset: 0.5rem;
+  --threed-sidebar-section-inset: 0.375rem;
+  --threed-sidebar-section-gap: 0.375rem;
+  --threed-sidebar-field-gap: 0.25rem;
+  --threed-sidebar-control-size: 2rem;
+
+  padding: var(--threed-sidebar-panel-inset);
+
+  > .threed-sidebar-heading {
+    min-height: var(--threed-sidebar-control-size);
+    margin-block-end: var(--threed-sidebar-section-gap);
+  }
+
+  :is(.threed-design-sections, .threed-sidebar-scroll) {
+    row-gap: var(--threed-sidebar-section-gap);
+  }
+
+  :is(.threed-project-assets-content, .threed-project-assets-sections) > :not(:last-child) {
+    margin-block-end: var(--threed-sidebar-section-gap);
+  }
+
+  :is(.threed-sidebar-scroll, .threed-design-sections, .threed-project-assets-sections) > details,
+  .threed-sidebar-inset-section {
+    padding: 0;
+
+    > summary {
+      min-height: var(--threed-sidebar-control-size);
+      align-content: center;
+      padding-inline: 0.5rem;
+    }
+
+    > :not(summary) {
+      margin: var(--threed-sidebar-section-gap) var(--threed-sidebar-section-inset) 0;
+    }
+
+    > :last-child:not(summary) {
+      margin-block-end: var(--threed-sidebar-section-inset);
+    }
+  }
+
+  :is(input:where(:not([type]), [type="text"], [type="search"], [type="number"]), select, [data-slot="select-trigger"]) {
+    height: var(--threed-sidebar-control-size);
+  }
+
+  label:not(.flex):has(> :is(select, textarea, input:where(:not([type]), [type="text"], [type="number"]))) {
+    display: grid;
+    gap: var(--threed-sidebar-field-gap);
+    min-width: 0;
+
+    > * {
+      margin-block: 0;
+    }
+  }
+
+  [data-slot="button"]:not(:where(.threed-field-help, .threed-design-properties-access, [data-size^="icon"], [data-size="xs"])) {
+    height: auto;
+    min-height: var(--threed-sidebar-control-size);
+    padding: 0.25rem 0.5rem;
+  }
+
+  &.threed-workspace-panel :is(summary, button, input, select, textarea):focus-visible {
+    outline-offset: -3px;
+  }
+}
+
+@media (any-pointer: coarse) {
+  .threed-compact-sidebar {
+    --threed-sidebar-control-size: 2.75rem;
+
+    :is(.threed-sidebar-scroll, .threed-design-sections, .threed-project-assets-sections) > details,
+    .threed-sidebar-inset-section {
+      > summary {
+        position: relative;
+        padding-block: 0;
+
+        &:has(> .threed-field-help) {
+          padding-inline-end: 3rem;
+        }
+
+        > .threed-field-help {
+          position: absolute;
+          inset-block-start: 50%;
+          inset-inline-end: 0;
+          translate: 0 -50%;
+          width: var(--threed-sidebar-control-size);
+          height: var(--threed-sidebar-control-size);
+        }
+      }
+    }
+  }
 }

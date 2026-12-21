@@ -2,6 +2,12 @@ export const PROJECT_TOUR_STEP_KEYS = ['environment', 'model', 'character', 'rev
 
 export type ProjectTourStepKey = (typeof PROJECT_TOUR_STEP_KEYS)[number];
 
+export interface ProjectTourFrameRequest {
+  projectId: number;
+  markerId?: string;
+  modelOnly?: boolean;
+}
+
 export interface ProjectTourSceneReadiness {
   hasGround: boolean;
   hasModel: boolean;
@@ -45,7 +51,7 @@ const PROJECT_TOUR_STEP_DEFINITIONS: ReadonlyArray<{
   {
     key: 'model',
     label: 'Place a Model',
-    description: 'Choose a prepared Model, set its placement scale, and place it in the Scene.',
+    description: 'Start with a small Model such as a watering can. You can choose larger Models under All Models.',
   },
   {
     key: 'character',
@@ -64,6 +70,7 @@ export function getProjectTourFrame(
   points: ReadonlyArray<{ x: number; y: number; z: number }>,
   metersPerSceneUnit: number,
   groundY?: number,
+  cameraView?: { fov: number; aspect: number },
 ) {
   const usable = points.filter(point => [point.x, point.y, point.z].every(Number.isFinite));
   if (!usable.length || !Number.isFinite(metersPerSceneUnit) || metersPerSceneUnit <= 0) return null;
@@ -78,13 +85,22 @@ export function getProjectTourFrame(
     y: (minY + maxY) / 2,
     z: (minZ + maxZ) / 2,
   };
-  const distance = Math.max(4 / metersPerSceneUnit, Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) * 1.6);
+  const extent = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ);
+  const direction = { x: 0.72, y: 0.58, z: 0.82 };
+  let distance = Math.max(4 / metersPerSceneUnit, extent * 1.6);
+  if (cameraView && cameraView.fov > 0 && cameraView.fov < 180
+    && Number.isFinite(cameraView.aspect) && cameraView.aspect > 0) {
+    const verticalHalfAngle = cameraView.fov * Math.PI / 360;
+    const horizontalHalfAngle = Math.atan(Math.tan(verticalHalfAngle) * cameraView.aspect);
+    const fitDistance = (extent / 2) * 1.15 / Math.sin(Math.min(verticalHalfAngle, horizontalHalfAngle));
+    distance = Math.max(distance, fitDistance / Math.hypot(direction.x, direction.y, direction.z));
+  }
   return {
     target,
     camera: {
-      x: target.x + distance * 0.72,
-      y: target.y + distance * 0.58,
-      z: target.z + distance * 0.82,
+      x: target.x + distance * direction.x,
+      y: target.y + distance * direction.y,
+      z: target.z + distance * direction.z,
     },
   };
 }

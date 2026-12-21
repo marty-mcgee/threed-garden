@@ -81,6 +81,13 @@ const checks: Array<{ name: string; run: () => void }> = [
       const metres = getProjectTourFrame([positions[1]], 1, -0.1);
       assert.ok(feet && metres && feet.camera.y > metres.camera.y);
       assert.equal(getProjectTourFrame([{ x: NaN, y: 0, z: 1 }], 1), null);
+      const barn = [{ x: -4.12, y: 0, z: -4.32 }, { x: 4.12, y: 5.55, z: 4.32 }];
+      const portrait = getProjectTourFrame(barn, 1, 0, { fov: 45, aspect: 0.7 });
+      assert(portrait);
+      assert.deepEqual(portrait.target, { x: 0, y: 2.775, z: 0 });
+      const cameraDistance = Math.hypot(portrait.camera.x, portrait.camera.y - portrait.target.y, portrait.camera.z);
+      const radius = Math.hypot(8.24, 5.55, 8.64) / 2;
+      assert(Math.asin(radius / cameraDistance) < Math.atan(Math.tan(Math.PI / 8) * 0.7));
     },
   },
 ];

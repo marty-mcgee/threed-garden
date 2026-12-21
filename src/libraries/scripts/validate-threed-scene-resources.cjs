@@ -9,7 +9,7 @@ const THREE = require('three');
 
 const file = 'src/components/map/presentation/SceneEnvironment.tsx';
 const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const names = ['createGrassTexture', 'ProceduralDaylightBackground', 'InteractiveGround'];
+const names = ['createGrassTexture', 'ProceduralDaylightBackground', 'InteractiveGround', 'ShadowLight'];
 const declarations = names.map(name => {
   const node = source.statements.find(value => ts.isFunctionDeclaration(value) && value.name?.text === name);
   assert(node, `Actual Scene component/helper ${name} must exist`);
@@ -56,7 +56,7 @@ const context = vm.createContext({
   document: { createElement(type) { assert.equal(type, 'canvas'); return canvas(); } },
   React: { createElement(type, props, ...children) { return { type, props: { ...props, children } }; } },
   Plane: 'Plane',
-  useThree(selector) { return selector({ scene: active.scene }); },
+  useThree(selector = state => state) { return selector({ scene: active.scene }); },
   useRef(initial) {
     const index = active.cursor++;
     const value = active.slots[index] ?? { current: initial };
@@ -91,6 +91,7 @@ function harness(name, scene = new THREE.Scene()) {
     function attach(node) {
       if (!node || typeof node !== 'object') return;
       if (Array.isArray(node)) { node.forEach(attach); return; }
+      if (node.type === 'directionalLight') node.props.ref.current ??= new THREE.DirectionalLight();
       if (node.type === 'meshStandardMaterial') {
         const ref = node.props.ref;
         assert(ref, 'Procedural grass material has an explicit owner');
@@ -157,6 +158,26 @@ shared.removeEventListener = (type, listener) => {
   if (type === 'dispose') sharedObservers.delete(listener);
   return removeSharedListener(type, listener);
 };
+
+const shadowScene = new THREE.Scene();
+const caster = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2));
+caster.castShadow = true;
+shadowScene.add(caster);
+const sun = harness('ShadowLight', shadowScene);
+const sunSettings = { centerX: 2, centerZ: 3, azimuth: 90, elevation: 45, layout: {}, intensity: 1 };
+const noShadow = sun.render({ ...sunSettings, strength: 0 });
+const light = noShadow.props.ref.current;
+const direction = light.position.clone().sub(light.target.position).normalize();
+assert.equal(noShadow.props.castShadow, false);
+assert.equal(caster.geometry.boundingBox, null, 'Reduced Graphics must skip shadow caster measurements');
+assert(direction.distanceTo(new THREE.Vector3(1, 1, 0).normalize()) < 1e-10, 'Reduced Graphics must retain the configured sun direction');
+assert.equal(sun.render({ ...sunSettings, strength: 1 }).props.castShadow, true);
+assert(caster.geometry.boundingBox, 'Enabling shadows must update caster bounds');
+assert(light.position.clone().sub(light.target.position).normalize().distanceTo(direction) < 1e-10);
+sun.unmount();
+light.dispose();
+caster.geometry.dispose();
+caster.material.dispose();
 
 // No effect commit means no GPU-resource ownership, including discarded renders.
 const abandoned = harness('ProceduralDaylightBackground');
@@ -319,10 +340,13 @@ released(firstGrass);
 live(replayGrass);
 assert.notEqual(replayGrass, firstGrass);
 ground.render({ size: 2 });
-released(replayGrass);
 const smallGrass = material.map;
+assert.equal(smallGrass, replayGrass, 'A committed resize must reuse the texture');
 live(smallGrass);
 assert.deepEqual(smallGrass.repeat.toArray(), [1, 1]);
+ground.render({ size: 60, tileSize: 6 });
+assert.equal(material.map, smallGrass, 'Tile-size changes keep the same texture');
+assert.deepEqual(smallGrass.repeat.toArray(), [10, 10]);
 assert.equal(JSON.stringify(smallGrass.image.commands), JSON.stringify(firstGrass.image.commands), 'Size changes alter repeat, not procedural pixels');
 
 ground.render({ size: 60, showVisualGround: false });
@@ -353,7 +377,7 @@ released(ownedGrass);
 assert.equal(successorMaterial.map, shared);
 assert.equal(sharedDisposals, 0);
 
-// Rapid updates release every superseded resource while the Scene stays alive.
+// Rapid resizing retains one grass texture and still releases it at unmount.
 const rapidGround = harness('InteractiveGround');
 for (let index = 0; index < 12; index += 1) {
   const sky = harness('ProceduralDaylightBackground', scene);
