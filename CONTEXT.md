@@ -2,6 +2,10 @@
 
 ## Current checkpoint
 
+[v0.45.1](docs/releases/v0.45.1.md) aligns Project Assets with the Scene Model Library taxonomy, adds category-specific placement shortcuts and collapsible Design sidebars, and updates Next.js to 16.5.3. The release record tracks validation and deployment. Production and GitHub Releases are verified at v0.45.0 (`d7645efb`).
+
+The earlier Next.js-only checkpoint passed isolated install, fresh TypeScript, all 117 offline CI tasks, and the guarded 188-page build. The candidate converted the First Project screenshot to WebP in memory. Those checks preceded the combined v0.45.1 release candidate.
+
 [v0.45.0](docs/releases/v0.45.0.md) prepares the Project Tour, Model Category browsing, and responsive Scene sidebar improvements. Desktop Design keeps Project Assets and Design Properties together beside the independent Scene/Plan split. The empty Project fixture verified the compact panels at phone, tablet, and desktop widths. Fresh route types, TypeScript, all 117 offline CI tasks, and the guarded production build passed. See the release record for full evidence.
 
 Project Tour Step 2 keeps full-size buildings in All Models and leaves the DetailsCard closed when continuing to Add a Character. Framing uses the loaded Model bounds and camera aspect ratio. The Tour defaults to the right and offers Frame Placed Model during Step 3. With the public Barn FBX and mocked persistence, Edge verified the new placement, the next action at the reported window size, and recovery after reopening with a saved close-up camera. The Barn retained the catalog scale and Project 28 still needs signed-in acceptance.

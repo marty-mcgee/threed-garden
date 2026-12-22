@@ -1,4 +1,4 @@
-// src/libraries/types/threed.ts
+import type { ThreeDModelLibraryCategory } from '@/libraries/services/threed/models/model-library-collections-core';
 
 // ============================================
 // ENUMS
@@ -270,13 +270,7 @@ export interface ThreeDModelLibraryItem {
     dependencyStatus: 'available' | 'unverified';
     issues: Array<'missing_primary_file' | 'missing_texture_source'>;
   };
-  categories: Array<{
-    id: number;
-    name: string;
-    slug: string;
-    parentId: number | null;
-    isStarterCategory?: boolean;
-  }>;
+  categories: ThreeDModelLibraryCategory[];
 }
 
 /** Owned Character or public template eligible for Garden/Ecctrl Project placement. */

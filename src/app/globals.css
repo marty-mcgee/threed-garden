@@ -521,7 +521,7 @@
   .threed-design-workspace[data-design-active="true"] .threed-design-assets-dock:not(:empty) + .threed-design-properties-host {
     border-block-start: 1px solid var(--border);
   }
-  .threed-design-workspace[data-design-active="true"] .threed-design-properties-host .threed-design-properties {
+  .threed-design-workspace[data-design-active="true"] .threed-design-properties-host .threed-design-properties:not([data-collapsed="true"]) {
     flex: 1;
   }
 }
@@ -612,6 +612,9 @@
     padding: clamp(0px, 1dvh, 0.75rem);
     margin-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }
+  .threed-design-properties[data-collapsed="true"] {
+    height: auto;
+  }
   .threed-design-properties > :first-child {
     margin-bottom: clamp(0px, 1dvh, 0.5rem);
   }
@@ -627,6 +630,9 @@
   height: 100%;
   max-height: 100%;
 }
+.threed-design-workspace .threed-design-assets-dock #project-assets-panel[data-collapsed="true"] {
+  flex-shrink: 0;
+}
 .threed-toolbar-dropdown-surface:hover,
 .threed-toolbar-dropdown-surface:focus-within,
 .threed-scene-panel-surface:hover,
@@ -640,6 +646,16 @@
 .threed-scene-panel-surface textarea,
 .threed-toolbar-dropdown-surface textarea {
   background-color: var(--threed-field-background);
+}
+
+/* Use the compact type scale for Scene panels and their controls. */
+:is(.threed-scene-panel-surface, .threed-toolbar-dropdown-surface, .threed-details-surface, :where([data-testid="project-scene-workspace"]) .threed-workspace-panel, .threed-asset-category-menu) {
+  --text-sm: var(--text-xs);
+  --text-sm--line-height: var(--text-xs--line-height);
+
+  :is(label, legend, input, select, textarea, button, [role="button"], [data-slot="button"], [data-slot="select-trigger"], [data-slot="select-item"]) {
+    @apply text-xs;
+  }
 }
 
 /* Match field and list spacing in the Project Assets and Design Properties sidebars. */
@@ -669,7 +685,7 @@
   scrollbar-width: thin;
 }
 
-.threed-project-assets-content {
+.threed-project-assets-content, .threed-model-library-panel {
   .threed-project-assets-filter {
     @apply rounded-lg border-border;
     background-color: var(--card);
@@ -694,14 +710,13 @@
   [data-slot="select-item"] {
     min-height: 2rem;
     padding-block: 0.25rem;
-    font-size: 0.75rem;
-    line-height: 1rem;
     white-space: normal;
     overflow-wrap: anywhere;
   }
 }
 @media (any-pointer: coarse) {
-  .threed-asset-category-menu[data-slot="select-content"] [data-slot="select-item"] {
+  .threed-asset-category-menu[data-slot="select-content"] [data-slot="select-item"],
+  .threed-model-library-panel .threed-project-assets-filter[data-slot="select-trigger"] {
     min-height: 2.75rem;
   }
   .threed-compact-sidebar :is(.threed-sidebar-close, .threed-sidebar-clear) {
@@ -902,6 +917,10 @@ button.threed-field-help {
   > .threed-sidebar-heading {
     min-height: var(--threed-sidebar-control-size);
     margin-block-end: var(--threed-sidebar-section-gap);
+  }
+
+  &[data-collapsed="true"] > .threed-sidebar-heading {
+    margin-block-end: 0;
   }
 
   :is(.threed-design-sections, .threed-sidebar-scroll) {

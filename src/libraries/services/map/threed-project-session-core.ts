@@ -146,6 +146,7 @@ export function buildThreeDProjectSession(
         },
         threed: {
           raw: threedRaw,
+          modelCategoriesById: result.modelCategoriesById,
           total: threedTotal,
           plantsCount: threedRaw.plants.length,
           bedsCount: threedRaw.beds.length,

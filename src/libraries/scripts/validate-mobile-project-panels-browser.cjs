@@ -1311,6 +1311,33 @@ root.render(<ProjectChooserFixture/>);`;
     assert.equal(await evaluate(`document.querySelector('input[aria-label="Height (in)"]').value`), '96'); assert.equal(await evaluate('window.__draft.selected'), 'wall');
     for (const width of [1024, 375]) {
       await call('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: false }); await delay(100);
+      await evaluate(`(() => {
+        const panel = document.querySelector('[data-testid="design-properties-panel"]');
+        const collapse = panel.querySelector('[aria-label="Collapse Design Properties"]');
+        window.__propertiesBeforeCollapse = { panel, height: panel.getBoundingClientRect().height, field: panel.querySelector('input[aria-label="Height (in)"]') };
+        collapse.click();
+      })()`);
+      assert(await evaluate(`(() => {
+        const { panel, height, field } = window.__propertiesBeforeCollapse;
+        const expand = panel.querySelector('[aria-label="Expand Design Properties"]');
+        const controls = document.getElementById(expand.getAttribute('aria-controls'));
+        return panel.isConnected && field.isConnected && controls.contains(field) && controls.hidden
+          && getComputedStyle(controls).display === 'none' && expand.getAttribute('aria-expanded') === 'false'
+          && panel.getBoundingClientRect().height < height;
+      })()`), 'Collapsed Design Properties retains its header and form at ' + width);
+      await evaluate(width > 896
+        ? `document.querySelector('[aria-label="Expand Design Properties"]').click()`
+        : `document.querySelector('button[aria-controls="design-properties-15"]').click()`);
+      await delay(80);
+      if (width <= 896) assert.equal(await evaluate('document.activeElement.id'), 'design-properties-15');
+      assert(await evaluate(`(() => {
+        const { panel, field } = window.__propertiesBeforeCollapse;
+        const collapse = panel.querySelector('[aria-label="Collapse Design Properties"]');
+        const controls = document.getElementById(collapse.getAttribute('aria-controls'));
+        const actions = [...panel.querySelectorAll('button, [data-slot="button"]')].filter(button => button.getClientRects().length > 0);
+        return !controls.hidden && field.getClientRects().length > 0 && collapse.getAttribute('aria-expanded') === 'true'
+          && actions.length > 1 && actions.every(button => getComputedStyle(button).fontSize === '12px');
+      })()`), 'Expanded Design Properties keeps the same field and uses 12px buttons at ' + width);
       assert.equal(await evaluate(`document.querySelector('input[aria-label="Height (in)"]').value`), '96');
       assert.equal(await evaluate('window.__draft.selected'), 'wall');
       assert(await evaluate(`window.__plan===document.querySelector('[data-testid="home-plan"]')&&window.__scene===document.querySelector('[data-testid="scene"]')&&window.__mounts===1`));

@@ -22,6 +22,7 @@ export interface ThreeDProjectClientTransaction {
     removeRecordIds?: readonly number[];
   };
   sources?: Partial<Record<ThreeDProjectSourceCollection, ThreeDProjectSourceChange>>;
+  modelCategoriesById?: UnifiedMapData['threed']['modelCategoriesById'];
 }
 
 const SOURCE_COUNT_KEYS: Partial<Record<ThreeDProjectSourceCollection, keyof UnifiedMapData['threed']>> = {
@@ -120,6 +121,13 @@ export function applyThreeDProjectClientTransaction(
     nextRaw = { ...nextRaw, [collection]: records };
     const countKey = SOURCE_COUNT_KEYS[collection];
     if (countKey) nextThreeD = { ...nextThreeD, [countKey]: records.length };
+  }
+
+  if (transaction.modelCategoriesById) {
+    nextThreeD = {
+      ...nextThreeD,
+      modelCategoriesById: { ...nextThreeD.modelCategoriesById, ...transaction.modelCategoriesById },
+    };
   }
 
   return {

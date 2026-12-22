@@ -8,6 +8,8 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 ## Release records
 
+- [v0.45.1 - ThreeD Asset Categories and Scene Panels](v0.45.1.md)
+
 - [v0.45.0 - ThreeD Project Tour and Scene Workspace](v0.45.0.md)
 
 - [v0.44.8 - ThreeD Admin Login and TEST Documentation](v0.44.8.md)

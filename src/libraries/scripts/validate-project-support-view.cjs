@@ -168,6 +168,7 @@ async function verify() {
 
     const sceneRead = load('src/app/api/map/threed/route.ts', {
       ...routeModules,
+      '@/libraries/services/threed/models/read-model-categories': { readModelCategories: async () => new Map() },
       '@/libraries/services/threed/farmbot/sanitize': load('src/libraries/services/threed/farmbot/sanitize.ts', { 'server-only': {} }),
       '@/libraries/services/project/scene-character-animations': load('src/libraries/services/project/scene-character-animations.ts', routeModules),
     });

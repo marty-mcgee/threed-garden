@@ -69,6 +69,7 @@ vm.runInNewContext(code('src/app/api/map/threed/route.ts'), {
     if (name === '@/libraries/services/project/scene-character-animations') return { sceneCharacterAnimations: async () => new Map() };
     if (name === '@/libraries/services/project/scene-read-policy') return scenePolicy;
     if (name === '@/libraries/services/threed/models/model-material-override-core') return require('../services/threed/models/model-material-override-core.ts');
+    if (name === '@/libraries/services/threed/models/read-model-categories') return { readModelCategories: async () => new Map() };
     if (name === '@/libraries/db/read-retry') return readRetry;
     if (name === '@/libraries/db/connection-diagnostics') return { databaseConnectionDiagnostic: () => ({}) };
     if (name === 'next/server') return { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } };
@@ -127,6 +128,10 @@ vm.runInNewContext(code('src/app/api/map/threed/route.ts'), {
       if (name === '@/libraries/db/read-retry') return readRetry;
       if (name === '@/libraries/auth/super-admin') return { activeSuperAdminScope: () => ({}) };
       if (name === '@/libraries/services/threed/models/model-material-override-core') return require('../services/threed/models/model-material-override-core.ts');
+      if (name === '@/libraries/services/threed/models/read-model-categories') return { readModelCategories: async ids => {
+        await db.select().from(schema.threedModelCategoryAssignments);
+        return new Map(ids.map(id => [id, []]));
+      } };
       if (name === '@/libraries/db/connection-diagnostics') return diagnostics;
       if (name === 'next/server') return { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } };
       if (name === '@/libraries/auth') return { auth: async () => ({ user: { id: 'owner' } }) };

@@ -8,7 +8,7 @@ description: Record and verify ThreeD Project demos with Playwright, refresh lin
 Use this skill to record ThreeD Project demos and keep their Project Multimedia current. Follow the [repository working instructions](../../../../AGENTS.md).
 
 - When asked to run or refresh a registered Project demo using this skill, verify the new capture and refresh its existing Media in the linked Project and Album. For a request covering all of a Project's demos, verify and refresh each demo independently. Use the approved App environment and retain the saved visibility.
-- When asked for a local capture, preview, or export only, deliver verified local files.
+- When asked for a local capture, preview, or export only, deliver verified local files. For contractor pilots and similar Project reviews, use the [Project Review Package](../capture-example-video-output/SKILL.md#project-review-package).
 - If a demo has no confirmed Media destination, deliver the verified capture and resolve the destination before uploading or creating records. Publish new content and change visibility only as requested.
 
 ## Capture and review

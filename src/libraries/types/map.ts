@@ -1,4 +1,4 @@
-// lib/types/map.ts
+import type { ThreeDModelLibraryCategory } from '@/libraries/services/threed/models/model-library-collections-core';
 
 // ============================================
 // Traffic Types
@@ -175,6 +175,7 @@ export interface UnifiedMapData {
       weatherLogs: any[];
       projectThreedMarkers?: ProjectThreeDMarkerRecord[];
     } | null;
+    modelCategoriesById?: Record<number, readonly ThreeDModelLibraryCategory[]>;
     total: number;
     plantsCount: number;
     bedsCount: number;

@@ -4,15 +4,11 @@ import { retryDisconnectedRead } from '@/libraries/db/read-retry';
 import { databaseConnectionDiagnostic } from '@/libraries/db/connection-diagnostics';
 import { parseModelListQuery, parseModelMissingFilters } from '@/libraries/services/threed/models/model-list-query';
 import { modelSelection } from '@/libraries/services/threed/models/model-primary-file';
+import { readModelCategories } from '@/libraries/services/threed/models/read-model-categories';
 // app/api/threed/models/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/libraries/auth';
-import { activeSuperAdminScope } from '@/libraries/auth/super-admin';
-import { User } from '@/libraries/schema/auth';
-import {
-  STARTER_OBJECTS_CATEGORY_SLUG,
-  type ThreeDModelLibraryCategory,
-} from '@/libraries/services/threed/models/model-library-collections-core';
+import { buildModelCategoryHierarchy, type ThreeDModelLibraryCategory } from '@/libraries/services/threed/models/model-library-collections-core';
 import { db } from '@/libraries/db/client';
 import { 
   threedModels,
@@ -51,8 +47,6 @@ type ModelMaterialAssignment = {
   textureUrl: string;
 };
 
-type ModelCategory = ModelWithFiles['categories'][number];
-
 function normalizeCategoryIds(value: unknown): number[] | null | undefined {
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.length > 50) return null;
@@ -68,39 +62,6 @@ async function validateOwnedCategoryIds(userId: string, value: unknown): Promise
     inArray(threedModelCategories.id, ids),
   ));
   return rows.length === ids.length ? ids : null;
-}
-
-async function loadCategoriesByModelIds(modelIds: number[]): Promise<Map<number, ModelCategory[]>> {
-  const byModel = new Map<number, ModelCategory[]>();
-  if (modelIds.length === 0) return byModel;
-  const rows = await db
-    .select({
-      modelId: threedModelCategoryAssignments.modelId,
-      id: threedModelCategories.id,
-      name: threedModelCategories.name,
-      slug: threedModelCategories.slug,
-      parentId: threedModelCategories.parentId,
-      isStarterCategory: sql<boolean>`(${eq(threedModelCategories.slug, STARTER_OBJECTS_CATEGORY_SLUG)}
-        and ${eq(threedModelCategories.isActive, true)}
-        and ${activeSuperAdminScope()})`,
-    })
-    .from(threedModelCategoryAssignments)
-    .innerJoin(threedModelCategories, eq(threedModelCategoryAssignments.categoryId, threedModelCategories.id))
-    .innerJoin(User, eq(User.id, threedModelCategories.userId))
-    .where(inArray(threedModelCategoryAssignments.modelId, modelIds))
-    .orderBy(asc(threedModelCategories.sortOrder), asc(threedModelCategories.name));
-  for (const row of rows) {
-    const categories = byModel.get(row.modelId) ?? [];
-    categories.push({
-      id: row.id,
-      name: row.name,
-      slug: row.slug,
-      parentId: row.parentId,
-      ...(row.isStarterCategory ? { isStarterCategory: true } : {}),
-    });
-    byModel.set(row.modelId, categories);
-  }
-  return byModel;
 }
 
 async function loadMaterialAssignmentsByModelIds(modelIds: number[]): Promise<Map<number, ModelMaterialAssignment[]>> {
@@ -270,7 +231,7 @@ function serializeLibraryModel(model: ModelWithFiles, viewerUserId: string) {
     isLibraryItem: model.isLibraryItem,
     canManage: model.userId === viewerUserId,
     categories: model.isPublic && model.isLibraryItem ? model.categories : model.categories.map(
-      ({ id, name, slug, parentId }) => ({ id, name, slug, parentId }),
+      ({ isStarterCategory: _isStarterCategory, ...category }) => category,
     ),
     materialAssignments: model.materialAssignments,
     libraryReadiness: createThreeDModelLibraryReadiness(model),
@@ -297,6 +258,7 @@ function serializeLibraryModel(model: ModelWithFiles, viewerUserId: string) {
 //   - isActive (optional): Filter by active status
 //   - scope=library: Public non-Character models eligible for direct placement
 //   - view=selector: Paginated identity-only choices, alphabetically ordered
+//   - scope=library&view=categories: Category hierarchy across eligible Models, without rendering assets
 //   - category (optional): Filter by assigned category slug
 //   - search (optional): Search by modelName or modelType
 //   - limit (optional): Number of records (default: 50)
@@ -360,7 +322,7 @@ export async function GET(request: NextRequest) {
         .orderBy(threedModelFiles.loadOrder);
 
       const [categoriesByModel, materialAssignments] = await Promise.all([
-        loadCategoriesByModelIds([model.id]),
+        readModelCategories([model.id], scope === 'library' || model.userId !== userId),
         loadMaterialAssignments(model.id),
       ]);
       const modelWithFiles = { ...model, files: files || [], categories: categoriesByModel.get(model.id) ?? [], materialAssignments };
@@ -438,6 +400,15 @@ export async function GET(request: NextRequest) {
 
     const where = and(...conditions);
 
+    if (scope === 'library' && searchParams.get('view') === 'categories') {
+      const models = await db.select({ id: threedModels.id }).from(threedModels).where(where);
+      const assigned = await readModelCategories(models.map(({ id }) => id), true);
+      return NextResponse.json({
+        success: true,
+        data: buildModelCategoryHierarchy(Array.from(assigned.values(), (categories) => ({ categories }))),
+      }, { headers: { 'Cache-Control': 'private, no-store' } });
+    }
+
     // ✅ Get total count for pagination
     const [countResult] = await db
       .select({ count: sql<number>`count(*)` })
@@ -482,7 +453,7 @@ export async function GET(request: NextRequest) {
       .offset(offset);
 
     const modelIds = results.map((model) => model.id);
-    const categoriesByModel = await loadCategoriesByModelIds(modelIds);
+    const categoriesByModel = await readModelCategories(modelIds, scope === 'library');
     const files = modelIds.length === 0 ? [] : await db.select().from(threedModelFiles)
       .where(inArray(threedModelFiles.modelId, modelIds))
       .orderBy(asc(threedModelFiles.loadOrder), asc(threedModelFiles.id));

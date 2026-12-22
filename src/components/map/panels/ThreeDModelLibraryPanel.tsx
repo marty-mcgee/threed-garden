@@ -1,5 +1,7 @@
 'use client';
 
+import { ProjectAssetCategorySelect, modelAssetCategoryChoices } from './ProjectAssetCategorySelect';
+
 import { createPortal } from 'react-dom';
 
 import { AlertTriangle, Box, CheckCircle2, ExternalLink, Loader2, Search, X } from 'lucide-react';
@@ -280,7 +282,7 @@ export function ThreeDModelLibraryPanel({
     <div className="threed-workspace-panel threed-scene-panel-surface threed-scene-sidebar-size threed-model-library-panel absolute bottom-0 left-0 top-[38px] z-40 flex flex-col overflow-y-auto overscroll-contain [&>*]:shrink-0 rounded-md border p-3 shadow-xl backdrop-blur-md" role="region" aria-label="ThreeD Model Library" style={dockHost ? { position: 'relative', top: 0, left: 0, width: '100%', maxWidth: '100%', height: '100%' } : undefined}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <div>
-          <div className="flex items-center gap-2"><h2 className="flex items-center gap-2 text-sm font-semibold"><Box aria-hidden="true" className="h-4 w-4 text-violet-700 dark:text-violet-300" />ThreeD Model Library</h2><ModelFieldHelp label="Model Library">Browse reusable Models. Inspect opens a preview; Place adds another instance to this Project. Use Project Assets to select an existing instance. Use Model Categories to find reusable Models.</ModelFieldHelp></div>
+          <div className="flex items-center gap-2"><h2 className="flex items-center gap-2 text-sm font-semibold"><Box aria-hidden="true" className="h-4 w-4 text-violet-700 dark:text-violet-300" />ThreeD Model Library</h2><ModelFieldHelp label="Model Library">Browse reusable Models by Asset Category. Inspect opens a preview. Place adds an instance to this Project. Use Project Assets to select an existing instance.</ModelFieldHelp></div>
         </div>
         <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Close Model Library" disabled={placing} onClick={onClose}>
           <X className="h-3.5 w-3.5" />
@@ -307,22 +309,15 @@ export function ThreeDModelLibraryPanel({
         </label>
       )}
 
-      <label className="mb-2 block text-xs">
-        <span className="mb-1 block text-muted-foreground">Model Category</span>
-        <select
-          className="h-8 w-full min-w-0 max-w-full rounded-md border bg-background px-2 text-xs"
+      <div className="mb-2">
+        <ProjectAssetCategorySelect
           value={selectedCategorySlug}
           disabled={placing || Boolean(placementModel)}
-          onChange={event => onSelectedCategoryChange(event.target.value)}
-        >
-          <option value="all">All Models ({allModelCount})</option>
-          {categories.map(category => (
-            <option key={category.slug} value={category.slug}>
-              {category.name} ({category.modelCount})
-            </option>
-          ))}
-        </select>
-      </label>
+          showLabel
+          options={[{ value: 'all', label: `All Models (${allModelCount})` }, ...modelAssetCategoryChoices(categories)]}
+          onValueChange={onSelectedCategoryChange}
+        />
+      </div>
 
       <label className="mb-2 block text-xs">
         <span className="mb-1 block text-muted-foreground">Search by name</span>

@@ -25,6 +25,7 @@ function test(expr, row) {
   throw new Error('Unknown expression');
 }
 let viewer, records;
+let modelCategoryReadFails = false;
 const db = { select() {
   let source, condition, max = Infinity;
   const chain = {
@@ -42,6 +43,8 @@ const snapshot = load('src/libraries/services/threed/models/model-snapshot-asset
 const animationMappings = load('src/libraries/services/project/scene-character-animations.ts', {
   'drizzle-orm': orm, '@/libraries/db/client': { db }, '@/libraries/schema/threed': schema,
 });
+const privateCategory = { id: 32, name: 'Owner Taxonomy', slug: 'owner-taxonomy', parentId: null };
+const sharedCategory = { id: 42, name: 'Public Tools', slug: 'public-tools', parentId: null };
 const api = load('src/app/api/map/threed/route.ts', {
   '@/libraries/schema/threed/groups': schema,
   '@/libraries/services/project/project-grants': { hasProjectGrant: (userId, editorOnly) => ({ op: 'grant', userId, editorOnly }) },
@@ -57,6 +60,11 @@ const api = load('src/app/api/map/threed/route.ts', {
   '@/libraries/services/threed/models/model-snapshot-assets': snapshot,
   '@/libraries/services/threed/models/model-primary-file': { modelSelection: () => ({}) },
   '@/libraries/services/threed/models/model-material-override-core': require('../services/threed/models/model-material-override-core.ts'),
+  '@/libraries/services/threed/models/read-model-categories': { readModelCategories: async (modelIds, includeAncestors) => {
+    assert.equal(includeAncestors, true);
+    if (modelIds.length && modelCategoryReadFails) throw Object.assign(new Error('Fixture taxonomy read failed'), { code: '42P01' });
+    return new Map(modelIds.map(id => [id, [id === 7 ? privateCategory : sharedCategory]]));
+  } },
   'drizzle-orm': orm,
   'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } },
   '@/libraries/auth': { auth: async () => viewer ? { user: { id: viewer } } : null },
@@ -131,9 +139,21 @@ async function run(extra = '') { return api.GET({ url: `http://localhost/api/map
     assert.equal(model.textureFallbacks[1].fileName, 'referenced.png');
     assert.equal(result.body.markerSnapshot[0].data.filePath, 'https://fixture.invalid/current.fbx');
     assert.equal(result.body.markerSnapshot[0].data.renderingAssetsResolved, true);
+    assert.deepEqual(Object.keys(result.body.modelCategoriesById), viewer === 'owner' ? ['7'] : []);
+    assert.equal(JSON.stringify(result.body).includes(privateCategory.name), viewer === 'owner');
+    assert.equal(JSON.stringify(result.body).includes(sharedCategory.name), false, 'Unplaced Model taxonomy remains out of the Project response');
     records.project[0].isPublic = false;
     assert.equal((await run()).status, viewer === 'owner' ? 200 : 404);
   }
+  viewer = undefined; fixture();
+  records.threedModels[1] = { ...records.threedModels[1], isPublic: true, isLibraryItem: true };
+  records.projectAssets.push({ ...records.projectAssets[0], assetId: 99 });
+  records.projectThreedMarkers.push({ ...records.projectThreedMarkers[0], id: 4, sourceAssetId: 99 });
+  const publicTaxonomy = await run();
+  assert.deepEqual(Object.keys(publicTaxonomy.body.modelCategoriesById), ['99']);
+  assert.equal(publicTaxonomy.body.modelCategoriesById[99][0].id, sharedCategory.id);
+  assert.equal(publicTaxonomy.body.markerSnapshot[1].data.categories, undefined, 'Catalog taxonomy is separate from older placement snapshots');
+  console.log('PASS: Project Scene reads scoped current Model categories alongside older placement snapshots');
   viewer = undefined; fixture();
   records.projectAssets.push({ projectId: 8, moduleType: 'threed', moduleId: 2, userId: 'owner', isActive: true, assetType: 'threed_characters', assetId: 12 });
   records.threedCharacters = [{ id: 12, userId: 'owner', isActive: true, modelId: 7 }];
@@ -164,6 +184,15 @@ async function run(extra = '') { return api.GET({ url: `http://localhost/api/map
     assert.equal(inherited.slots[0].userId, undefined);
     assert.equal(inherited.animations[0].id, 31);
   }
+  modelCategoryReadFails = true;
+  const sceneWithoutTaxonomy = await run();
+  modelCategoryReadFails = false;
+  assert.equal(sceneWithoutTaxonomy.status, 200);
+  assert.equal(sceneWithoutTaxonomy.body.data.models[0].id, 7);
+  assert.equal(sceneWithoutTaxonomy.body.data.characters[0].id, 12);
+  assert.equal(sceneWithoutTaxonomy.body.markerSnapshot[1].data.sceneAnimationMapping.animations[0].id, 31);
+  assert.equal(Object.keys(sceneWithoutTaxonomy.body.modelCategoriesById).length, 0);
+  console.log('PASS: Project Scene retains Model and Character data when a Model Category read fails');
   viewer = undefined; fixture(); records.threedModels[0].userId = 'stranger';
   assert.equal((await run()).body.data.models.length, 0, 'Private cross-owner Model denied');
   fixture(); records.projectAssets[0].isActive = false;

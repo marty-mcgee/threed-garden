@@ -9,6 +9,8 @@ import { retryDisconnectedRead } from '@/libraries/db/read-retry';
 import { databaseConnectionDiagnostic } from '@/libraries/db/connection-diagnostics';
 import { currentModelAssets } from '@/libraries/services/threed/models/model-snapshot-assets';
 import { modelSelection } from '@/libraries/services/threed/models/model-primary-file';
+import { readModelCategories } from '@/libraries/services/threed/models/read-model-categories';
+import type { ThreeDModelLibraryCategory } from '@/libraries/services/threed/models/model-library-collections-core';
 import { isThreeDModelMaterialChannel } from '@/libraries/services/threed/models/model-material-override-core';
 import { getTableColumns } from 'drizzle-orm';
 // app/api/map/threed/route.ts
@@ -195,6 +197,7 @@ export async function GET(request: NextRequest) {
     const counts: Record<string, number> = {};
     const activeThreeDMarkerAssignments = new Set<string>();
     let savedProjectMarkers: (typeof projectThreedMarkers.$inferSelect)[] = [];
+    let modelCategoriesById: Record<number, ThreeDModelLibraryCategory[]> = {};
 
     // ✅ Helper function to fetch items and sanitize/normalize position columns
     const fetchItems = async (table: any, ids: number[], orderField: any, tableName: string) => {
@@ -391,6 +394,26 @@ export async function GET(request: NextRequest) {
       }));
       threedData.models = threedData.models.filter((model: any) => currentModelById.has(model.id))
         .map((model: any) => ({ ...model, ...currentModelById.get(model.id) }));
+      const placedModelIds = new Set(threedData.models.map((model) => model.id));
+      // A published Project can render assigned private Models without opening their owners' taxonomy.
+      const categoryModelIds = Array.from(currentModelById.values())
+        .filter((model) => placedModelIds.has(model.id)
+          && ((userId && model.userId === userId)
+            || (model.isPublic === true && model.isLibraryItem === true && model.isActive === true && model.status === 'active')))
+        .map((model) => model.id);
+      try {
+        const categories = await readModelCategories(categoryModelIds, true);
+        modelCategoriesById = Object.fromEntries(categoryModelIds.map((modelId) => {
+          const model = currentModelById.get(modelId);
+          const assigned = categories.get(modelId) ?? [];
+          return [modelId, model?.isPublic && model.isLibraryItem ? assigned : assigned.map(
+            ({ isStarterCategory: _isStarterCategory, ...category }) => category,
+          )];
+        }));
+      } catch (error) {
+        console.warn('Project Model Categories unavailable', databaseConnectionDiagnostic(error));
+      }
+
       for (const key of ['characters', 'plants']) {
         threedData[key] = threedData[key].map((item: any) => ({ ...item, model: currentModelById.get(item.modelId) ?? null }));
       }
@@ -427,7 +450,8 @@ export async function GET(request: NextRequest) {
         const savedData = marker.data as Record<string, unknown>;
         if (marker.markerType === 'models') {
           const model = currentModelById.get(marker.sourceAssetId);
-          return { ...marker, data: { ...model, ...savedData,
+          const { categories: _savedCategories, ...placementData } = savedData;
+          return { ...marker, data: { ...model, ...placementData,
             modelId: marker.sourceAssetId, ...currentModelAssets(model),
           } };
         }
@@ -592,6 +616,7 @@ export async function GET(request: NextRequest) {
           .map((module) => ({ id: module.threedId, name: module.name })),
       },
       markerSnapshot: savedProjectMarkers,
+      modelCategoriesById,
       counts,
       total,
     }, { headers: { 'Cache-Control': 'private, no-store' } });

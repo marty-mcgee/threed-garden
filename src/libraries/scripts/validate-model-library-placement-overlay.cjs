@@ -34,11 +34,21 @@ assert.equal(combinedScale('0.02', 1), 0.02, 'The separate Scare Crow keeps its 
 
 const exportsObject = {};
 const jsx = (type, props) => ({ type, props: props || {} });
+const sharedSelector = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/map/panels/ProjectAssetCategorySelect.tsx', 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+}).outputText, { exports: sharedSelector, require(name) {
+  if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+  if (name === 'react') return { useId: () => 'fixture-asset-category' };
+  assert.equal(name, '@/components/ui/select');
+  return new Proxy({}, { get: (_, key) => key });
+} });
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/map/panels/ThreeDModelLibraryPanel.tsx', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText, { exports: exportsObject, require(name) {
   if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'fragment' };
   if (name === 'react-dom') return { createPortal: (content, host) => jsx('portal', { content, host }) };
+  if (name.endsWith('/ProjectAssetCategorySelect')) return { ...sharedSelector, ProjectAssetCategorySelect: 'ProjectAssetCategorySelect' };
   return new Proxy({}, { get: (_, key) => key });
 } });
 function nodes(node) {
@@ -48,7 +58,12 @@ function nodes(node) {
 }
 const model = { id: 1, modelName: 'Table', modelType: 'obj', categories: [], libraryReadiness: { status: 'ready', primaryFileAvailable: true, issues: [] } };
 let placed, inspected, selectedCategory;
-const props = { isOpen: true, projectModules: [], categories: [{ slug: 'starter-objects', name: 'Starter Objects', modelCount: 1 }], selectedCategorySlug: 'starter-objects', allModelCount: 1, search: '', visibleModels: [model], inspectedModel: model, inspectedModelId: 1,
+const projectCategories = [
+  { slug: 'starter-objects', name: 'Starter Objects', modelCount: 1 },
+  { slug: 'category:10', name: 'Garden', depth: 0, modelCount: 1 },
+  { slug: 'category:11', name: 'Tools', path: 'Garden / Tools', depth: 1, modelCount: 1 },
+];
+const props = { isOpen: true, projectModules: [], categories: projectCategories, selectedCategorySlug: 'starter-objects', allModelCount: 1, search: '', visibleModels: [model], inspectedModel: model, inspectedModelId: 1,
   selectedModuleId: 2, placementScaleMultiplier: '1', placementDraft: { x: '0', y: '0', z: '0', rotationY: '0' },
   onPlaceAtCoordinates: value => placed = value, onInspectModel: value => inspected = value,
   onSelectedCategoryChange: value => selectedCategory = value };
@@ -59,12 +74,19 @@ for (const dockHost of [null, {}]) {
   assert.equal(overlay.type, 'section');
   assert.equal(overlay.props['aria-label'], 'Place Asset in Project from Library');
   assert.ok(!nodes(library).some(n => n.props.children === 'Place at Coordinates'));
-  const categories = nodes(library).filter(n => n.type === 'select');
+  const categories = nodes(library).filter(n => n.type === 'ProjectAssetCategorySelect');
   assert.equal(categories.length, 1);
-  assert.ok(nodes(library).some(n => n.props.children === 'Model Category'));
+  const categoryOptions = Array.from(categories[0].props.options);
+  assert.equal(categoryOptions.find(option => option.value === 'all')?.label, 'All Models (1)');
+  assert.ok(categoryOptions.some(option => option.value === 'category:11' && option.depth === 1));
+  const selectTree = nodes(sharedSelector.ProjectAssetCategorySelect(categories[0].props));
+  assert.equal(selectTree.find(n => n.type === 'SelectTrigger').props['aria-label'], 'Asset Category');
+  const nestedItem = selectTree.find(n => n.type === 'SelectItem' && n.props.value === 'category:11');
+  assert.equal(nestedItem.props.title, 'Garden / Tools');
+  assert.ok(Number.parseFloat(nestedItem.props.style.paddingInlineStart) > 0);
   assert.equal(categories[0].props.value, 'starter-objects');
-  categories[0].props.onChange({ target: { value: 'all' } });
-  assert.equal(selectedCategory, 'all');
+  categories[0].props.onValueChange('category:11');
+  assert.equal(selectedCategory, 'category:11');
   const button = nodes(overlay).find(n => n.props.children === 'Place at Coordinates');
   assert.equal(button.props.disabled, false); button.props.onClick(); assert.equal(placed, model);
   nodes(library).find(n => n.props['aria-label'] === 'Inspect Table').props.onClick(); assert.equal(inspected, 1);
@@ -160,7 +182,9 @@ console.log('PASS: Calibrated Scale stages an editable saved instance without mo
     const calls = {};
     const created = { id: 77, markerId: 'project-model-77', sourceAssetId: 1 };
     const runtime = { id: created.markerId, type: 'models', data: { id: 1, projectMarkerId: 77 } };
-    const context = { console: { error() {} }, useCallback: fn => fn, placementModel: selected,
+    const categories = [{ id: 11, name: 'Tools', slug: 'tools', parentId: null }];
+    const currentData = { threed: { raw: { models: [] }, modelCategoriesById: { 2: categories } } };
+    const context = { console: { error() {} }, useCallback: fn => fn, placementModel: { ...selected, categories },
       modelPlacementDraft: { rotationY: '0' }, placementScaleMultiplier, inspectedLibraryModelId, selectedProjectId: '17',
       metersPerSceneUnit: 0.3048, calibratedThreeDModelPlacementMultiplier: calibratedScale,
       placementThreedId: 2, placementModelRole: 'object', projectTourLibrary, placingModelRef: { current: false },
@@ -172,10 +196,19 @@ console.log('PASS: Calibrated Scale stages an editable saved instance without mo
         return { ok: success, status: success ? 200 : 500, json: async () => ({ success, data: created }) };
       },
       createProjectModelLibraryPlacementRequest: value => value,
-      applyThreeDProjectClientTransaction: (current, transaction) => { calls.transaction = transaction; return current; },
+      applyThreeDProjectClientTransaction: (current, transaction) => {
+        calls.transaction = transaction;
+        return {
+          ...current,
+          threed: {
+            ...current.threed,
+            modelCategoriesById: { ...current.threed.modelCategoriesById, ...transaction.modelCategoriesById },
+          },
+        };
+      },
       buildThreeDRuntimeMarkerResult: raw => { assert.equal(raw.projectThreedMarkers[0].id, 77); return { markers: [runtime] }; },
       showToastRef: { current() {} }, selectArchitecture: value => calls.architecture = value,
-      setData: fn => fn({}),
+      setData: fn => { calls.data = fn(currentData); },
     };
     for (const setter of ['setPlacingModel', 'setPlacementModel', 'setPlacementScaleMultiplier', 'setPlacementModelRole',
       'setSensorInspector', 'setGroupInspector', 'setSelectedIncident', 'setSelectedMarker', 'setInspectedLibraryModelId',
@@ -188,6 +221,10 @@ console.log('PASS: Calibrated Scale stages an editable saved instance without mo
     if (success) {
       assert.equal(calls.setSelectedMarker, projectTourLibrary ? null : runtime);
       assert.equal(calls.transaction.markers.upsert[0].id, 77);
+      assert.equal(calls.transaction.markers.upsert[0].data.categories, undefined, 'Taxonomy changes do not alter marker snapshots');
+      assert.equal(calls.transaction.modelCategoriesById[selected.id], categories);
+      assert.equal(calls.data.threed.modelCategoriesById[selected.id], categories, 'Placed Models can be filtered immediately');
+      assert.equal(calls.data.threed.modelCategoriesById[2], categories, 'Existing category mappings remain available');
       assert.equal(calls.setIsModelLibraryOpen, false);
       assert.equal(calls.setInspectedLibraryModelId, null);
       assert.equal(calls.setIsProjectAssetsOpen, true);

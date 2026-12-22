@@ -150,6 +150,14 @@ const response = (data, status = 200) => ({
   status,
   async json() { return data; },
 });
+const starterCategory = {
+  id: 12,
+  name: 'Starter Objects',
+  slug: 'starter-objects',
+  parentId: 5,
+  ancestors: [{ id: 5, name: 'ThreeDs', slug: 'threeds', parentId: null }],
+};
+
 function fixture(componentCount = 2, duplicateModel = false) {
   const rt = runtime();
   const requests = [];
@@ -186,7 +194,9 @@ function fixture(componentCount = 2, duplicateModel = false) {
     modules: [{ id: 8, name: 'Project ThreeD' }],
     initialModuleId: 8,
     onOpenChange(open) { props.open = open; },
-    onPlaced(markers, name) { placements.push({ markers: plain(markers), name }); },
+    onPlaced(markers, name, modelCategoriesById) {
+      placements.push({ markers: plain(markers), name, modelCategoriesById: plain(modelCategoriesById) });
+    },
   };
   const component = load('src/components/map/panels/AssemblyPlacementDialog.tsx', {
     react: rt.react,
@@ -212,7 +222,9 @@ function fixture(componentCount = 2, duplicateModel = false) {
         return response({ success: true, data: { items: [definition], total: 1 } });
       }
       if (url.startsWith('/api/threed/models?id=')) {
-        const id = Number(url.split('=')[1]);
+        const query = new URLSearchParams(url.split('?')[1]);
+        const id = Number(query.get('id'));
+        assert.equal(query.get('scope'), 'library');
         assert(options.signal, 'Authorized Model hydration must have a timeout/cancellation signal');
         assert.equal(options.cache, 'no-store');
         activeModels++;
@@ -233,6 +245,9 @@ function fixture(componentCount = 2, duplicateModel = false) {
               filePath: `/owned-model-${id}.glb`,
               modelType: 'glb',
               scale: '0.5',
+              isPublic: id === 2,
+              isLibraryItem: id === 2,
+              categories: id < 3 ? [{ ...starterCategory, isStarterCategory: true }] : [],
               metadata: { activeSource: 'model' },
               primaryModelFile: { id: id + 1000 },
             },
@@ -264,6 +279,7 @@ function fixture(componentCount = 2, duplicateModel = false) {
           instanceName: `Placed ${part.label}`,
           instanceScale: 2,
           instancePosition: { x: index + 4, y: index / 2, z: -index },
+          categories: [{ id: 999, name: 'Stale snapshot category' }],
         },
       }));
       if (postMode === 'unknown-model') markers[0].sourceAssetId = 9999;
@@ -337,6 +353,7 @@ async function check(label, action) {
     assert.equal(f.posts[0].projectId, 17);
     assert.equal(f.posts[0].threedId, 8);
     assert.equal(f.posts[0].assemblyRevision, 3);
+    assert.equal('modelCategoriesById' in f.posts[0], false);
     assert.equal(f.placements.length, 1);
     assert.equal(f.placements[0].markers.length, 8);
     for (const marker of f.placements[0].markers) {
@@ -346,7 +363,17 @@ async function check(label, action) {
       assert.equal(marker.data.primaryModelFile.id, marker.sourceAssetId + 1000);
       assert.equal(marker.data.instanceScale, 2);
       assert.equal(marker.data.scale, '0.5', 'Catalog scale and placement scale remain distinct');
+      assert.equal('categories' in marker.data, false, 'Taxonomy stays separate from saved marker data');
     }
+    assert.deepEqual(f.placements[0].modelCategoriesById, {
+      1: [starterCategory],
+      2: [{ ...starterCategory, isStarterCategory: true }],
+      3: [],
+      4: [],
+      5: [],
+      6: [],
+      7: [],
+    });
     assert.equal(f.props.open, false);
     f.rt.unmount();
   });
@@ -556,6 +583,7 @@ async function check(label, action) {
       threed: {
         raw,
         markersCount: 1,
+        modelCategoriesById: { 9: [starterCategory] },
       },
       traffic: { retained: true },
     };
@@ -584,13 +612,15 @@ async function check(label, action) {
       setIsProjectAssetsOpen(value) { effects.push(['assets', value]); },
       showToastRef: { current(message, kind) { effects.push(['toast', message, kind]); } },
     });
-    callback(placed, 'Reviewed pieces');
+    const newCategories = { 10: [], 11: [starterCategory] };
+    callback(placed, 'Reviewed pieces', newCategories);
     assert.equal(selected.id, placed[0].markerId);
     assert.equal(selected.type, 'models');
     assert.equal(selected.data.modelId, placed[0].sourceAssetId);
     assert.equal(selected.data.filePath, '/part-10.glb');
     assert.deepEqual(plain(selected.position), { x: 4, y: 0.5, z: -3 });
     assert.deepEqual(plain(current.threed.raw.projectThreedMarkers), [oldModel, ...placed]);
+    assert.deepEqual(plain(current.threed.modelCategoriesById), { 9: [starterCategory], ...newCategories });
     assert.equal(current.threed.raw.characters, raw.characters);
     assert.equal(current.threed.raw.beds, raw.beds);
     assert.equal(current.traffic, data.traffic);
@@ -598,7 +628,7 @@ async function check(label, action) {
     const after = current;
     const effectCount = effects.length;
     assemblyProjectScope.current = 18;
-    callback([model(103, 'stale-assembly-model', 12)], 'Stale Assembly');
+    callback([model(103, 'stale-assembly-model', 12)], 'Stale Assembly', { 12: [starterCategory] });
     assert.equal(current, after);
     assert.equal(selected.id, placed[0].markerId);
     assert.equal(effects.length, effectCount, 'A stale completion cannot change Project selection, overlays or feedback');

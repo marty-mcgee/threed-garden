@@ -21,6 +21,7 @@ function render(overrides = {}) {
   const context = { doc: { walls: [1, 2], floors: [1], nodes: [1, 2, 3], openings: [], roofs: [], roofOpenings: [] },
     saving: false, dirty: false, canSave: true, scene: {}, error: '', message: 'Ready to draw.',
     loading: false, importing: false, controlsHost: {}, propertiesPanel: jsx('aside', {}),
+    propertiesContentId: 'design-properties-content-15', propertiesExpanded: true,
     PersistentDetails: 'details', exports: {}, Activity: 'icon', DesignFieldHelp: 'help', require: () => ({ jsx, jsxs: jsx }), ...overrides };
   const code = Object.entries(declarations).map(([name, expression]) => `const ${name} = ${expression};`).join('\n') + '\ncontrols;';
   const tree = vm.runInNewContext(ts.transpileModule(code, { compilerOptions: { jsx: ts.JsxEmit.ReactJSX } }).outputText, context);

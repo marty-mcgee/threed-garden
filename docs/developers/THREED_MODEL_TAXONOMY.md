@@ -1,5 +1,13 @@
 # Model Category enrichment script
 
+## Project Assets Taxonomy
+
+Project Assets and the ThreeD Model Library use one Asset Category hierarchy for Models. The hierarchy follows the saved Model Category parent relationships and Sort Order. Selecting a parent includes Models assigned to its descendants. Both dropdowns count Models available in the Library. The Project Assets list counts placed instances.
+
+In editable Projects, the **Models** branch of Project Assets lists the same authorized Model Categories as the Model Library, including categories with zero placements. The dropdown loads category metadata independently of Model files and previews. Select a Model Category to filter Project placements, then choose **Add Model** to open the same category in the Library. **Starter Objects** opens the matching Library category directly.
+
+Select **Characters** to see Character placements in the Project. **Add Character** opens the Character Library even when the Project has no placements. **FarmBots**, **Beds**, and **Plantings** offer their existing placement flows. A Model Category that shares its name with a Project Asset type displays the Models branch in its label. Selecting an Asset Category opens its section and preserves the collapse preference for **All Asset Categories**.
+
 ## Purpose and current review plan
 
 The [planner](../../src/libraries/scripts/plan-model-taxonomy.ts) proposes functional Categories and additional Model assignments using the existing ThreeD schema:
@@ -70,7 +78,7 @@ The journal callback must durably save every pending/verified/needs-review event
 
 All approved Models are checked before the first write and again before assignment. Existing category names/parents/order/state, Model owner/name/type/primary filename/provenance and assignment changes are guarded. Existing valid assignments are retained. Inactive Categories, broken hierarchy, duplicate sibling names/slugs, slug conflicts and the 50-assignment limit require review. New nodes are active, with deterministic sibling Sort Order increments of 100; existing order is unchanged. Model primary Files, materials, images, flags, metadata, Projects and placed instances are not patched by this script.
 
-Parent paths are explicitly assigned alongside leaves because current Model Library/Admin filtering uses direct Category membership. This preserves filtering by both a broad parent and a specific leaf without changing query semantics. Existing forms read Categories from the same owner-scoped endpoint, and Library collections derive counts from associated Categories; fresh reads after application can expose the additions. Hierarchy labels in flat controls may still share leaf names across branches, so review full paths. Project Assets does not currently provide a Model Category taxonomy control; this script does not add that UI or rewrite saved Project instances. That presentation improvement is a separate follow-up.
+The enrichment script explicitly assigns parent paths alongside leaves. The Scene dropdowns count each available Model once per applicable category, including its ancestors. Existing assignments and Project placements retain their IDs.
 
 The normal GET-then-PATCH API has no atomic Category revision stamp: concurrent edits between the final read and PATCH remain a live limitation. Apply during a quiet editing window. Owner checks and fresh reads reduce stale writes; offline tests do not prove database concurrency behavior.
 

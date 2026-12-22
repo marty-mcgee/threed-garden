@@ -8,9 +8,10 @@ const { buildThreeDRuntimeMarkerResult } = require('../services/threed/markers/r
 const { applyThreeDProjectClientTransaction } = require('../services/threed/markers/project-marker-client-state-core');
 const file = 'src/app/dashboard/scene/SceneWorkspace.tsx';
 const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-let panel;
+let panel, projectAssets;
 function visit(node) {
  if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(source) === 'ThreeDCharacterLibraryPanel') panel = node;
+ if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(source) === 'ProjectAssetsPanel') projectAssets = node;
  ts.forEachChild(node, visit);
 }
 visit(source);
@@ -65,6 +66,31 @@ findButton(publicPanel, 'Place').props.onClick();
 assert.deepEqual(duplicated, [42]);
 assert.deepEqual(selected, [43]);
 assert(findButton(publicPanel, 'Back to Project Tour'));
+
+let retries = 0;
+const returned = [];
+const close = vm.runInNewContext('(' + attribute('onClose') + ')', {
+ characterLibraryFromAssets: true, projectTourLibrary: null,
+ setPlacementCharacter() {}, setIsCharacterLibraryOpen() {}, setCharacterLibraryFromAssets() {},
+ setIsProjectAssetsOpen: open => returned.push(open),
+});
+const retryPanel = exportsMock.ThreeDCharacterLibraryPanel({ ...props, fromProjectAssets: true, onClose: close, onRetry: () => retries++ });
+findButton(retryPanel, 'Retry').props.onClick();
+findButton(retryPanel, 'Back to Project Assets').props.onClick();
+assert.equal(retries, 1);
+assert.deepEqual(returned, [true]);
+const opens = [];
+const addAssetActions = projectAssets.attributes.properties.find(prop => prop.name?.text === 'addAssetActions').initializer.expression.getText(source);
+const actions = vm.runInNewContext(addAssetActions, {
+ canBrowseAssetLibraries: true,
+ openCharacterLibrary: (copy, source) => opens.push([copy, source.fromProjectAssets]),
+ openFarmBotLibrary: () => opens.push('farmbots'),
+ openBedPlacement: () => opens.push('beds'),
+ openPlantingPlacement: () => opens.push('plantings'),
+});
+for (const action of Object.values(actions)) action.onClick();
+assert.deepEqual(opens, [[undefined, true], 'farmbots', 'beds', 'plantings']);
+assert.equal(vm.runInNewContext(addAssetActions, { canBrowseAssetLibraries: false }), undefined);
 
 const host = {};
 const docked = exportsMock.ThreeDCharacterLibraryPanel({ ...props, dockHost: host });

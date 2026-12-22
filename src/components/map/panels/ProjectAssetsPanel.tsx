@@ -9,11 +9,11 @@ import type { SceneResourceIssue } from '@/components/threed/shared/SceneResourc
 import { DetailsSectionScope, PersistentDetails } from '@/components/map/details/PersistentDetails';
 import { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Boxes, Radio, ExternalLink, Crosshair, Mountain, Search, X } from 'lucide-react';
+import { AlertTriangle, Boxes, ChevronDown, ChevronRight, Radio, ExternalLink, Crosshair, Mountain, Search, X } from 'lucide-react';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ProjectAssetCategorySelect, modelAssetCategoryChoices } from './ProjectAssetCategorySelect';
 import type { RuntimeMarker } from '@/libraries/types/map';
 import type { ThreeDRuntimeMarkerPositionResolver } from '@/components/map/UnifiedMapView';
 import { physicsSensorOwnerId } from '../details/physics-sensor-owner';
@@ -21,7 +21,11 @@ import { MAX_SENSOR_COUNT, readPhysicsSensorCuboids } from '@/libraries/services
 import { useSceneTransform } from '@/components/threed/transform/SceneTransformWorkspace';
 import { useSensorGroups } from '@/components/threed/physics/SensorGroupsWorkspace';
 import { getThreeDIcon, getThreeDLabel } from '@/libraries/utils/map-helpers';
-import { STARTER_OBJECTS_CATEGORY_SLUG } from '@/libraries/services/threed/models/model-library-collections-core';
+import {
+  isModelCategorySelection,
+  STARTER_OBJECTS_CATEGORY_SLUG,
+  type ThreeDModelCategoryOption,
+} from '@/libraries/services/threed/models/model-library-collections-core';
 import type { ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 
 export function ProjectAssetsPanel({
@@ -32,12 +36,18 @@ export function ProjectAssetsPanel({
   selectedProjectId,
   resourceIssues = [],
   isOpen: isProjectAssetsOpen,
+  onToggleExpanded,
   search: projectAssetSearch,
   setSearch: setProjectAssetSearch,
   typeFilter: projectAssetType,
   setTypeFilter: setProjectAssetType,
   onOpenStarterObjects,
+  addAssetActions,
+  onBrowseModelCategory,
+  catalogCategoriesStatus,
+  onRetryCatalogCategories,
   projectAssetTypes,
+  modelCategories = [],
   showTourCategories = false,
   visibleProjectAssets,
   selectedMarker,
@@ -75,12 +85,18 @@ export function ProjectAssetsPanel({
   onChooseTerrain?: () => void;
   selectedProjectId: string | null;
   isOpen: boolean;
+  onToggleExpanded?: () => void;
   search: string;
   setSearch: (value: string) => void;
   typeFilter: string;
   setTypeFilter: (value: string) => void;
   onOpenStarterObjects?: () => void;
+  addAssetActions?: Partial<Record<string, { label: string; onClick: () => void }>>;
+  onBrowseModelCategory?: (category: string) => void;
+  catalogCategoriesStatus?: 'ready' | 'loading' | 'unavailable';
+  onRetryCatalogCategories?: () => void;
   projectAssetTypes: string[];
+  modelCategories?: readonly ThreeDModelCategoryOption[];
   showTourCategories?: boolean;
   visibleProjectAssets: RuntimeMarker[];
   selectedMarker: RuntimeMarker | null;
@@ -99,10 +115,13 @@ export function ProjectAssetsPanel({
   const groups = useSensorGroups();
   const transform = useSceneTransform();
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const isVisible = Boolean(selectedProjectId) && isProjectAssetsOpen;
+  const isDockedDisclosure = Boolean(onToggleExpanded);
+  const isVisible = Boolean(selectedProjectId) && (isProjectAssetsOpen || isDockedDisclosure);
+  const ToggleIcon = isDockedDisclosure ? (isProjectAssetsOpen ? ChevronDown : ChevronRight) : X;
+  const toggleLabel = isDockedDisclosure ? (isProjectAssetsOpen ? 'Collapse Project Assets' : 'Expand Project Assets') : 'Close Project Assets';
 
   useEffect(() => {
-    if (!isVisible) return;
+    if (!isVisible || isDockedDisclosure) return;
     const focusFrame = window.requestAnimationFrame(() => searchInputRef.current?.focus());
     const dismissWithEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
@@ -116,13 +135,37 @@ export function ProjectAssetsPanel({
       window.cancelAnimationFrame(focusFrame);
       document.removeEventListener('keydown', dismissWithEscape);
     };
-  }, [isVisible, onDismiss, dockHost]);
+  }, [isVisible, isDockedDisclosure, onDismiss, dockHost]);
 
-  const assetTypes = new Set(['characters', 'models', ...projectAssetTypes]);
-  if (!['all', 'environment-maps', 'architecture', 'multimedia'].includes(projectAssetType)) {
+  const assetTypes = new Set(['characters', 'models', ...projectAssetTypes, ...Object.keys(addAssetActions ?? {})]);
+  if (!isModelCategorySelection(projectAssetType) && !['all', 'environment-maps', 'architecture', 'multimedia'].includes(projectAssetType)) {
     assetTypes.add(projectAssetType);
   }
+  const assetCategoryOptions = [
+    { value: 'all', label: 'All Asset Categories' },
+    ...(onOpenStarterObjects ? [{ value: STARTER_OBJECTS_CATEGORY_SLUG, label: 'Starter Objects' }] : []),
+    { value: 'environment-maps', label: 'Environment Maps' },
+    ...[...assetTypes].sort((left, right) => getThreeDLabel(left).localeCompare(getThreeDLabel(right))).map(type => ({
+      value: type,
+      label: getThreeDLabel(type),
+    })),
+    { value: 'architecture', label: 'Architecture' },
+    { value: 'multimedia', label: 'Multimedia' },
+  ];
+  const assetCategoryLabels = new Set(assetCategoryOptions.map(option => option.label.toLowerCase()));
+  const modelChoices = modelAssetCategoryChoices(modelCategories.map(category => {
+    const label = category.label ?? category.name;
+    return assetCategoryLabels.has(label.toLowerCase()) ? { ...category, label: `${getThreeDLabel('models')} › ${label}` } : category;
+  }), 1, catalogCategoriesStatus === 'ready');
+  const categoryOptions = assetCategoryOptions.flatMap(option => option.value === 'models'
+    ? [option, ...modelChoices]
+    : [option]);
+  const assetsSectionScope = `assets:${selectedProjectId}`;
   const matchesCategory = (type: string) => projectAssetType === 'all' || projectAssetType === type;
+  const modelCategorySelected = isModelCategorySelection(projectAssetType);
+  const addAction = onBrowseModelCategory && (modelCategorySelected || projectAssetType === 'models')
+    ? { label: 'Add Model', onClick: () => onBrowseModelCategory(modelCategorySelected ? projectAssetType : 'all') }
+    : addAssetActions?.[projectAssetType];
   const searchQuery = projectAssetSearch.trim().toLowerCase();
   const showEnvironment = matchesCategory('environment-maps')
     && `ground map procedural ground terrain environment maps ${terrain?.name ?? ''}`.toLowerCase().includes(searchQuery);
@@ -133,9 +176,9 @@ export function ProjectAssetsPanel({
     [showArchitecture, architecture, projectAssetSearch, measurementUnits],
   );
   const assetGroups = new Map<string, RuntimeMarker[]>();
-  if (showTourCategories && !searchQuery) {
-    if (matchesCategory('characters')) assetGroups.set('characters', []);
-    if (matchesCategory('models')) assetGroups.set('models', []);
+  if (!searchQuery) {
+    if (projectAssetType === 'characters' || (showTourCategories && matchesCategory('characters'))) assetGroups.set('characters', []);
+    if (showTourCategories && matchesCategory('models')) assetGroups.set('models', []);
   }
   for (const marker of visibleProjectAssets) {
     const group = assetGroups.get(marker.type) ?? [];
@@ -147,11 +190,12 @@ export function ProjectAssetsPanel({
           id="project-assets-panel"
           role="region"
           aria-label="Project Assets"
+          data-collapsed={isDockedDisclosure && !isProjectAssetsOpen ? 'true' : undefined}
           className="threed-workspace-panel threed-scene-panel-surface threed-scene-sidebar-size threed-compact-sidebar absolute bottom-0 left-0 top-[38px] z-40 flex flex-col overflow-hidden rounded-md border p-3 shadow-xl backdrop-blur-md"
         >
           <div className="threed-sidebar-heading flex min-w-0 shrink-0 items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="flex items-center gap-2"><h2 className="flex items-center gap-2 text-sm font-semibold"><Boxes aria-hidden="true" className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />Project Assets</h2><ModelFieldHelp label="Project Assets">Browse and search assets assigned to this Project. Select an asset to inspect it, or use its target icon to locate it in the Scene. {canEditProject && 'Sensor tools manage this Project’s Sensor Groups.'}</ModelFieldHelp></div>
+              <div className="flex items-center gap-2"><h2 className="flex items-center gap-2 text-sm font-semibold"><Boxes aria-hidden="true" className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />Project Assets</h2><ModelFieldHelp label="Project Assets">Browse and search assets assigned to this Project. Select an asset to inspect it, or use its target icon to locate it in the Scene. {catalogCategoriesStatus === 'ready' && 'Model Category counts show the Models available in the Library. The asset list shows placed instances.'} {canEditProject && 'Sensor tools manage this Project’s Sensor Groups.'}</ModelFieldHelp></div>
 
             </div>
             <Button
@@ -159,20 +203,21 @@ export function ProjectAssetsPanel({
               variant="ghost"
               size="icon"
               className="threed-sidebar-close size-8 shrink-0"
-              aria-label="Close Project Assets"
-              title="Close Project Assets"
-              onClick={onDismiss}
+              aria-label={toggleLabel}
+              title={toggleLabel}
+              aria-expanded={isDockedDisclosure ? isProjectAssetsOpen : undefined}
+              aria-controls={isDockedDisclosure ? 'project-assets-content' : undefined}
+              onClick={onToggleExpanded ?? onDismiss}
             >
-              <X className="h-3.5 w-3.5" />
+              <ToggleIcon aria-hidden="true" className="h-3.5 w-3.5" />
             </Button>
           </div>
 
-          <div className="threed-sidebar-scroll threed-project-assets-content min-h-0 space-y-2 overflow-y-auto overscroll-contain">
+          <div id="project-assets-content" hidden={!isProjectAssetsOpen} className="threed-sidebar-scroll threed-project-assets-content min-h-0 space-y-2 overflow-y-auto overscroll-contain">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 ref={searchInputRef}
-                autoFocus
                 value={projectAssetSearch}
                 onChange={(event) => setProjectAssetSearch(event.target.value)}
                 placeholder="Search name or type"
@@ -194,26 +239,35 @@ export function ProjectAssetsPanel({
               )}
             </div>
 
-            <Select value={projectAssetType} onValueChange={category => {
-              if (category === STARTER_OBJECTS_CATEGORY_SLUG) onOpenStarterObjects?.();
-              else setProjectAssetType(category);
-            }}>
-              <SelectTrigger aria-label="Asset Categories" className="threed-project-assets-filter w-full text-xs" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" align="start" collisionPadding={8} className="threed-asset-category-menu">
-                <SelectItem value="all">All Asset Categories</SelectItem>
-                {onOpenStarterObjects && <SelectItem value={STARTER_OBJECTS_CATEGORY_SLUG}>Starter Objects</SelectItem>}
-                <SelectItem value="environment-maps">Environment Maps</SelectItem>
-                {[...assetTypes].sort((left, right) => getThreeDLabel(left).localeCompare(getThreeDLabel(right))).map(type => (
-                  <SelectItem key={type} value={type}>{getThreeDLabel(type)}</SelectItem>
-                ))}
-                <SelectItem value="architecture">Architecture</SelectItem>
-                <SelectItem value="multimedia">Multimedia</SelectItem>
-              </SelectContent>
-            </Select>
+            <ProjectAssetCategorySelect
+              value={projectAssetType}
+              options={categoryOptions}
+              onValueChange={category => {
+                if (category === STARTER_OBJECTS_CATEGORY_SLUG) onOpenStarterObjects?.();
+                else setProjectAssetType(category);
+              }}
+            />
+            {catalogCategoriesStatus === 'loading' && <p role="status" className="text-xs text-muted-foreground">Loading Model Categories…</p>}
+            {catalogCategoriesStatus === 'unavailable' && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <p role="status">Model Library categories unavailable.</p>
+                <Button type="button" size="sm" variant="outline" onClick={onRetryCatalogCategories}>Retry</Button>
+              </div>
+            )}
+            {canEditProject && addAction && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full justify-start text-xs"
+                onClick={addAction.onClick}
+              >
+                {addAction.label}
+              </Button>
+            )}
 
             <div className="threed-project-assets-sections space-y-2">
+              <DetailsSectionScope.Provider key={`${assetsSectionScope}:${projectAssetType}`} value={projectAssetType === 'all' ? assetsSectionScope : null}>
               {showEnvironment && <PersistentDetails storageId="environment-maps" open={projectAssetType === 'environment-maps'} className="rounded-lg border border-border bg-card p-2">
                 <summary className="cursor-pointer rounded px-1 py-1 text-xs font-semibold hover:bg-muted"><Mountain aria-hidden="true" className="mr-1 inline h-3.5 w-3.5" />Environment Maps</summary>
                 <div className="mt-2 space-y-1">
@@ -231,7 +285,7 @@ export function ProjectAssetsPanel({
                 </p>
               )}
               {[...assetGroups].map(([type, assets]) => (
-                <PersistentDetails storageId={`type:${type}`} key={`${selectedProjectId}:${type}`} open={projectAssetType === type} className="rounded-lg border border-border bg-card p-2">
+                <PersistentDetails storageId={`type:${type}`} key={type} open={projectAssetType === type || (type === 'models' && modelCategorySelected)} className="rounded-lg border border-border bg-card p-2">
                   <summary className="cursor-pointer rounded px-1 py-1 text-xs font-semibold hover:bg-muted">
                     {getThreeDIcon(type)} {getThreeDLabel(type)} · {assets.length}
                   </summary>
@@ -333,6 +387,7 @@ export function ProjectAssetsPanel({
                 </PersistentDetails>
               ))}
               {showArchitecture && onSelectArchitecture && onLocateArchitecture && <ArchitectureAssetsSection defaultOpen={projectAssetType === 'architecture'} assets={visibleArchitecture} selectedId={selectedArchitectureId} onSelect={onSelectArchitecture} onLocate={onLocateArchitecture} locateAvailable={architectureLocateAvailable} />}
+              <DetailsSectionScope.Provider value={assetsSectionScope}>
               {resourceIssues.length > 0 && <PersistentDetails storageId="file-loading-warnings" aria-label="Project file loading warnings" className="rounded-lg border border-amber-400/40 bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">
                 <summary className="cursor-pointer rounded px-1 py-1 text-xs font-semibold hover:bg-muted"><AlertTriangle className="mr-1 inline h-3.5 w-3.5" />Some files could not be loaded · {resourceIssues.length}</summary>
                 <p className="mt-2">You can continue using this Project.</p>
@@ -341,7 +396,9 @@ export function ProjectAssetsPanel({
                   {canEditProject && issue.modelId && <a className="mt-1 flex items-center gap-1 underline" href={`/admin/threed/models/${issue.modelId}?tab=files`} target="_blank" rel="noopener noreferrer">{issue.modelName || `Model #${issue.modelId}`} · Model Files <ExternalLink className="h-3 w-3 shrink-0" /><span className="sr-only"> (opens in a new tab)</span></a>}
                 </li>)}</ul>
               </PersistentDetails>}
+              </DetailsSectionScope.Provider>
               {showMultimedia && <ProjectMultimediaAssets defaultOpen={projectAssetType === 'multimedia'} canEdit={canEditProject} key={`${selectedProjectId}:${projectAssetSearch}`} projectId={selectedProjectId!} search={projectAssetSearch} />}
+              </DetailsSectionScope.Provider>
             </div>
             {canEditProject && <PersistentDetails storageId="sensor-tools" className="rounded-lg border border-border bg-card p-2" aria-label="Sensor Tools">
               <summary className="cursor-pointer rounded px-1 py-1 text-xs font-semibold hover:bg-muted"><Radio aria-hidden="true" className="mr-1 inline h-3.5 w-3.5 text-cyan-600 dark:text-cyan-300" />Sensor Tools<ModelFieldHelp label="Sensor Tools">Select a Sensor Group to inspect its members, or create a new group. Select a Project asset to add and configure its Sensors.</ModelFieldHelp></summary><div className="mt-2 space-y-2">
@@ -363,7 +420,7 @@ export function ProjectAssetsPanel({
           </div>
         </div>
       );
-  return <DetailsSectionScope.Provider value={`assets:${selectedProjectId}`}>
+  return <DetailsSectionScope.Provider value={assetsSectionScope}>
     {dockHost ? createPortal(panel, dockHost) : panel}
   </DetailsSectionScope.Provider>;
 }

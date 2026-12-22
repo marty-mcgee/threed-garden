@@ -11,7 +11,7 @@ import { DEFAULT_DECK_POST_HEIGHT } from '@/libraries/services/threed/design/doc
 import { Fragment, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
-import { Activity, Copy, Eye, Settings2, SlidersHorizontal, Building2, Scissors, SquareDashed, BoxSelect, House, DoorOpen, Download, Group, Layers, LockKeyhole, MousePointer2, Move, PanelsTopLeft, Pentagon, PencilRuler, Plus, Redo2, Trash2, Undo2, Upload, Loader2, Fence, BrickWall, Footprints } from 'lucide-react';
+import { Activity, ChevronDown, ChevronRight, Copy, Eye, Settings2, SlidersHorizontal, Building2, Scissors, SquareDashed, BoxSelect, House, DoorOpen, Download, Group, Layers, LockKeyhole, MousePointer2, Move, PanelsTopLeft, Pentagon, PencilRuler, Plus, Redo2, Trash2, Undo2, Upload, Loader2, Fence, BrickWall, Footprints } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -146,6 +146,7 @@ const levelCopyByHistoryStep = new WeakMap<DesignDocument, { previousId: string;
 export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelBusy = false, selectedModelId, modelImages, characters, selectedCharacterId, terrain, metersPerSceneUnit, onModelSelect, frameRequest, active = true, canSave = true, detailsCard, scene, onActionsBusyChange }: DesignEditorProps = {}) {
   const controlsHost = useRef<HTMLDivElement>(null);
   const propertiesHost = useContext(DesignPropertiesHost);
+  const [propertiesExpanded, setPropertiesExpanded] = useState(true);
   const [localDraft, setLocalDraft] = useState(() => projectArchitectureDraft());
   const draft = scene?.draft ?? localDraft, history = draft.history;
   const owner = useRef(scene); owner.current = scene;
@@ -893,7 +894,8 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
     <p role="status" aria-live="polite">{message}</p>
     {(error || scene?.error) && <p role="alert" className="text-red-400">{error || scene?.error}</p>}
   </div></PersistentDetails>;
-  const controls = <div ref={controlsHost} className="threed-sidebar-scroll flex min-h-0 min-w-0 flex-col gap-2 overflow-auto overscroll-contain text-foreground [&_input]:min-w-0 [&_label]:min-w-0 [&_select]:max-w-full" data-testid="design-controls">{propertiesPanel}{statusPanel}</div>;
+  const propertiesContentId = scene ? `design-properties-content-${scene.projectId}` : undefined;
+  const controls = <div ref={controlsHost} id={propertiesContentId} hidden={!propertiesExpanded} className="threed-sidebar-scroll flex min-h-0 min-w-0 flex-col gap-2 overflow-auto overscroll-contain text-foreground [&_input]:min-w-0 [&_label]:min-w-0 [&_select]:max-w-full" data-testid="design-controls">{propertiesPanel}{statusPanel}</div>;
   const plan = <DesignPlan getElevationCamera={scene?.getElevationCamera} placedModelIds={scene?.placedModelIds} selectAllRequest={selectAllRequest} groups={draft.groups} groupSelectionRequest={groupSelectionRequest} onGroupChange={scene && canSave ? changeGroups : undefined} onMixedMove={commitMixedMove} selectedModel={selectedModel} onSaveModel={onSaveModel} modelBusy={modelBusy}
     lockedLevelIds={lockedLevelIds} onToggleLock={toggleLock} visibleLevelIds={visibleLevelIds} onChooseLevel={chooseLevel} onToggleLevel={toggleLevel} onOpenDetailsCard={scene?.onOpenDetailsCard}
     onMoveToLevel={canMoveToLevel ? requestLevelMove : undefined} movedLevelSelection={movedLevelSelection}
@@ -901,18 +903,27 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
     characters={characters} selectedCharacterId={selectedCharacterId}
     terrain={terrain} metersPerSceneUnit={metersPerSceneUnit} onModelSelect={onModelSelect} measurementUnits={units} frameRequest={frameRequest} embedded={Boolean(scene)} drawingActions={scene ? drawingActions : undefined} planView={workspace.plan} onViewChange={plan => changeWorkspace({ plan })} active={active} disabled={!canSave || importing} document={doc} displayDocument={displayed} activeLevelId={activeLevelId} selected={selected} tool={tool} gridSnap={gridSnap} onSelect={select} onCommit={commit} onPreview={previewUpdate} onMessage={setMessage} onDrawComplete={id => { setSelected(id); setTool('select'); }} cancelToken={cancelToken} />;
   if (scene) {
-    const sceneProperties = <div id={`design-properties-${scene.projectId}`} tabIndex={-1} role="region" aria-label="Design Properties" data-testid="design-properties-panel" className="threed-design-properties threed-workspace-panel threed-scene-panel-surface threed-scene-sidebar-size threed-compact-sidebar flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden rounded-md border p-3 shadow-xl backdrop-blur-md">
+    const PropertiesChevron = propertiesExpanded ? ChevronDown : ChevronRight;
+    const propertiesToggleLabel = propertiesExpanded ? 'Collapse Design Properties' : 'Expand Design Properties';
+    const sceneProperties = <div id={`design-properties-${scene.projectId}`} tabIndex={-1} role="region" aria-label="Design Properties" data-testid="design-properties-panel" data-collapsed={!propertiesExpanded ? 'true' : undefined} className="threed-design-properties threed-workspace-panel threed-scene-panel-surface threed-scene-sidebar-size threed-compact-sidebar flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden rounded-md border p-3 shadow-xl backdrop-blur-md">
       <DetailsSectionScope.Provider value={`design:${scene.projectId}`}>
         <div className="threed-sidebar-heading flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2 text-sm font-semibold">
             <Building2 aria-hidden="true" className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-300" />Design Properties
             <DesignFieldHelp label="Design Properties">Edit selected geometry and workspace settings. Save Project retains both.</DesignFieldHelp>
           </div>
-          <Button type="button" variant="ghost" className="threed-design-properties-access ml-auto h-11 px-2 text-xs" onClick={() => {
-            const canvas = controlsHost.current?.closest('.threed-design-layout')?.querySelector<HTMLElement>('[data-testid="design-scene-column"]');
-            canvas?.scrollIntoView({ block: 'start' });
-            canvas?.focus({ preventScroll: true });
-          }}>Back to canvases</Button>
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            <Button type="button" variant="ghost" className="threed-design-properties-access h-11 px-2 text-xs" onClick={() => {
+              const canvas = controlsHost.current?.closest('.threed-design-layout')?.querySelector<HTMLElement>('[data-testid="design-scene-column"]');
+              canvas?.scrollIntoView({ block: 'start' });
+              canvas?.focus({ preventScroll: true });
+            }}>Back to canvases</Button>
+            <Button type="button" variant="ghost" size="icon" className="threed-sidebar-close size-8 shrink-0"
+              aria-label={propertiesToggleLabel} title={propertiesToggleLabel} aria-expanded={propertiesExpanded}
+              aria-controls={propertiesContentId} onClick={() => setPropertiesExpanded(value => !value)}>
+              <PropertiesChevron aria-hidden="true" className="h-3.5 w-3.5" />
+            </Button>
+          </div>
         </div>
         {controls}
       </DetailsSectionScope.Provider>
@@ -934,9 +945,12 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
       <div className="threed-design-plan-column flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="threed-design-properties-access h-11 shrink-0 items-center border-b px-1">
           <Button type="button" variant="ghost" className="h-11 gap-2 px-3 text-xs" aria-controls={`design-properties-${scene.projectId}`} onClick={() => {
-            const panel = controlsHost.current?.closest<HTMLElement>('.threed-design-properties');
-            panel?.scrollIntoView({ block: 'start' });
-            panel?.focus({ preventScroll: true });
+            setPropertiesExpanded(true);
+            requestAnimationFrame(() => {
+              const panel = controlsHost.current?.closest<HTMLElement>('.threed-design-properties');
+              panel?.scrollIntoView({ block: 'start' });
+              panel?.focus({ preventScroll: true });
+            });
           }}><SlidersHorizontal aria-hidden="true" className="size-4" />Properties below canvases</Button>
         </div>
         {plan}

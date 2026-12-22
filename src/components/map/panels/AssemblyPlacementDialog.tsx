@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { parseAssemblyDefinition, type AssemblyDefinition, type AssemblyTransform } from '@/libraries/services/threed/models/assembly-group-core';
+import type { ThreeDModelLibraryCategory } from '@/libraries/services/threed/models/model-library-collections-core';
 import type { ProjectThreeDMarkerRecord } from '@/libraries/types/map';
 
 interface AssemblySummary {
@@ -41,7 +42,11 @@ export function AssemblyPlacementDialog({
   }>;
   initialModuleId: number | null;
   onOpenChange: (open: boolean) => void;
-  onPlaced: (markers: ProjectThreeDMarkerRecord[], name: string) => void;
+  onPlaced: (
+    markers: ProjectThreeDMarkerRecord[],
+    name: string,
+    modelCategoriesById: Record<number, ThreeDModelLibraryCategory[]>,
+  ) => void;
 }) {
   const [search, setSearch] = useState('');
   const [offset, setOffset] = useState(0);
@@ -166,12 +171,13 @@ export function AssemblyPlacementDialog({
       // guesses or a second whole-Project load. Keep requests bounded.
       const pending = [...new Set(selected.components.map(component => component.modelId))];
       const models = new Map<number, Record<string, unknown>>();
+      const modelCategoriesById: Record<number, ThreeDModelLibraryCategory[]> = {};
       let hydrationFailed = false;
       const hydration = await Promise.allSettled(Array.from({ length: Math.min(4, pending.length) }, async () => {
         while (pending.length && mounted.current && !hydrationFailed) {
           const id = pending.shift()!;
           try {
-            const response = await fetch(`/api/threed/models?id=${id}`, {
+            const response = await fetch(`/api/threed/models?id=${id}&scope=library`, {
               cache: 'no-store',
               signal: AbortSignal.timeout(20_000),
             });
@@ -179,8 +185,13 @@ export function AssemblyPlacementDialog({
             if (!response.ok || !result.success || result.data?.id !== id || typeof result.data.modelName !== 'string') {
               throw new Error(`Model #${id} could not be loaded. Retry before placing the Assembly.`);
             }
+            const { categories, ...model } = result.data as Record<string, unknown> & { categories?: ThreeDModelLibraryCategory[] };
+            const assigned = Array.isArray(categories) ? categories : [];
+            modelCategoriesById[id] = model.isPublic === true && model.isLibraryItem === true ? assigned : assigned.map(
+              ({ isStarterCategory: _isStarterCategory, ...category }) => category,
+            );
             models.set(id, {
-              ...result.data,
+              ...model,
               renderingAssetsResolved: true,
             });
           } catch (caught) {
@@ -215,14 +226,17 @@ export function AssemblyPlacementDialog({
         throw new Error('Placement response was incomplete. Retry to recover the same placement.');
       }
       if (!mounted.current) return;
-      onPlaced(markers.map(marker => ({
-        ...marker,
-        data: {
-          ...models.get(marker.sourceAssetId),
-          ...marker.data,
-          modelId: marker.sourceAssetId,
-        },
-      })), selected.name);
+      onPlaced(markers.map(marker => {
+        const { categories: _savedCategories, ...placement } = marker.data ?? {};
+        return {
+          ...marker,
+          data: {
+            ...models.get(marker.sourceAssetId),
+            ...placement,
+            modelId: marker.sourceAssetId,
+          },
+        };
+      }), selected.name, modelCategoriesById);
       setAttempt(null);
       setSelected(null);
       onOpenChange(false);

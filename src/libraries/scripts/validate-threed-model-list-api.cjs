@@ -33,7 +33,8 @@ const db = { select(selection) {
     if (fixtureRows && query.from[0].table === 'threedModels') {
       const filtered = fixtureRows.filter(row => matches(query.where[0], row));
       const result = Object.hasOwn(selection, 'count') ? [{ count: filtered.length }]
-        : filtered.slice(query.offset[0], query.offset[0] + query.limit[0]);
+        : query.limit ? filtered.slice(query.offset[0], query.offset[0] + query.limit[0])
+          : filtered.map(({ id }) => ({ id }));
       return Promise.resolve(result).then(resolve, reject);
     }
     assert.ok(queue.length, 'Unexpected extra database query');
@@ -68,7 +69,7 @@ const mocks = {
   '@/libraries/services/threed/models/model-library-public': loadPublicLibrary(orm, schema),
   '@/libraries/services/threed/models/model-thumbnail-attachment': { attachModelThumbnail: () => { throw Error('GET must not register thumbnails'); } },
   '@/libraries/services/threed/models/model-primary-file': { modelSelection: () => ({ id: 'id', fileSize: { sql: 'resolved_size' } }) },
-  'next/server': { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } },
+  'next/server': { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200, headers: init?.headers }) } },
   '@/libraries/auth': { auth: async () => signedIn ? { user: { id: 'owner' } } : null },
   '@/libraries/db/client': { db },
   '@/libraries/schema/threed': schema,
@@ -86,6 +87,19 @@ const mocks = {
   '@/libraries/services/threed/models/model-lighting-core': lightingModule.exports,
   '@/libraries/services/threed/models/model-fallback-core': fallbackModule.exports,
 };
+function loadCategoryRead(dependencies) {
+  const exports = {};
+  vm.runInNewContext(transpile('src/libraries/services/threed/models/read-model-categories.ts'), {
+    exports,
+    require(name) {
+      if (name === './model-library-collections-core') return dependencies['@/libraries/services/threed/models/model-library-collections-core'];
+      assert.ok(name in dependencies, `Unexpected category reader import: ${name}`);
+      return dependencies[name];
+    },
+  });
+  return exports;
+}
+mocks['@/libraries/services/threed/models/read-model-categories'] = loadCategoryRead(mocks);
 vm.runInNewContext(transpile('src/app/api/threed/models/route.ts'), {
   exports: moduleExports, URL, console,
   require(name) { assert.ok(name in mocks, `Unexpected import: ${name}`); return mocks[name]; },
@@ -165,6 +179,7 @@ async function searchOwnershipChecks() {
   const compilerExports = {};
   const compilerMocks = { ...mocks, 'drizzle-orm': actualORM, '@/libraries/schema/threed': actualSchema, '@/libraries/db/client': { db: compilerDB },
     '@/libraries/services/threed/models/model-library-public': loadPublicLibrary(actualORM, actualSchema),
+    '@/libraries/services/threed/models/read-model-categories': { readModelCategories: async () => new Map() },
   };
   vm.runInNewContext(transpile('src/app/api/threed/models/route.ts'), {
     exports: compilerExports, URL, console,
@@ -240,6 +255,36 @@ async function searchOwnershipChecks() {
 }
 (async () => {
   await searchOwnershipChecks();
+  const activeModel = { userId: 'owner', modelName: 'Fixture model', modelType: 'procedural', isActive: true, status: 'active' };
+  const publishedModel = { ...activeModel, userId: 'another-owner', isPublic: true, isLibraryItem: true };
+  fixtureRows = [
+    { id: 1, ...activeModel },
+    { id: 2, ...publishedModel },
+    { id: 3, ...publishedModel, isLibraryItem: false },
+    { id: 4, ...publishedModel, isPublic: false },
+    { id: 5, ...publishedModel, isActive: false },
+    { id: 6, ...publishedModel, usedByCharacters: true },
+    { id: 7, ...activeModel, status: 'draft' },
+  ];
+  const listings = await run('scope=library', [[], [], []]);
+  assert.deepEqual(listings.body.data.map(({ id }) => id), [1, 2]);
+  const listingWhere = plain(queries[1].where[0]);
+  const categoryIndex = await run('scope=library&view=categories&limit=1&offset=1', [[
+    { modelId: 1, id: 124, userId: 'owner', name: 'Tools', slug: 'tools', parentId: null },
+    { modelId: 2, id: 236, userId: 'another-owner', name: 'Seating', slug: 'seating', parentId: null },
+  ]]);
+  fixtureRows = null;
+  assert.equal(categoryIndex.status, 200);
+  assert.equal(categoryIndex.headers['Cache-Control'], 'private, no-store');
+  assert.deepEqual(plain(queries[0].where[0]), listingWhere, 'Metadata uses the same Model eligibility predicate as the full Library');
+  assert.deepEqual(plain(queries[0].selection), { id: 'threedModels.id' });
+  assert.deepEqual(plain(queries[1].where[0].args[0]), { kind: 'inArray', args: ['threedModelCategoryAssignments.modelId', [1, 2]] });
+  assert.deepEqual(queries.map(query => query.from[0].table), ['threedModels', 'threedModelCategoryAssignments'], 'Only Model identities and their Categories are queried');
+  assert.deepEqual(categoryIndex.body.data.map(({ slug, path, modelCount }) => ({ slug, path, modelCount })), [
+    { slug: 'category:236', path: 'Seating', modelCount: 1 },
+    { slug: 'category:124', path: 'Tools', modelCount: 1 },
+  ]);
+  console.log('PASS: Library Category metadata uses the authorized full-catalog scope without reading Model files, materials, or a paginated count');
   for (const size of [1, 50, 200]) {
     const models = Array.from({ length: size }, (_, index) => ({ id: index + 1, modelName: `Model ${index + 1}` }));
     const file = { id: 99, modelId: size, fileName: 'shared.png', filePath: 'shared-url', loadOrder: 0 };
@@ -297,10 +342,45 @@ async function searchOwnershipChecks() {
   console.log('PASS: Library serialization accepts saved solid-color OBJ materials while preserving missing-resource and public metadata boundaries');
   const sharedDetail = await run('id=1159', [[shared], [], [], []]);
   assert.deepEqual(sharedDetail.body.data.metadata, { fallbackShape: 'pyramid' });
+  const branch = { id: 12, userId: shared.userId, name: 'Animals', slug: 'animals', parentId: 10, sortOrder: 20 };
+  const leaf = { id: 14, userId: shared.userId, name: 'Animals', slug: 'animals-2', parentId: 12, sortOrder: 30 };
+  const rootCategory = { id: 10, userId: shared.userId, name: 'ThreeDs', slug: 'threeds', parentId: null, sortOrder: 2 };
+  const taxonomy = await run('scope=library', [[{ count: 1 }], [shared], [{ ...leaf, modelId: shared.id }], [branch], [rootCategory], [], []]);
+  const publicCategory = ({ userId, ...category }) => category;
+  assert.equal(taxonomy.status, 200);
+  assert.deepEqual(taxonomy.body.data[0].categories, [{
+    ...publicCategory(leaf),
+    ancestors: [publicCategory(rootCategory), publicCategory(branch)],
+  }]);
+  assert.equal(queries[2].from[0].table, 'threedModelCategoryAssignments');
+  assert.deepEqual(plain(queries[2].where[0].args), [
+    { kind: 'inArray', args: ['threedModelCategoryAssignments.modelId', [shared.id]] },
+    { kind: 'eq', args: ['threedModelCategories.isActive', true] },
+  ]);
+  for (const [index, parentId] of [branch.id, rootCategory.id].entries()) {
+    const query = queries[index + 3];
+    assert.equal(query.from[0].table, 'threedModelCategories');
+    assert.deepEqual(plain(query.where[0].args), [
+      { kind: 'eq', args: ['threedModelCategories.isActive', true] },
+      { kind: 'or', args: [{ kind: 'and', args: [
+        { kind: 'eq', args: ['threedModelCategories.userId', shared.userId] },
+        { kind: 'inArray', args: ['threedModelCategories.id', [parentId]] },
+      ] }] },
+    ]);
+  }
+  const brokenParent = await run('scope=library', [[{ count: 1 }], [shared], [{ ...leaf, modelId: shared.id }], [], [], []]);
+  assert.deepEqual(brokenParent.body.data[0].categories, [publicCategory(leaf)]);
+  const directlyAssignedPath = await run('scope=library', [[{ count: 1 }], [shared],
+    [rootCategory, branch, leaf].map(category => ({ ...category, modelId: shared.id, isActive: true })), [], []]);
+  assert.equal(queries.length, 5, 'Directly assigned active ancestors need no extra lookup');
+  assert.deepEqual(directlyAssignedPath.body.data[0].categories.at(-1).ancestors, [publicCategory(rootCategory), publicCategory(branch)]);
+  const cycle = await run('scope=library', [[{ count: 1 }], [shared], [{ ...leaf, modelId: shared.id }], [{ ...branch, parentId: leaf.id }], [leaf], [], []]);
+  assert.deepEqual(cycle.body.data[0].categories[0].ancestors, [publicCategory({ ...branch, parentId: leaf.id })]);
+  console.log('PASS: Model Category reads retain assigned IDs, load only active same-owner ancestors, and preserve a usable category for missing or cyclic legacy parents');
   const retainedRigShape = { ...shared, modelType: 'fbx', filePath: 'https://fixture.test/rig.fbx', mainModelFileId: 81,
     metadata: { activeSource: 'shape', fallbackShape: 'box', privateNotes: 'owner only', animationMap: { idle: 'Idle' } } };
-  const sourceLibrary = await run('scope=library', [[{ count: 1 }], [retainedRigShape],
-    [{ id: 81, modelId: 1159, fileType: 'model', filePath: retainedRigShape.filePath }], [], []]);
+  const sourceLibrary = await run('scope=library', [[{ count: 1 }], [retainedRigShape], [],
+    [{ id: 81, modelId: 1159, fileType: 'model', filePath: retainedRigShape.filePath }], []]);
   assert.deepEqual(sourceLibrary.body.data[0].metadata, { activeSource: 'shape', fallbackShape: 'box' });
   assert.equal(sourceLibrary.body.data[0].libraryReadiness.status, 'ready', 'Inactive retained FBX does not require texture configuration for active Shape');
   const starterCategory = {
@@ -441,6 +521,7 @@ async function searchOwnershipChecks() {
   assert.deepEqual(empty.body.data, []);
   assert.equal((await run('limit=201', [])).status, 400);
   signedIn = false;
+  assert.equal((await run('scope=library&view=categories', [])).status, 401);
   assert.equal((await run('view=selector', [])).status, 401);
   assert.equal(queries.length, 0);
   console.log('PASS: explicit procedural conversion, rejected source changes, and attachment uploads preserving primary selection; actual Model GET handler uses five queries for 1/50/200 rows, preserves related data and owner scope, uses two selector queries, and handles empty/invalid/unauthenticated requests; shared Library responses expose only a validated fallback shape, and new primary assignments reject blank URLs and invalid sizes while unchanged legacy assignments permit unrelated edits');

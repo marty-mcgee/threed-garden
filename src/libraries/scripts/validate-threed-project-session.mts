@@ -14,6 +14,9 @@ const result = buildThreeDProjectSession({
     chpCadIncidents: [{ id: 4, latitude: '39.5', longitude: '-123.7' }],
   },
   markerSnapshot: [{ id: 1068, positionX: '4', positionY: '5', positionZ: '6' }],
+  modelCategoriesById: {
+    40: [{ id: 12, name: 'Tools', slug: 'tools', parentId: null }],
+  },
   projectContext: {
     projectName: 'Session Project',
     threedModules: [{ id: '7', name: 'Garden' }, { id: 0, name: 'Invalid' }],
@@ -39,6 +42,7 @@ assert.equal(result.session.hasData, true);
 assert.deepEqual(result.session.threedModules, [{ id: 7, name: 'Garden' }]);
 assert.equal(result.session.data.threed.raw?.characters[0]?.positionX, 1.5);
 assert.equal(result.session.data.threed.raw?.projectThreedMarkers?.[0]?.positionZ, 6);
+assert.equal(result.session.data.threed.modelCategoriesById?.[40]?.[0]?.id, 12);
 assert.equal(result.session.data.traffic.raw?.chpCadIncidents[0]?.latitude, 39.5);
 assert.equal(result.session.data.threed.total, 2);
 assert.equal(result.session.data.traffic.total, 1);
@@ -47,7 +51,7 @@ assert.deepEqual(result.session.configurationStamp, {
   savedAt: '2026-11-11T12:00:00.000Z',
   measurementUnits: 'metric',
 });
-console.log('✓ Project session response preserves modules, coordinates, counts, and marker snapshots');
+console.log('✓ Project session response preserves modules, coordinates, counts, marker snapshots, and Model Category membership');
 
 assert.deepEqual(buildThreeDProjectSession({ success: false, error: 'Unavailable' }, '8'), {
   success: false,

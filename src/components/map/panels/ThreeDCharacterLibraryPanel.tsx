@@ -23,6 +23,8 @@ interface ThreeDCharacterLibraryPanelProps {
   loading: boolean;
   placing: boolean;
   fromProjectTour?: boolean;
+  fromProjectAssets?: boolean;
+  onRetry?: () => void;
   placementCharacter: ThreeDCharacterLibraryItem | null;
   onSelectCharacter: (character: ThreeDCharacterLibraryItem) => void;
   onDuplicateCharacter: (character: ThreeDCharacterLibraryItem) => void;
@@ -41,6 +43,8 @@ export function ThreeDCharacterLibraryPanel({
   loading,
   placing,
   fromProjectTour,
+  fromProjectAssets,
+  onRetry,
   placementCharacter,
   onSelectCharacter,
   onDuplicateCharacter,
@@ -58,9 +62,9 @@ export function ThreeDCharacterLibraryPanel({
         </Button>
       </div>
 
-      {fromProjectTour && (
+      {(fromProjectTour || fromProjectAssets) && (
         <Button type="button" variant="outline" size="sm" className="mb-2 self-start text-xs" disabled={placing} onClick={onClose}>
-          Back to Project Tour
+          {fromProjectAssets ? 'Back to Project Assets' : 'Back to Project Tour'}
         </Button>
       )}
 
@@ -97,6 +101,11 @@ export function ThreeDCharacterLibraryPanel({
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" /> Loading Characters…
+          </div>
+        ) : onRetry ? (
+          <div className="space-y-2 py-6 text-center text-xs">
+            <p role="alert">Unable to load the Character Library.</p>
+            <Button type="button" variant="outline" size="sm" onClick={onRetry}>Retry</Button>
           </div>
         ) : characters.length === 0 ? (
           <p className="py-6 text-center text-xs text-muted-foreground">

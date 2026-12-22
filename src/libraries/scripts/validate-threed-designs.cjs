@@ -303,6 +303,7 @@ const get=vm.runInNewContext(compile(functionSource(mapRoute,'readGroups')+'\n'+
  readProjectMeasurementUnits:measurementUnits.readProjectMeasurementUnits,
  canRenderAssignedModel:()=>true,currentModelAssets:model=>({filePath:model.filePath}),sceneTextureResources:async()=>[],
  sceneCharacterAnimations:async()=>new Map(),
+ readModelCategories:async()=>new Map(),
  MARKER_ASSET_TYPE_BY_MODULE:{models:'threed_models'},databaseConnectionDiagnostic:()=>({}),
 });
 let clientLoadSource;
@@ -1062,7 +1063,13 @@ let restoreEffect;
 function findRestore(node){if(ts.isCallExpression(node)&&node.expression.getText(sceneAst)==='useEffect'&&node.arguments[0]?.getText(sceneAst).includes('restoredWorkspaceRef.current = initialProjectViewState'))restoreEffect=node.arguments[0].getText(sceneAst);ts.forEachChild(node,findRestore);}findRestore(sceneAst);assert(restoreEffect);
 const restoredUI={};const restoreContext={loading:false,canEditProject:true,viewMode:'design',isThreeDPresentationComplete:false,restoredWorkspaceRef:{current:null},initialProjectViewState:{workspace:{selectedMarkerId:'model-1',inspector:{kind:'sensor',id:'sensor-1'},panel:'assets',assetSearch:'',assetType:'models'}},projectRuntimeMarkers:[{id:'model-1',type:'models',metadata:{sensors:[{id:'sensor-1'}]}}],sensorGroupsWorkspace:{loading:false,groups:[]},readPhysicsSensorCuboids:metadata=>metadata.sensors,groundMapInspector:{setOpen:value=>restoredUI.ground=value},openModelLibrary:()=>{restoredUI.library=true}};
 for(const name of ['SelectedMarker','SensorInspector','GroupInspector','IsProjectSummaryOpen','IsProjectAssetsOpen','ProjectAssetSearch','ProjectAssetType','IsScenariosOpen','IsProjectSetupOpen'])restoreContext['set'+name]=value=>restoredUI[name]=value;
+restoreContext.isModelCategorySelection = require('../services/threed/models/model-library-collections-core.ts').isModelCategorySelection;
 const restore=vm.runInNewContext(compile('('+restoreEffect+')'),restoreContext);restore();assert.equal(Object.keys(restoredUI).length,0,'Do not restore before Scene readiness.');restoreContext.isThreeDPresentationComplete=true;restore();assert.equal(restoredUI.SelectedMarker.id,'model-1');assert.equal(restoredUI.SensorInspector.sensorId,'sensor-1');
+assert.equal(restoredUI.ProjectAssetType, 'models', 'Existing Project Assets filters still restore');
+restoreContext.initialProjectViewState = { workspace: { panel: 'assets', assetSearch: 'tools', assetType: 'category:11' } };
+restore();
+assert.equal(restoredUI.ProjectAssetType, 'category:11', 'Saved catalog categories restore by ID');
+assert.equal(restoredUI.ProjectAssetSearch, 'tools');
 restoreContext.initialProjectViewState={workspace:{selectedMarkerId:'deleted',inspector:{kind:'sensor',id:'missing'},panel:'none',assetSearch:'',assetType:'models'}};restore();assert.equal(restoredUI.SelectedMarker,null);assert.equal(restoredUI.SensorInspector,null);
 restoreContext.initialProjectViewState={workspace:{selectedMarkerId:null,inspector:{kind:'group',id:'missing'},panel:'none',assetSearch:'',assetType:'all'}};restore();assert.equal(restoredUI.GroupInspector,null);
 console.log('PASS: actual inspector hydration waits for Scene readiness and ignores missing marker, Sensor and Group references.');

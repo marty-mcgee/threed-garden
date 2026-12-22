@@ -60,13 +60,17 @@ const starterCategory = {
   isStarterCategory: true,
 };
 const wateringCan = { ...pot, id: 8, modelName: 'Synty: Prop Watering Can 01', categories: [starterCategory] };
+const mapCategory = farm.categories[0];
+const fieldCategory = { id: 9, slug: 'sports-fields', name: 'Sports Fields', parentId: mapCategory.id, ancestors: [mapCategory] };
 const categorizedModels = [
   pot, farm, missing, unknownSize, primitive, barn, greenhouse, wateringCan,
   { ...pot, id: 9, categories: [{ ...starterCategory, isStarterCategory: false }] },
   { ...missing, id: 10, categories: [starterCategory] },
+  { ...pot, id: 11, categories: [starterCategory, fieldCategory] },
 ];
 assert.deepEqual(filterThreeDModelLibrary(categorizedModels, STARTER_OBJECTS_CATEGORY_SLUG, '').map(model => model.id), [8]);
-assert.deepEqual(filterThreeDModelLibrary(categorizedModels, MAPS_MODEL_CATEGORY_SLUG, '').map(model => model.id), [2]);
+assert.deepEqual(filterThreeDModelLibrary(categorizedModels, MAPS_MODEL_CATEGORY_SLUG, '').map(model => model.id), [2, 11]);
+assert.equal(buildThreeDModelCategoryOptions(categorizedModels).find(category => category.slug === 'category:9')?.isMaps, true);
 assert.deepEqual(filterThreeDModelLibrary(categorizedModels, 'buildings', '').map(model => model.id), [7]);
 assert.deepEqual(filterThreeDModelLibrary(categorizedModels, 'all', ''), categorizedModels);
 assert.equal(buildThreeDModelCategoryOptions(categorizedModels).find(category => category.slug === STARTER_OBJECTS_CATEGORY_SLUG)?.modelCount, 1);

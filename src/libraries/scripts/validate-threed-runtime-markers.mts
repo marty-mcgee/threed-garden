@@ -288,6 +288,22 @@ const clientState = {
   },
 };
 const stableBeds = clientState.threed.raw.beds;
+const savedCategories = {
+  7: [{ id: 13, name: 'Garden', slug: 'garden', parentId: null }],
+};
+const modelCategoriesById = {
+  8: [{ id: 19, name: 'Tools', slug: 'tools', parentId: 13 }],
+};
+const categorizedClientState = applyThreeDProjectClientTransaction({
+  ...clientState,
+  threed: { ...clientState.threed, modelCategoriesById: savedCategories },
+}, { modelCategoriesById });
+assert.deepEqual(categorizedClientState.threed.modelCategoriesById, { ...savedCategories, ...modelCategoriesById });
+assert.equal(categorizedClientState.threed.raw, clientState.threed.raw, 'Catalog data does not change runtime marker input');
+const movedCategorizedClientState = applyThreeDProjectClientTransaction(categorizedClientState, {
+  markers: { upsert: [{ ...clientState.threed.raw.projectThreedMarkers[0], positionZ: '3.000' }] },
+});
+assert.equal(movedCategorizedClientState.threed.modelCategoriesById, categorizedClientState.threed.modelCategoriesById);
 const updatedClientState = applyThreeDProjectClientTransaction(clientState, {
   markers: {
     upsert: [{

@@ -9,6 +9,7 @@ for(const name of names){
  const deps={
   'react/jsx-runtime':{jsx,jsxs:jsx},
   'react-dom':{createPortal:(child,host)=>({child,host})},
+  './ProjectAssetCategorySelect':{ProjectAssetCategorySelect:'ProjectAssetCategorySelect',modelAssetCategoryChoices:()=>[]},
  };
  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:key=>deps[key]??new Proxy({},{get:(_,key)=>String(key)})});
  const props={isOpen:true,projectModules:[],characters:[],farmBots:[],plants:[],beds:[],categories:[],allModelCount:0,visibleModels:[],placedFarmBotIds:new Set(),draft:{},placementDraft:{},placementScaleMultiplier:'1',viewMode:'design'};
