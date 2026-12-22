@@ -196,6 +196,10 @@ for (const operation of ['inward','outward','slidingGlass','slidingWood','garage
   const meshes = cache.group.getObjectByName(door.id).children;
   if (operation === 'inward' || operation === 'outward') assert.equal(Math.sign(meshes.at(-1).position.z),operation === 'inward' ? -1 : 1);
   else assert.equal(meshes.filter(mesh => mesh.material.transparent).length,operation === 'slidingGlass' ? 2 : 0);
+  assert.equal(D.planObjectColor(configured.openings[0]), D.WINDOW_FRAME_COLOR);
+  for (const part of meshes) {
+    assert.equal(part.material.color.getHexString(), part.material.transparent ? '8ed8f1' : 'b5d3e5');
+  }
   for (const isOpen of [false,true]) {
     const changed = D.validateDesign({...configured,openings:[{...door,operation,isOpen}]});
     assert.equal(D.validateDesign(JSON.parse(JSON.stringify(changed))).openings[0].isOpen,isOpen);
@@ -313,6 +317,26 @@ assert.equal(through(cutWall,84,60),0,'Window aperture must contain no covering 
 assert(through(cutWall,36,90)>0,'Door lintel remains solid.');assert(through(cutWall,84,20)>0,'Wall below a window remains solid.');assert(through(cutWall,60,50)>0,'Pier between openings remains solid.');
 const windowGroup=cutOwner.group.children.find(o=>o.name==='window'), glass=windowGroup.children.find(o=>o.material.transparent);
 assert(glass&&glass.material.opacity===.28&&glass.material.depthWrite===false,'Glazing is transparent and has a dedicated resource owner.');
+const stop = windowGroup.getObjectByName('window-stop-and-sill');
+assert(stop && stop.userData.designEntityId === 'window');
+const windowFrame = windowGroup.children.find(mesh => !mesh.material.transparent && mesh !== stop);
+const depth = mesh => new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()).z;
+assert(depth(stop) > depth(windowFrame) && depth(windowFrame) > depth(glass));
+for (const mesh of [cutWall, keptFloor, windowFrame]) {
+  assert(mesh.castShadow && mesh.receiveShadow, 'Opaque Design meshes participate in sun shadows');
+}
+assert(!glass.castShadow && !glass.receiveShadow, 'Clear glazing must not darken the aperture');
+cutOwner.update(opened, null, undefined, true, true);
+assert(!cutWall.castShadow && !cutWall.receiveShadow, 'Faded walls must not cast solid shadows');
+cutOwner.update(opened, null);
+assert(cutWall.castShadow && cutWall.receiveShadow, 'Turning off Design transparency restores shadows');
+const collisionOwner = new G.DesignGeometryCache('collision');
+collisionOwner.update(opened, null);
+assert(!collisionOwner.group.getObjectByName('window-stop-and-sill'));
+collisionOwner.group.traverse(mesh => {
+  assert(!mesh.castShadow && !mesh.receiveShadow, 'Collision geometry never participates in rendering shadows');
+});
+collisionOwner.dispose();
 const retainedWall=cutWall,retainedFloor=keptFloor.geometry,retainedWindow=windowGroup;
 cutOwner.update(opened,'window');assert.equal(cutOwner.group.children.find(o=>o.name==='window'),retainedWindow);
 let trimDisposed=0,trimMaterials=0;
@@ -451,6 +475,8 @@ const perimeterOpening = {...cutout,along:0};
 const perimeterDoc = D.validateDesign({...roofed,roofOpenings:[perimeterOpening]});
 const edgeOwner = new G.DesignGeometryCache(); edgeOwner.update(perimeterDoc,null); edgeOwner.group.updateMatrixWorld(true);
 const edgeMesh = edgeOwner.group.children.find(o=>o.name==='roof');
+assert(edgeMesh.geometry.groups.some(group => group.materialIndex === 3 && group.count > 0),
+  'The remaining perimeter retains its drip cap when a cutout meets the edge.');
 assert.equal(rayDown(edgeMesh,2*D.INCH,60*D.INCH).length,0);
 assert(rayDown(edgeMesh,2*D.INCH,35*D.INCH).length);
 assert.throws(()=>D.validateDesign({...roofed,roofOpenings:[{...perimeterOpening,kind:'skylight'}]}),/fit/);
@@ -461,6 +487,8 @@ assert.equal(rayDown(apertureRoof,36*D.INCH,60*D.INCH).length,0,'Cutout across r
 assert.equal(rayDown(apertureRoof,72*D.INCH,30*D.INCH).length,0,'Roof triangles must be absent underneath the glazing.');
 assert(rayDown(apertureRoof,10*D.INCH,30*D.INCH).length,'Roof around the holes must remain solid.');
 const glass=skyGroup.children.find(o=>o.material.transparent);assert.equal(glass.material.opacity,.28);assert.equal(glass.material.depthWrite,false);
+assert(apertureRoof.castShadow && apertureRoof.receiveShadow, 'Roofs shade the walls and deck below');
+assert(!glass.castShadow && !glass.receiveShadow, 'Skylight glazing leaves the aperture clear');
 const skyHits=rayDown(skyGroup,72*D.INCH,30*D.INCH);assert(skyHits.length);near(skyHits[0].point.y,roofBase+15*D.INCH+roof.thickness+D.INCH/2+.008);
 const roofPosition=apertureRoof.geometry.getAttribute('position');let roofVolume=0;
 for(let i=0;i<roofPosition.count;i+=3){const a=new THREE.Vector3().fromBufferAttribute(roofPosition,i),b=new THREE.Vector3().fromBufferAttribute(roofPosition,i+1),c=new THREE.Vector3().fromBufferAttribute(roofPosition,i+2);roofVolume+=a.dot(b.cross(c))/6;}

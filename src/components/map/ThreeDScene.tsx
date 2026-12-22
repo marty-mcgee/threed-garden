@@ -2365,6 +2365,10 @@ export function ThreeDScene({
   useEffect(() => {
     setShowSimulations(defaultSimulationVisibility);
   }, [projectId, defaultSimulationVisibility]);
+  const [masonryLevelId, setMasonryLevelId] = useState('');
+  useEffect(() => {
+    setMasonryLevelId('');
+  }, [projectId]);
   const savedDesignTransparencyValue = initialViewState?.designTransparencyValue ?? 50;
   const [designTransparencyValue, setDesignTransparencyValue] = useState(savedDesignTransparencyValue);
   const [designTransparency, setDesignTransparency] = useState(initialViewState?.designTransparency ?? projectAppearance?.designTransparency ?? false);
@@ -3165,8 +3169,28 @@ export function ThreeDScene({
   const bounds = calculateBounds(allPositions);
   const centerX = isFinite(bounds.centerX) ? bounds.centerX : 0;
   const centerZ = isFinite(bounds.centerZ) ? bounds.centerZ : 0;
-  const shadowLayout = useMemo(() => ({ resourceStates, architecture, activeLayers, visibleMarkerIds, markers }),
-    [resourceStates, architecture, activeLayers, visibleMarkerIds, markers]);
+  const architectureFade = designTransparency ? designTransparencyValue : 0;
+  const shadowLayout = useMemo(() => ({
+    resourceStates,
+    architecture,
+    architectureLevelId,
+    architectureShowRoofs,
+    architectureFade,
+    metersPerSceneUnit,
+    activeLayers,
+    visibleMarkerIds,
+    markers,
+  }), [
+    resourceStates,
+    architecture,
+    architectureLevelId,
+    architectureShowRoofs,
+    architectureFade,
+    metersPerSceneUnit,
+    activeLayers,
+    visibleMarkerIds,
+    markers,
+  ]);
   const maxDimension = Math.min(Math.max(bounds.width, bounds.height), 500);
   const cameraDistance = Math.min(Math.max(maxDimension * 1.5, 20), 750);
   // Bounds changes from marker edits must not overwrite the user's current view.
@@ -4038,6 +4062,17 @@ export function ThreeDScene({
             </button>
             <button onClick={() => setDesignTransparency(!designTransparency)} aria-pressed={designTransparency} className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs text-foreground/70 hover:bg-foreground/10 hover:text-foreground"><Blend aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />{designTransparency ? 'Hide' : 'Show'} Design Transparency</button>
             <label className="block px-2 py-1 text-xs">Transparency {designTransparencyValue}% <input type="range" min="0" max="100" disabled={!designTransparency} value={designTransparencyValue} onChange={e => setDesignTransparencyValue(Number(e.target.value))} /></label>
+            {architecture && <details className="px-2 py-1 text-xs">
+              <summary className="cursor-pointer">Exterior finishes</summary>
+              <label className="mt-2 block">Masonry level
+                <select className="mt-1 w-full rounded border border-foreground/10 bg-background p-1" value={masonryLevelId} onChange={event => setMasonryLevelId(event.target.value)}>
+                  <option value="">Off</option>
+                  {architecture.levels.filter(level => architecture.walls.some(wall => wall.levelId === level.id && !wall.railing)).map(level =>
+                    <option key={level.id} value={level.id}>{level.name}</option>)}
+                </select>
+              </label>
+              <p className="text-foreground/65">Visual only for this session. Uploaded textures take priority.</p>
+            </details>}
             <button onClick={() => setShowGrid(!showGrid)} aria-pressed={showGrid} className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs transition-colors ${showGrid ? 'bg-foreground/10 text-foreground' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`}>
               <Grid3X3 className="h-3.5 w-3.5" />
               {showGrid ? 'Hide Grid' : 'Show Grid'}
@@ -4216,7 +4251,7 @@ export function ThreeDScene({
             setHoveredSceneMarkerIdentity(null);
             setSceneContext(request);
           }} />
-        {projectId && architecture && <DesignSceneObjects transparencyValue={designTransparencyValue} transparent={designTransparency} document={architecture} projectId={projectId} metersPerSceneUnit={metersPerSceneUnit} selected={selectedArchitectureId} onSelect={onArchitectureSelect} visibleLevelId={architectureLevelId} showRoofs={architectureShowRoofs} visible={activeLayers.has('designs')} />}
+        {projectId && architecture && <DesignSceneObjects masonryLevelId={masonryLevelId || undefined} transparencyValue={designTransparencyValue} transparent={designTransparency} document={architecture} projectId={projectId} metersPerSceneUnit={metersPerSceneUnit} selected={selectedArchitectureId} onSelect={onArchitectureSelect} visibleLevelId={architectureLevelId} showRoofs={architectureShowRoofs} visible={activeLayers.has('designs')} />}
         <SceneGrassRoughness.Provider value={visualValue('roughness')}>
         <SceneHoverTitlePosition markerId={hoveredSceneMarker ? String(hoveredSceneMarker.id) : undefined} point={hoveredSceneMarkerIdentity?.point} labelRef={hoverTitleRef} />
         <SceneFrameReadyNotifier

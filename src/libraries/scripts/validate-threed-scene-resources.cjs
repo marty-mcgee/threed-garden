@@ -171,6 +171,8 @@ const direction = light.position.clone().sub(light.target.position).normalize();
 assert.equal(noShadow.props.castShadow, false);
 assert.equal(caster.geometry.boundingBox, null, 'Reduced Graphics must skip shadow caster measurements');
 assert(direction.distanceTo(new THREE.Vector3(1, 1, 0).normalize()) < 1e-10, 'Reduced Graphics must retain the configured sun direction');
+assert.equal(sun.render({ ...sunSettings, intensity: 0, strength: 1 }).props.castShadow, false);
+assert.equal(caster.geometry.boundingBox, null, 'A sun with zero intensity must skip shadow caster measurements');
 assert.equal(sun.render({ ...sunSettings, strength: 1 }).props.castShadow, true);
 assert(caster.geometry.boundingBox, 'Enabling shadows must update caster bounds');
 assert(light.position.clone().sub(light.target.position).normalize().distanceTo(direction) < 1e-10);

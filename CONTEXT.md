@@ -2,7 +2,11 @@
 
 ## Current checkpoint
 
-[v0.45.1](docs/releases/v0.45.1.md) aligns Project Assets with the Scene Model Library taxonomy, adds category-specific placement shortcuts and collapsible Design sidebars, and updates Next.js to 16.5.3. The release record tracks validation and deployment. Production and GitHub Releases are verified at v0.45.0 (`d7645efb`).
+[v0.45.2 - ThreeD Architectural Exterior Finishes](docs/releases/v0.45.2.md) is prepared for manual release. All 117 offline checks, the isolated 188-page build, input parity and final clean install passed. Resume at **Custom Planting Placement** after this checkpoint.
+
+Marty accepted the local Inglenook (Project 20) roof, gable, window and wall pass. The Design renderer matches wall subdivisions at openings and stacked levels to prevent bright seams. All Door frames, solid panels and leaves default to the Window Frame color. Door types, glass transparency and explicit appearance overrides are preserved. Deck boards now have staggered ends and vertical post grain. Patio pavers retain running bond and uploaded textures take precedence. Scene > Exterior finishes provides optional session-only masonry for a selected Level and resets on Project change. Architecture retains authored deck post heights, patio thicknesses and foundation dimensions. Inglenook Terrain #8 revision 1 is assigned to Project 20. No planting Models were added. Do not extend Architecture to Ground. The saved Design document, lighting, Ground Map and collision definitions remain unchanged. Marty approved the local exterior refinements and final Door styling. WebGL 2 and WebGPU captures cover the exterior finishes. Hardware performance across other Projects remains unverified.
+
+[v0.45.1](docs/releases/v0.45.1.md) aligns Project Assets with the Scene Model Library taxonomy, adds category-specific placement shortcuts and collapsible Design sidebars, and updates Next.js to 16.5.3. The release record tracks validation and deployment. Production and GitHub Releases are verified at v0.45.1 (`968c4326`).
 
 The earlier Next.js-only checkpoint passed isolated install, fresh TypeScript, all 117 offline CI tasks, and the guarded 188-page build. The candidate converted the First Project screenshot to WebP in memory. Those checks preceded the combined v0.45.1 release candidate.
 

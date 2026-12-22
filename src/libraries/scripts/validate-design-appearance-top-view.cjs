@@ -9,15 +9,31 @@ function load(file,overrides={},globals={}){
 const D=load('src/libraries/services/threed/design/document.ts'),G=load('src/libraries/services/threed/design/geometry.ts');
 const doc={...D.newDesign(),nodes:[{id:'a',x:0,z:0},{id:'b',x:4,z:0},{id:'c',x:4,z:3},{id:'d',x:0,z:3}],walls:[{id:'wall',levelId:'ground',start:'a',end:'b',height:3,thickness:.2,elevation:0}],floors:[{id:'floor',levelId:'ground',vertices:['a','b','c','d'],thickness:.2,elevation:0}],roofs:[{id:'roof',levelId:'ground',vertices:['a','b','c','d'],kind:'flat',pitch:0,direction:0,thickness:.2,elevation:3}],openings:[{id:'door',kind:'door',wallId:'wall',width:.8,height:2,sill:0,offset:.5},{id:'window',kind:'window',wallId:'wall',width:1,height:1,sill:1,offset:2}],roofOpenings:[{id:'skylight',roofId:'roof',kind:'skylight',along:2,across:1.5,width:1,length:1}]};
 const owner=new G.DesignGeometryCache();D.validateDesign(doc);owner.update(doc,null);
-const baseline=[];owner.group.traverse(object=>{if(object.isMesh){assert([...object.geometry.attributes.position.array].every(Number.isFinite));baseline.push({mesh:object,geometry:object.geometry,material:object.material,opacity:object.material.opacity,transparent:object.material.transparent,depthWrite:object.material.depthWrite});}});assert(baseline.length>=3);
-owner.update(doc,null,undefined,true,true);for(const entry of baseline){assert.equal(entry.mesh.geometry,entry.geometry);assert.equal(entry.mesh.material,entry.material);assert(entry.material.opacity<=.5);assert.equal(entry.material.transparent,true);assert.equal(entry.material.depthWrite,false);}
+const baseline = [];
+owner.group.traverse(mesh => {
+  if (!mesh.isMesh) return;
+  assert([...mesh.geometry.attributes.position.array].every(Number.isFinite));
+  for (const material of [mesh.material].flat()) {
+    baseline.push({
+      mesh,
+      geometry: mesh.geometry,
+      materials: mesh.material,
+      material,
+      opacity: material.opacity,
+      transparent: material.transparent,
+      depthWrite: material.depthWrite,
+    });
+  }
+});
+assert(baseline.length >= 3);
+owner.update(doc,null,undefined,true,true);for(const entry of baseline){assert.equal(entry.mesh.geometry,entry.geometry);assert.equal(entry.mesh.material,entry.materials);assert(entry.material.opacity<=.5);assert.equal(entry.material.transparent,true);assert.equal(entry.material.depthWrite,false);}
 owner.update(doc,null,undefined,true,false);for(const entry of baseline){assert.equal(entry.mesh.geometry,entry.geometry);assert.equal(entry.material.opacity,entry.opacity);assert.equal(entry.material.transparent,entry.transparent);assert.equal(entry.material.depthWrite,entry.depthWrite);}owner.dispose();
 
 // Exercise the same retained materials as the Scene and Design preview with a legacy document.
 {
   const THREE = require('three');
   const catalogUrl = 'https://fixture.invalid/finish.png';
-  const catalogMap = new THREE.Texture();
+  let catalogMap = new THREE.Texture();
   let loads = 0;
   class OfflineTextureLoader {
     load(url) {
@@ -40,6 +56,139 @@ owner.update(doc,null,undefined,true,false);for(const entry of baseline){assert.
     walls: [...doc.walls, { ...doc.walls[0], id: 'back', start: 'c', end: 'd' }],
     roofs: [...doc.roofs, { ...doc.roofs[0], id: 'upper', elevation: 6 }],
   });
+  // Compare the catalog texture at matching exterior points on the original
+  // rectangular extrusions and the continuous rendered wall.
+  for (const angle of [0, Math.PI / 2, .37]) {
+    const fixture = {
+      ...doc,
+      nodes: doc.nodes.map(p => ({
+        ...p,
+        x: p.x * Math.cos(angle) - p.z * Math.sin(angle),
+        z: p.x * Math.sin(angle) + p.z * Math.cos(angle),
+      })),
+    };
+    const meshes = [false, true].map(render => new THREE.Mesh(G.wallGeometry(fixture, fixture.walls[0], render)));
+    for (const x of [1.7, 2.3, 3.5]) for (const y of [.4, 2.4]) {
+      const normal = new THREE.Vector3(-Math.sin(angle), 0, Math.cos(angle));
+      const origin = new THREE.Vector3(x * Math.cos(angle), y, x * Math.sin(angle)).add(normal);
+      const ray = new THREE.Raycaster(origin, normal.negate());
+      const [original, current] = meshes.map(mesh => ray.intersectObject(mesh)[0].uv);
+      assert(original.distanceTo(current) < 1e-5, 'Catalog coordinates stay aligned across rectangular wall bands.');
+    }
+    for (const mesh of meshes) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+  }
+  const exterior = new DesignGeometryCache();
+  const view = {
+    masonryLevelId: 'ground',
+  };
+  const applyExterior = (settings, levels) => exterior.update(design, null, levels, true, false, 50, settings);
+  applyExterior(view);
+  const base = exterior.group.getObjectByName('floor');
+  const slab = exterior.group.getObjectByName('patio');
+  const timber = exterior.group.getObjectByName('deck');
+  const painted = exterior.group.getObjectByName('wall');
+  assert.equal(painted.material.map.name, 'Foundation stone');
+  assert.equal(painted.material.color.getHexString(), 'ccd4dd');
+  const authored = [base, slab, timber].map(mesh => mesh.geometry);
+  assert.equal(slab.material.map.name, 'Paving stones');
+  for (const mesh of [base, slab, timber]) {
+    const floor = design.floors.find(item => item.id === mesh.name);
+    const posts = floor.surface === 'deck' ? floor.postHeight ?? D.DEFAULT_DECK_POST_HEIGHT : 0;
+    const bottom = D.entityElevation(design, floor) - floor.thickness - posts;
+    assert(Math.abs(mesh.geometry.boundingBox.min.y - bottom) < 1e-5);
+    assert.equal(mesh.children.length, 0, 'Terrain fills gaps below Architecture.');
+  }
+  applyExterior(view, ['other']);
+  assert.equal(base.visible, false);
+  applyExterior({ masonryLevelId: 'other' });
+  [base, slab, timber].forEach((mesh, i) => assert.equal(mesh.geometry, authored[i]));
+  assert.equal(painted.material.map.name, 'Horizontal siding');
+  assert.equal(painted.material.roughnessMap, null);
+  assert.equal(slab.children.length, 0);
+  exterior.dispose();
+  const stacked = new DesignGeometryCache();
+  stacked.update({
+    ...doc,
+    walls: [
+      ...doc.walls,
+      {
+        ...doc.walls[0],
+        id: 'gable',
+        start: 'b',
+        end: 'a',
+        elevation: 3,
+        endHeight: 1,
+      },
+    ],
+  }, null);
+  for (const id of ['wall', 'gable']) {
+    const geometry = stacked.group.getObjectByName(id).geometry;
+    const { position, normal, uv1 } = geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i), y = position.getY(i);
+      if (normal.getZ(i) < -.999) {
+        assert.equal(uv1.getX(i), x, 'Siding stays aligned when the gable direction reverses.');
+        assert.equal(uv1.getY(i), y, 'Siding courses continue across elevations.');
+      }
+      if (id === 'wall' && Math.abs(normal.getX(i)) > .999 && (x === 2 || x === 3)) {
+        assert(y >= 1 && y <= 2, 'No internal slice faces above or below a window jamb.');
+      }
+    }
+  }
+  // An unsplit triangle edge meeting two shorter edges can leak bright cap
+  // pixels even with identical coordinates and paint on both Wall Levels.
+  const joinXs = id => {
+    const { position, normal } = stacked.group.getObjectByName(id).geometry.attributes;
+    const xs = new Set();
+    for (let i = 0; i < position.count; i++) {
+      if (normal.getZ(i) < -.999 && position.getY(i) === 3) xs.add(position.getX(i));
+    }
+    return [...xs].sort((a, b) => a - b);
+  };
+  assert.deepEqual(joinXs('gable'), joinXs('wall'));
+  const facade = stacked.group.getObjectByName('wall').geometry.attributes;
+  for (let i = 0; i < facade.position.count; i++) {
+    if (facade.normal.getZ(i) > -.999) continue;
+    const j = i % 3 === 2 ? i - 2 : i + 1;
+    const x = facade.position.getX(i);
+    if ((x !== 2 && x !== 3) || facade.position.getX(j) !== x) continue;
+    const a = facade.position.getY(i), b = facade.position.getY(j);
+    for (const y of [1, 2]) assert((a - y) * (b - y) >= 0, 'Split siding at the window sill and head.');
+  }
+  const jamb = new THREE.Raycaster(new THREE.Vector3(2.5, 1.5, 0), new THREE.Vector3(-1, 0, 0));
+  assert.equal(jamb.intersectObject(stacked.group.getObjectByName('wall'))[0].distance, .5);
+  stacked.dispose();
+  const partitionOwner = new DesignGeometryCache();
+  const partitionDoc = D.validateDesign({
+    ...design,
+    nodes: [
+      ...design.nodes,
+      { id: 'inside-a', x: 1, z: 1 },
+      { id: 'inside-b', x: 3, z: 1 },
+    ],
+    walls: [
+      ...design.walls,
+      {
+        ...design.walls[0],
+        id: 'partition',
+        start: 'inside-a',
+        end: 'inside-b',
+      },
+    ],
+  });
+  partitionOwner.update(partitionDoc, null);
+  const partition = partitionOwner.group.getObjectByName('partition');
+  const coords = partition.geometry.getAttribute('uv1');
+  assert.equal(new Set(coords.array).size, 2, 'Interior partitions sample a single paint tone.');
+  partitionOwner.update({
+    ...partitionDoc,
+    floors: partitionDoc.floors.filter(floor => floor.surface),
+  }, null);
+  assert(new Set(coords.array).size > 2, 'Removing the enclosing floor restores siding without rebuilding the Wall.');
+  partitionOwner.dispose();
   const savedDocument = JSON.stringify(design);
   const renderer = new DesignGeometryCache();
   renderer.update(design, null);
@@ -48,21 +197,36 @@ owner.update(doc,null,undefined,true,false);for(const entry of baseline){assert.
   const deck = renderer.group.getObjectByName('deck');
   const patio = renderer.group.getObjectByName('patio');
   const surfaces = [wall, roof, deck, patio];
-  const originalMaps = surfaces.map(mesh => mesh.material.map);
+  const primary = mesh => Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+  assert.equal(roof.geometry.groups.length, 4);
+  assert.equal(roof.geometry.index.count, roof.geometry.attributes.position.count);
+  for (const group of roof.geometry.groups) {
+    assert(group.count > 0);
+    for (let i = group.start; i < group.start + group.count; i++) {
+      const y = roof.geometry.attributes.normal.getY(roof.geometry.index.getX(i));
+      assert(group.materialIndex === 0 ? y > 0 : group.materialIndex === 1 ? y < 0 : Math.abs(y) < 1e-6);
+    }
+  }
+  assert(roof.material.slice(1).every(material => !material.map && !material.bumpMap));
+  const originalMaps = surfaces.map(mesh => primary(mesh).map);
   const originalGeometries = surfaces.map(mesh => mesh.geometry);
   const hostedWindow = renderer.group.getObjectByName('window');
   const hostedSkylight = renderer.group.getObjectByName('skylight');
   assert.equal(loads, 0, 'Default finishes require no downloaded image.');
+  assert(wall.material.polygonOffset && wall.material.polygonOffsetFactor > 0);
+  assert.equal(wall.material.polygonOffsetUnits, 0);
+  assert(!primary(roof).polygonOffset && !deck.material.polygonOffset);
   assert.equal(wall.material.color.getHexString(), 'ccd4dd');
-  assert.equal(roof.material.color.getHexString(), '927b9f');
+  assert.equal(primary(roof).color.getHexString(), '927b9f');
   assert.equal(deck.material.color.getHexString(), 'ac7852');
   assert.equal(patio.material.color.getHexString(), 'b4a596');
   for (const [i, secondId] of ['back', 'upper', 'deck-2', 'patio-2'].entries()) {
-    assert.equal(renderer.group.getObjectByName(secondId).material.map, originalMaps[i]);
+    assert.equal(primary(renderer.group.getObjectByName(secondId)).map, originalMaps[i]);
   }
   for (const mesh of surfaces) {
-    const tile = mesh.material.map;
+    const tile = primary(mesh).map;
     assert(tile?.isDataTexture, mesh.name + ' needs a generated default surface.');
+    assert.equal(primary(mesh).bumpMap, tile, 'Relief should reuse the shared native finish texture.');
     assert.equal(tile.wrapS, THREE.RepeatWrapping);
     assert.equal(tile.wrapT, THREE.RepeatWrapping);
     const tones = new Set();
@@ -73,11 +237,31 @@ owner.update(doc,null,undefined,true,false);for(const entry of baseline){assert.
       assert.equal(texels[i + 3], 255);
       tones.add(texels[i]);
     }
+    if (mesh === wall) {
+      assert(Math.max(...tones) - Math.min(...tones) <= 20, 'Keep wall paint variation subtle.');
+      assert(wall.material.bumpScale <= .01, 'Avoid exaggerated relief between siding courses.');
+    }
     assert(tones.size > 1, mesh.name + ' texture must contain visible neutral detail.');
     const uv = mesh.geometry.getAttribute('uv' + tile.channel);
     assert.equal(uv.count, mesh.geometry.getAttribute('position').count);
     assert(uv.array.every(Number.isFinite));
   }
+  const posts = deck.geometry.attributes;
+  const postStart = deck.geometry.userData.deckPostStart;
+  assert(postStart > 0 && postStart < posts.position.count);
+  for (let i = postStart; i < posts.position.count; i++) {
+    if (Math.abs(posts.normal.getY(i)) > .01) continue;
+    assert(Math.abs(posts.uv1.getX(i) - posts.position.getY(i) - 1.8) < 1e-5);
+    assert(posts.uv1.getY(i) > .01 && posts.uv1.getY(i) < .14, 'Keep the post within one board course.');
+  }
+  const planks = deck.material.map;
+  const paving = patio.material.map;
+  assert(Math.abs(1 / planks.repeat.x - 3.6) < 1e-6);
+  assert(Math.abs(1 / planks.repeat.y - 1.2) < 1e-6);
+  assert(Math.abs(1 / paving.repeat.x - 2.4) < 1e-6);
+  const tone = (tile, x, y) => tile.image.data[(y * tile.image.width + x) * 4];
+  assert(tone(planks, 0, 15) < tone(planks, 0, 47), 'Adjacent deck boards stagger their ends.');
+  assert(tone(paving, 0, 32) < tone(paving, 0, 96), 'Alternate courses offset the paving joints.');
   const uniqueTiles = new Set(originalMaps.map(tile => Buffer.from(tile.image.data).toString('base64')));
   assert.equal(uniqueTiles.size, surfaces.length, 'Siding, shingles, planks and pavers each need their own visible pattern.');
   for (const id of ['floor', 'driveway', 'window', 'door', 'skylight']) {
@@ -98,10 +282,12 @@ owner.update(doc,null,undefined,true,false);for(const entry of baseline){assert.
   }
   paint({ texture: catalogUrl });
   assert.equal(loads, 1);
+  assert(roof.material.every(material => material.map === catalogMap));
   for (const mesh of surfaces) {
-    assert.equal(mesh.material.map, catalogMap, 'A user Texture replaces the automatic finish.');
-    assert.equal(mesh.material.color.getHexString(), 'ffffff', 'Show the catalog image in its own colors.');
-    assert.equal(mesh.material.opacity, .5);
+    assert.equal(primary(mesh).map, catalogMap, 'A user Texture replaces the automatic finish.');
+    assert.equal(primary(mesh).bumpMap, null, 'User Textures retain their own appearance.');
+    assert.equal(primary(mesh).color.getHexString(), 'ffffff', 'Show the catalog image in its own colors.');
+    assert.equal(primary(mesh).opacity, .5);
     assert(mesh.geometry.getAttribute('uv'), 'Keep the original uploaded Texture UV channel.');
   }
   const coloredFinish = {
@@ -110,16 +296,25 @@ owner.update(doc,null,undefined,true,false);for(const entry of baseline){assert.
   };
   paint({ ...coloredFinish, texture: catalogUrl });
   paint(coloredFinish);
+  const paintColor = new THREE.Color(coloredFinish.color);
+  for (const [i, factor] of [1.25, 1.75, .62].entries()) {
+    const trim = roof.material[i + 1];
+    assert(trim.color.equals(paintColor.clone().multiplyScalar(factor)));
+    assert.equal(trim.map, null);
+    assert.equal(trim.opacity, .8);
+  }
   for (const [i, mesh] of surfaces.entries()) {
-    assert.equal(mesh.material.map, originalMaps[i]);
-    assert.equal(mesh.material.color.getHexString(), '694932');
-    assert.equal(mesh.material.opacity, .8);
+    assert.equal(primary(mesh).map, originalMaps[i]);
+    assert.equal(primary(mesh).bumpMap, originalMaps[i]);
+    assert.equal(primary(mesh).color.getHexString(), '694932');
+    assert.equal(primary(mesh).opacity, .8);
   }
   renderer.update(design, null);
   assert.equal(disposal.get(catalogMap), 1);
   for (const [i, mesh] of surfaces.entries()) {
     assert.equal(mesh.geometry, originalGeometries[i]);
-    assert.equal(mesh.material.map, originalMaps[i]);
+    assert.equal(primary(mesh).map, originalMaps[i]);
+    assert.equal(primary(mesh).bumpMap, originalMaps[i]);
     assert.equal(disposal.get(originalMaps[i]), 0);
   }
   assert.equal(renderer.group.getObjectByName('window'), hostedWindow);
@@ -138,10 +333,17 @@ owner.update(doc,null,undefined,true,false);for(const entry of baseline){assert.
   renderer.update(rotated, null);
   for (const mesh of surfaces) {
     const { position, normal } = mesh.geometry.attributes;
-    const uv = mesh.geometry.getAttribute('uv' + mesh.material.map.channel);
+    const uv = mesh.geometry.getAttribute('uv' + primary(mesh).map.channel);
     let inspected = 0;
     for (let i = 0; i < position.count; i += 3) {
-      const facade = mesh === wall ? Math.abs(normal.getX(i)) > .999 : normal.getY(i) > .8;
+      if (mesh === wall && normal.getX(i) < .999) {
+        for (const j of [i, i + 1, i + 2]) {
+          assert.equal(uv.getX(j), uv.getX(i), 'Interior and reveal faces have no siding joints');
+          assert.equal(uv.getY(j), uv.getY(i));
+        }
+        continue;
+      }
+      const facade = mesh === wall || normal.getY(i) > .8;
       if (!facade) continue;
       for (const j of [i + 1, i + 2]) {
         const dz = position.getZ(j) - position.getZ(i);
@@ -160,7 +362,29 @@ owner.update(doc,null,undefined,true,false);for(const entry of baseline){assert.
   assert.equal(disposal.get(patio.material.map), 0, 'The remaining Patios retain their paving tile.');
   renderer.dispose();
   for (const count of disposal.values()) assert.equal(count, 1, 'Each owned texture is disposed exactly once.');
+  catalogMap = new THREE.Texture();
+  const overrides = new DesignGeometryCache();
+  const appearance = { texture: catalogUrl };
+  overrides.update({
+    ...design,
+    walls: design.walls.map(item => ({ ...item, appearance })),
+    floors: design.floors.map(item => item.id === 'patio' ? { ...item, appearance } : item),
+  }, null, undefined, true, true, 50, view);
+  const overriddenWall = overrides.group.getObjectByName('wall');
+  const overriddenPatio = overrides.group.getObjectByName('patio');
+  assert.equal(overriddenWall.material.map, catalogMap, 'Masonry never replaces an uploaded wall texture.');
+  assert.equal(overriddenWall.material.roughnessMap, null);
+  assert.equal(overriddenPatio.material.map, catalogMap);
+  assert.equal(overriddenPatio.children.length, 0);
+  overrides.dispose();
   const collision = new DesignGeometryCache('collision');
+  collision.update(design, null);
+  const collisionDeck = collision.group.getObjectByName('deck');
+  const savedGeometry = collisionDeck.geometry;
+  collision.update(design, null, undefined, true, false, 50, view);
+  assert.equal(collisionDeck.geometry, savedGeometry);
+  assert.equal(collision.group.getObjectByName('ground-support'), undefined);
+  assert.equal(collision.group.getObjectByName('wall').material.map, null);
   collision.update(rotated, null);
   for (const id of ['wall', 'roof', 'deck', 'patio']) {
     const mesh = collision.group.getObjectByName(id);

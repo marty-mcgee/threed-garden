@@ -1,7 +1,7 @@
 import { TextureLoader, RepeatWrapping, SRGBColorSpace, type Texture, BoxGeometry, BufferGeometry, Float32BufferAttribute, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Shape, ShapeUtils, Vector2, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createDesignSurfaceTexture } from './surface-texture';
-import { DEFAULT_DECK_POST_HEIGHT, defaultSurfaceFinish, doorIsOpen, hingedDoorSwing, wallOpeningFace, nearestRoofEdge, distance, entityElevation, entityLevelId, EPS, INCH, planObjectColor, polygonIssue, roofOpeningFootprint, roofProfile, signedArea, stairLayout, stairLocalOutline, wallFrame, wallHeightAt, wallPlanGeometry, type DesignDocument, type DesignFloor, type DesignOpening, type DesignRoof, type DesignRoofOpening, type DesignStairs, type DesignWall, type PlanPoint } from './document';
+import { WINDOW_FRAME_COLOR, DEFAULT_DECK_POST_HEIGHT, defaultSurfaceFinish, doorIsOpen, hingedDoorSwing, wallOpeningFace, insidePolygon, nearestRoofEdge, distance, entityElevation, entityLevelId, EPS, INCH, planObjectColor, polygonIssue, roofOpeningFootprint, roofProfile, signedArea, stairLayout, stairLocalOutline, wallFrame, wallHeightAt, wallPlanGeometry, type DesignDocument, type DesignFloor, type DesignOpening, type DesignRoof, type DesignRoofOpening, type DesignStairs, type DesignWall, type PlanPoint } from './document';
 /** Same footprint drives SVG and 3D. Two-way corners miter; acute joins cap at 4 half-widths. */
 export function wallFootprint(doc: DesignDocument, wall: DesignWall): PlanPoint[] {
   return wallPlanGeometry(doc, wall).footprint;
@@ -53,6 +53,7 @@ export function deckGeometry(points: PlanPoint[], thickness: number, bottom: num
     }
   }
   const geometry = mergeGeometries(parts)!;
+  geometry.userData.deckPostStart = slab.getAttribute('position').count;
   geometry.computeBoundingBox();
   parts.forEach(part => part.dispose());
   return geometry;
@@ -155,10 +156,10 @@ function clipFootprint(points: PlanPoint[], project: (point: PlanPoint) => numbe
   return result.filter((point, i) => result.findIndex(other => distance(point, other) < EPS) === i);
 }
 /** Triangulate before ridge clipping so concave footprints cannot bridge empty space. */
-export function roofGeometry(doc: DesignDocument, roof: DesignRoof): BufferGeometry {
+export function roofGeometry(doc: DesignDocument, roof: DesignRoof, render = false): BufferGeometry {
   const points = roof.vertices.map(id => doc.nodes.find(node => node.id === id)!);
   const holes = doc.roofOpenings.filter(opening => opening.roofId === roof.id).map(opening => roofOpeningFootprint(doc, opening));
-  return roofSolid(points, holes, roofProfile(points, roof), roof.kind === 'gable', entityElevation(doc, roof), roof.thickness);
+  return roofSolid(points, holes, roofProfile(points, roof), roof.kind === 'gable', entityElevation(doc, roof), roof.thickness, render);
 }
 /** Even-odd strips also cover cutouts that divide a roof into disconnected pieces. */
 function perimeterCutFaces(rings: PlanPoint[][], breaks: number[] = []) {
@@ -180,12 +181,13 @@ function perimeterCutFaces(rings: PlanPoint[][], breaks: number[] = []) {
   }
   return faces;
 }
-function roofSolid(outer: PlanPoint[], holes: PlanPoint[][], profile: ReturnType<typeof roofProfile>, splitRidge: boolean, base: number, thickness: number): BufferGeometry {
+function roofSolid(outer: PlanPoint[], holes: PlanPoint[][], profile: ReturnType<typeof roofProfile>, splitRidge: boolean, base: number, thickness: number, render = false): BufferGeometry {
   let points = outer;
   if (signedArea(points) < 0) points = [...points].reverse();
   const rings = [points, ...holes.map(hole => signedArea(hole) > 0 ? [...hole].reverse() : hole)], vertices = rings.flat(), positions: number[] = [];
   const vertex = (point: PlanPoint, top: boolean) => [point.x, base + profile.height(point) + (top ? thickness : 0), point.z];
   const triangle = (a: number[], b: number[], c: number[]) => positions.push(...a, ...b, ...c);
+  const dripEdges = new Set<number>();
   const touchesEdge = holes.some(hole => hole.some(p => nearestRoofEdge(p, outer).gap <= EPS));
   const faces = touchesEdge ? perimeterCutFaces(rings) : ShapeUtils.triangulateShape(rings[0].map(p => new Vector2(p.x, p.z)), rings.slice(1).map(ring => ring.map(p => new Vector2(p.x, p.z)))).map(face => face.map(index => vertices[index]));
   for (const source of faces) {
@@ -214,11 +216,29 @@ function roofSolid(outer: PlanPoint[], holes: PlanPoint[][], profile: ReturnType
       const mid = { x:(edge[j].x+edge[j+1].x)/2, z:(edge[j].z+edge[j+1].z)/2 };
       if (distance(edge[j],edge[j+1]) <= EPS || others.some(other => nearestRoofEdge(mid,other).gap <= EPS)) continue;
       const lowA = vertex(edge[j], false), lowB = vertex(edge[j + 1], false), highA = vertex(edge[j], true), highB = vertex(edge[j + 1], true);
-      triangle(lowA, highA, lowB); triangle(lowB, highA, highB);
+      if (!render || ring !== points || thickness < .065) {
+        triangle(lowA, highA, lowB);
+        triangle(lowB, highA, highB);
+        continue;
+      }
+      // Split the edge vertically. Keep the full authored volume at mitres,
+      // cutouts and ridge endpoints while separating the metal drip cap.
+      const lip = Math.min(.035, thickness / 4);
+      const a = [highA[0], highA[1] - lip, highA[2]];
+      const b = [highB[0], highB[1] - lip, highB[2]];
+      dripEdges.add(positions.length / 3);
+      dripEdges.add(positions.length / 3 + 3);
+      triangle(a, highA, b);
+      triangle(b, highA, highB);
+      triangle(lowA, a, lowB);
+      triangle(lowB, a, b);
     }
   }
   const geometry = new BufferGeometry(); geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  geometry.computeVertexNormals(); geometry.computeBoundingBox(); return geometry;
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  if (render) groupRoofFaces(geometry, dripEdges);
+  return geometry;
 }
 function skylightGroup(doc: DesignDocument, opening: DesignRoofOpening) {
   const roof = doc.roofs.find(roof => roof.id === opening.roofId)!, points = roof.vertices.map(id => doc.nodes.find(node => node.id === id)!);
@@ -226,7 +246,7 @@ function skylightGroup(doc: DesignDocument, opening: DesignRoofOpening) {
   const inner = roofOpeningFootprint(doc, { ...opening, along: opening.along + trim, across: opening.across + trim, width: opening.width - 2 * trim, length: opening.length - 2 * trim });
   const profile = roofProfile(points, roof), base = entityElevation(doc, roof) + roof.thickness;
   const group = new Group(); group.name = opening.id; group.userData.designEntityId = opening.id;
-  const rim = new Mesh(roofSolid(outer, [inner], profile, false, base, INCH), new MeshStandardMaterial({ color: '#b5d3e5', roughness: .65 }));
+  const rim = new Mesh(roofSolid(outer, [inner], profile, false, base, INCH), new MeshStandardMaterial({ color: WINDOW_FRAME_COLOR, roughness: .65 }));
   const glass = new Mesh(roofSolid(inner, [], profile, false, base + INCH / 2, .008), new MeshStandardMaterial({ color: '#8ed8f1', transparent: true, opacity: .28, depthWrite: false, roughness: .1 }));
   // Geometry is world-space so arbitrary host directions and pitch retain exact alignment.
   for (const mesh of [rim, glass]) { mesh.userData.designEntityId = opening.id; group.add(mesh); }
@@ -259,8 +279,46 @@ function railingGeometry(doc: DesignDocument, wall: DesignWall, rail: NonNullabl
   return geometry;
 }
 
-export function wallGeometry(doc: DesignDocument, wall: DesignWall): BufferGeometry {
+// A T-junction along a shared edge can expose individual samples of the cap.
+// Use the same subdivisions on both sides of stacked, coplanar wall faces.
+function stackedWallCuts(doc: DesignDocument) {
+  const walls = doc.walls.filter(wall => !wall.railing).map(wall => {
+    const frame = wallFrame(doc, wall);
+    const base = entityElevation(doc, wall);
+    const openings = doc.openings.filter(opening => opening.wallId === wall.id);
+    return {
+      wall,
+      frame,
+      base,
+      top: (wall.endHeight ?? wall.height) === wall.height ? base + wall.height : undefined,
+      vertices: openings.flatMap(opening => wallOpeningFace(opening).map(p => frame.point(p.x))),
+    };
+  });
+  const result = new Map<string, number[]>();
+  for (const { wall, frame, base, top, vertices } of walls) {
+    const cuts = new Set<number>();
+    const cross = (p: PlanPoint) => (p.x - frame.start.x) * frame.dz - (p.z - frame.start.z) * frame.dx;
+    for (const other of walls) {
+      if (other.wall === wall || other.wall.thickness !== wall.thickness) continue;
+      if (!vertices.length && !other.vertices.length) continue;
+      const above = top !== undefined && Math.abs(other.base - top) < EPS;
+      const below = other.top !== undefined && Math.abs(base - other.top) < EPS;
+      if (!above && !below) continue;
+      const { start, end } = other.frame;
+      if (Math.abs(cross(start)) > EPS || Math.abs(cross(end)) > EPS) continue;
+      for (const point of [start, end, ...wallFootprint(doc, other.wall), ...other.vertices]) {
+        const at = frame.project(point);
+        if (at > EPS && at < frame.length - EPS) cuts.add(at);
+      }
+    }
+    if (cuts.size) result.set(wall.id, [...cuts].sort((a, b) => a - b));
+  }
+  return result;
+}
+
+export function wallGeometry(doc: DesignDocument, wall: DesignWall, render = false, sharedCuts: number[] = []): BufferGeometry {
   if (wall.railing) return railingGeometry(doc, wall, wall.railing);
+  if (render && (sharedCuts.length || doc.openings.some(o => o.wallId === wall.id))) return cutWallGeometry(doc, wall, true, sharedCuts);
   if (doc.openings.some(o => o.wallId === wall.id && (o.kind === 'wall-cutout' || o.outline))) return cutWallGeometry(doc, wall);
   if (wall.endHeight !== undefined && wall.endHeight !== wall.height) return slopedWallGeometry(doc, wall);
   const points = wallFootprint(doc, wall), hosted = doc.openings.filter(o => o.wallId === wall.id);
@@ -286,14 +344,32 @@ export function wallGeometry(doc: DesignDocument, wall: DesignWall): BufferGeome
   merged.computeBoundingBox(); return merged;
 }
 /** Slice at every opening vertex; the solid height bands vary linearly within each slice. */
-function cutWallGeometry(doc: DesignDocument, wall: DesignWall) {
+function cutWallGeometry(doc: DesignDocument, wall: DesignWall, exteriorOnly = false, sharedCuts: number[] = []) {
   const frame = wallFrame(doc, wall), outline = wallFootprint(doc, wall);
   const length = distance(doc.nodes.find(n => n.id === wall.start)!, doc.nodes.find(n => n.id === wall.end)!);
   const base = entityElevation(doc, wall);
-  const holes = doc.openings.filter(o => o.wallId === wall.id).map(wallOpeningFace);
-  const cuts = [...new Set([0, length, ...outline.map(frame.project), ...holes.flat().map(p => p.x)])].sort((a,b) => a-b);
+  const hosted = doc.openings.filter(o => o.wallId === wall.id);
+  const holes = hosted.map(wallOpeningFace);
+  const holePoints = holes.flat();
+  // The rectangular wall path previously extruded each height band separately.
+  // Preserve its channel 0 mapping when eliminating interior partition faces.
+  const extruded = exteriorOnly && (wall.endHeight === undefined || wall.endHeight === wall.height)
+    && hosted.every(opening => !opening.outline && opening.kind !== 'wall-cutout');
+  const catalogUvs: number[] = [];
+  let bandBase = base;
+  const cuts = [...new Set([0, length, ...sharedCuts, ...outline.map(frame.project), ...holePoints.map(p => p.x)])].sort((a,b) => a-b);
   const positions: number[] = [];
-  const triangle = (a:number[], b:number[], c:number[]) => positions.push(...a,...b,...c);
+  const triangle = (a: number[], b: number[], c: number[]) => {
+    positions.push(...a, ...b, ...c);
+    if (!extruded) return;
+    const cap = a[1] === b[1] && b[1] === c[1];
+    const across = a[0] === c[0] && a[2] === c[2] ? b : c;
+    const alongX = Math.abs(across[0] - a[0]) > Math.abs(across[2] - a[2]);
+    for (const [x, y, z] of [a, b, c]) {
+      if (cap) catalogUvs.push(x, -z);
+      else catalogUvs.push(alongX ? x : -z, 1 - (y - bandBase));
+    }
+  };
   for (let i=1;i<cuts.length;i++) {
     const left=cuts[i-1], right=cuts[i], mid=(left+right)/2;
     if (right-left<EPS) continue;
@@ -310,18 +386,60 @@ function cutWallGeometry(doc: DesignDocument, wall: DesignWall) {
       const low=boundaries[j], high=boundaries[j+1];
       if (high(mid)-low(mid)<EPS) continue;
       const vertices=(height:(x:number)=>number)=>ring.map(p=>[p.x,base+height(frame.project(p)),p.z]);
+      bandBase = base + low(mid);
       const bottom=vertices(low), top=vertices(high);
       for (let k=1;k+1<ring.length;k++) {
         triangle(top[0],top[k+1],top[k]); triangle(bottom[0],bottom[k],bottom[k+1]);
       }
       for (let k=0;k<ring.length;k++) {
         const n=(k+1)%ring.length;
+        if (exteriorOnly && Math.abs(frame.project(ring[k]) - frame.project(ring[n])) < EPS) {
+          const center = {
+            x: (ring[k].x + ring[n].x) / 2,
+            z: (ring[k].z + ring[n].z) / 2,
+          };
+          // Keep real wall ends. Between adjacent solid slices only the
+          // vertical edges of an aperture expose a jamb to the viewer.
+          if (nearestRoofEdge(center, outline).gap > EPS) {
+            const x = frame.project(center);
+            for (const hole of holes) for (let h = 0; h < hole.length; h++) {
+              const a = hole[h], b = hole[(h + 1) % hole.length];
+              if (Math.abs(a.x - x) > EPS || Math.abs(b.x - x) > EPS) continue;
+              const from = Math.max(low(x), Math.min(a.z, b.z));
+              const to = Math.min(high(x), Math.max(a.z, b.z));
+              if (to - from < EPS) continue;
+              const at = (index: number, y: number) => [ring[index].x, base + y, ring[index].z];
+              triangle(at(k, from), at(k, to), at(n, from));
+              triangle(at(n, from), at(k, to), at(n, to));
+            }
+            continue;
+          }
+        }
+        if (exteriorOnly && Math.abs(frame.project(ring[k]) - frame.project(ring[n])) > EPS) {
+          // A jamb on the adjacent slice can end partway up this side.
+          // Retain its vertices here too, so both faces rasterize the same edge.
+          const edge = (index: number) => {
+            const x = frame.project(ring[index]);
+            const heights = holePoints.filter(p => Math.abs(p.x - x) < EPS
+              && p.z > low(x) + EPS && p.z < high(x) - EPS).map(p => p.z);
+            return [...new Set(heights)].sort((a, b) => a - b)
+              .map(y => [ring[index].x, base + y, ring[index].z]);
+          };
+          const start = edge(k), end = edge(n);
+          if (start.length || end.length) {
+            const face = [bottom[k], ...start, top[k], top[n], ...end.reverse(), bottom[n]];
+            const center = bottom[k].map((v, axis) => (v + top[k][axis] + top[n][axis] + bottom[n][axis]) / 4);
+            for (let i = 0; i < face.length; i++) triangle(face[i], face[(i + 1) % face.length], center);
+            continue;
+          }
+        }
         triangle(bottom[k],top[k],bottom[n]); triangle(bottom[n],top[k],top[n]);
       }
     }
   }
   const geometry=new BufferGeometry();
   geometry.setAttribute('position',new Float32BufferAttribute(positions,3));
+  if (extruded) geometry.setAttribute('uv', new Float32BufferAttribute(catalogUvs, 2));
   geometry.computeVertexNormals(); geometry.computeBoundingBox();
   return geometry;
 }
@@ -399,17 +517,69 @@ function surfaceFrame(doc: DesignDocument, surface: DesignWall | DesignRoof | De
 }
 
 /** One UV unit is one metre on the face. Built-in maps use channel 1; uploaded maps own channel 0. */
-function ensureDesignSurfaceUvs(geometry: BufferGeometry, doc: DesignDocument, surface: DesignWall | DesignRoof | DesignFloor) {
-  if (geometry.hasAttribute('uv1')) return;
+function ensureDesignSurfaceUvs(geometry: BufferGeometry, doc: DesignDocument, surface: DesignWall | DesignRoof | DesignFloor, floors: Map<DesignFloor, PlanPoint[]>) {
+  // Only infer an inside face from a shared, directed building floor edge.
+  // Free-standing walls and ambiguous boundaries retain both painted faces.
+  let inside = 0;
+  let partition = false;
+  const wall = 'start' in surface && !surface.railing ? surface : undefined;
+  if (wall) {
+    for (const [floor, points] of floors) {
+      if (floor.levelId !== wall.levelId || floor.elevation !== wall.elevation) continue;
+      const ring = floor.vertices;
+      const i = ring.indexOf(wall.start);
+      const direction = i < 0 ? 0 : ring[(i + 1) % ring.length] === wall.end ? 1
+        : ring[(i + ring.length - 1) % ring.length] === wall.end ? -1 : 0;
+      if (!direction) {
+        // Treat both faces as painted only when the partition fits inside
+        // the building floor. Exclude decks, patios and freestanding walls.
+        const corners = wallFootprint(doc, wall);
+        partition ||= corners.every((p, j) => {
+          const q = corners[(j + 1) % corners.length];
+          return insidePolygon(p, points) && insidePolygon({
+            x: (p.x + q.x) / 2,
+            z: (p.z + q.z) / 2,
+          }, points);
+        });
+        continue;
+      }
+      const side = direction * Math.sign(signedArea(points));
+      if (inside && side !== inside) {
+        inside = 0;
+        break;
+      }
+      inside = side;
+    }
+  }
+  if (geometry.hasAttribute('uv1') && geometry.userData.inside === inside && geometry.userData.partition === partition) return;
+  geometry.userData.partition = partition;
+  geometry.userData.inside = inside;
   const { start, dx, dz } = surfaceFrame(doc, surface);
   const base = entityElevation(doc, surface);
   const position = geometry.getAttribute('position'), normal = geometry.getAttribute('normal');
-  const uvs = new Float32BufferAttribute(position.count * 2, 2);
+  const uvs = geometry.getAttribute('uv1') ?? new Float32BufferAttribute(position.count * 2, 2);
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i) - start.x, y = position.getY(i) - base, z = position.getZ(i) - start.z;
     const nx = normal.getX(i), ny = normal.getY(i), nz = normal.getZ(i);
     const horizontal = Math.hypot(nx, nz);
-    if (horizontal < EPS) {
+    const side = nz * dx - nx * dz;
+    if (wall && (partition || Math.abs(side) < .999 || side * inside > 0)) {
+      // Sample one board face for smooth painted returns and interior walls.
+      uvs.setXY(i, .3, .075);
+    } else if (wall) {
+      // Anchor siding in scene metres across adjoining and stacked walls.
+      const direction = dx < -EPS || (Math.abs(dx) < EPS && dz < 0) ? -1 : 1;
+      uvs.setXY(i, direction * (position.getX(i) * dx + position.getZ(i) * dz), position.getY(i));
+    } else if (geometry.userData.deckPostStart !== undefined && i >= geometry.userData.deckPostStart && horizontal > EPS) {
+      // Each post is one timber. Follow its height and keep its width inside
+      // a single board course, away from the staggered butt joints.
+      const first = i - i % 3;
+      const across = position.getX(i) * nz - position.getZ(i) * nx;
+      const origin = position.getX(first) * nz - position.getZ(first) * nx;
+      const other = position.getX(first + 1) * nz - position.getZ(first + 1) * nx;
+      const last = position.getX(first + 2) * nz - position.getZ(first + 2) * nx;
+      uvs.setXY(i, 1.8 + y, .024 + across - Math.min(origin, other, last));
+    } else if (horizontal < EPS) {
       // A horizontal face has no uphill direction. Follow the object's plan axes.
       uvs.setXY(i, x * dx + z * dz, z * dx - x * dz);
     } else {
@@ -419,6 +589,7 @@ function ensureDesignSurfaceUvs(geometry: BufferGeometry, doc: DesignDocument, s
       uvs.setXY(i, sign * (x * nz - z * nx) / horizontal, y * horizontal - ny * (x * nx + z * nz) / horizontal);
     }
   }
+  uvs.needsUpdate = true;
   geometry.setAttribute('uv1', uvs);
 }
 
@@ -517,14 +688,18 @@ function buildOutlinedOpening(group: Group, opening: DesignOpening, outline: Pla
   const open = doorIsOpen(opening);
   if (opening.kind === 'window') {
     add('glazing', openingFaceSolid(inner, .008), new MeshStandardMaterial({
-      color: '#8ed8f1',
+      color: '#a7b6bb',
       transparent: true,
       opacity: .28,
       depthWrite: false,
-      roughness: .1,
+      roughness: .08,
+      metalness: .58,
     }));
   } else if (opening.operation === 'garage') {
-    const panelMaterial = new MeshStandardMaterial({ color: '#bfc6cd', roughness: .7 });
+    const panelMaterial = new MeshStandardMaterial({
+      color: WINDOW_FRAME_COLOR,
+      roughness: .7,
+    });
     const height = Math.max(...inner.map(p => p.z));
     for (let index = 0; index < 4; index++) {
       const low = (index + .0075) * height / 4, high = (index + .9925) * height / 4;
@@ -539,7 +714,10 @@ function buildOutlinedOpening(group: Group, opening: DesignOpening, outline: Pla
   } else if (opening.operation === 'slidingGlass' || opening.operation === 'slidingWood') {
     const panelMaterial = new MeshStandardMaterial(opening.operation === 'slidingGlass'
       ? { color: '#8ed8f1', transparent: true, opacity: .32, depthWrite: false, roughness: .1 }
-      : { color: '#925f3c', roughness: .85 });
+      : {
+          color: WINDOW_FRAME_COLOR,
+          roughness: .85,
+        });
     const left = Math.min(...inner.map(p => p.x)), right = Math.max(...inner.map(p => p.x));
     const width = (right - left) / 2;
     for (const index of [0, 1]) {
@@ -565,12 +743,55 @@ function buildOutlinedOpening(group: Group, opening: DesignOpening, outline: Pla
   }
 }
 
-function openingGroup(doc: DesignDocument, opening: DesignOpening) {
+// Keep the pane on the wall centreline. A recessed stop outlines the glass on
+// both sides, so reversing the host wall does not reverse the reveal.
+function windowDetail(group: Group, opening: DesignOpening, thickness: number, trim: number) {
+  const outline = opening.outline ?? [
+    { x: 0, z: 0 },
+    { x: 1, z: 0 },
+    { x: 1, z: 1 },
+    { x: 0, z: 1 },
+  ];
+  const outer = outline.map(p => ({
+    x: p.x * opening.width,
+    z: p.z * opening.height,
+  }));
+  if (signedArea(outer) < 0) outer.reverse();
+  const inner = openingFrameInset(outer, trim, true);
+  if (inner === outer) return;
+  const bead = openingFrameInset(inner, trim * .55, true);
+  const parts: BufferGeometry[] = [];
+  for (let i = 0; i < inner.length; i++) {
+    const j = (i + 1) % inner.length;
+    if (bead !== inner) parts.push(openingFaceSolid([inner[i], inner[j], bead[j], bead[i]], Math.min(thickness * .5, .055)));
+    if (outer[i].z < EPS && outer[j].z < EPS) {
+      const sill = [outer[i], outer[j], inner[j], inner[i]];
+      for (const side of [-1, 1]) {
+        parts.push(openingFaceSolid(sill, trim).translate(0, 0, side * (thickness + INCH + trim) / 2));
+      }
+    }
+  }
+  if (!parts.length) return;
+  const detail = new Mesh(mergeGeometries(parts, false)!, new MeshStandardMaterial({
+    color: '#738592',
+    roughness: .42,
+  }));
+  parts.forEach(part => part.dispose());
+  detail.name = 'window-stop-and-sill';
+  detail.userData.designEntityId = opening.id;
+  group.add(detail);
+}
+
+function openingGroup(doc: DesignDocument, opening: DesignOpening, render: boolean) {
   const wall = doc.walls.find(w => w.id === opening.wallId)!, frame = wallFrame(doc, wall), start = frame.point(opening.offset);
   const group = new Group(); group.name = opening.id; group.userData.designEntityId = opening.id;
   group.position.set(start.x, entityElevation(doc, wall) + opening.sill, start.z); group.rotation.y = -Math.atan2(frame.dz, frame.dx);
   const trim = Math.min(2 * INCH, opening.width / 5, opening.height / 5), depth = wall.thickness + INCH;
-  const material = new MeshStandardMaterial({ color: opening.kind === 'door' ? '#9f7045' : '#b5d3e5', roughness: .65 });
+  const material = new MeshStandardMaterial({
+    color: WINDOW_FRAME_COLOR,
+    roughness: .65,
+  });
+  if (render && opening.kind === 'window') windowDetail(group, opening, wall.thickness, trim);
   if (opening.outline) {
     buildOutlinedOpening(group, opening, opening.outline, wall.thickness, trim, material);
     return group;
@@ -584,13 +805,23 @@ function openingGroup(doc: DesignDocument, opening: DesignOpening) {
   if (opening.kind === 'window') {
     box(opening.width - 2 * trim, trim, depth, opening.width / 2, trim / 2);
     box(opening.width - 2 * trim, opening.height - 2 * trim, .008, opening.width / 2, opening.height / 2,
-      new MeshStandardMaterial({ color: '#8ed8f1', transparent: true, opacity: .28, depthWrite: false, roughness: .1 }));
+      new MeshStandardMaterial({
+        color: '#a7b6bb',
+        transparent: true,
+        opacity: .28,
+        depthWrite: false,
+        roughness: .08,
+        metalness: .58,
+      }));
   } else if (opening.operation === 'garage') {
     const height = opening.height - trim;
     const width = opening.width - 2 * trim;
     const panelHeight = height / 4;
     const thickness = Math.min(.04, wall.thickness / 2);
-    const panelMaterial = new MeshStandardMaterial({ color: '#bfc6cd', roughness: .7 });
+    const panelMaterial = new MeshStandardMaterial({
+      color: WINDOW_FRAME_COLOR,
+      roughness: .7,
+    });
     const open = doorIsOpen(opening);
     for (let index = 0; index < 4; index++) {
       const center = (index + .5) * panelHeight;
@@ -607,7 +838,10 @@ function openingGroup(doc: DesignDocument, opening: DesignOpening) {
     const glass = opening.operation === 'slidingGlass';
     const panel = new MeshStandardMaterial(glass
       ? { color: '#8ed8f1', transparent: true, opacity: .32, depthWrite: false, roughness: .1 }
-      : { color: '#925f3c', roughness: .85 });
+      : {
+          color: WINDOW_FRAME_COLOR,
+          roughness: .85,
+        });
     for (const index of [0, 1]) {
       const x = trim + ((doorIsOpen(opening) ? 0 : index) + .5) * width;
       const z = (index - .5) * wall.thickness / 2;
@@ -643,22 +877,66 @@ function respectVisibility(object: Group | Mesh) {
     };
   });
 }
+// Partition only the render mesh. Preserve the original position and UV order.
+function groupRoofFaces(geometry: BufferGeometry, dripEdges: Set<number>) {
+  const normal = geometry.getAttribute('normal');
+  const faces: number[][] = [[], [], [], []];
+  for (let i = 0; i < normal.count; i += 3) {
+    const y = normal.getY(i);
+    faces[dripEdges.has(i) ? 3 : y > EPS ? 0 : y < -EPS ? 1 : 2].push(i, i + 1, i + 2);
+  }
+  let start = 0;
+  faces.forEach((indices, index) => {
+    if (indices.length) geometry.addGroup(start, indices.length, index);
+    start += indices.length;
+  });
+  geometry.setIndex(faces.flat());
+}
+
+function disposeSolid(mesh: Mesh<BufferGeometry, MeshStandardMaterial | MeshStandardMaterial[]>) {
+  mesh.geometry.dispose();
+  for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) material.dispose();
+}
+
+export interface DesignExteriorView {
+  masonryLevelId?: string;
+}
+
 /** Retained mesh owners; unchanged signatures keep their geometry and GPU resources. */
 export class DesignGeometryCache {
   readonly group = new Group();
   private textures = new Map<string, Texture>();
-  private entries = new Map<string, { signature: string; mesh: Mesh<BufferGeometry, MeshStandardMaterial> }>();
+  private entries = new Map<string, { signature: string; mesh: Mesh<BufferGeometry, MeshStandardMaterial | MeshStandardMaterial[]> }>();
   private openings = new Map<string, { signature: string; group: Group }>();
   private skylights = new Map<string, { signature: string; group: Group }>();
   constructor(private readonly purpose: 'render' | 'collision' = 'render') {}
 
-  update(doc: DesignDocument, selected: string | null, visibleLevelId?: string | string[], showRoofs = true, transparent = false, transparencyValue = 50) {
+  update(doc: DesignDocument, selected: string | null, visibleLevelId?: string | string[], showRoofs = true, transparent = false, transparencyValue = 50, exterior?: DesignExteriorView) {
     const desired = new Set<string>(), nodes = new Map(doc.nodes.map(node => [node.id, node]));
-    const updateSolid = (id: string, signature: string, color: string, build: () => BufferGeometry) => {
+    const updateSolid = (id: string, signature: string, color: string, build: () => BufferGeometry, roofFaces = false) => {
       desired.add(id);
       let entry = this.entries.get(id);
       if (!entry) {
-        const mesh = new Mesh(build(), new MeshStandardMaterial({ color, roughness: .85 }));
+        const geometry = build();
+        const surface = new MeshStandardMaterial({
+          color,
+          roughness: .85,
+        });
+        const mesh = new Mesh(geometry, roofFaces ? [
+          surface,
+          new MeshStandardMaterial({
+            color,
+            roughness: .88,
+          }),
+          new MeshStandardMaterial({
+            color,
+            roughness: .66,
+          }),
+          new MeshStandardMaterial({
+            color,
+            roughness: .48,
+          }),
+        ] : surface);
         respectVisibility(mesh);
         mesh.name = id; mesh.userData.designEntityId = id;
         entry = { mesh, signature }; this.entries.set(id, entry); this.group.add(mesh);
@@ -669,9 +947,13 @@ export class DesignGeometryCache {
         entry.signature = signature;
       }
     };
+    const masonryLevel = this.purpose === 'render' ? exterior?.masonryLevelId : undefined;
+    const wallCuts = this.purpose === 'render' ? stackedWallCuts(doc) : undefined;
     const update = (id: string, points: PlanPoint[], height: number, bottom: number, floor: boolean, wall?: DesignWall, roof?: DesignRoof, postHeight?: number) => {
       if (polygonIssue(points)) return;
+      const sharedCuts = wallCuts?.get(id) ?? [];
       const signature = JSON.stringify([
+        sharedCuts,
         points,
         height,
         bottom,
@@ -681,10 +963,16 @@ export class DesignGeometryCache {
         roof ? doc.roofOpenings.filter(o => o.roofId === id) : [],
       ]);
       updateSolid(id, signature, roof ? '#927b9f' : floor ? '#536b83' : '#ccd4dd',
-        () => roof ? roofGeometry(doc, roof) : wall ? wallGeometry(doc, wall) : postHeight !== undefined ? deckGeometry(points, height, bottom, postHeight) : extrudePlan(points, height, bottom)!);
+        () => roof ? roofGeometry(doc, roof, this.purpose === 'render') : wall ? wallGeometry(doc, wall, this.purpose === 'render', sharedCuts) : postHeight !== undefined ? deckGeometry(points, height, bottom, postHeight) : extrudePlan(points, height, bottom)!, Boolean(roof) && this.purpose === 'render');
     };
     for (const wall of doc.walls) update(wall.id, wallFootprint(doc, wall), wall.height, entityElevation(doc, wall), false, wall);
-    for (const floor of doc.floors) update(floor.id, floor.vertices.map(id => nodes.get(id)!), floor.thickness, entityElevation(doc, floor) - floor.thickness, true, undefined, undefined, floor.surface === 'deck' ? floor.postHeight ?? DEFAULT_DECK_POST_HEIGHT : undefined);
+    for (const floor of doc.floors) {
+      const points = floor.vertices.map(id => nodes.get(id)!);
+      const bottom = entityElevation(doc, floor) - floor.thickness;
+      const postHeight = floor.surface === 'deck' ? floor.postHeight ?? DEFAULT_DECK_POST_HEIGHT : undefined;
+      // Terrain owns the fill beneath the authored slab and posts.
+      update(floor.id, points, floor.thickness, bottom, true, undefined, undefined, postHeight);
+    }
     for (const roof of doc.roofs) update(roof.id, roof.vertices.map(id => nodes.get(id)!), roof.thickness, entityElevation(doc, roof), false, undefined, roof);
     for (const stairs of doc.stairs ?? []) {
       const anchor = nodes.get(stairs.anchor)!;
@@ -692,7 +980,7 @@ export class DesignGeometryCache {
       const signature = JSON.stringify([anchor, level.elevation, stairs.direction, stairs.startY, stairs.endY, stairs.width, stairs.stepLength, stairs.stepHeight, stairs.outline]);
       updateSolid(stairs.id, signature, planObjectColor({ ...stairs, appearance: undefined }), () => stairsGeometry(stairs, anchor, level.elevation));
     }
-    for (const [id, entry] of this.entries) if (!desired.has(id)) { this.group.remove(entry.mesh); entry.mesh.geometry.dispose(); entry.mesh.material.dispose(); this.entries.delete(id); }
+    for (const [id, entry] of this.entries) if (!desired.has(id)) { this.group.remove(entry.mesh); disposeSolid(entry.mesh); this.entries.delete(id); }
     const framedOpenings = doc.openings.filter(o => o.kind !== 'wall-cutout');
     const openingIds = new Set(framedOpenings.map(o => o.id));
     for (const opening of framedOpenings) {
@@ -707,7 +995,7 @@ export class DesignGeometryCache {
       let entry = this.openings.get(opening.id);
       if (entry?.signature !== signature) {
         if (entry) { this.group.remove(entry.group); disposeOpening(entry.group); }
-        entry = { signature, group: openingGroup(doc, opening) }; respectVisibility(entry.group); this.openings.set(opening.id, entry); this.group.add(entry.group);
+        entry = { signature, group: openingGroup(doc, opening, this.purpose === 'render') }; respectVisibility(entry.group); this.openings.set(opening.id, entry); this.group.add(entry.group);
       }
     }
     for (const [id, entry] of this.openings) if (!openingIds.has(id)) { this.group.remove(entry.group); disposeOpening(entry.group); this.openings.delete(id); }
@@ -734,13 +1022,19 @@ export class DesignGeometryCache {
     if (this.purpose === 'collision') return;
     const entities = new Map([...doc.walls, ...doc.floors, ...doc.roofs, ...doc.openings, ...doc.roofOpenings, ...(doc.stairs ?? [])].map(entity => [entity.id, entity]));
     const usedTextures = new Set<string>();
+    const floors = new Map<DesignFloor, PlanPoint[]>();
+    for (const floor of doc.floors) {
+      if (!floor.surface) floors.set(floor, floor.vertices.map(id => nodes.get(id)!));
+    }
     this.group.traverse(object => {
       if (!(object instanceof Mesh)) return;
       const entity = entities.get(object.userData.designEntityId);
       const appearance = entity?.appearance;
       const solid = entity && ('start' in entity || 'vertices' in entity) ? entity : undefined;
-      const finish = solid && defaultSurfaceFinish(solid);
+      const masonry = masonryLevel && solid && 'start' in solid && !solid.railing && solid.levelId === masonryLevel;
+      const finish = masonry ? 'masonry' : solid && defaultSurfaceFinish(solid);
       let map: Texture | null = null;
+      let bumpMap: Texture | null = null;
       if (appearance?.texture) {
         const url = appearance.texture;
         usedTextures.add(url);
@@ -768,20 +1062,49 @@ export class DesignGeometryCache {
           map = createDesignSurfaceTexture(finish);
           this.textures.set(finish, map);
         }
-        ensureDesignSurfaceUvs(object.geometry, doc, solid);
+        ensureDesignSurfaceUvs(object.geometry, doc, solid, floors);
+        bumpMap = map;
       }
       const surfaceColor = entity && 'surface' in entity && entity.surface ? planObjectColor(entity) : undefined;
       const highlighted = entity?.id === selected;
-      for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const [index, material] of materials.entries()) {
+        const trim = index > 0 && !appearance?.texture;
+        const colorMap = trim ? null : map;
+        const relief = trim ? null : bumpMap;
         material.userData.designAppearance ??= { color: material.color.getHex(), opacity: material.opacity, transparent: material.transparent, depthWrite: material.depthWrite };
         const original = material.userData.designAppearance;
+        // At a stacked wall joint, grazing cap fragments can win the depth
+        // test against the facade. Bias by slope only, without moving vertices.
+        if (finish === 'wall' || finish === 'masonry') {
+          material.polygonOffset = true;
+          material.polygonOffsetFactor = 1;
+        }
         material.color.set(appearance?.color ?? (appearance?.texture ? '#ffffff' : surfaceColor ?? original.color));
+        // One paint family across gables, shed roofs, returns and perimeter cuts.
+        // Values are linear-light factors for soffit, fascia and drip cap.
+        if (trim) material.color.multiplyScalar(index === 1 ? 1.25 : index === 2 ? 1.75 : .62);
+
         if (highlighted && surfaceColor && !appearance?.texture) {
           material.emissive.copy(material.color).multiplyScalar(.35);
         } else {
           material.emissive.set(highlighted ? '#125e69' : '#000000');
         }
-        if (material.map !== map) { material.map = map; material.needsUpdate = true; }
+        if (material.map !== colorMap || material.bumpMap !== relief) {
+          material.map = colorMap;
+          material.bumpMap = relief;
+          material.needsUpdate = true;
+        }
+        if (finish) material.bumpScale = finish === 'roof' ? .05 : finish === 'wall' ? .006 : .025;
+        if (finish === 'masonry') {
+          if (material.roughnessMap !== relief) {
+            material.roughnessMap = relief;
+            material.needsUpdate = true;
+          }
+        } else if (material.roughnessMap) {
+          material.roughnessMap = null;
+          material.needsUpdate = true;
+        }
         const defaultOpacity = transparent ? Math.min(original.opacity, 1 - transparencyValue / 100) : original.opacity;
         material.opacity = appearance?.transparency === undefined ? defaultOpacity : 1 - appearance.transparency / 100;
         const nextTransparent = material.opacity < 1;
@@ -790,11 +1113,16 @@ export class DesignGeometryCache {
 
         material.depthWrite = nextTransparent ? false : true;
       }
+      // The sun shadow map is opaque. Keep glazing and faded Design objects out of it.
+      const opaque = materials.every(material => !material.transparent);
+      object.castShadow = opaque;
+      object.receiveShadow = opaque;
     });
     for (const [url, texture] of this.textures) if (!usedTextures.has(url)) { texture.dispose(); this.textures.delete(url); }
     // Visibility is a view choice, not deletion: retain mesh owners and GPU resources.
     const roofIds = new Set([...doc.roofs.map(roof => roof.id), ...doc.roofOpenings.map(opening => opening.id)]);
     for (const child of this.group.children) child.visible = (visibleLevelId === undefined || (Array.isArray(visibleLevelId) ? visibleLevelId.includes(entityLevelId(doc, child.name)!) : entityLevelId(doc, child.name) === visibleLevelId)) && (showRoofs || !roofIds.has(child.name));
   }
-  dispose() { for (const texture of this.textures.values()) texture.dispose(); this.textures.clear(); for (const entry of this.entries.values()) { entry.mesh.geometry.dispose(); entry.mesh.material.dispose(); } for (const entry of this.openings.values()) disposeOpening(entry.group); for (const entry of this.skylights.values()) disposeOpening(entry.group); this.skylights.clear(); this.openings.clear(); this.entries.clear(); this.group.clear(); }
+  dispose() {
+    for (const texture of this.textures.values()) texture.dispose(); this.textures.clear(); for (const entry of this.entries.values()) { disposeSolid(entry.mesh); } for (const entry of this.openings.values()) disposeOpening(entry.group); for (const entry of this.skylights.values()) disposeOpening(entry.group); this.skylights.clear(); this.openings.clear(); this.entries.clear(); this.group.clear(); }
 }

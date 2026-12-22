@@ -172,7 +172,7 @@ export function ProceduralDaylightBackground() {
 export function ShadowLight({ centerX, centerZ, azimuth, elevation, layout, intensity, strength }: { intensity: number; strength: number; layout: object; centerX: number; centerZ: number; azimuth: number; elevation: number }) {
   const lightRef = useRef<THREE.DirectionalLight>(null);
   const { scene } = useThree();
-  const shadowsEnabled = strength > 0;
+  const shadowsEnabled = strength > 0 && intensity > 0;
   const shadowLayout = shadowsEnabled ? layout : null;
   // Refit when the Project layout changes. Moving casters still draw into
   // the same shadow map on each frame.

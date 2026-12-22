@@ -70,6 +70,7 @@ export function hingedDoorSwing(opening: DesignOpening, trim = 0) {
 }
 /** Rectangles in the host roof's direction/perpendicular frame, from its first corner. */
 export interface DesignRoofOpening { id: string; appearance?: DesignAppearance; name?: string; roofId: string; outline?: PlanPoint[]; kind: 'cutout' | 'skylight'; along: number; across: number; width: number; length: number }
+export const WINDOW_FRAME_COLOR = '#b5d3e5';
 const planColors = {
   wall: '#b4c8df',
   floor: '#405a76',
@@ -78,7 +79,7 @@ const planColors = {
   driveway: '#66717a',
   stairs: '#b89170',
   roof: '#c084fc',
-  door: '#f0ab65',
+  door: WINDOW_FRAME_COLOR,
   window: '#67e8f9',
   'wall-cutout': '#f59e0b',
   cutout: '#fb923c',
