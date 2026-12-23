@@ -7,7 +7,7 @@ import { sceneCharacterAnimations } from '@/libraries/services/project/scene-cha
 import { canRenderAssignedModel } from '@/libraries/services/project/scene-read-policy';
 import { retryDisconnectedRead } from '@/libraries/db/read-retry';
 import { databaseConnectionDiagnostic } from '@/libraries/db/connection-diagnostics';
-import { currentModelAssets } from '@/libraries/services/threed/models/model-snapshot-assets';
+import { currentModelAssets, refreshPlantingMarkerData } from '@/libraries/services/threed/models/model-snapshot-assets';
 import { modelSelection } from '@/libraries/services/threed/models/model-primary-file';
 import { readModelCategories } from '@/libraries/services/threed/models/read-model-categories';
 import type { ThreeDModelLibraryCategory } from '@/libraries/services/threed/models/model-library-collections-core';
@@ -457,6 +457,12 @@ export async function GET(request: NextRequest) {
         }
         if (marker.markerType === 'characters' || marker.markerType === 'plantings') {
           const source = threedData[marker.markerType].find((item: any) => item.id === marker.sourceAssetId);
+          if (marker.markerType === 'plantings') {
+            return {
+              ...marker,
+              data: refreshPlantingMarkerData(savedData, source?.growthStage, source?.model),
+            };
+          }
           return { ...marker, data: { ...savedData, model: source?.model ?? null, sceneAnimationMapping: source?.sceneAnimationMapping } };
         }
         return marker;

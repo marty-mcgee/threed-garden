@@ -13,6 +13,7 @@ import { modelFallbackCollisionBounds, readModelFallbackShape, type ModelFallbac
 import { withSavedFbxTextures } from '@/libraries/services/threed/models/model-saved-texture-fallback';
 import { createContext, useContext, useRef, useState, useEffect, useEffectEvent, useMemo, type ReactNode } from 'react';
 import { resolveActiveModelGeometry } from '@/libraries/services/threed/models/model-source-core';
+import { edibleStageModel } from './edible-stage';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Html } from '@react-three/drei';
@@ -111,6 +112,7 @@ export const SceneGrassRoughness = createContext<number | undefined>(undefined);
 
 interface ModelMarker3DProps {
   model: ModelData;
+  plantingStage?: string;
   position: [number, number, number];
   name?: string;
   scale?: number;
@@ -452,11 +454,16 @@ function ModelFallback({ position, shape, scale = 1, solid = false }: {
 // ============================================
 // COMPONENT
 // ============================================
-export function ModelMarker3D({ model: savedModel, position, name, scale = 1, animationSpeed = 1, fallback, fitBounds, applyStoredScale = true, transientResources = false, onCollisionBoundsChange, onPlanImageChange, onGeometryAuditChange, enableSurfaceCollider = false, onMaterialInventoryChange, materialPreviewOverride, materialPreviewSelectionId, onEnvironmentCollisionPreviewChange, onRuntimeSettled, onRuntimeError }: ModelMarker3DProps) {
+export function ModelMarker3D({ model: savedModel, plantingStage, position, name, scale = 1, animationSpeed = 1, fallback, fitBounds, applyStoredScale = true, transientResources = false, onCollisionBoundsChange, onPlanImageChange, onGeometryAuditChange, enableSurfaceCollider = false, onMaterialInventoryChange, materialPreviewOverride, materialPreviewSelectionId, onEnvironmentCollisionPreviewChange, onRuntimeSettled, onRuntimeError }: ModelMarker3DProps) {
   const model = useMemo(() => resolveActiveModelGeometry(savedModel), [savedModel]);
   const [labelHovered, setLabelHovered] = useState(false);
   const [labelPosition, setLabelPosition] = useState<[number, number, number]>([0, 1.5, 0]);
-  const { loadedModel, loading, error, loadKey } = useModelLoad(model, fitBounds, applyStoredScale, transientResources);
+  const { loadedModel: sourceModel, loading, error, loadKey } = useModelLoad(model, fitBounds, applyStoredScale, transientResources);
+  const staged = useMemo(() => sourceModel && plantingStage
+    ? edibleStageModel(sourceModel, plantingStage)
+    : undefined, [sourceModel, plantingStage]);
+  useEffect(() => () => staged?.geometry.dispose(), [staged]);
+  const loadedModel = staged?.model ?? sourceModel;
   const grassRoughness = useContext(SceneGrassRoughness);
   useEffect(() => {
     if (!loadedModel || grassRoughness === undefined) return;

@@ -18,6 +18,7 @@ import type { MapViewMode } from '@/libraries/types/map';
 import type { ThreeDModelLibraryItem } from '@/libraries/types/threed';
 import { ThreeDModelLibraryPreview } from '@/components/threed/models/ThreeDModelLibraryPreview';
 import {
+  NATURALISTIC_LIBRARY_SLUG,
   STARTER_OBJECTS_CATEGORY_SLUG,
   type ThreeDModelCategoryOption,
 } from '@/libraries/services/threed/models/model-library-collections-core';
@@ -282,7 +283,7 @@ export function ThreeDModelLibraryPanel({
     <div className="threed-workspace-panel threed-scene-panel-surface threed-scene-sidebar-size threed-model-library-panel absolute bottom-0 left-0 top-[38px] z-40 flex flex-col overflow-y-auto overscroll-contain [&>*]:shrink-0 rounded-md border p-3 shadow-xl backdrop-blur-md" role="region" aria-label="ThreeD Model Library" style={dockHost ? { position: 'relative', top: 0, left: 0, width: '100%', maxWidth: '100%', height: '100%' } : undefined}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <div>
-          <div className="flex items-center gap-2"><h2 className="flex items-center gap-2 text-sm font-semibold"><Box aria-hidden="true" className="h-4 w-4 text-violet-700 dark:text-violet-300" />ThreeD Model Library</h2><ModelFieldHelp label="Model Library">Browse reusable Models by Asset Category. Inspect opens a preview. Place adds an instance to this Project. Use Project Assets to select an existing instance.</ModelFieldHelp></div>
+          <div className="flex items-center gap-2"><h2 className="flex items-center gap-2 text-sm font-semibold"><Box aria-hidden="true" className="h-4 w-4 text-violet-700 dark:text-violet-300" />ThreeD Model Library</h2><ModelFieldHelp label="Model Library">The Naturalistic Model Library opens with ready trees, plants and flowers when available. Choose All Models to browse the complete Library. Inspect opens a preview. Place adds an instance to this Project. Use Project Assets to select an existing instance.</ModelFieldHelp></div>
         </div>
         <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Close Model Library" disabled={placing} onClick={onClose}>
           <X className="h-3.5 w-3.5" />
@@ -318,6 +319,16 @@ export function ThreeDModelLibraryPanel({
           onValueChange={onSelectedCategoryChange}
         />
       </div>
+
+      {selectedCategorySlug === NATURALISTIC_LIBRARY_SLUG && (
+        <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+          <span className="text-muted-foreground">Trees, plants and flowers</span>
+          <Button type="button" variant="outline" size="sm" className="h-7 text-xs"
+            disabled={placing || Boolean(placementModel)} onClick={() => onSelectedCategoryChange('all')}>
+            All Models
+          </Button>
+        </div>
+      )}
 
       <label className="mb-2 block text-xs">
         <span className="mb-1 block text-muted-foreground">Search by name</span>

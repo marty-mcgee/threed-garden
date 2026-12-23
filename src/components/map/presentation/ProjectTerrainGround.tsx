@@ -1,16 +1,17 @@
 'use client';
 
-import { TerrainMaterial } from '@/components/threed/terrains/TerrainMaterial';
+import { TerrainLevelMaterial } from './TerrainLevelMaterial';
 import { TerrainDisplay } from '@/components/threed/terrains/TerrainDisplay';
 
 import { useEffect, useMemo } from 'react';
 import { TrimeshCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { terrainElevationColor } from '@/libraries/services/threed/terrains/terrain-core';
-import type { ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
+import type { ProjectTerrainSurface, TerrainElevationColors } from '@/libraries/services/threed/terrains/terrain-core';
 
 interface Props {
   surface: ProjectTerrainSurface;
+  preview?: TerrainElevationColors;
   metersPerSceneUnit: number;
   groundSize: number;
   centerX: number;
@@ -66,7 +67,20 @@ export function buildTerrainGeometry(surface: ProjectTerrainSurface, metersPerSc
     return { mesh, vertices, indices };
 }
 
-export function ProjectTerrainGround({ surface, metersPerSceneUnit, groundSize, centerX, centerZ, onHover, onLeave, onClick }: Props) {
+export function ProjectTerrainGround({ surface, preview, metersPerSceneUnit, groundSize, centerX, centerZ, onHover, onLeave, onClick }: Props) {
+  const definition = useMemo(() => preview ? {
+    ...surface.definition,
+    appearance: {
+      ...surface.definition.appearance,
+      elevationColors: preview,
+      ...(surface.definition.appearance.style ? {
+        style: {
+          ...surface.definition.appearance.style,
+          display: 'color' as const,
+        },
+      } : {}),
+    },
+  } : surface.definition, [surface.definition, preview]);
   const geometry = useMemo(() => buildTerrainGeometry(surface, metersPerSceneUnit), [surface, metersPerSceneUnit]);
 
   const outside = useMemo(() => {
@@ -128,7 +142,7 @@ export function ProjectTerrainGround({ surface, metersPerSceneUnit, groundSize, 
 
   return <>
     <group position={[surface.placement.centerXM / metersPerSceneUnit, 0, surface.placement.centerZM / metersPerSceneUnit]} rotation={[0, surface.placement.rotationYDeg * Math.PI / 180, 0]} scale={surface.placement.scale / metersPerSceneUnit}>
-      <TerrainDisplay definition={surface.definition} />
+      <TerrainDisplay definition={definition} />
     </group>
     <RigidBody type="fixed" colliders={false}>
       <TrimeshCollider args={[outside.vertices, outside.indices]} />
@@ -142,7 +156,7 @@ export function ProjectTerrainGround({ surface, metersPerSceneUnit, groundSize, 
         event.stopPropagation();
         onClick({ x: event.point.x, y: event.point.y, z: event.point.z });
       }}>
-      <TerrainMaterial appearance={surface.definition.appearance} roughness={0.92} />
+      <TerrainLevelMaterial appearance={definition.appearance} preview={!!preview} />
     </mesh>
     <mesh geometry={outside.mesh} receiveShadow
       onPointerMove={event => onHover?.({ x: event.point.x, y: 0, z: event.point.z })}

@@ -4,7 +4,7 @@ import { isProjectModelCanvasLocked } from '@/libraries/services/threed/models/p
 import type { ModelPlanImage } from '@/libraries/services/threed/models/model-plan-image';
 import type { SoccerBallCenterSource } from '@/libraries/services/threed/physics/soccer-kick-core';
 import type { StarterGroundMapRequest } from '@/libraries/services/threed/ground-maps/project-ground-map-core';
-import type { ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
+import type { ProjectTerrainSurface, TerrainElevationColors } from '@/libraries/services/threed/terrains/terrain-core';
 
 import { entityPoints } from '@/libraries/services/threed/design/object-properties';
 import { stairFootprint, type PlanPoint, type DesignDocument } from '@/libraries/services/threed/design/document';
@@ -67,6 +67,7 @@ const ThreeDScene = dynamic(
 
 interface UnifiedMapViewProps {
   terrain?: ProjectTerrainSurface | null;
+  terrainColors?: TerrainElevationColors;
   architectureFrameRequest?: { id: string; sequence: number } | null;
   onModelPlanImage?: (projectId: number, markerId: string, image: ModelPlanImage | null) => void;
   canEditProject?: boolean;
@@ -235,6 +236,7 @@ function isSameRuntimeMarker(left: RuntimeMarker, right: RuntimeMarker): boolean
 
 export function UnifiedMapView({
   terrain = null,
+  terrainColors,
   canEditProject = true,
   measurementUnits = 'imperial', onMeasurementUnitsChange, onModelPlanImage, architectureFrameRequest, architecture, metersPerSceneUnit = 0.3048, selectedArchitectureId, onArchitectureSelect, architectureLevelId, architectureShowRoofs = true,
 
@@ -742,6 +744,7 @@ export function UnifiedMapView({
     return (
       <ThreeDScene
         terrain={terrain}
+        terrainColors={terrainColors}
         measurementUnits={measurementUnits}
         canEditProject={canEditProject}
         onMeasurementUnitsChange={onMeasurementUnitsChange}

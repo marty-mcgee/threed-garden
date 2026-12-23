@@ -10,7 +10,33 @@ const slot = 'mesh:0:material:0';
 const imageUrl = 'https://fixture.invalid/orm.png';
 const plain = value => JSON.parse(JSON.stringify(value));
 
+async function foliagePalette() {
+  const foliage = new THREE.MeshLambertMaterial({
+    map: new THREE.Texture(),
+    vertexColors: true,
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute([.2, 0, .9, .3, 0, .4], 3));
+  const bush = new THREE.Mesh(geometry, foliage);
+  bush.name = 'SM_Plant_Bush_01';
+  const other = new THREE.Mesh(geometry, foliage);
+  const group = new THREE.Group();
+  group.add(bush, other);
+  const restore = await applyThreeDModelMaterialAssignments(group, 'fbx', [], async () => null);
+  assert.equal(bush.material.vertexColors, false);
+  assert.equal(bush.material.map, foliage.map);
+  assert.equal(other.material, foliage);
+  assert.equal(foliage.vertexColors, true);
+  restore();
+  assert.equal(bush.material, foliage);
+  geometry.attributes.color.setY(1, .3);
+  const releaseTint = await applyThreeDModelMaterialAssignments(group, 'fbx', [], async () => null);
+  assert.equal(bush.material, foliage);
+  releaseTint();
+}
+
 async function bindings() {
+  await foliagePalette();
   let metadata = { preserve: 'notes' };
   for (const channel of core.THREED_MODEL_MATERIAL_CHANNELS) metadata = core.writeThreeDModelMaterialOverride(metadata, {
     targetKey: slot, channel, textureRelativePath: imageUrl,

@@ -37,3 +37,16 @@ export function refreshModelMarkerData(saved: Record<string, unknown>, modelId: 
 export function currentPlantingModelId(source: { customModelId: number | null; plantModelId: number | null } | undefined) {
   return source?.customModelId ?? source?.plantModelId ?? null;
 }
+
+/** Resolve the current Planting without replacing Project-specific Bed, position or scale. */
+export function refreshPlantingMarkerData(
+  saved: Record<string, unknown>,
+  growthStage: string | null | undefined,
+  model: Record<string, unknown> | null | undefined,
+) {
+  return {
+    ...saved,
+    growthStage: growthStage ?? saved.growthStage,
+    model: model ?? null,
+  };
+}

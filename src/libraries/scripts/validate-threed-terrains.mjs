@@ -345,6 +345,39 @@ assert.equal(terrainSpawnFloorY(terrainSurface, 1, { x: 40, y: raisedFloor + 2, 
 assert.equal(terrainSpawnFloorY(terrainSurface, 1, { x: 40, y: 1, z: 61 }), 1);
 assert.equal(terrainSpawnFloorY(terrainSurface, 2, { x: 20, y: -5, z: 10 }), raisedFloor / 2);
 assert.equal(terrainSpawnFloorY(null, 1, { x: 40, y: 3, z: 20 }), 3);
+// A sloping, below-zero site with no saved palette must remain dry.
+const grade = {
+  ...definition,
+  columns: 2,
+  rows: 2,
+  heightsM: [-1, 0, -1, 0],
+  appearance: { color: '#527b38' },
+};
+const guide = terrainCore.terrainLevelPreview(grade);
+assert.deepEqual(parseTerrainElevationColors(guide), guide);
+assert.equal(terrainCore.terrainLevelIndex(guide, -1), 0);
+assert.equal(terrainCore.terrainLevelIndex(guide, 0), 5);
+const scaled = {
+  ...placement,
+  scale: 2,
+  rotationYDeg: 90,
+};
+const point = terrainCore.terrainPlacementLevel({
+  definition: grade,
+  placement: scaled,
+}, scaled.centerXM, scaled.centerZM, guide);
+assert.equal(point.height, -1);
+assert.equal(point.color, terrainElevationColor(guide, -.5));
+assert.equal(point.label, 'Level 4');
+assert.equal(terrainCore.terrainPlacementLevel({
+  definition: grade,
+  placement: scaled,
+}, 1e6, 1e6, guide), null);
+assert.equal(grade.appearance.elevationColors, undefined);
+assert.equal(terrainCore.terrainLevelPreview({
+  ...grade,
+  appearance: { elevationColors: guide },
+}), guide);
 const cells = terrainPlanCells(definition);
 assert.equal(cells.length, 256);
 assert.equal(cells[0].x, -definition.widthM / 2);
@@ -371,7 +404,7 @@ const terrainScene = { exports: {} };
 runInNewContext(terrainSceneSource, {
   exports: terrainScene.exports,
   require(name) {
-    if ((name.endsWith('/TerrainMaterial') || name.endsWith('/TerrainDisplay'))) return {};
+    if ((name.endsWith('/TerrainLevelMaterial') || name.endsWith('/TerrainDisplay'))) return {};
     if (name.endsWith('/terrains/terrain-core')) return { terrainElevationColor };
     if (name === 'three') return { BufferAttribute, BufferGeometry, Color };
     if (name === 'react' || name === '@react-three/rapier' || name === 'react/jsx-runtime') return {};
@@ -399,7 +432,7 @@ runInNewContext(terrainSceneSource, {
   require(name) {
     if (name.endsWith('/terrains/terrain-core')) return { terrainElevationColor };
     if (name === 'three') return THREE;
-    if ((name.endsWith('/TerrainMaterial') || name.endsWith('/TerrainDisplay')) || name === 'react' || name === '@react-three/rapier' || name === 'react/jsx-runtime') return {};
+    if ((name.endsWith('/TerrainLevelMaterial') || name.endsWith('/TerrainDisplay')) || name === 'react' || name === '@react-three/rapier' || name === 'react/jsx-runtime') return {};
     throw new Error(`Unexpected geometry dependency: ${name}`);
   },
 });

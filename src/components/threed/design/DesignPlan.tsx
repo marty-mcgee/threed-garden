@@ -15,7 +15,7 @@ import { DEFAULT_DECK_POST_HEIGHT, doorIsHinged, doorIsOpen, hingedDoorSwing, ne
 import { formatPlanLength, framePlan, gridFeet as planGridFeet, rulerTicks, RULER_SIZE, zoomPlan } from '@/libraries/services/threed/design/plan-navigation';
 import { detachDesignSelectionNodes, duplicateDesignSelection, entityPoints, setStairFootprint, setStairOutline } from '@/libraries/services/threed/design/object-properties';
 import type { ModelPlanImage } from '@/libraries/services/threed/models/model-plan-image';
-import { terrainHeightAt, terrainPlanCells, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
+import { terrainElevationColor, terrainHeightAt, terrainPlanCells, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 import { wallFootprint } from '@/libraries/services/threed/design/geometry';
 
 import type { RuntimeMarker } from '@/libraries/types/map';
@@ -299,7 +299,8 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
     // Draw large environments first so their footprints cannot cover smaller Models.
     return area(right) - area(left);
   });
-  const terrainCells = useMemo(() => terrain ? terrainPlanCells(terrain.definition) : [], [terrain?.definition]);
+  const levelColors = terrain?.definition.appearance.elevationColors;
+  const terrainCells = useMemo(() => terrain ? terrainPlanCells(terrain.definition, levelColors ? 48 : 16, levelColors ? 48 : 16) : [], [terrain?.definition, levelColors]);
   const terrainRelief = useMemo(() => terrain ? Math.max(1, ...terrain.definition.heightsM.map(Math.abs)) : 1, [terrain?.definition]);
   const cancelModel = () => {
     const current = modelGesture.current;
@@ -1373,7 +1374,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
         {terrain && <g data-plan-terrain={terrain.placement.terrainId} pointerEvents="none" transform={`translate(${terrain.placement.centerXM} ${terrain.placement.centerZM}) rotate(${-terrain.placement.rotationYDeg}) scale(${terrain.placement.scale})`}>
           <title>{`${terrain.name} Terrain elevation plan`}</title>
           <rect x={-terrain.definition.widthM / 2} y={-terrain.definition.lengthM / 2} width={terrain.definition.widthM} height={terrain.definition.lengthM} fill={terrain.definition.appearance.color} fillOpacity=".8" />
-          {terrainCells.map((cell, index) => <rect key={index} x={cell.x} y={cell.z} width={cell.width} height={cell.length} fill={cell.height >= 0 ? '#f8fafc' : '#091423'} fillOpacity={Math.min(.48, Math.abs(cell.height) / terrainRelief * .48)} />)}
+          {terrainCells.map((cell, index) => <rect key={index} x={cell.x} y={cell.z} width={cell.width} height={cell.length} fill={levelColors ? terrainElevationColor(levelColors, cell.height, terrain.definition.appearance.color) : cell.height >= 0 ? '#f8fafc' : '#091423'} fillOpacity={levelColors ? 1 : Math.min(.48, Math.abs(cell.height) / terrainRelief * .48)} />)}
           <rect x={-terrain.definition.widthM / 2} y={-terrain.definition.lengthM / 2} width={terrain.definition.widthM} height={terrain.definition.lengthM} fill="none" stroke="#86efac" strokeWidth={2 / (view.scale * terrain.placement.scale)} />
         </g>}
         {hover && points.length > 0 && <g pointerEvents="none" stroke="#38bdf8" strokeWidth={1 / view.scale} strokeDasharray={`${4 / view.scale} ${4 / view.scale}`}>

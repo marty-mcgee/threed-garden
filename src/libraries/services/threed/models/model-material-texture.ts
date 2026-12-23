@@ -46,7 +46,37 @@ function applyFbxPaletteColors(root: THREE.Object3D) {
   // Farm buildings, vehicles and Characters use a diffuse palette atlas.
   const originals = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   const copies = new Map<THREE.MeshLambertMaterial, THREE.MeshLambertMaterial>();
-  function paletteMaterial(material: THREE.Material): THREE.Material {
+  const plantCopies = new Map<THREE.MeshLambertMaterial, THREE.MeshStandardMaterial>();
+  function paletteMaterial(material: THREE.Material, plantMask: boolean): THREE.Material {
+    // These foliage exports store masks in red and blue. Multiplying the atlas
+    // by those attributes removes the entire green channel.
+    if (plantMask && material instanceof THREE.MeshLambertMaterial && material.map && material.vertexColors) {
+      let plant = plantCopies.get(material);
+      if (!plant) {
+        // Standard lighting also picks up the Scene environment with the Sun off.
+        plant = new THREE.MeshStandardMaterial({
+          name: material.name,
+          color: material.color.getHex() === 0xcccccc ? 0xffffff : material.color,
+          emissive: material.emissive,
+          emissiveMap: material.emissiveMap,
+          emissiveIntensity: material.emissiveIntensity,
+          normalMap: material.normalMap,
+          normalScale: material.normalScale,
+          aoMap: material.aoMap,
+          aoMapIntensity: material.aoMapIntensity,
+          map: material.map,
+          alphaMap: material.alphaMap,
+          alphaTest: material.alphaTest,
+          transparent: material.transparent,
+          opacity: material.opacity,
+          side: material.side,
+          depthWrite: material.depthWrite,
+          roughness: .85,
+        });
+        plantCopies.set(material, plant);
+      }
+      return plant;
+    }
     if (!(material instanceof THREE.MeshLambertMaterial) || !/^(?:lambert[12]|Farm(?:_Mat|\d*)?)$/i.test(material.name)
       || material.transparent || !material.map || material.color.getHex() !== 0xcccccc) return material;
     let copy = copies.get(material);
@@ -59,13 +89,30 @@ function applyFbxPaletteColors(root: THREE.Object3D) {
   }
   root.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
+    let plantMask = false;
+    if (/^SM_Plant_(?:Bush(?:_Leaves)?|Grass)_\d+$/i.test(object.name)) {
+      const colors = object.geometry.getAttribute('color');
+      if (colors?.count && colors.itemSize === 3) {
+        let red = false;
+        let blue = false;
+        for (let i = 0; i < colors.count; i++) {
+          if (colors.getY(i) !== 0) {
+            red = false;
+            break;
+          }
+          red ||= colors.getX(i) > 0;
+          blue ||= colors.getZ(i) > 0;
+        }
+        plantMask = red && blue;
+      }
+    }
     const original = object.material;
     if (Array.isArray(original)) {
-      const mapped = original.map(paletteMaterial);
+      const mapped = original.map(material => paletteMaterial(material, plantMask));
       if (mapped.every((material, index) => material === original[index])) return;
       object.material = mapped;
     } else {
-      const mapped = paletteMaterial(original);
+      const mapped = paletteMaterial(original, plantMask);
       if (mapped === original) return;
       object.material = mapped;
     }
@@ -74,6 +121,7 @@ function applyFbxPaletteColors(root: THREE.Object3D) {
   return () => {
     for (const [mesh, original] of originals) mesh.material = original;
     for (const material of copies.values()) material.dispose();
+    for (const material of plantCopies.values()) material.dispose();
   };
 }
 

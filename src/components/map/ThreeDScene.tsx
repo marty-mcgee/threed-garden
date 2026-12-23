@@ -23,7 +23,7 @@ import { HighResolutionEnvironmentBackground, ProceduralDaylightBackground, Shad
 import { BallContactShadow } from './presentation/BallContactShadow';
 import { buildTerrainGeometry, ProjectTerrainGround } from './presentation/ProjectTerrainGround';
 import { getProjectTourFrame, type ProjectTourFrameRequest, type ProjectTourSceneReadiness } from '@/libraries/services/project/project-tour-core';
-import { terrainSpawnFloorY, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
+import { terrainSpawnFloorY, terrainPlacementLevel, type TerrainElevationColors, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { useProjectOverlayPosition } from './panels/ProjectOverlayLayout';
 
@@ -234,6 +234,7 @@ function GroundMapImagePlane({ asset, transform }: { asset: ProjectGroundMapAsse
 
 interface ThreeDSceneProps {
   terrain?: ProjectTerrainSurface | null;
+  terrainColors?: TerrainElevationColors;
   onModelPlanImage?: (projectId: number, markerId: string, image: ModelPlanImage | null) => void;
   canEditProject?: boolean;
   measurementUnits?: 'imperial' | 'metric';
@@ -1810,6 +1811,7 @@ const CharacterSceneInstance = memo(function CharacterSceneInstance({
 const ThreeDMarkerComponent = memo(function ThreeDMarkerComponent({ marker, terrain, metersPerSceneUnit, onClick, isSelected, showModelSelectionOutline, isActionTarget, isLayerEnabled, placementActive, onPlacementHover, onPlacementClick, actionTarget, soccerBallTargeted, controlledCharacterId, scenarioActor, canStartScenarioKick, groupBallTarget, characterLayerEnabled, soccerKickActorPosition, onControlChange, cameraFollowRef, livePositionsRef, physicsDebug, onModelRuntimeSettled, onCharacterRuntimeSettled, characterSpawnPositions, projectId, onSensorPhysicsEvent, onModelPlanImage }: any) {
   const [hovered, setHovered] = useState(false);
   const color = marker.color || getMarkerColor(marker.type);
+  const [plantingBounds, setPlantingBounds] = useState<ModelCollisionBounds | null>(null);
   const size = isSelected ? 1.0 : 0.6;
   const selectMarker = useCallback(() => onClick?.(marker), [marker, onClick]);
 
@@ -1948,21 +1950,29 @@ const ThreeDMarkerComponent = memo(function ThreeDMarkerComponent({ marker, terr
   if (marker.type === 'planting' || marker.type === 'plantings') {
     const plantingModelScale = Math.max(Number(marker.data?.modelScale) || 1, 0.01);
     const plantingVisualBounds = calculatePlantMarkerVisualBounds(marker.data?.growthStage);
-    const plantingColliderRadius = plantingVisualBounds.radius * plantingModelScale;
-    const plantingColliderHeight = plantingVisualBounds.height * plantingModelScale;
-    const plantingColliderKey = [plantingColliderRadius, plantingColliderHeight]
-      .map((value) => value.toFixed(4))
-      .join(':');
+    // Loaded bounds already include catalog and stage scale. Apply the instance scale once.
+    const bounds = marker.data?.model?.filePath ? plantingBounds : null;
+    const center = bounds?.center ?? [0, plantingVisualBounds.height / 2, 0];
+    const half = bounds?.halfExtents ?? [
+      plantingVisualBounds.radius,
+      plantingVisualBounds.height / 2,
+      plantingVisualBounds.radius,
+    ];
+    const extents: [number, number, number] = [
+      half[0] * plantingModelScale,
+      half[1] * plantingModelScale,
+      half[2] * plantingModelScale,
+    ];
     return (
       <SceneMarkerRigidBody sceneEnabled={isLayerEnabled} type="fixed" colliders={false} position={pos}>
         <CuboidCollider
-          key={plantingColliderKey}
-          args={[
-            plantingColliderRadius,
-            plantingColliderHeight / 2,
-            plantingColliderRadius,
+          key={extents.join(':')}
+          args={extents}
+          position={[
+            center[0] * plantingModelScale,
+            center[1] * plantingModelScale,
+            center[2] * plantingModelScale,
           ]}
-          position={[0, plantingColliderHeight / 2, 0]}
         />
         <PhysicsSensorCuboidChildren marker={marker} projectId={projectId} enabled={isLayerEnabled} physicsDebug={physicsDebug} onPhysicsEvent={onSensorPhysicsEvent} />
         <group
@@ -1983,7 +1993,20 @@ const ThreeDMarkerComponent = memo(function ThreeDMarkerComponent({ marker, terr
             selectMarker();
           }}
         >
-          <PlantMarker3D plant={{ ...(marker.data || {}), name: marker.name, species: marker.data?.plantType || marker.data?.commonName || marker.data?.plantName || '', z: marker.position.z, x: marker.position.x, plantedAt: marker.data?.plantedDate || marker.data?.plantedAt || '', growthStage: marker.data?.growthStage, health: marker.data?.health, quantity: 1, status: marker.data?.status }} position={[0, 0, 0]} />
+          <PlantMarker3D
+            plant={{
+              ...marker.data,
+              name: marker.name,
+              species: marker.data?.plantType || marker.data?.commonName || marker.data?.plantName || '',
+              z: marker.position.z,
+              x: marker.position.x,
+              plantedAt: marker.data?.plantedDate || marker.data?.plantedAt || '',
+              quantity: 1,
+            }}
+            position={[0, 0, 0]}
+            modelBounds={bounds}
+            onCollisionBoundsChange={setPlantingBounds}
+          />
           {isSelected && <FadingRing position={[0, 0.02, 0]} innerRadius={0.5} outerRadius={0.75} />}
           {isActionTarget && <PulseRing position={[0, 0.025, 0]} color="#10b981" size={0.72} />}
         </group>
@@ -2251,6 +2274,7 @@ function SceneModelDropTarget({
 
 export function ThreeDScene({
   terrain = null,
+  terrainColors,
   canEditProject = true,
   measurementUnits = 'imperial', onMeasurementUnitsChange,
   architecture, metersPerSceneUnit = 0.3048, selectedArchitectureId, onArchitectureSelect, architectureLevelId, architectureShowRoofs = true,
@@ -2451,6 +2475,10 @@ export function ThreeDScene({
     y: number;
     z: number;
   } | null>(null);
+
+  const plantingLevel = terrain && placementLabel && placementPreviewPosition
+    ? terrainPlacementLevel(terrain, placementPreviewPosition.x * metersPerSceneUnit, placementPreviewPosition.z * metersPerSceneUnit, terrainColors)
+    : null;
 
   useEffect(() => {
     setEnvironmentControlsHost(document.getElementById('project-environment-controls-host'));
@@ -3971,6 +3999,10 @@ export function ThreeDScene({
       {placementLabel && (
         <div className="pointer-events-none absolute left-3 top-3 z-10 rounded border border-cyan-300/40 bg-black/70 px-3 py-1.5 text-xs text-white shadow-lg backdrop-blur-sm">
           Click the ground to {movingModelName ? 'move' : 'place'} <span className="font-medium">{placementLabel}</span>
+          {plantingLevel && <div className="mt-1 flex items-center gap-1.5">
+            <span aria-hidden className="size-3 rounded-sm border border-white/60" style={{ backgroundColor: plantingLevel.color }} />
+            {plantingLevel.label} &middot; Ground {plantingLevel.height.toFixed(3)} m
+          </div>}
         </div>
       )}
       {groundMap.visualMode === 'image' && groundMapAsset && (groundMapAsset.attribution || groundMapAsset.sourceProvider) && (
@@ -4062,6 +4094,12 @@ export function ThreeDScene({
             </button>
             <button onClick={() => setDesignTransparency(!designTransparency)} aria-pressed={designTransparency} className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs text-foreground/70 hover:bg-foreground/10 hover:text-foreground"><Blend aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />{designTransparency ? 'Hide' : 'Show'} Design Transparency</button>
             <label className="block px-2 py-1 text-xs">Transparency {designTransparencyValue}% <input type="range" min="0" max="100" disabled={!designTransparency} value={designTransparencyValue} onChange={e => setDesignTransparencyValue(Number(e.target.value))} /></label>
+            {terrain && onOpenTerrainDetails && <button type="button"
+              className="block w-full rounded px-2 py-1 text-left text-xs hover:bg-foreground/10"
+              onClick={() => {
+                setShowControls(false);
+                onOpenTerrainDetails();
+              }}>Terrain Level Colors</button>}
             {architecture && <details className="px-2 py-1 text-xs">
               <summary className="cursor-pointer">Exterior finishes</summary>
               <label className="mt-2 block">Masonry level
@@ -4385,6 +4423,7 @@ export function ThreeDScene({
           <SensorOccupancySync stateRef={sensorCounterStateRef} onSeparated={clearSeparatedSensorOccupancy} />
           {terrain && <ProjectTerrainGround
             surface={terrain}
+            preview={terrainColors}
             metersPerSceneUnit={metersPerSceneUnit}
             groundSize={groundSize}
             centerX={groundCenterX}

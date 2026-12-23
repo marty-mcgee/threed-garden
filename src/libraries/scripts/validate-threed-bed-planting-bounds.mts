@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+// @ts-ignore Native TypeScript source extension.
+import { cedarBedGeometry, usesCedarBed } from '../../components/threed/markers/cedar-bed.ts';
 // @ts-ignore Native TypeScript source extension.
 import { bedPlantingGeometry, bedLocalPoint, containBedPlantings, assignedBedPlantings, resolvePlantingBedId } from '../services/threed/beds/bed-planting-bounds.ts';
 const bed = bedPlantingGeometry({x:10,y:2,z:-4}, {widthFeet:4,lengthFeet:8,heightFeet:1,scale:2,rotation:90});
@@ -92,3 +95,36 @@ assert.equal(snapshotAfter.markers.find(marker=>marker.id==='plantings-7')?.data
 assert.equal(snapshotAfter.markers.find(marker=>marker.id==='plantings-7')?.data.bedId,null);
 assert.equal(snapshotAfter.markers.find(marker=>marker.id==='plantings-9')?.data.projectMarkerId,102);
 console.log('PASS: Saved Project unassignment retains distinct record identities and leaves the other instance unchanged');
+
+for (const shape of ['rectangle', 'raised', 'square']) assert(usesCedarBed(shape));
+for (const shape of ['circle', 'custom', 'container', undefined]) assert(!usesCedarBed(shape));
+for (const [width, length, height] of [
+  [4, 8, 1],
+  [4, 4, 1.5],
+  [2.75, 5.2, 0.3],
+  [0.1, 0.1, 0.1],
+  [1000, 1000, 1000],
+]) {
+  const geometry = cedarBedGeometry(width, length, height, '#8B5E3C');
+  geometry.computeBoundingBox();
+  const bounds = geometry.boundingBox!;
+  const near = (a: number, b: number) => assert(Math.abs(a - b) < 0.0001, `${a} != ${b}`);
+  near(bounds.min.y, 0);
+  near(bounds.max.y, height + 0.15);
+  near(bounds.min.x, -width / 2 - 0.05);
+  near(bounds.max.x, width / 2 + 0.05);
+  near(bounds.min.z, -length / 2 - 0.05);
+  near(bounds.max.z, length / 2 + 0.05);
+  const mesh = new Mesh(geometry, new MeshBasicMaterial());
+  function hit(x: number, z: number) {
+    const ray = new Raycaster(new Vector3(x, height + 2, z), new Vector3(0, -1, 0));
+    return ray.intersectObject(mesh)[0].point.y;
+  }
+  near(hit(0, 0), height);
+  near(hit(width / 2 - 0.01, length / 2 - 0.01), height);
+  near(hit(width / 2 + 0.025, 0), height + 0.15);
+  assert(geometry.getAttribute('position').count < 65536);
+  mesh.material.dispose();
+  geometry.dispose();
+}
+console.log('PASS: Cedar Bed soil, rim and collider extents across supported dimensions');

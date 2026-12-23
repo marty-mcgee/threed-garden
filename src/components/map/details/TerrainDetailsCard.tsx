@@ -6,7 +6,7 @@ import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp'
 import { DetailsCardSection } from './DetailsCardSection';
 import { DetailsSectionScope } from './PersistentDetails';
 import { useProjectOverlayPosition } from '../panels/ProjectOverlayLayout';
-import { parseTerrainPlacement, type ProjectTerrainSurface, type TerrainPlacementDraft } from '@/libraries/services/threed/terrains/terrain-core';
+import { parseTerrainPlacement, terrainBandNames, terrainLevelPreview, type TerrainElevationColors, type ProjectTerrainSurface, type TerrainPlacementDraft } from '@/libraries/services/threed/terrains/terrain-core';
 
 const placementFields = [
   { key: 'centerXM', label: 'Position X (m)' },
@@ -15,8 +15,10 @@ const placementFields = [
   { key: 'scale', label: 'Uniform scale' },
 ] as const;
 
-export function TerrainDetailsCard({ surface, projectId, canEdit, leftOffsetRem, onChange, onChoose, onClose, onSave, saving }: {
+export function TerrainDetailsCard({ surface, preview, onPreview, projectId, canEdit, leftOffsetRem, onChange, onChoose, onClose, onSave, saving }: {
   surface: ProjectTerrainSurface;
+  preview?: TerrainElevationColors;
+  onPreview: (colors: TerrainElevationColors | null) => void;
   projectId: string;
   canEdit: boolean;
   leftOffsetRem: number;
@@ -26,6 +28,8 @@ export function TerrainDetailsCard({ surface, projectId, canEdit, leftOffsetRem,
   onSave: () => void;
   saving: boolean;
 }) {
+  const saved = surface.definition.appearance.elevationColors;
+  const palette = preview ?? saved;
   const overlay = useProjectOverlayPosition('details');
   const [values, setValues] = useState(() => fieldValues(surface.placement));
   const [error, setError] = useState('');
@@ -78,6 +82,37 @@ export function TerrainDetailsCard({ surface, projectId, canEdit, leftOffsetRem,
           {footprint && <p className="mt-2 text-muted-foreground">Footprint at this scale: {footprint}</p>}
           {error && <p role="alert" className="text-red-400">{error}</p>}
           {canEdit && <button type="button" disabled={!isDraft || saving} onClick={applyPlacement} className="mt-2 rounded border px-2 py-1.5 disabled:opacity-50">Apply placement</button>}
+        </DetailsCardSection>
+        <DetailsCardSection title="Terrain Level Colors" defaultOpen help="Preview colors at ground elevations in metres. Placement uses the original Terrain height.">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={!!preview} onChange={event => onPreview(event.target.checked ? terrainLevelPreview(surface.definition) : null)} />
+            {saved ? 'Customize saved colors' : 'Show elevation levels'}
+          </label>
+          {palette && <div className="mt-2 grid gap-1">
+            {palette.waterEnabled !== false && <label className="flex items-center gap-2">
+              <input type="color" aria-label="Water color" disabled={!preview} value={palette.waterColor} onChange={event => onPreview({
+                ...palette,
+                waterColor: event.target.value,
+              })} className="h-5 w-7" />
+              Water up to {(palette.seaLevelM * surface.placement.scale).toFixed(3)} m
+            </label>}
+            {palette.bands.map((band, index) => {
+              const name = saved ? terrainBandNames[index] : 'Level ' + (index + 1);
+              const threshold = (palette.seaLevelM + (index ? band.fromM : 0)) * surface.placement.scale;
+              return <label key={name} className="flex items-center gap-2">
+                <input type="color" aria-label={name + ' color'} disabled={!preview || band.enabled === false} value={band.color}
+                  className="h-5 w-7" onChange={event => onPreview({
+                    ...palette,
+                    bands: palette.bands.map((item, i) => i === index ? {
+                      ...item,
+                      color: event.target.value,
+                    } : item),
+                  })} />
+                {name}<span className="ml-auto tabular-nums">{band.enabled === false ? 'Off' : threshold.toFixed(3) + ' m'}</span>
+              </label>;
+            })}
+          </div>}
+          <p className="mt-2 text-muted-foreground">Session preview only. Clear the checkbox to restore the saved Terrain.</p>
         </DetailsCardSection>
         <DetailsCardSection title="Terrain information">
           <p>{surface.definition.widthM} × {surface.definition.lengthM} m · {surface.definition.columns} × {surface.definition.rows} height samples</p>

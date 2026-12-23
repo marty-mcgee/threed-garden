@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import {
+  NATURALISTIC_LIBRARY_SLUG,
   buildThreeDModelCategoryOptions,
   filterThreeDModelLibrary,
   matchesModelCategory,
@@ -46,3 +47,43 @@ assert.deepEqual(filterThreeDModelLibrary(models, 'soccer', '').map(model => mod
 assert.deepEqual(filterThreeDModelLibrary(models, 'farming', 'ball').map(model => model.id), [2]);
 assert.deepEqual(filterThreeDModelLibrary(models, 'all', 'prop').map(model => model.id), [4]);
 console.log('PASS: Model Category hierarchy, unambiguous duplicate names, descendant counts, stable selection, and All Models search.');
+
+const natureCategory = (id: number, slug: string) => ({
+  id,
+  slug,
+  name: slug,
+  parentId: null,
+});
+const trees = natureCategory(31, 'threeds-nature-trees');
+const flowers = natureCategory(32, 'threeds-nature-plants-and-flowers');
+const naturalistic = natureCategory(33, 'naturalistic');
+const libraryModel = (id: number, modelName: string, category: typeof trees) => ({
+  id,
+  modelName,
+  categories: [category],
+  libraryReadiness: { status: 'ready' as const },
+});
+const vegetation = [
+  libraryModel(1, 'Design: Tree Birch W Leaves', trees),
+  libraryModel(2, 'Design: Tulip', flowers),
+  libraryModel(3, 'Synty: Plant Bush 01', flowers),
+  libraryModel(4, 'Design: Trunk', trees),
+  libraryModel(5, 'Fauna: Tree Frog', trees),
+  libraryModel(6, 'Garden Grass', naturalistic),
+  {
+    ...libraryModel(7, 'Unconfigured', flowers),
+    categories: [naturalistic],
+    libraryReadiness: { status: 'needs_configuration' as const },
+  },
+  {
+    ...libraryModel(8, 'Environment', naturalistic),
+    categories: [naturalistic, natureCategory(34, 'maps')],
+  },
+];
+assert.equal(buildThreeDModelCategoryOptions(vegetation).find(option => option.slug === NATURALISTIC_LIBRARY_SLUG)?.modelCount, 3);
+assert.deepEqual(filterThreeDModelLibrary(vegetation, NATURALISTIC_LIBRARY_SLUG, '').map(model => model.id), [1, 2, 6]);
+assert.deepEqual(filterThreeDModelLibrary(vegetation, NATURALISTIC_LIBRARY_SLUG, 'BIRCH').map(model => model.id), [1]);
+assert.equal(filterThreeDModelLibrary(vegetation, 'all', '').length, vegetation.length);
+assert.equal(filterThreeDModelLibrary(vegetation, 'category:32', 'Synty')[0].id, 3);
+assert.equal(byKey.has(NATURALISTIC_LIBRARY_SLUG), false, 'An empty collection lets the Library fall back to All Models');
+console.log('PASS: Naturalistic collection readiness, search, explicit assignments, and original category access.');

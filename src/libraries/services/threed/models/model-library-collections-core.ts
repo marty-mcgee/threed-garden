@@ -18,6 +18,9 @@ export interface CategorizedThreeDModel {
   libraryReadiness: { status: 'ready' | 'needs_configuration' | 'unavailable' };
 }
 
+// Virtual Library collection. Keep its key distinct from saved category IDs.
+export const NATURALISTIC_LIBRARY_SLUG = 'collection:naturalistic';
+
 export const STARTER_OBJECTS_CATEGORY_SLUG = 'starter-objects';
 
 export const MAPS_MODEL_CATEGORY_SLUG = 'maps';
@@ -123,6 +126,16 @@ export function buildModelCategoryHierarchy(
   });
 }
 
+function isNaturalisticModel(model: CategorizedThreeDModel): boolean {
+  if (model.libraryReadiness.status !== 'ready' || matchesModelCategory(model.categories, MAPS_MODEL_CATEGORY_SLUG)) return false;
+  if (matchesModelCategory(model.categories, 'naturalistic')) return true;
+
+  // Existing Design vegetation shares its Nature categories with stylized assets.
+  // A positive match avoids pulling in ground features, tree trunks or fauna.
+  return (/^Design: Tree /i.test(model.modelName) && matchesModelCategory(model.categories, 'threeds-nature-trees'))
+    || (/^Design: /i.test(model.modelName) && matchesModelCategory(model.categories, 'threeds-nature-plants-and-flowers'));
+}
+
 function isStarterObject(model: CategorizedThreeDModel): boolean {
   return model.libraryReadiness.status === 'ready'
     && model.categories.some(category => category.slug === STARTER_OBJECTS_CATEGORY_SLUG && category.isStarterCategory)
@@ -133,8 +146,14 @@ export function buildThreeDModelCategoryOptions(
   models: readonly CategorizedThreeDModel[],
 ): ThreeDModelCategoryOption[] {
   const categories = buildModelCategoryHierarchy(models);
+  const naturalisticCount = models.filter(isNaturalisticModel).length;
   const mapCategories = categories.filter(category => category.sourceSlug === MAPS_MODEL_CATEGORY_SLUG);
   return [
+    ...(naturalisticCount ? [{
+      slug: NATURALISTIC_LIBRARY_SLUG,
+      name: 'Naturalistic Model Library',
+      modelCount: naturalisticCount,
+    }] : []),
     { slug: STARTER_OBJECTS_CATEGORY_SLUG, name: 'Starter Objects', modelCount: models.filter(isStarterObject).length },
     ...(mapCategories.length === 1 ? [] : [{
       slug: MAPS_MODEL_CATEGORY_SLUG,
@@ -155,6 +174,7 @@ export function filterThreeDModelLibrary<T extends CategorizedThreeDModel>(
   return models.filter(model => {
     if (normalizedSearch && !model.modelName.toLowerCase().includes(normalizedSearch)) return false;
     if (categorySlug === 'all') return true;
+    if (categorySlug === NATURALISTIC_LIBRARY_SLUG) return isNaturalisticModel(model);
     if (categorySlug === STARTER_OBJECTS_CATEGORY_SLUG) return isStarterObject(model);
     return matchesModelCategory(model.categories, categorySlug);
   });

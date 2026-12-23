@@ -48,6 +48,7 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/map/panels
 }).outputText, { exports: exportsObject, require(name) {
   if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'fragment' };
   if (name === 'react-dom') return { createPortal: (content, host) => jsx('portal', { content, host }) };
+  if (name.endsWith('/model-library-collections-core')) return require('../services/threed/models/model-library-collections-core.ts');
   if (name.endsWith('/ProjectAssetCategorySelect')) return { ...sharedSelector, ProjectAssetCategorySelect: 'ProjectAssetCategorySelect' };
   return new Proxy({}, { get: (_, key) => key });
 } });
@@ -68,6 +69,16 @@ const props = { isOpen: true, projectModules: [], categories: projectCategories,
   onPlaceAtCoordinates: value => placed = value, onInspectModel: value => inspected = value,
   onSelectedCategoryChange: value => selectedCategory = value };
 for (const dockHost of [null, {}]) {
+  const naturalPanel = exportsObject.ThreeDModelLibraryPanel({
+    ...props,
+    dockHost,
+    selectedCategorySlug: 'collection:naturalistic',
+  }).props.children[0];
+  const browseAll = nodes(dockHost ? naturalPanel.props.content : naturalPanel)
+    .find(node => node.type === 'Button' && node.props.children === 'All Models');
+  assert.ok(browseAll);
+  browseAll.props.onClick();
+  assert.equal(selectedCategory, 'all');
   const root = exportsObject.ThreeDModelLibraryPanel({ ...props, dockHost });
   const [librarySurface, overlay] = root.props.children;
   const library = dockHost ? librarySurface.props.content : librarySurface;

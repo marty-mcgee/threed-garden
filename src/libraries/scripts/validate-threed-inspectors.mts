@@ -93,27 +93,36 @@ const libraryBody = page.slice(libraryBodyStart, page.indexOf('    if (loadingLi
 assert(libraryStart >= 0);
 const librarySetters = [...new Set(libraryBody.match(/\bset[A-Z]\w*/g) ?? [])];
 const libraryCalls: string[] = [];
-const openLibrary = new Function('initialRole', 'fromProjectTour', 'fromProjectAssets',
+const openLibrary = new Function('NATURALISTIC_LIBRARY_SLUG', 'selectModelId', 'initialRole', 'fromProjectTour', 'fromProjectAssets',
   'MAPS_MODEL_CATEGORY_SLUG', 'STARTER_OBJECTS_CATEGORY_SLUG', 'categorySlug', ...librarySetters, libraryBody);
-openLibrary('object', false, false, 'maps', 'starter-objects', undefined, ...librarySetters.map(setter => () => libraryCalls.push(setter)));
+openLibrary('collection:naturalistic', undefined, 'object', false, false, 'maps', 'starter-objects', undefined, ...librarySetters.map(setter => () => libraryCalls.push(setter)));
 assert(!libraryCalls.includes('setIsProjectSetupOpen') && !libraryCalls.includes('setIsScenariosOpen'), 'Model Library opening preserves overlays');
 const guidedLibraryChanges = new Map<string, unknown>();
-openLibrary('environment', true, false, 'maps', 'starter-objects', undefined,
+openLibrary('collection:naturalistic', undefined, 'environment', true, false, 'maps', 'starter-objects', undefined,
   ...librarySetters.map(setter => (value: unknown) => guidedLibraryChanges.set(setter, value)));
 assert.equal(guidedLibraryChanges.get('setProjectTourLibrary'), 'models');
 assert.equal(guidedLibraryChanges.get('setLibraryCategorySlug'), 'maps');
-openLibrary('object', true, false, 'maps', 'starter-objects', undefined,
+openLibrary('collection:naturalistic', undefined, 'object', true, false, 'maps', 'starter-objects', undefined,
   ...librarySetters.map(setter => (value: unknown) => guidedLibraryChanges.set(setter, value)));
-assert.equal(guidedLibraryChanges.get('setLibraryCategorySlug'), 'all', 'The Tour opens All Models by default');
+assert.equal(guidedLibraryChanges.get('setLibraryCategorySlug'), 'collection:naturalistic', 'The Tour opens the Naturalistic Model Library by default');
 assert.equal(guidedLibraryChanges.get('setLibraryModelSearch'), '');
-openLibrary('object', false, true, 'maps', 'starter-objects', undefined,
+openLibrary('collection:naturalistic', undefined, 'object', false, true, 'maps', 'starter-objects', undefined,
   ...librarySetters.map(setter => (value: unknown) => guidedLibraryChanges.set(setter, value)));
 assert.equal(guidedLibraryChanges.get('setLibraryCategorySlug'), 'starter-objects');
 assert.equal(guidedLibraryChanges.get('setProjectTourLibrary'), null);
 assert.equal(guidedLibraryChanges.get('setModelLibraryFromAssets'), true);
-openLibrary('object', true, true, 'maps', 'starter-objects', 'category:15',
+openLibrary('collection:naturalistic', undefined, 'object', true, true, 'maps', 'starter-objects', 'category:15',
   ...librarySetters.map(setter => (value: unknown) => guidedLibraryChanges.set(setter, value)));
 assert.equal(guidedLibraryChanges.get('setLibraryCategorySlug'), 'category:15', 'Browsing a catalog category carries its ID into the Model Library');
+openLibrary('collection:naturalistic', undefined, 'object', false, false, 'maps', 'starter-objects', undefined,
+  ...librarySetters.map(setter => (value: unknown) => guidedLibraryChanges.set(setter, value)));
+assert.equal(guidedLibraryChanges.get('setLibraryCategorySlug'), 'collection:naturalistic');
+openLibrary('collection:naturalistic', 42, 'object', false, false, 'maps', 'starter-objects', undefined,
+  ...librarySetters.map(setter => (value: unknown) => guidedLibraryChanges.set(setter, value)));
+assert.equal(guidedLibraryChanges.get('setLibraryCategorySlug'), 'all', 'Direct Model selection keeps non-plant Models accessible');
+openLibrary('collection:naturalistic', undefined, 'object', false, true, 'maps', 'starter-objects', 'all',
+  ...librarySetters.map(setter => (value: unknown) => guidedLibraryChanges.set(setter, value)));
+assert.equal(guidedLibraryChanges.get('setLibraryCategorySlug'), 'collection:naturalistic', 'Generic Add Model opens Naturalistic from Project Assets');
 const tourVisibility = page.match(/const showProjectTour = ([\s\S]+?);/)?.[1];
 assert(tourVisibility, 'Project Tour visibility is available for the regression check');
 const isTourVisible = new Function('isProjectSetupOpen', 'projectTourLibrary', 'isModelLibraryOpen',

@@ -3,12 +3,14 @@
 
 import { useSceneHoverTitle } from '@/components/threed/shared/SceneHoverTitleContext';
 
-import { useState } from 'react';
-import { Box, Html, Billboard } from '@react-three/drei';
+import { useEffect, useMemo, useState } from 'react';
+import { Box, Html } from '@react-three/drei';
+import { cedarBedGeometry, usesCedarBed } from './cedar-bed';
 
 interface BedData {
   id: number | string;
   name: string;
+  shape?: string | null;
   width?: number;
   widthFeet?: number;
   depth?: number;
@@ -35,6 +37,21 @@ const SOIL_COLORS: Record<string, string> = {
   silt: '#9B8E7A', compost: '#2F1B0E', 'potting mix': '#3E2723', 'raised bed': '#5D4037',
 };
 
+function CedarBed({ width, length, height, soil }: {
+  width: number;
+  length: number;
+  height: number;
+  soil: string;
+}) {
+  const geometry = useMemo(() => cedarBedGeometry(width, length, height, soil), [width, length, height, soil]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <mesh geometry={geometry} castShadow receiveShadow>
+      <meshStandardMaterial vertexColors roughness={0.86} />
+    </mesh>
+  );
+}
+
 export function BedMarker3D({ bed, position }: BedMarker3DProps) {
   const sharedHoverTitle = useSceneHoverTitle();
   const [hovered, setHovered] = useState(false);
@@ -52,29 +69,35 @@ export function BedMarker3D({ bed, position }: BedMarker3DProps) {
       onPointerOver={() => setHovered(true)}
       onPointerOut={() => setHovered(false)}
     >
-      {/* Main bed body */}
-      <Box
-        args={[bedWidth, bedHeight, bedDepth]}
-        position={[0, bedHeight / 2, 0]}
-        castShadow
-        receiveShadow
-      >
-        <meshStandardMaterial color={soilColor} roughness={0.85} metalness={0} />
-      </Box>
+      {usesCedarBed(bed.shape) ? (
+        <CedarBed width={bedWidth} length={bedDepth} height={bedHeight} soil={soilColor} />
+      ) : (
+        <>
+          {/* Main bed body */}
+          <Box
+            args={[bedWidth, bedHeight, bedDepth]}
+            position={[0, bedHeight / 2, 0]}
+            castShadow
+            receiveShadow
+          >
+            <meshStandardMaterial color={soilColor} roughness={0.85} metalness={0} />
+          </Box>
 
-      {/* Border frame — four walls */}
-      <Box args={[bedWidth + 0.1, 0.15, 0.08]} position={[0, bedHeight + 0.075, bedDepth / 2 + 0.04]} castShadow>
-        <meshStandardMaterial color="#5C4033" roughness={0.85} />
-      </Box>
-      <Box args={[bedWidth + 0.1, 0.15, 0.08]} position={[0, bedHeight + 0.075, -(bedDepth / 2 + 0.04)]} castShadow>
-        <meshStandardMaterial color="#5C4033" roughness={0.85} />
-      </Box>
-      <Box args={[0.08, 0.15, bedDepth + 0.1]} position={[bedWidth / 2 + 0.04, bedHeight + 0.075, 0]} castShadow>
-        <meshStandardMaterial color="#5C4033" roughness={0.85} />
-      </Box>
-      <Box args={[0.08, 0.15, bedDepth + 0.1]} position={[-(bedWidth / 2 + 0.04), bedHeight + 0.075, 0]} castShadow>
-        <meshStandardMaterial color="#5C4033" roughness={0.85} />
-      </Box>
+          {/* Border frame — four walls */}
+          <Box args={[bedWidth + 0.1, 0.15, 0.08]} position={[0, bedHeight + 0.075, bedDepth / 2 + 0.04]} castShadow>
+            <meshStandardMaterial color="#5C4033" roughness={0.85} />
+          </Box>
+          <Box args={[bedWidth + 0.1, 0.15, 0.08]} position={[0, bedHeight + 0.075, -(bedDepth / 2 + 0.04)]} castShadow>
+            <meshStandardMaterial color="#5C4033" roughness={0.85} />
+          </Box>
+          <Box args={[0.08, 0.15, bedDepth + 0.1]} position={[bedWidth / 2 + 0.04, bedHeight + 0.075, 0]} castShadow>
+            <meshStandardMaterial color="#5C4033" roughness={0.85} />
+          </Box>
+          <Box args={[0.08, 0.15, bedDepth + 0.1]} position={[-(bedWidth / 2 + 0.04), bedHeight + 0.075, 0]} castShadow>
+            <meshStandardMaterial color="#5C4033" roughness={0.85} />
+          </Box>
+        </>
+      )}
 
       {/* Tooltip on hover */}
       {hovered && !sharedHoverTitle && (

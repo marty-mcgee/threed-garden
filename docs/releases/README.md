@@ -1,12 +1,14 @@
 # ThreeD Garden release history
 
-GitHub verified [v0.45.1](v0.45.1.md#production-status) in Production and on GitHub Releases on December 22, 2026 Pacific time. GitHub verified [v0.44.8](v0.44.8.md#production-status) in Production and on GitHub Releases on December 20, 2026 Pacific time. GitHub also verified [v0.44.7](v0.44.7.md#production-status) and [v0.44.6](v0.44.6.md#production-status) in Production on December 20, 2026 Pacific time and [v0.44.5](v0.44.5.md#production-status) in Production on December 19, 2026 Pacific time. [v0.44.4](v0.44.4.md#production-status) reached Production on December 17, following [v0.44.3](v0.44.3.md#production-status) earlier that day and [v0.44.2](v0.44.2.md#production-status) on December 15. [v0.44.1](v0.44.1.md#production-status) adds Project Sharing and Support Views and includes the [v0.44.0 first-Project and signup changes](v0.44.0.md#production-rollout).
+Marty and Vercel confirmed [v0.45.2](v0.45.2.md#production-status) in Production on December 22, 2026 Pacific time. GitHub verified [v0.45.1](v0.45.1.md#production-status) in Production and on GitHub Releases on December 22, 2026 Pacific time. GitHub verified [v0.44.8](v0.44.8.md#production-status) in Production and on GitHub Releases on December 20, 2026 Pacific time. GitHub also verified [v0.44.7](v0.44.7.md#production-status) and [v0.44.6](v0.44.6.md#production-status) in Production on December 20, 2026 Pacific time and [v0.44.5](v0.44.5.md#production-status) in Production on December 19, 2026 Pacific time. [v0.44.4](v0.44.4.md#production-status) reached Production on December 17, following [v0.44.3](v0.44.3.md#production-status) earlier that day and [v0.44.2](v0.44.2.md#production-status) on December 15. [v0.44.1](v0.44.1.md#production-status) adds Project Sharing and Support Views and includes the [v0.44.0 first-Project and signup changes](v0.44.0.md#production-rollout).
 
 Version-specific scope, checks, acceptance and production confirmations live in the corresponding release file. Preparation is not deployment; follow the evidence recorded in each file. [Current version/status](../../CONTEXT.md) is maintained separately from this index.
 
 [Preserved entry-point history](history/2026-10-17/README.md) retains former README, AGENTS, CONTEXT and documentation-hub narration, including superseded statuses and unique acceptance evidence. [Repository maintenance record](../plans/repository-maintenance-2026-10-17.md).
 
 ## Release records
+
+- [v0.45.3 - ThreeD Unified Map](v0.45.3.md)
 
 - [v0.45.2 - ThreeD Architectural Exterior Finishes](v0.45.2.md)
 

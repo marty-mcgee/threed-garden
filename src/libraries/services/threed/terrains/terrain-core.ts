@@ -151,15 +151,49 @@ export function parseTerrainElevationColors(value: unknown): TerrainElevationCol
   };
 }
 
-export function terrainElevationColor(settings: TerrainElevationColors, heightM: number, fallbackColor = '#58823f'): string {
-  const aboveSeaM = heightM - settings.seaLevelM;
-  if (aboveSeaM <= 0) return settings.waterEnabled !== false ? settings.waterColor : fallbackColor;
-  for (let index = settings.bands.length - 1; index >= 0; index--) {
-    // Shore starts at Sea Level; its width is the Beach boundary. Older nonzero
-    // Shore starts remain readable without leaving an uncolored coastal gap.
-    if (settings.bands[index].enabled !== false && aboveSeaM >= (index === 0 ? 0 : settings.bands[index].fromM)) return settings.bands[index].color;
+// Session-only planting guide for Terrains without an authored palette.
+export function terrainLevelPreview(definition: TerrainDefinition): TerrainElevationColors {
+  if (definition.appearance.elevationColors) return definition.appearance.elevationColors;
+  let low = Infinity;
+  let high = -Infinity;
+  for (const height of definition.heightsM) {
+    low = Math.min(low, height);
+    high = Math.max(high, height);
   }
-  return fallbackColor;
+  const step = Math.max((high - low) / terrainBandNames.length, .001);
+  const colors = [
+    '#435d35',
+    '#536c39',
+    '#637d45',
+    '#697f42',
+    '#6f8145',
+    '#738146',
+  ];
+  const seaLevelM = Math.max(-1000, low - .0001);
+  return {
+    seaLevelM,
+    waterEnabled: false,
+    waterColor: '#00a9ff',
+    bands: colors.map((color, index) => ({
+      color,
+      fromM: index === 0 ? 0 : low - seaLevelM + index * step,
+    })),
+  };
+}
+
+export function terrainLevelIndex(settings: TerrainElevationColors, heightM: number) {
+  const above = heightM - settings.seaLevelM;
+  if (above <= 0) return settings.waterEnabled === false ? -1 : -2;
+  for (let index = settings.bands.length - 1; index >= 0; index--) {
+    const band = settings.bands[index];
+    if (band.enabled !== false && (index === 0 || above >= band.fromM)) return index;
+  }
+  return -1;
+}
+
+export function terrainElevationColor(settings: TerrainElevationColors, heightM: number, fallbackColor = '#58823f'): string {
+  const index = terrainLevelIndex(settings, heightM);
+  return index === -2 ? settings.waterColor : settings.bands[index]?.color ?? fallbackColor;
 }
 
 export class TerrainInputError extends Error {}
@@ -719,6 +753,19 @@ export function terrainHeightAt(definition: TerrainDefinition, placement: Terrai
   const c = definition.heightsM[(row + 1) * definition.columns + col];
   const d = definition.heightsM[(row + 1) * definition.columns + col + 1];
   return (fx + fz <= 1 ? a + fx * (b - a) + fz * (c - a) : d + (1 - fx) * (c - d) + (1 - fz) * (b - d)) * placement.scale;
+}
+
+export function terrainPlacementLevel(surface: ProjectTerrainSurface, xM: number, zM: number, palette = surface.definition.appearance.elevationColors) {
+  const { definition, placement } = surface;
+  const height = terrainHeightAt(definition, placement, xM, zM);
+  if (height === null) return null;
+  const localHeight = height / placement.scale;
+  const index = palette ? terrainLevelIndex(palette, localHeight) : -1;
+  return {
+    height,
+    color: palette ? terrainElevationColor(palette, localHeight, definition.appearance.color) : definition.appearance.color,
+    label: index === -2 ? 'Water' : index === -1 ? 'Terrain' : definition.appearance.elevationColors ? terrainBandNames[index] : 'Level ' + (index + 1),
+  };
 }
 
 // A saved marker keeps its own height. Terrain can raise its initial Scene

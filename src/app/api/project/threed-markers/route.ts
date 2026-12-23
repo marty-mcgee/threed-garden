@@ -11,7 +11,7 @@ import { databaseConnectionDiagnostic } from '@/libraries/db/connection-diagnost
 import { bedPlantingGeometry, bedLocalPoint, bedWorldPoint } from '@/libraries/services/threed/beds/bed-planting-bounds';
 import { characterPhysicsForCopy, parseCharacterPhysicsSettings, CharacterPhysicsInputError } from '@/libraries/services/threed/characters/character-physics';
 import { CHARACTER_SPAWN_CLEARANCE } from '@/libraries/services/threed/characters/character-controller-dimensions';
-import { refreshModelMarkerData, currentPlantingModelId } from '@/libraries/services/threed/models/model-snapshot-assets';
+import { refreshModelMarkerData, currentPlantingModelId, refreshPlantingMarkerData } from '@/libraries/services/threed/models/model-snapshot-assets';
 import { modelSelection } from '@/libraries/services/threed/models/model-primary-file';
 import { NextRequest, NextResponse } from 'next/server';
 import { and, eq, inArray, notInArray, or, sql } from 'drizzle-orm';
@@ -1528,6 +1528,7 @@ async function updateProjectMarker(request: NextRequest, id: number) {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`project-threed-markers:${marker.projectId}`}))`);
         const [source] = await tx.select({
           customModelId: threedPlantings.customModelId,
+          growthStage: threedPlantings.growthStage,
           plantModelId: threedPlants.modelId,
           bedId: threedPlantings.bedId,
         }).from(threedPlantings)
@@ -1549,8 +1550,7 @@ async function updateProjectMarker(request: NextRequest, id: number) {
           ...getMarkerGeographicValues({x:update.positionX,y:update.positionY,z:update.positionZ}, ownedProject),
           positionSource: 'asset',
           data: {
-            ...currentData,
-            model: currentModel ?? null,
+            ...refreshPlantingMarkerData(currentData, source?.growthStage, currentModel),
             quantity: 1,
             modelScale: update.modelScale,
             bedId,

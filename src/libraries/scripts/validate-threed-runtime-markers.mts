@@ -1951,7 +1951,7 @@ for (const filePath of ['https://fixture.test/primary/current.fbx', 'https://fix
 console.log('PASS: repeated Character position responses retain current primary URLs and clear missing files without replacing unrelated owners');
 
 // @ts-expect-error Native Node TypeScript imports use explicit extensions.
-const { refreshModelMarkerData, currentPlantingModelId, modelMarkerSnapshotData } = await import('../services/threed/models/model-snapshot-assets.ts');
+const { refreshModelMarkerData, currentPlantingModelId, refreshPlantingMarkerData, modelMarkerSnapshotData } = await import('../services/threed/models/model-snapshot-assets.ts');
 const largeModel = { metadata: { inventory: 'x'.repeat(176255) }, files: [{ name: 'primary.obj' }], materialAssignments: [], textureFallbacks: [] };
 const loadedInstance = refreshModelMarkerData({ rotationX: 0.4, rotationYInstance: 1.2, rotationZ: 0.7, scaleMultiplier: 2 }, 12, largeModel);
 const compactSnapshot = parseProjectThreeDMarkerSnapshot([{ ...validSavedSnapshot[0], moduleType: 'models', assetId: 12,
@@ -1970,7 +1970,7 @@ for (const markerType of ['models', 'plantings'] as const) {
     const model = freshModels.get(modelId!);
     const data = markerType === 'models'
       ? refreshModelMarkerData(staleData, assignedId, model)
-      : { ...staleData, model: model ?? null };
+      : refreshPlantingMarkerData(staleData, 'mature', model);
     state = applyThreeDProjectClientTransaction(state, {
       markers: { upsert: [{ ...characterMarker, markerType, positionX: '9.000', data }] },
     });
@@ -1984,3 +1984,24 @@ for (const markerType of ['models', 'plantings'] as const) {
   }
 }
 console.log('PASS: Model and Planting saves retain current URLs across repeated updates and clear unavailable assignments without replacing unrelated owners');
+
+const savedPlanting = {
+  bedId: 7,
+  modelScale: 1.25,
+  spacingInches: 18,
+  growthStage: 'seed',
+  model: { id: 14 },
+};
+const currentPlantModel = freshModels.get(12);
+assert.deepEqual(refreshPlantingMarkerData(savedPlanting, 'fruiting', currentPlantModel), {
+  ...savedPlanting,
+  growthStage: 'fruiting',
+  model: currentPlantModel,
+});
+assert.deepEqual(refreshPlantingMarkerData(savedPlanting, undefined, undefined), {
+  ...savedPlanting,
+  model: null,
+});
+assert.equal(savedPlanting.growthStage, 'seed');
+assert.equal(savedPlanting.model.id, 14);
+console.log('PASS: Current Planting stage and Model preserve Project Bed, spacing and instance scale');
