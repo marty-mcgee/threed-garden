@@ -1,5 +1,6 @@
 // components/map/ThreeDScene.tsx
 'use client';
+import type { GrowthPreview } from '@/libraries/services/threed/simulations/plant-growth';
 
 import { SceneMultimediaBridge } from './multimedia/SceneMultimediaBridge';
 import { FIRST_PROJECT_WALKTHROUGH_HREF } from '@/libraries/config/app-links';
@@ -322,6 +323,7 @@ interface ThreeDSceneProps {
   onBedPlacement?: (position: { x: number; y: number; z: number }) => void;
   /** New Planting currently awaiting a ground placement click. */
   placementPlantingName?: string | null;
+  growthPreview?: GrowthPreview | null;
   /** Called with the ground point selected for a new Planting. */
   onPlantingPlacement?: (position: { x: number; y: number; z: number }) => void;
   /** Physics Sensor Cuboid currently awaiting a Scene surface click. */
@@ -1808,10 +1810,17 @@ const CharacterSceneInstance = memo(function CharacterSceneInstance({
 ));
 
 // ✅ ThreeD Marker Component
-const ThreeDMarkerComponent = memo(function ThreeDMarkerComponent({ marker, terrain, metersPerSceneUnit, onClick, isSelected, showModelSelectionOutline, isActionTarget, isLayerEnabled, placementActive, onPlacementHover, onPlacementClick, actionTarget, soccerBallTargeted, controlledCharacterId, scenarioActor, canStartScenarioKick, groupBallTarget, characterLayerEnabled, soccerKickActorPosition, onControlChange, cameraFollowRef, livePositionsRef, physicsDebug, onModelRuntimeSettled, onCharacterRuntimeSettled, characterSpawnPositions, projectId, onSensorPhysicsEvent, onModelPlanImage }: any) {
+const ThreeDMarkerComponent = memo(function ThreeDMarkerComponent({ growthStagePreview, growthCue, marker, terrain, metersPerSceneUnit, onClick, isSelected, showModelSelectionOutline, isActionTarget, isLayerEnabled, placementActive, onPlacementHover, onPlacementClick, actionTarget, soccerBallTargeted, controlledCharacterId, scenarioActor, canStartScenarioKick, groupBallTarget, characterLayerEnabled, soccerKickActorPosition, onControlChange, cameraFollowRef, livePositionsRef, physicsDebug, onModelRuntimeSettled, onCharacterRuntimeSettled, characterSpawnPositions, projectId, onSensorPhysicsEvent, onModelPlanImage }: any) {
   const [hovered, setHovered] = useState(false);
   const color = marker.color || getMarkerColor(marker.type);
   const [plantingBounds, setPlantingBounds] = useState<ModelCollisionBounds | null>(null);
+  const previewingGrowth = useRef(false);
+  useLayoutEffect(() => {
+    previewingGrowth.current = !!growthStagePreview;
+  }, [growthStagePreview]);
+  const reportPlantingBounds = useCallback((bounds: ModelCollisionBounds | null) => {
+    if (!previewingGrowth.current) setPlantingBounds(bounds);
+  }, []);
   const size = isSelected ? 1.0 : 0.6;
   const selectMarker = useCallback(() => onClick?.(marker), [marker, onClick]);
 
@@ -1994,8 +2003,11 @@ const ThreeDMarkerComponent = memo(function ThreeDMarkerComponent({ marker, terr
           }}
         >
           <PlantMarker3D
+            previewGrowth={!!growthStagePreview}
+            growthCue={growthCue}
             plant={{
               ...marker.data,
+              growthStage: growthStagePreview ?? marker.data?.growthStage,
               name: marker.name,
               species: marker.data?.plantType || marker.data?.commonName || marker.data?.plantName || '',
               z: marker.position.z,
@@ -2005,7 +2017,7 @@ const ThreeDMarkerComponent = memo(function ThreeDMarkerComponent({ marker, terr
             }}
             position={[0, 0, 0]}
             modelBounds={bounds}
-            onCollisionBoundsChange={setPlantingBounds}
+            onCollisionBoundsChange={reportPlantingBounds}
           />
           {isSelected && <FadingRing position={[0, 0.02, 0]} innerRadius={0.5} outerRadius={0.75} />}
           {isActionTarget && <PulseRing position={[0, 0.025, 0]} color="#10b981" size={0.72} />}
@@ -2326,6 +2338,7 @@ export function ThreeDScene({
   placementBedName,
   onBedPlacement,
   placementPlantingName,
+  growthPreview,
   onPlantingPlacement,
   selectedSensorId,
   placementPhysicsSensor,
@@ -4022,6 +4035,7 @@ export function ThreeDScene({
         position: markerId => livePositionsRef.current.get(markerId),
       }} />}
       {sceneProductionStarted && canRunSimulations && onSimulationParticipantsChange && <ProjectSimulationLauncher key={projectId} visible={showSimulations} onVisibleChange={setShowSimulations} saveResults={saveSimulationResults}
+        onOpenGrowth={handleMarkerClick}
         subscribeSensors={subscribeSimulationSensors}
         groupActors={groupActors} onGroupPrepare={setGroupActors}
         context={{ projectId, allowed: canRunSimulations, ready: sceneProductionStarted && !physicsFailed,
@@ -4587,6 +4601,10 @@ export function ThreeDScene({
               >
                 <ThreeDMarkerComponent
                   marker={marker}
+                  growthCue={growthPreview?.markerId === marker.id && growthPreview?.modelId === (marker.data?.model?.id ?? null)
+                    ? growthPreview?.cue : undefined}
+                  growthStagePreview={growthPreview && growthPreview.markerId === marker.id
+                    && growthPreview.modelId === (marker.data?.model?.id ?? null) ? growthPreview.stage : undefined}
                   terrain={terrain}
                   metersPerSceneUnit={metersPerSceneUnit}
                   onClick={handleMarkerClick}

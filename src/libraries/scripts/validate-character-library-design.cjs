@@ -117,7 +117,7 @@ function verifyModeUpdates(node) {
  ts.forEachChild(node, verifyModeUpdates);
 }
 verifyModeUpdates(source);
-assert.equal(guardedActions, 14, 'Viewport-requiring actions include Character Locate, starter ground selection, Frame Scene, and Frame Placed Model');
+assert.equal(guardedActions, 16, 'Viewport-requiring actions include Character Locate, starter ground selection, Frame Scene, Frame Placed Model, Plant Growth and Planting placement');
 console.log('PASS: viewport-requiring actions preserve visible 3D modes, including Character Zoom + Center.');
 
 const accessCore = { exports: {} };

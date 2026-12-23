@@ -90,6 +90,7 @@ export interface CreateProjectPlantingPlacementInput {
   projectId: number;
   threedId: number;
   plantId: number;
+  expectedModelId?: number;
   bedId: number | null;
   quantity: number;
   spacingInches: number | null;
@@ -142,6 +143,7 @@ export function parseCreateProjectPlantingPlacement(
     projectId: positiveId(body.projectId, 'projectId'),
     threedId: positiveId(body.threedId, 'threedId'),
     plantId: positiveId(body.plantId, 'plantId'),
+    ...(body.expectedModelId === undefined ? {} : { expectedModelId: positiveId(body.expectedModelId, 'expectedModelId') }),
     bedId: optionalPositiveId(body.bedId, 'bedId'),
     ...shared(body),
   };

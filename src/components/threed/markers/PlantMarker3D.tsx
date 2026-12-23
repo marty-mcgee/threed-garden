@@ -3,7 +3,10 @@
 
 import { useSceneHoverTitle } from '@/components/threed/shared/SceneHoverTitleContext';
 
-import { useMemo, useState } from 'react';
+import type { Group } from 'three';
+import type { GrowthCue } from '@/libraries/services/threed/simulations/plant-growth';
+import { PlantGrowthMotion } from './PlantGrowthMotion';
+import { useMemo, useRef, useState } from 'react';
 import { Sphere, Cylinder, Html } from '@react-three/drei';
 import { ModelMarker3D, type ModelCollisionBounds, type ModelData } from './ModelMarker3D';
 
@@ -28,6 +31,8 @@ interface PlantData {
 
 interface PlantMarker3DProps {
   plant: PlantData;
+  growthCue?: GrowthCue;
+  previewGrowth?: boolean;
   position: [number, number, number];
   onCollisionBoundsChange?: (bounds: ModelCollisionBounds | null) => void;
   modelBounds?: ModelCollisionBounds | null;
@@ -56,7 +61,8 @@ export function calculatePlantMarkerVisualBounds(growthStage?: string) {
   return { radius, height };
 }
 
-export function PlantMarker3D({ plant, position, onCollisionBoundsChange, modelBounds }: PlantMarker3DProps) {
+export function PlantMarker3D({ plant, growthCue, previewGrowth, position, onCollisionBoundsChange, modelBounds }: PlantMarker3DProps) {
+  const visual = useRef<Group>(null);
   const sharedHoverTitle = useSceneHoverTitle();
   const [hovered, setHovered] = useState(false);
 
@@ -87,17 +93,21 @@ export function PlantMarker3D({ plant, position, onCollisionBoundsChange, modelB
       onPointerOver={() => setHovered(true)}
       onPointerOut={() => setHovered(false)}
     >
+      {previewGrowth && <PlantGrowthMotion visual={visual} height={shape.stemHeight} cue={growthCue} />}
+      <group ref={visual}>
       {plant.model?.filePath ? (
         <ModelMarker3D
           key={JSON.stringify([plant.model.id, plant.model.filePath])}
           model={plant.model}
-          plantingStage={stage}
+          // Reuse the fruit-free geometry while retaining the mature plant's scale.
+          plantingStage={growthCue === 'harvest' && stage === 'mature' ? 'vegetative' : stage}
           position={[0, 0, 0]}
           scale={growth}
           fallback={fallback}
           onCollisionBoundsChange={onCollisionBoundsChange}
         />
       ) : placeholder}
+      </group>
 
       {/* Tooltip on hover */}
       {hovered && !sharedHoverTitle && (

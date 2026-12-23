@@ -1,5 +1,6 @@
 // components/map/UnifiedMapView.tsx
 'use client';
+import type { GrowthPreview } from '@/libraries/services/threed/simulations/plant-growth';
 import { isProjectModelCanvasLocked } from '@/libraries/services/threed/models/project-model-instance-core';
 import type { ModelPlanImage } from '@/libraries/services/threed/models/model-plan-image';
 import type { SoccerBallCenterSource } from '@/libraries/services/threed/physics/soccer-kick-core';
@@ -164,6 +165,7 @@ interface UnifiedMapViewProps {
   onBedPlacement?: (position: { x: number; y: number; z: number }) => void;
   /** New Planting currently awaiting a ground placement click. */
   placementPlantingName?: string | null;
+  growthPreview?: GrowthPreview | null;
   /** Receives the selected ThreeD ground coordinate for a new Planting. */
   onPlantingPlacement?: (position: { x: number; y: number; z: number }) => void;
   /** Physics Sensor Cuboid currently awaiting a Scene surface click. */
@@ -288,6 +290,7 @@ export function UnifiedMapView({
   placementBedName,
   onBedPlacement,
   placementPlantingName,
+  growthPreview,
   onPlantingPlacement,
   selectedSensorId,
   placementPhysicsSensor,
@@ -803,6 +806,7 @@ export function UnifiedMapView({
         onFarmBotPlacement={onFarmBotPlacement}
         placementBedName={placementBedName}
         onBedPlacement={onBedPlacement}
+        growthPreview={growthPreview}
         placementPlantingName={placementPlantingName}
         onPlantingPlacement={onPlantingPlacement}
         selectedSensorId={selectedSensorId}

@@ -82,6 +82,8 @@ import {
   ThreeDBedPlacementPanel,
   type ThreeDBedPlacementDraft,
 } from '@/components/map/panels/ThreeDBedPlacementPanel';
+import type { GrowthPreview } from '@/libraries/services/threed/simulations/plant-growth';
+import { readPlantingOptions } from '@/libraries/services/threed/plantings/plant-options';
 import { ThreeDModelLibraryPanel } from '@/components/map/panels/ThreeDModelLibraryPanel';
 import {
   ThreeDPlantingPlacementPanel,
@@ -433,6 +435,11 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     rotation: '0',
     scale: '1',
   });
+  const [growthPreview, setGrowthPreview] = useState<GrowthPreview | null>(null);
+  const [plantingSource, setPlantingSource] = useState<{ id: number; name: string }>();
+  const [plantLoadFailed, setPlantLoadFailed] = useState(false);
+  const plantRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => plantRequest.current?.abort(), [selectedProjectId]);
   const [plantingOptions, setPlantingOptions] = useState<ThreeDPlantingOption[]>([]);
   const [loadingPlantingOptions, setLoadingPlantingOptions] = useState(false);
   const [plantingPlacementActive, setPlantingPlacementActive] = useState(false);
@@ -1135,7 +1142,29 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     }
   }, [libraryFarmBots.length, loadingLibraryFarmBots]);
 
-  const openPlantingPlacement = useCallback(async () => {
+  const openPlantingPlacement = useCallback(async (source?: { id: number; name: string; instanceId: number }) => {
+    if (placingPlantingRef.current) return;
+    if (source) {
+      const marker = data.threed.raw?.projectThreedMarkers?.find(row =>
+        row.id === source.instanceId && row.markerType === 'models' && row.sourceAssetId === source.id);
+      if (!marker) return;
+      setPlacementThreedId(Number(marker.threedId));
+      setSelectedMarker(null);
+      setPlantingPlacementDraft({
+        plantId: '',
+        bedId: '',
+        quantity: '1',
+        spacingInches: '',
+        modelScale: '1',
+      });
+    }
+    setPlantingSource(source);
+    setPlantingPlacementActive(false);
+    setPlantingOptions([]);
+    setPlantLoadFailed(false);
+    plantRequest.current?.abort();
+    const request = new AbortController();
+    plantRequest.current = request;
     setIsProjectAssetsOpen(false);
     setIsSetupMenuOpen(false);
     setIsSceneAddMenuOpen(false);
@@ -1149,33 +1178,25 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     setBedPlacementActive(false);
     setIsPlantingPlacementOpen(true);
     setIsProjectSummaryOpen(false);
-    if (plantingOptions.length > 0 || loadingPlantingOptions) return;
-
     setLoadingPlantingOptions(true);
     try {
-      const response = await fetch('/api/threed/plants?isActive=true&status=active&limit=100');
-      const result = await response.json().catch(() => null);
-      if (!response.ok || !result?.success) {
-        throw new Error(result?.error || `Plant list failed (${response.status})`);
-      }
-      const plants = Array.isArray(result.data) ? result.data as ThreeDPlantingOption[] : [];
+      const plants = await readPlantingOptions(request.signal, source?.id);
+      if (request.signal.aborted) return;
       setPlantingOptions(plants);
-      setPlantingPlacementDraft((current) => ({
+      setPlantingPlacementDraft(current => ({
         ...current,
-        plantId: current.plantId || String(plants[0]?.id ?? ''),
+        plantId: !source && plants.some(plant => String(plant.id) === current.plantId)
+          ? current.plantId
+          : source && plants.length !== 1 ? '' : String(plants[0]?.id ?? ''),
       }));
-    } catch (error) {
-      console.error('Failed to load ThreeD Plants for placement', {
-        errorName: error instanceof Error ? error.name : 'UnknownError',
-      });
-      showToastRef.current(
-        error instanceof Error ? error.message : 'Failed to load ThreeD Plants',
-        'error',
-      );
+    } catch {
+      if (request.signal.aborted) return;
+      setPlantLoadFailed(true);
+      showToastRef.current('Unable to load active Plants. Reopen placement to retry.', 'error');
     } finally {
-      setLoadingPlantingOptions(false);
+      if (!request.signal.aborted) setLoadingPlantingOptions(false);
     }
-  }, [loadingPlantingOptions, plantingOptions.length]);
+  }, [data.threed.raw]);
 
   const openBedPlacement = useCallback(() => {
     setIsProjectAssetsOpen(false);
@@ -2206,6 +2227,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
           projectId: Number(selectedProjectId),
           threedId: placementThreedId,
           plantId: Number(plantingPlacementDraft.plantId),
+          expectedModelId: plantingSource?.id,
           bedId: plantingPlacementDraft.bedId
             ? Number(plantingPlacementDraft.bedId)
             : null,
@@ -2259,6 +2281,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   }, [
     placementThreedId,
     plantingOptions,
+    plantingSource,
     plantingPlacementActive,
     plantingPlacementDraft,
     selectedProjectId,
@@ -2969,6 +2992,14 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     () => buildThreeDRuntimeMarkerResult(data.threed.raw).markers,
     [data.threed.raw],
   );
+  const growthMarkers = useMemo(() => {
+    const scenario = scenarioPanelState.selected;
+    if (!scenario) return projectRuntimeMarkers;
+    if (!scenario.threedId || scenario.projectId !== Number(selectedProjectId)) return [];
+    const ids = new Set(data.threed.raw?.projectThreedMarkers
+      ?.filter(row => row.threedId === scenario.threedId).map(row => row.markerId));
+    return projectRuntimeMarkers.filter(marker => ids.has(marker.id));
+  }, [data.threed.raw, projectRuntimeMarkers, scenarioPanelState.selected, selectedProjectId]);
   const restoredWorkspaceRef = useRef<ThreeDProjectViewState | null>(null);
   useEffect(() => {
     if (loading || (sensorGroupsWorkspace?.loading && !sensorGroupsWorkspace.error) || !canEditProject || (viewMode !== '2d' && !isThreeDPresentationComplete) || !initialProjectViewState || restoredWorkspaceRef.current === initialProjectViewState) return;
@@ -3978,6 +4009,12 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         isOpen={canEditProject && Boolean(selectedProjectId) && isThreeDPresentationComplete && isScenariosOpen}
         projectId={String(selectedProjectId ?? '')}
         markers={projectRuntimeMarkers}
+        growthMarkers={growthMarkers}
+        onOpenGrowth={marker => {
+          if (!selectProjectAsset(marker)) return;
+          setViewMode(current => current === '2d' ? '3d' : current);
+          setIsScenariosOpen(false);
+        }}
         selected={scenarioPanelState.selected}
         guide={scenarioPanelState.guide}
         goalTools={{
@@ -4207,6 +4244,8 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         projectModules={projectThreeDModules}
         selectedModuleId={placementThreedId}
         plants={plantingOptions}
+        sourceModelName={plantingSource?.name}
+        loadFailed={plantLoadFailed}
         beds={(data.threed.raw?.beds ?? []).map((bed: any) => ({
           id: Number(bed.id),
           name: typeof bed.name === 'string' ? bed.name : null,
@@ -4219,7 +4258,10 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         onDraftChange={(field, value) => {
           setPlantingPlacementDraft((current) => ({ ...current, [field]: value }));
         }}
-        onBeginPlacement={() => setPlantingPlacementActive(true)}
+        onBeginPlacement={() => {
+          setViewMode(current => current === '2d' ? '3d' : current);
+          setPlantingPlacementActive(true);
+        }}
         onCancelPlacement={() => setPlantingPlacementActive(false)}
         onClose={() => {
           setPlantingPlacementActive(false);
@@ -4351,6 +4393,8 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
                 onFarmBotPlacement={handleFarmBotPlacement}
                 placementBedName={bedPlacementActive ? bedPlacementDraft.name : null}
                 onBedPlacement={handleBedPlacement}
+                growthPreview={growthPreview?.projectId === selectedProjectId && growthPreview?.markerId === selectedMarker?.id
+                  ? growthPreview : null}
                 placementPlantingName={plantingPlacementActive
                   ? plantingOptions.find((plant) => String(plant.id) === plantingPlacementDraft.plantId)?.commonName ?? 'Planting'
                   : null}
@@ -4511,6 +4555,16 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         onMoveModuleToggle={handleMoveModuleToggle}
         movingPlantingMarkerId={movingModelInstance?.planting ? movingModelInstance.id : null}
         onMovePlantingToggle={handleMovePlantingToggle}
+        growthPlant={selectedMarker?.type === 'plantings'
+          ? data.threed.raw?.plantings?.find(item => item.id === selectedMarker.data?.id)?.plant
+          : undefined}
+        onGrowthPreview={setGrowthPreview}
+        growthScenarioName={scenarioPanelState.selected?.setup?.kind === 'farming'
+          && scenarioPanelState.selected.projectId === Number(selectedProjectId)
+          && data.threed.raw?.projectThreedMarkers?.some(row => row.markerId === selectedMarker?.id
+            && row.threedId === scenarioPanelState.selected?.threedId)
+          ? scenarioPanelState.selected.name : undefined}
+        onPlantModel={canEditProject && !placingPlanting ? openPlantingPlacement : undefined}
         onUpdatePlantingInstance={handleUpdatePlantingInstance}
         updatingPlantingMarkerId={updatingPlantingMarkerId}
         onDeletePlantingInstance={handleDeletePlantingInstance}

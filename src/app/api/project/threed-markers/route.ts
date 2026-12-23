@@ -830,6 +830,21 @@ export async function POST(request: NextRequest) {
         await tx.execute(
           sql`select pg_advisory_xact_lock(hashtext(${`project-threed-markers:${input.projectId}`}))`,
         );
+        if (input.expectedModelId !== undefined) {
+          const [assignment] = await tx.select({ id: threedPlants.id }).from(threedPlants)
+            .innerJoin(threedModels, eq(threedPlants.modelId, threedModels.id))
+            .where(and(
+              eq(threedPlants.id, input.plantId),
+              eq(threedPlants.userId, userId),
+              eq(threedPlants.isActive, true),
+              eq(threedPlants.status, 'active'),
+              eq(threedModels.id, input.expectedModelId),
+              eq(threedModels.isActive, true),
+            )).limit(1).for('share');
+          if (!assignment || model?.id !== input.expectedModelId) {
+            throw new ProjectPlantingPlacementInputError('Plant assignment changed. Reopen placement from the Model.');
+          }
+        }
         if (input.bedId && input.quantity > 1 && input.spacingInches === 0) {
           throw new ProjectPlantingPlacementInputError('Assigned Plantings need positive spacing.');
         }

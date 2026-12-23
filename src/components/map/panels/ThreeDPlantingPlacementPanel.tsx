@@ -8,11 +8,8 @@ import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp'
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-export interface ThreeDPlantingOption {
-  id: number;
-  commonName: string;
-  variety?: string | null;
-}
+import type { ThreeDPlantingOption } from '@/libraries/services/threed/plantings/plant-options';
+export type { ThreeDPlantingOption };
 
 export interface ThreeDPlantingBedOption {
   id: number;
@@ -38,6 +35,8 @@ interface ThreeDPlantingPlacementPanelProps {
   projectModules: ThreeDModuleOption[];
   selectedModuleId: number | null;
   plants: ThreeDPlantingOption[];
+  sourceModelName?: string;
+  loadFailed?: boolean;
   beds: ThreeDPlantingBedOption[];
   draft: ThreeDPlantingPlacementDraft;
   loadingPlants: boolean;
@@ -62,6 +61,8 @@ export function ThreeDPlantingPlacementPanel({
   projectModules,
   selectedModuleId,
   plants,
+  sourceModelName,
+  loadFailed,
   beds,
   draft,
   loadingPlants,
@@ -92,7 +93,7 @@ export function ThreeDPlantingPlacementPanel({
           <select
             className="h-8 w-full min-w-0 max-w-full rounded-md border bg-background px-2 text-xs"
             value={selectedModuleId ?? ''}
-            disabled={inputsDisabled}
+            disabled={inputsDisabled || !!sourceModelName}
             onChange={(event) => onSelectedModuleChange(Number(event.target.value))}
           >
             {projectModules.map((module) => (
@@ -104,6 +105,11 @@ export function ThreeDPlantingPlacementPanel({
 
       <div className="grid shrink-0 grid-cols-2 gap-2 text-xs [&>label]:min-w-0">
         <label className="col-span-2">
+          {sourceModelName && (
+            <span className="mb-2 block text-xs">
+              {sourceModelName} stays in place. Choose a separate spot for the Planting to avoid overlap.
+            </span>
+          )}
           <span className="mb-1 block text-muted-foreground">Plant</span>
           <select
             className="h-8 w-full min-w-0 max-w-full rounded-md border bg-background px-2 text-xs"
@@ -112,7 +118,7 @@ export function ThreeDPlantingPlacementPanel({
             onChange={(event) => onDraftChange('plantId', event.target.value)}
           >
             {loadingPlants && <option value="">Loading Plants…</option>}
-            {!loadingPlants && plants.length === 0 && <option value="">No active Plants available</option>}
+            {!loadingPlants && !draft.plantId && <option value="">{loadFailed ? 'Plant list unavailable' : plants.length ? 'Choose a Plant' : 'No active Plants available'}</option>}
             {plants.map((plant) => (
               <option key={plant.id} value={plant.id}>
                 {plant.commonName}{plant.variety ? ` — ${plant.variety}` : ''}
@@ -120,6 +126,9 @@ export function ThreeDPlantingPlacementPanel({
             ))}
           </select>
         </label>
+        {sourceModelName && !loadingPlants && !loadFailed && !plants.length && (
+          <p role="status" className="col-span-2 text-xs">No active Plant in your account uses this Model. Assign it to a Plant in Admin, then reopen placement.</p>
+        )}
         <label className="col-span-2">
           <span className="mb-1 block text-muted-foreground">Project Bed (optional)</span>
           <select
@@ -160,7 +169,7 @@ export function ThreeDPlantingPlacementPanel({
           type="button"
           size="sm"
           className="h-7 text-xs"
-          disabled={!selectedModuleId || !draft.plantId || placementActive || placing}
+          disabled={!selectedModuleId || loadingPlants || !plants.some(plant => String(plant.id) === draft.plantId) || placementActive || placing}
           onClick={onBeginPlacement}
         >
           {placing ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}

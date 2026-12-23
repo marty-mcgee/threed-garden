@@ -148,6 +148,7 @@ const tasks = {
   ],
   'threed-bed-planting-bounds': [
     ts('validate-threed-bed-planting-bounds.mts'),
+    ['node', '--import', 'tsx', `${scripts}/validate-threed-plant-growth.mts`],
     node('validate-project-garden-placement-removal.cjs'),
   ],
   'threed-runtime-markers': [['node', '--import', 'tsx', `${scripts}/validate-threed-runtime-markers.mts`]],

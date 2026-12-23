@@ -8,14 +8,17 @@ import { Button } from '@/components/ui/button';
 import type { RuntimeMarker } from '@/libraries/types/map';
 import type { ScenarioStart } from '@/libraries/services/threed/scenario-core';
 import { useProjectOverlayPosition } from './ProjectOverlayLayout';
+import { GrowthPlantingPicker } from './GrowthPlantingPicker';
 import { ScenarioGuidance, type ScenarioGoalTools } from './ScenarioGuidance';
 import { ProjectScenarioLoadDialog, type LoadableScenario } from './ProjectScenarioLoadDialog';
 import { emptyProjectScenarioPanelState, type ProjectScenarioGuideState, type ProjectScenarioSelection } from '@/libraries/services/threed/markers/project-view-state-core';
 
-export function ProjectScenariosPanel({ isOpen, projectId, markers, selected, guide, startedScenarioName, onSelectedChange, onGuideChange, onClose, onStartScenario, goalTools }: {
+export function ProjectScenariosPanel({ growthMarkers, onOpenGrowth, isOpen, projectId, markers, selected, guide, startedScenarioName, onSelectedChange, onGuideChange, onClose, onStartScenario, goalTools }: {
   isOpen: boolean;
   projectId: string;
   markers: RuntimeMarker[];
+  growthMarkers?: RuntimeMarker[];
+  onOpenGrowth?: (marker: RuntimeMarker) => void;
   goalTools: ScenarioGoalTools;
   selected: ProjectScenarioSelection | null;
   guide: ProjectScenarioGuideState;
@@ -66,6 +69,9 @@ export function ProjectScenariosPanel({ isOpen, projectId, markers, selected, gu
         <div className="flex min-w-0 flex-wrap items-center gap-2"><h2 id="project-scenarios-title" className="flex items-center gap-2 text-sm font-semibold"><BookOpen aria-hidden="true" className="h-4 w-4 text-violet-700 dark:text-violet-300" /> Scenarios</h2><span data-overlay-control><ModelFieldHelp label="Scenarios">Run a saved Scenario or set up an unsaved sequence. Field and farm guides are optional.</ModelFieldHelp></span>{startedScenarioName && <span role="status" className="max-w-full truncate rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">Guide open: {startedScenarioName}</span>}</div>
         <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => { setLoadOpen(false); onClose(); }} aria-label="Close Scenarios"><X className="h-3.5 w-3.5" /></Button>
       </div>
+      {onOpenGrowth && !editingDraft && (!currentSelected || currentSelected.setup?.kind === 'farming') && (
+        <GrowthPlantingPicker markers={growthMarkers ?? []} onOpen={onOpenGrowth} disabled={goalTools.editingDisabled} />
+      )}
       <ScenarioGuidance projectId={projectId} markers={markers} goalTools={goalTools} loadedScenario={editingDraft ? null : currentSelected}
         duplicateAction={!editingDraft && currentSelected && <DuplicateSavedObject key={currentSelected.id} kind="scenario"
           sourceId={currentSelected.id} sourceName={currentSelected.name} onOpenCopy={openCopy} />}

@@ -42,6 +42,8 @@ import { isProjectModelMovableBall, isProjectModelTransformLocked, resolveProjec
 import { isSoccerFootKickSlot, soccerKickInRange, THREED_SOCCER_KICK_REQUEST_EVENT, THREED_SOCCER_KICK_RESULT_EVENT, type SoccerKickResult } from '@/libraries/services/threed/physics/soccer-kick-core';
 import { defaultKickCollisionPoints } from '@/libraries/services/threed/physics/action-collision-core';
 import { PlantingInstanceEditor } from './PlantingInstanceEditor';
+import type { GrowthPreview, PlantTiming } from '@/libraries/services/threed/simulations/plant-growth';
+import { PlantGrowthPreview } from './PlantGrowthPreview';
 import { DetailsCardSection } from './DetailsCardSection';
 import { sceneOwnerPose } from '@/libraries/services/threed/transforms/scene-transform-core';
 import { FarmBotMqttStatusSummary } from './FarmBotMqttStatusSummary';
@@ -108,7 +110,7 @@ function ModelFileNotice({ type, data, readOnly }: { type: string; data: Record<
   );
 }
 
-export function DetailsCard({ readOnly = false, metersPerSceneUnit, selectedSensorId, sensorDraftOptions, onSelectSensor, onOpenSensorGroup, selected, projectId, projectMarkers, onSelectProjectMarker, leftOffsetRem = 0.75, onClose, sceneAvailable, ballCenterSource, controlledCharacterId, liveControlledCharacterPosition, liveCharacterRotation, onTakeControl, onReleaseControl, cameraMode, onCameraModeChange, onZoomCenter, actionTarget, orchestrationStatus, onSetActionTarget, onClearActionTarget, onFocusActionTarget, resolveRuntimeMarkerPosition, onUpdateModelInstance, updatingModelInstanceId, onDeleteModelInstance, deletingModelInstanceId, onDuplicateModel, modelCopyBusy, onDuplicateCharacter, characterCopyBusy, movingModelInstanceId, onMoveModelToggle, onUpdateBedInstance, updatingBedMarkerId, onDeleteBedInstance, deletingBedMarkerId, onUpdateFarmBotInstance, updatingFarmBotMarkerId, onDeleteFarmBotInstance, deletingFarmBotMarkerId, onUpdatePlantingInstance, updatingPlantingMarkerId, onDeletePlantingInstance, deletingPlantingMarkerId, movingPlantingMarkerId, onMovePlantingToggle, movingModuleMarkerId, onMoveModuleToggle, onUpdatePhysicsSensors, onRegisterPendingPhysicsSensorSave, savingProjectSensors, updatingPhysicsSensorMarkerId, placingPhysicsSensor, physicsSensorPlacementResult, onBeginPhysicsSensorPlacement, onCancelPhysicsSensorPlacement, onZoomToPhysicsSensor, onUpdateCharacterPosition, updatingCharacterMarkerId, onDeleteCharacterInstance, deletingCharacterMarkerId }: {
+export function DetailsCard({ growthPlant, onGrowthPreview, growthScenarioName, onPlantModel, readOnly = false, metersPerSceneUnit, selectedSensorId, sensorDraftOptions, onSelectSensor, onOpenSensorGroup, selected, projectId, projectMarkers, onSelectProjectMarker, leftOffsetRem = 0.75, onClose, sceneAvailable, ballCenterSource, controlledCharacterId, liveControlledCharacterPosition, liveCharacterRotation, onTakeControl, onReleaseControl, cameraMode, onCameraModeChange, onZoomCenter, actionTarget, orchestrationStatus, onSetActionTarget, onClearActionTarget, onFocusActionTarget, resolveRuntimeMarkerPosition, onUpdateModelInstance, updatingModelInstanceId, onDeleteModelInstance, deletingModelInstanceId, onDuplicateModel, modelCopyBusy, onDuplicateCharacter, characterCopyBusy, movingModelInstanceId, onMoveModelToggle, onUpdateBedInstance, updatingBedMarkerId, onDeleteBedInstance, deletingBedMarkerId, onUpdateFarmBotInstance, updatingFarmBotMarkerId, onDeleteFarmBotInstance, deletingFarmBotMarkerId, onUpdatePlantingInstance, updatingPlantingMarkerId, onDeletePlantingInstance, deletingPlantingMarkerId, movingPlantingMarkerId, onMovePlantingToggle, movingModuleMarkerId, onMoveModuleToggle, onUpdatePhysicsSensors, onRegisterPendingPhysicsSensorSave, savingProjectSensors, updatingPhysicsSensorMarkerId, placingPhysicsSensor, physicsSensorPlacementResult, onBeginPhysicsSensorPlacement, onCancelPhysicsSensorPlacement, onZoomToPhysicsSensor, onUpdateCharacterPosition, updatingCharacterMarkerId, onDeleteCharacterInstance, deletingCharacterMarkerId }: {
   selected: any;
   readOnly?: boolean;
   metersPerSceneUnit?: number;
@@ -118,6 +120,10 @@ export function DetailsCard({ readOnly = false, metersPerSceneUnit, selectedSens
   sensorDraftOptions?: PhysicsSensorDraftOptions;
   onSelectSensor?: (sensorId: string | null) => void;
   onOpenSensorGroup?: (groupId: string) => void;
+  growthPlant?: PlantTiming | null;
+  onGrowthPreview?: (preview: GrowthPreview | null) => void;
+  growthScenarioName?: string;
+  onPlantModel?: (source: { id: number; name: string; instanceId: number }) => void;
   onSelectProjectMarker?: (marker: RuntimeMarker) => void;
   leftOffsetRem?: number;
   onClose: () => void;
@@ -913,6 +919,17 @@ export function DetailsCard({ readOnly = false, metersPerSceneUnit, selectedSens
         </PersistentDetails>
       )}
 
+      {!readOnly && isProjectModelInstance && onPlantModel && Number(d.modelId) > 0 && (
+        <Button type="button" variant="outline" size="sm" className="order-1 w-full text-xs"
+          onClick={() => onPlantModel({
+            id: Number(d.modelId),
+            instanceId: modelInstanceId,
+            name: String(d.modelName || selected.name),
+          })}>
+          Add Planting from Model
+        </Button>
+      )}
+
       {!readOnly && isProjectModelInstance && onUpdateModelInstance && onDeleteModelInstance && onMoveModelToggle && (
         <ModelInstancePlacementEditor
           key={`${modelInstanceId}:${String(d.placementRevision ?? '')}`}
@@ -1008,6 +1025,20 @@ export function DetailsCard({ readOnly = false, metersPerSceneUnit, selectedSens
             markerId,
             String(selected.name || name),
           )}
+        />
+      )}
+
+      {isPlantingMarker && selected.isActive !== false && selected.isVisible !== false && onGrowthPreview && projectId && (
+        <PlantGrowthPreview
+          key={JSON.stringify([projectId, selected.id, d.plantId, d.growthStage, d.model?.id, growthPlant?.daysToHarvest,
+            growthPlant?.daysToGermination, growthPlant?.daysToMaturity, growthScenarioName])}
+          projectId={projectId}
+          markerId={String(selected.id)}
+          plant={growthPlant === undefined ? d.plant : growthPlant ?? undefined}
+          modelId={d.model?.id ?? null}
+          stage={d.growthStage}
+          scenarioName={growthScenarioName}
+          onPreview={onGrowthPreview}
         />
       )}
 

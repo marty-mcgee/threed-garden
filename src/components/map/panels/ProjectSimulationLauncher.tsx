@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { useToast } from '@/components/ui/toast';
 import { useProjectOverlayPosition } from './ProjectOverlayLayout';
+import { GrowthPlantingPicker } from './GrowthPlantingPicker';
 import { ProjectSimulationControls } from './ProjectSimulationControls';
 import { ProjectScenarioRuns, type ScenarioMemberResult, type TargetContactSequence } from './ProjectScenarioRuns';
 import { getCharacterAnimationAvailability, subscribeCharacterAnimationAvailability } from '@/libraries/services/threed/animations/runtime-availability';
@@ -26,6 +27,7 @@ export type ScenarioActor = {
 type GroupRun = { launch: SimulationLaunch; actor: ScenarioActor; groupIndex: number; ready: () => Promise<void>; onTargetContact?: () => void; report: PropsForGroup['report'] };
 type PropsForGroup = { report: (busy: boolean, state: SimulationRunState | null, error?: string) => void };
 type Props = { visible?: boolean; onVisibleChange?: (visible: boolean) => void; context: SoccerSceneContext; saveResults: boolean;
+  onOpenGrowth?: (marker: SoccerSceneContext['markers'][number]) => void;
   groupActors?: readonly ScenarioActor[];
   onGroupPrepare?: (actors: readonly ScenarioActor[]) => void;
   onPrepare: (launch: SimulationLaunch) => void;
@@ -37,7 +39,7 @@ async function read(projectId: number, signal: AbortSignal, suffix = '') {
   return result;
 }
 
-export function ProjectSimulationLauncher({ context, saveResults, onPrepare, subscribeSensors, visible, onVisibleChange, groupActors, onGroupPrepare }: Props) {
+export function ProjectSimulationLauncher({ onOpenGrowth, context, saveResults, onPrepare, subscribeSensors, visible, onVisibleChange, groupActors, onGroupPrepare }: Props) {
   const overlay = useProjectOverlayPosition('simulations');
   const { showToast, ToastComponent } = useToast();
   const [rows, setRows] = useState<SimulationLaunchSummary[]>([]), [page, setPage] = useState(0), [total, setTotal] = useState(0);
@@ -349,6 +351,16 @@ export function ProjectSimulationLauncher({ context, saveResults, onPrepare, sub
       <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Close Simulations" onClick={() => { stop(); setHidden(true); }}><X className="h-3.5 w-3.5" /></Button>
       </div>
     </div>
+    {onOpenGrowth && context.allowed && (
+      <GrowthPlantingPicker
+        markers={context.markers.filter(marker => context.layers.has(marker.type) && (context.visibleMarkerIds?.has(marker.id) ?? true))}
+        disabled={!context.ready || context.busy || preparing || busy || sequenceBusy}
+        onOpen={marker => {
+          setHidden(true);
+          onOpenGrowth(marker);
+        }}
+      />
+    )}
     {total > 1 && <label className="block text-left text-xs"><span className="sr-only">Simulation</span>
       <select aria-label="Simulation" value={selectedId} disabled={preparing || busy || loading || sequenceBusy} onChange={event => { setSelectedId(event.target.value); setLaunch(null); setRequest(0); setStopRequest(0); setState(null); setError(''); setRunError(''); }}
         className="h-8 w-full rounded-md border border-foreground/15 bg-background/60 px-2 text-xs">

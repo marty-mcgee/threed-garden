@@ -2,7 +2,11 @@
 
 ## Current checkpoint
 
-[v0.45.3 - ThreeD Unified Map](docs/releases/v0.45.3.md) is the local patch candidate. The Growth Stage selector is deferred.
+[v0.45.4 - ThreeD Plant Growth Scenarios and Simulations](docs/releases/v0.45.4.md) is the local release candidate. Marty owns publication and deployment.
+
+[ThreeD Plant Growth](docs/plans/threed-plant-growth.md) now supports Model-based Planting placement and an unsaved Seed / Growth / Planting / Plant Scenario with local Simulation previews. The existing saved runner still rejects Planting Actions. Marty verified the initial preview. Playback now visits each Action and shows soil and watering cues on the selected Model. The example now runs 100 days to include baseline maturity on day 94 and offers a reversible harvest preview. Signed-in verification of this fix remains pending.
+
+Marty and Vercel confirmed [v0.45.3 - ThreeD Unified Map](docs/releases/v0.45.3.md#production-status) in Production at `ae10ae70`. The Planting DetailsCard provides local Growth Stage and Scenario controls.
 
 **ThreeD Plantings** render the current assigned Model through ModelMarker3D, with custom Model precedence and a procedural fallback. The 12 original Naturalistic edible GLBs use stage-specific geometry for seeds, seedlings, foliage, blooms, developing fruit and dormancy. Mature Plantings keep the catalog mesh. Other layouts retain stage scaling. Root spacing, Bed assignment and instance scale stay local to the Project placement. No growth timing or harvest actions are implied. Run `node --import tsx src/libraries/scripts/validate-edible-stages.mts` with local edible GLB paths to verify geometry and source isolation. Isolated Edge checks covered the 12 mature Models, all seven Tomato stages, grounding and a six-Planting cedar Bed. Live Project interaction remains unverified.
 
