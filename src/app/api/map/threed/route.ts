@@ -565,6 +565,34 @@ export async function GET(request: NextRequest) {
         eq(projectTerrainPlacements.userId, projectData.userId!),
       )).limit(1);
 
+    const viewState = readThreeDProjectViewStateFromConfig(projectData.config);
+    const map = viewState?.threeD?.groundMap;
+    const unit = Number(projectData.metersPerSceneUnit);
+    const placement = terrainRow?.placement;
+    const appearance = terrainRow?.definition.appearance;
+    // Older Projects saved an explicit fit alongside the map. Project it into
+    // the read response only until an Admin revision supplies its own site.
+    const legacySite = placement && map?.groundMapId && unit > 0 && Number.isFinite(unit)
+      && Math.abs(map.centerX * unit) <= 100000 && Math.abs(map.centerZ * unit) <= 100000
+      && map.width * unit >= .01 && map.width * unit <= 10000
+      && map.length * unit >= .01 && map.length * unit <= 10000
+      && (map.fitTerrain ?? (map.extendTerrainId === placement.terrainId))
+      && appearance && typeof appearance === 'object' && !('site' in appearance)
+      ? {
+          centerXM: placement.centerXM,
+          centerZM: placement.centerZM,
+          rotationYDeg: placement.rotationYDeg,
+          scale: placement.scale,
+          perimeter: {
+            centerXM: map.centerX * unit,
+            centerZM: map.centerZ * unit,
+            rotationYDeg: map.rotationY,
+            widthM: map.width * unit,
+            lengthM: map.length * unit,
+          },
+        }
+      : undefined;
+
     return NextResponse.json({
       success: true,
       data: allData,
@@ -588,7 +616,10 @@ export async function GET(request: NextRequest) {
             columns: terrainRow.definition.columns,
             rows: terrainRow.definition.rows,
             heightsM: terrainRow.definition.heightsM,
-            appearance: terrainRow.definition.appearance,
+            appearance: legacySite ? {
+              ...terrainRow.definition.appearance,
+              site: legacySite,
+            } : terrainRow.definition.appearance,
           },
         } : null,
         groups: canEdit ? await readGroups(parsedProjectId) : undefined,
@@ -605,7 +636,7 @@ export async function GET(request: NextRequest) {
         ) : undefined,
         projectName: projectData.name,
         projectSetup: readProjectSetup(projectData.config),
-        viewState: readThreeDProjectViewStateFromConfig(projectData.config),
+        viewState,
         configurationStamp: projectConfigurationStamp(projectData.config),
         geographicOrigin: projectData.originLatitude !== null
           && projectData.originLongitude !== null

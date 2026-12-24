@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { TerrainHelp } from './TerrainHelp';
+import { ThreeDColorPicker, type ColorCollection } from '@/components/threed/shared/ThreeDColorPicker';
 import { Input } from '@/components/ui/input';
 import { defaultTerrainStyle, parseTerrainStyle, type TerrainDefinition } from '@/libraries/services/threed/terrains/terrain-core';
 
 export const terrainStyleHelp = 'Resolution is squares per side, not bit rate. Blocks resample the saved height grid; increasing display resolution does not add new landforms. The editable grid is controlled by Columns and Rows. Blocks and flat Water are visual surfaces; collision and sculpting follow the underlying Terrain. Height map shows true elevations. Undo restores the previous Terrain. Save Changes retains all settings.';
 
-export function TerrainStyleControls({ definition, disabled, onChange, onPendingChange }: {
+export function TerrainStyleControls({ collection, definition, disabled, onChange, onPendingChange }: {
+  collection: ColorCollection;
   onPendingChange: (pending: boolean) => void;
   definition: TerrainDefinition;
   disabled: boolean;
@@ -50,6 +52,7 @@ export function TerrainStyleControls({ definition, disabled, onChange, onPending
     <label className="flex gap-2"><input type="checkbox" checked={style.depthColor} onChange={event => updateStyle({ depthColor: event.target.checked })} /><TerrainHelp content={style.surface === 'mesh' && style.flatWater && style.display === 'color' ? 'Water depth coloring affects the underlying terrain, but the flat Water plane covers it. Disable Flat water surface to see it.' : waterFeedback}><span tabIndex={0} className="cursor-help rounded-sm focus-visible:outline focus-visible:outline-1">Water depth coloring</span></TerrainHelp></label>
 
     <label className="block"><TerrainHelp content="Preview lighting affects the Admin preview only; it does not change saved geometry or Project lighting."><span tabIndex={0} className="cursor-help rounded-sm focus-visible:outline focus-visible:outline-1">Preview lighting</span></TerrainHelp><select className="h-7 w-full rounded border bg-background" value={style.lighting} onChange={event => updateStyle({ lighting: event.target.value as typeof style.lighting })}><option value="standard">Standard</option><option value="warm">Warm shadows</option></select></label>
-    <label className="flex items-center justify-between"><TerrainHelp content="Preview background affects the empty Canvas around the Terrain; zoom out if the Terrain fills the view."><span tabIndex={0} className="cursor-help rounded-sm focus-visible:outline focus-visible:outline-1">Preview background</span></TerrainHelp><Input type="color" value={style.background} onChange={event => updateStyle({ background: event.target.value })} /></label>
+    <div className="flex items-center justify-between"><TerrainHelp content="Preview background affects the empty Canvas around the Terrain; zoom out if the Terrain fills the view."><span tabIndex={0} className="cursor-help rounded-sm focus-visible:outline focus-visible:outline-1">Preview background</span></TerrainHelp><ThreeDColorPicker compact collection={collection} label="Preview background" color={style.background}
+        disabled={disabled} onApply={background => updateStyle({ background })} /></div>
   </fieldset>;
 }

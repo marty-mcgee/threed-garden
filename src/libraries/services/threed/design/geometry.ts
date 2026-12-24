@@ -1,7 +1,7 @@
 import { TextureLoader, RepeatWrapping, SRGBColorSpace, type Texture, BoxGeometry, BufferGeometry, Float32BufferAttribute, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Shape, ShapeUtils, Vector2, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createDesignSurfaceTexture } from './surface-texture';
-import { WINDOW_FRAME_COLOR, DEFAULT_DECK_POST_HEIGHT, defaultSurfaceFinish, doorIsOpen, hingedDoorSwing, wallOpeningFace, insidePolygon, nearestRoofEdge, distance, entityElevation, entityLevelId, EPS, INCH, planObjectColor, polygonIssue, roofOpeningFootprint, roofProfile, signedArea, stairLayout, stairLocalOutline, wallFrame, wallHeightAt, wallPlanGeometry, type DesignDocument, type DesignFloor, type DesignOpening, type DesignRoof, type DesignRoofOpening, type DesignStairs, type DesignWall, type PlanPoint } from './document';
+import { isFaceSurfaceTexture, WINDOW_FRAME_COLOR, DEFAULT_DECK_POST_HEIGHT, defaultSurfaceFinish, doorIsOpen, hingedDoorSwing, wallOpeningFace, insidePolygon, nearestRoofEdge, distance, entityElevation, entityLevelId, EPS, INCH, planObjectColor, polygonIssue, roofOpeningFootprint, roofProfile, signedArea, stairLayout, stairLocalOutline, wallFrame, wallHeightAt, wallPlanGeometry, type DesignDocument, type DesignFloor, type DesignOpening, type DesignRoof, type DesignRoofOpening, type DesignStairs, type DesignWall, type PlanPoint } from './document';
 /** Same footprint drives SVG and 3D. Two-way corners miter; acute joins cap at 4 half-widths. */
 export function wallFootprint(doc: DesignDocument, wall: DesignWall): PlanPoint[] {
   return wallPlanGeometry(doc, wall).footprint;
@@ -155,11 +155,45 @@ function clipFootprint(points: PlanPoint[], project: (point: PlanPoint) => numbe
   }
   return result.filter((point, i) => result.findIndex(other => distance(point, other) < EPS) === i);
 }
+function ceilingFootprints(doc: DesignDocument, roof: DesignRoof) {
+  if (!roof.appearance?.back) return [];
+  const nodes = new Map(doc.nodes.map(node => [node.id, node]));
+  return doc.floors
+    .filter(floor => !floor.surface && entityElevation(doc, floor) <= entityElevation(doc, roof) + EPS)
+    .map(floor => floor.vertices.map(id => nodes.get(id)!));
+}
+
+// Partition convex underside pieces at nearby floor boundaries. Classify the
+// resulting regions against the union so overlapping storeys never double draw.
+function ceilingRegions(piece: PlanPoint[], footprints: PlanPoint[][]) {
+  let regions = [piece];
+  for (const ring of footprints) {
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      const length = distance(a, b);
+      if (length <= EPS) continue;
+      const side = (p: PlanPoint) => ((b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x)) / length;
+      regions = regions.flatMap(region => {
+        if (region.every(p => side(p) >= -EPS) || region.every(p => side(p) <= EPS)) return [region];
+        for (const axis of ['x', 'z'] as const) {
+          if (region.every(p => p[axis] < Math.min(a[axis], b[axis]) - EPS) ||
+              region.every(p => p[axis] > Math.max(a[axis], b[axis]) + EPS)) return [region];
+        }
+        return [
+          clipFootprint(region, side, 0, true),
+          clipFootprint(region, side, 0, false),
+        ];
+      });
+    }
+  }
+  return regions;
+}
+
 /** Triangulate before ridge clipping so concave footprints cannot bridge empty space. */
 export function roofGeometry(doc: DesignDocument, roof: DesignRoof, render = false): BufferGeometry {
   const points = roof.vertices.map(id => doc.nodes.find(node => node.id === id)!);
   const holes = doc.roofOpenings.filter(opening => opening.roofId === roof.id).map(opening => roofOpeningFootprint(doc, opening));
-  return roofSolid(points, holes, roofProfile(points, roof), roof.kind === 'gable', entityElevation(doc, roof), roof.thickness, render);
+  return roofSolid(points, holes, roofProfile(points, roof), roof.kind === 'gable', entityElevation(doc, roof), roof.thickness, render, render ? ceilingFootprints(doc, roof) : []);
 }
 /** Even-odd strips also cover cutouts that divide a roof into disconnected pieces. */
 function perimeterCutFaces(rings: PlanPoint[][], breaks: number[] = []) {
@@ -181,13 +215,14 @@ function perimeterCutFaces(rings: PlanPoint[][], breaks: number[] = []) {
   }
   return faces;
 }
-function roofSolid(outer: PlanPoint[], holes: PlanPoint[][], profile: ReturnType<typeof roofProfile>, splitRidge: boolean, base: number, thickness: number, render = false): BufferGeometry {
+function roofSolid(outer: PlanPoint[], holes: PlanPoint[][], profile: ReturnType<typeof roofProfile>, splitRidge: boolean, base: number, thickness: number, render = false, footprints: PlanPoint[][] = []): BufferGeometry {
   let points = outer;
   if (signedArea(points) < 0) points = [...points].reverse();
   const rings = [points, ...holes.map(hole => signedArea(hole) > 0 ? [...hole].reverse() : hole)], vertices = rings.flat(), positions: number[] = [];
   const vertex = (point: PlanPoint, top: boolean) => [point.x, base + profile.height(point) + (top ? thickness : 0), point.z];
   const triangle = (a: number[], b: number[], c: number[]) => positions.push(...a, ...b, ...c);
   const dripEdges = new Set<number>();
+  const soffits = new Set<number>();
   const touchesEdge = holes.some(hole => hole.some(p => nearestRoofEdge(p, outer).gap <= EPS));
   const faces = touchesEdge ? perimeterCutFaces(rings) : ShapeUtils.triangulateShape(rings[0].map(p => new Vector2(p.x, p.z)), rings.slice(1).map(ring => ring.map(p => new Vector2(p.x, p.z)))).map(face => face.map(index => vertices[index]));
   for (const source of faces) {
@@ -197,7 +232,18 @@ function roofSolid(outer: PlanPoint[], holes: PlanPoint[][], profile: ReturnType
       if (signedArea(piece) < 0) piece = [...piece].reverse();
       for (let i = 1; i < piece.length - 1; i++) {
         triangle(vertex(piece[0], true), vertex(piece[i + 1], true), vertex(piece[i], true));
-        triangle(vertex(piece[0], false), vertex(piece[i], false), vertex(piece[i + 1], false));
+      }
+      for (const region of ceilingRegions(piece, footprints)) {
+        if (region.length < 3 || Math.abs(signedArea(region)) < EPS * EPS) continue;
+        const center = {
+          x: region.reduce((sum, p) => sum + p.x, 0) / region.length,
+          z: region.reduce((sum, p) => sum + p.z, 0) / region.length,
+        };
+        const exterior = footprints.length && !footprints.some(ring => insidePolygon(center, ring));
+        for (let i = 1; i < region.length - 1; i++) {
+          if (exterior) soffits.add(positions.length / 3);
+          triangle(vertex(region[0], false), vertex(region[i], false), vertex(region[i + 1], false));
+        }
       }
     }
   }
@@ -237,7 +283,7 @@ function roofSolid(outer: PlanPoint[], holes: PlanPoint[][], profile: ReturnType
   const geometry = new BufferGeometry(); geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
-  if (render) groupRoofFaces(geometry, dripEdges);
+  if (render) groupRoofFaces(geometry, dripEdges, soffits);
   return geometry;
 }
 function skylightGroup(doc: DesignDocument, opening: DesignRoofOpening) {
@@ -878,12 +924,12 @@ function respectVisibility(object: Group | Mesh) {
   });
 }
 // Partition only the render mesh. Preserve the original position and UV order.
-function groupRoofFaces(geometry: BufferGeometry, dripEdges: Set<number>) {
+function groupRoofFaces(geometry: BufferGeometry, dripEdges: Set<number>, soffits: Set<number>) {
   const normal = geometry.getAttribute('normal');
-  const faces: number[][] = [[], [], [], []];
+  const faces: number[][] = [[], [], [], [], []];
   for (let i = 0; i < normal.count; i += 3) {
     const y = normal.getY(i);
-    faces[dripEdges.has(i) ? 3 : y > EPS ? 0 : y < -EPS ? 1 : 2].push(i, i + 1, i + 2);
+    faces[soffits.has(i) ? 4 : dripEdges.has(i) ? 3 : y > EPS ? 0 : y < -EPS ? 1 : 2].push(i, i + 1, i + 2);
   }
   let start = 0;
   faces.forEach((indices, index) => {
@@ -891,6 +937,42 @@ function groupRoofFaces(geometry: BufferGeometry, dripEdges: Set<number>) {
     start += indices.length;
   });
   geometry.setIndex(faces.flat());
+}
+
+function groupSurfaceFaces(geometry: BufferGeometry, doc: DesignDocument, solid: DesignWall | DesignFloor | DesignRoof) {
+  if (geometry.userData.faceFinish) return;
+  const { dx, dz, start } = surfaceFrame(doc, solid);
+  const position = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
+  const uv = new Float32BufferAttribute(position.count * 2, 2);
+  const groups: number[][] = [[], [], []];
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i) - start.x;
+    const z = position.getZ(i) - start.z;
+    const y = position.getY(i);
+    const side = normal.getZ(i) * dx - normal.getX(i) * dz;
+    const ny = normal.getY(i);
+    // Metre-based UVs avoid the constant interior siding sample on channel 1.
+    const across = z * dx - x * dz;
+    uv.setXY(i, x * dx + z * dz, 'start' in solid ? y : 'pitch' in solid
+      ? across / Math.max(Math.abs(ny), EPS) : across);
+    if (i % 3 === 0 && !('pitch' in solid)) {
+      const sign = 'start' in solid ? side : ny;
+      groups[sign > .999 ? 1 : sign < -.999 ? 2 : 0].push(i, i + 1, i + 2);
+    }
+  }
+  geometry.setAttribute('uv2', uv);
+  // Roof groups already separate upper face, underside, fascia and drip cap.
+  if (!('pitch' in solid)) {
+    geometry.clearGroups();
+    let startIndex = 0;
+    groups.forEach((indices, index) => {
+      if (indices.length) geometry.addGroup(startIndex, indices.length, index);
+      startIndex += indices.length;
+    });
+    geometry.setIndex(groups.flat());
+  }
+  geometry.userData.faceFinish = true;
 }
 
 function disposeSolid(mesh: Mesh<BufferGeometry, MeshStandardMaterial | MeshStandardMaterial[]>) {
@@ -936,6 +1018,10 @@ export class DesignGeometryCache {
             color,
             roughness: .48,
           }),
+          new MeshStandardMaterial({
+            color,
+            roughness: .88,
+          }),
         ] : surface);
         respectVisibility(mesh);
         mesh.name = id; mesh.userData.designEntityId = id;
@@ -960,6 +1046,7 @@ export class DesignGeometryCache {
         postHeight,
         wall ? [wall.railing, wall.endHeight, wall.start, wall.end, doc.openings.filter(o => o.wallId === id)] : [],
         roof ? [roof.kind, roof.pitch, roof.direction] : [],
+        roof && this.purpose === 'render' ? ceilingFootprints(doc, roof) : [],
         roof ? doc.roofOpenings.filter(o => o.roofId === id) : [],
       ]);
       updateSolid(id, signature, roof ? '#927b9f' : floor ? '#536b83' : '#ccd4dd',
@@ -1065,14 +1152,43 @@ export class DesignGeometryCache {
         ensureDesignSurfaceUvs(object.geometry, doc, solid, floors);
         bumpMap = map;
       }
+      const roof = solid && 'pitch' in solid;
+      if (solid && (appearance?.front || appearance?.back || (!roof && Array.isArray(object.material)))) {
+        groupSurfaceFaces(object.geometry, doc, solid);
+        if (!Array.isArray(object.material)) {
+          const base = object.material;
+          object.material = [
+            base,
+            base.clone(),
+            base.clone(),
+          ];
+        }
+      }
       const surfaceColor = entity && 'surface' in entity && entity.surface ? planObjectColor(entity) : undefined;
       const highlighted = entity?.id === selected;
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       for (const [index, material] of materials.entries()) {
-        const trim = index > 0 && !appearance?.texture;
-        const colorMap = trim ? null : map;
-        const relief = trim ? null : bumpMap;
-        material.userData.designAppearance ??= { color: material.color.getHex(), opacity: material.opacity, transparent: material.transparent, depthWrite: material.depthWrite };
+        const slot = roof ? index : index - 1;
+        const face = slot === 0 ? appearance?.front : slot === 1 ? appearance?.back : undefined;
+        const trim = roof && index > 0 && !appearance?.texture && !face;
+        let colorMap = trim || face ? null : map;
+        let relief = trim || face ? null : bumpMap;
+        if (face?.texture) {
+          const key = JSON.stringify(['face', face.texture, face.scale ?? 1, face.rotation ?? 0]);
+          usedTextures.add(key);
+          colorMap = this.textures.get(key) ?? null;
+          if (!colorMap) {
+            colorMap = isFaceSurfaceTexture(face.texture) ? createDesignSurfaceTexture(face.texture) : new TextureLoader().load(face.texture);
+            colorMap.channel = 2;
+            colorMap.repeat.divideScalar(face.scale ?? 1);
+            colorMap.rotation = (face.rotation ?? 0) * Math.PI / 180;
+            colorMap.wrapS = colorMap.wrapT = RepeatWrapping;
+            colorMap.colorSpace = SRGBColorSpace;
+            this.textures.set(key, colorMap);
+          }
+          if (isFaceSurfaceTexture(face.texture)) relief = colorMap;
+        }
+        material.userData.designAppearance ??= { roughness: material.roughness, color: material.color.getHex(), opacity: material.opacity, transparent: material.transparent, depthWrite: material.depthWrite };
         const original = material.userData.designAppearance;
         // At a stacked wall joint, grazing cap fragments can win the depth
         // test against the facade. Bias by slope only, without moving vertices.
@@ -1080,12 +1196,17 @@ export class DesignGeometryCache {
           material.polygonOffset = true;
           material.polygonOffsetFactor = 1;
         }
-        material.color.set(appearance?.color ?? (appearance?.texture ? '#ffffff' : surfaceColor ?? original.color));
+        material.color.set(face ? face.color ?? '#ffffff' : appearance?.color ?? (appearance?.texture ? '#ffffff' : surfaceColor ?? original.color));
         // One paint family across gables, shed roofs, returns and perimeter cuts.
         // Values are linear-light factors for soffit, fascia and drip cap.
-        if (trim) material.color.multiplyScalar(index === 1 ? 1.25 : index === 2 ? 1.75 : .62);
+        if (trim) material.color.multiplyScalar(index === 1 || index === 4 ? 1.25 : index === 2 ? 1.75 : .62);
 
-        if (highlighted && surfaceColor && !appearance?.texture) {
+        // Keep selection off painted faces and shingles. Downward-facing
+        // paint gets a neutral bounce contribution in shadowed rooms.
+        if (roof && index !== 3) {
+          const bounce = index === 1 && face && !face.texture ? .42 : 0;
+          material.emissive.copy(material.color).multiplyScalar(bounce);
+        } else if (highlighted && surfaceColor && !appearance?.texture) {
           material.emissive.copy(material.color).multiplyScalar(.35);
         } else {
           material.emissive.set(highlighted ? '#125e69' : '#000000');
@@ -1096,7 +1217,9 @@ export class DesignGeometryCache {
           material.needsUpdate = true;
         }
         if (finish) material.bumpScale = finish === 'roof' ? .05 : finish === 'wall' ? .006 : .025;
-        if (finish === 'masonry') {
+        material.roughness = face?.roughness ?? original.roughness;
+        if (face && relief) material.bumpScale = face.texture === 'roof' ? .05 : face.texture === 'wall' ? .006 : .025;
+        if (face ? face.texture === 'masonry' : finish === 'masonry') {
           if (material.roughnessMap !== relief) {
             material.roughnessMap = relief;
             material.needsUpdate = true;

@@ -40,6 +40,7 @@ for (const name of ['ThreeDScene', 'ThreeDDesign']) {
     controlsRef: { current: { object: { position: pose, zoom: 1, fov: 45 }, target: { x: 0, y: 0, z: 0 } } },
     newPresetName: 'Field', activeLayers: new Set(['models', 'designs']), availableLayers: ['models', 'designs'],
     projectId: 15, sensorCounterStateRef: { current: { counts: {}, occupied: [] } },
+    interiorView: 'paint',
     envPreset: 'sunset', sunlight: {}, visualSettings: {}, extraGround: {}, groundMap: {}, autoRotate: false,
     showGrid: false, showSimulations: true, designTransparency: false, designTransparencyValue: 37, showGizmoCube: true, showGraphicsBackend: false, showControls: false,
     physicsDebug: false, activeScenario: null, scenarioInstructionVisible: false, showSensors: false,
@@ -59,6 +60,10 @@ for (const name of ['ThreeDScene', 'ThreeDDesign']) {
   // effect re-registration. It must see the just-added view immediately.
   assert.equal(context.viewPresets.length, 0, 'Simulated render has not committed yet');
   const saved = JSON.parse(JSON.stringify(capture()));
+  if (name === 'ThreeDScene') {
+    assert.equal(saved.interiorView, 'paint');
+    assert.match(providerDeps, /\binteriorView\b/);
+  }
   assert.equal(saved.viewPresets.length, 1, name);
   assert.equal(saved.viewPresets[0].name, 'Field');
   assert.deepEqual(saved.viewPresets[0].layers, ['models', 'designs']);

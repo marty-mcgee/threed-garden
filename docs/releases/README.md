@@ -1,5 +1,9 @@
 # ThreeD Garden release history
 
+[v0.45.5 - ThreeD Architectural Finishes and Terrain Editing](v0.45.5.md) is the combined local candidate for manual release.
+
+Marty confirmed [v0.45.4 - ThreeD Plant Growth Scenarios and Simulations](v0.45.4.md#production-status) released to Production.
+
 Marty and Vercel confirmed [v0.45.3 - ThreeD Unified Map](v0.45.3.md#production-status) in Production on December 22, 2026 Pacific time.
 
 Marty and Vercel confirmed [v0.45.2](v0.45.2.md#production-status) in Production on December 22, 2026 Pacific time. GitHub verified [v0.45.1](v0.45.1.md#production-status) in Production and on GitHub Releases on December 22, 2026 Pacific time. GitHub verified [v0.44.8](v0.44.8.md#production-status) in Production and on GitHub Releases on December 20, 2026 Pacific time. GitHub also verified [v0.44.7](v0.44.7.md#production-status) and [v0.44.6](v0.44.6.md#production-status) in Production on December 20, 2026 Pacific time and [v0.44.5](v0.44.5.md#production-status) in Production on December 19, 2026 Pacific time. [v0.44.4](v0.44.4.md#production-status) reached Production on December 17, following [v0.44.3](v0.44.3.md#production-status) earlier that day and [v0.44.2](v0.44.2.md#production-status) on December 15. [v0.44.1](v0.44.1.md#production-status) adds Project Sharing and Support Views and includes the [v0.44.0 first-Project and signup changes](v0.44.0.md#production-rollout).
@@ -10,6 +14,7 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 ## Release records
 
+- [v0.45.5 - ThreeD Architectural Finishes and Terrain Editing](v0.45.5.md)
 - [v0.45.4 - ThreeD Plant Growth Scenarios and Simulations](v0.45.4.md)
 - [v0.45.3 - ThreeD Unified Map](v0.45.3.md)
 

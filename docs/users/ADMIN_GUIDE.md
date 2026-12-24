@@ -2,6 +2,48 @@
 
 In **Admin → Projects**, search by name, description or ID and filter by activity or visibility. Each row shows active ThreeD, Multimedia and Traffic assignments. Use its actions to edit, duplicate the saved Project, open its Scene or confirm deletion. To include unsaved Scene edits in a copy, use **Save As: New Version** in the Scene.
 
+In **Admin > ThreeD > Terrains**, select a color swatch for Preview background, Surface color, Water or any elevation band. The ThreeD Color Picker offers a spectrum, hex entry, saved colors and **Colors in this Terrain**. Sea Level, Shore width and band thresholds display up to four decimal places. Color edits preserve the full precision of existing elevations. **Apply color** updates the draft and supports Undo and Redo. **Cancel** discards the pending choice. **Save Changes** creates a revision.
+
+Under **Colors and thresholds**, **Sea Level (m)** appears above **Water** and sets the reference height for all six bands. Add a threshold to Sea Level to find where that band begins. If Snow starts below the lowest point, the entire Terrain can appear white.
+
+Turn **Elevation colors** off to compare the Terrain with its **Surface color**. Turn it back on to restore the same Sea Level, thresholds, swatches and individual switches. Undo and Redo retain those settings in the open editor. **Save Changes** with Elevation colors on to keep the palette after reopening. Saving while off creates a revision with Surface color only.
+
+New map imports without a saved palette use the standard Shore, Beach, Shrub, Forest, Stone and Snow colors. When an aligned Terrain still has all six original green import colors, Admin previews the standard colors as one edit. **Undo** restores the stored greens. **Save Changes** keeps the preview in a new revision. A custom band color prevents this automatic preview. Sea Level, Water, thresholds and switches stay unchanged.
+
+From **Edit Terrain**, choose **New Terrain** to review the current Terrain. **Save Existing Terrain** saves pending changes as a revision and keeps the dialog open. **Open in a New Tab** opens **Add Terrain** independently, leaving your current draft in this tab. You can open the new tab without saving. **Cancel** or **Esc** returns to the editor.
+
+To set up a new base, open **Generate Terrain** beside **Placement** in the editor header. Enter the landscape and grid settings, then choose **Generate**. Review the **Destructive Edit** warning. **Cancel** or **Esc** discards the form. **Replace base** replaces the draft’s base heights, including imported grades, and replays brush strokes and drawings. Use **Undo** to restore the previous surface or **Save Changes** to keep the result.
+
+To shape the current Terrain, select **Raise**, **Lower**, **Straight**, **Shape** or **Freeform**. **Brush radius** controls Raise, Lower and Freeform. **Height per click** appears for Raise and Lower. The generator’s **Smoothing radius** applies only when replacing the base.
+
+To grade an area, choose **Straight** and drag from the start of the slope to the end. **Rectangle** is the default for a new grade. Drag the gold **Start** and **End** handles to place the two end bars. The grade stops at those bars, even when you change the width. Older drawings open as **Rounded**, with caps extending half the width past the endpoints. To remove the caps, select the drawing under **Terrain drawings** and choose **Rectangle**.
+
+Enter **Area width** or adjust the slider. Use **Max** to choose a finer or wider slider range up to 2,000 m. Changing the range leaves the drawing untouched. **Edge blend** works inside the selected width. For example, a 70 m rectangle with a 5 m blend on each side has a 60 m center at full grade. **Wide slope** suggests a starting width.
+
+Choose **Fit width** to keep the rectangle inside the nearer Terrain edge. Choose **Cover width** to reach both sides, including when the line is angled or off center. Both actions convert rounded ends to a rectangle and keep Start and End fixed. If a corner lies beyond an end bar, drag the gold handle past the perimeter, then choose **Cover width** again. Dashed guides mark the part outside the Terrain. Choose **Apply elevation** to keep the edit in your draft.
+
+For a custom Shape, **Area width** stretches all corners sideways around the gold line. The width setting is twice the distance from the line to the farthest corner. Use **Edit shape** to change one side independently.
+
+For an irregular footprint, choose **Shape** beside **Straight**. Click 3 to 16 corners in order on the height map. The last corner connects to the first automatically. Use **+** to insert a bend, then drag its numbered corner to shape a recess around a building. Arrow keys move a focused corner by 0.1 m, or 1 m with Shift. **Remove corner**, **Undo** and **Redraw** work inside the dialog. Crossing edges must be corrected before **Use shape**.
+
+Choose a slope arrow to run from one side of the outline to the other. To work with an existing line, select it under **Terrain drawings**, then choose **Outline**. **Keep endpoints** holds both gold bars fixed while you move corners between them. Choosing an arrow instead resets the bars to the outline’s limits in that direction. **Use shape** previews the new footprint. **Edit shape** reopens its corners.
+
+You can draw past the white Terrain border. **More room** zooms out and **Fit view** frames the Terrain and the complete outline. Amber shows the part outside the Terrain. Only the overlap changes height. The saved drawing retains all its corners and the Terrain keeps its size and placement. If **Keep endpoints** stops a corner at a gold bar, choose a direction arrow to move that limit with the outline.
+
+Set **Start elevation** and **End elevation** to different heights for a gradual slope or the same height for a level area. Under **Perimeter**, **Follow grade** lets the edge rise above or drop below zero. The slope runs between the two gold bars. When the end bar is outside, the elevation at the white border is the slope’s value where it crosses. **Pin to 0 m** holds the affected edge at zero. New grades follow the slope. For older drawings, choose **Follow grade** before applying to change the original zero-height edge.
+
+**Show area** previews the footprint on the 2D height map and 3D surface. The 3D view uses white lines for the blend and cyan for the limit. Rectangles and custom outlines keep the transition inside the drawn boundary. On coarse grids, very narrow details may contain no editable samples.
+
+While reshaping an existing grade, the preview temporarily hides its previous footprint. Turn off **Show area** to compare with the applied surface. Choose **Apply elevation** to update the surface in one undoable edit. The preview clears so you can inspect the result. **Save Changes** keeps the applied drawing in a new revision.
+
+In **Admin > ThreeD > Terrains**, choose **Placement** beside **All Terrains** in the editor header. The panel contains Center X, Center Z, Rotation and Scale. Close it with **Esc** or the **×** button. Changes applied to the draft remain available when you reopen the panel.
+
+To import a map, open the Terrain assigned to your Project. In **Placement**, enter the Project ID and choose **Import saved map**. The Project must use the open revision. The **2D height map** shows the full footprint and its dimensions in metres. A single stroke can cross the former grid boundary anywhere on the imported rectangle. **Base width** and **Base length** under **Generate Terrain** describe the original height samples. Use the **?** buttons for placement, map details and copying.
+
+Review **Colors and thresholds**. A Terrain without Level Colors starts with six bands based on its elevations. Choose **Placement > Save Current Terrain As…** to open **New Terrain name**. Enter a different name and select **Save copy** to create a separate Terrain at revision 1. **Cancel** closes the dialog without saving. The original Terrain and Project assignments stay unchanged.
+
+In the Scene, choose the saved Terrain and revision, select **Use in Project**, then **Save Project**. Projects with an explicit legacy map fit retain that footprint until they switch to a Terrain with Admin placement. Ground Map changes do not move an Admin-aligned Terrain. To use another alignment, import it in Admin and assign the new copy. **Interior view** remains in Scene Setup and Admin Project Setup.
+
 New Projects start with **Simulations Panel** off in **Scene Appearance**. Enable it in Setup to open the overlay automatically, or open it in the Scene from **Tools → Simulations**.
 
 In Models, Characters and Terrains, the list row offers a Duplicate icon beside Edit. The saved record’s editor also offers a labeled Duplicate action in the workspace header.

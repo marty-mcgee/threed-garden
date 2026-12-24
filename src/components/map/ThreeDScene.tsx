@@ -18,13 +18,13 @@ import { useToolbarMenuBounds } from './header/useToolbarMenuBounds';
 import { SceneLayersMenu } from './panels/SceneLayersMenu';
 import { SceneContextMenu, SceneContextPointer, type SceneContextAction, type SceneContextRequest, type SceneMarkerContextActions } from './panels/SceneContextMenu';
 import type { RuntimeMarker, ThreeDCharacterFocusRequest } from '@/libraries/types/map';
-import { entityLevelId } from '@/libraries/services/threed/design/document';
+import { entityLevelId, previewInteriorPaint } from '@/libraries/services/threed/design/document';
 import { SceneResourceFeedback } from './presentation/SceneResourceFeedback';
 import { HighResolutionEnvironmentBackground, ProceduralDaylightBackground, ShadowLight, InteractiveGround } from './presentation/SceneEnvironment';
 import { BallContactShadow } from './presentation/BallContactShadow';
 import { buildTerrainGeometry, ProjectTerrainGround } from './presentation/ProjectTerrainGround';
 import { getProjectTourFrame, type ProjectTourFrameRequest, type ProjectTourSceneReadiness } from '@/libraries/services/project/project-tour-core';
-import { terrainSpawnFloorY, terrainPlacementLevel, type TerrainElevationColors, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
+import { terrainSpawnFloorY, terrainPlacementLevel, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { useProjectOverlayPosition } from './panels/ProjectOverlayLayout';
 
@@ -235,7 +235,6 @@ function GroundMapImagePlane({ asset, transform }: { asset: ProjectGroundMapAsse
 
 interface ThreeDSceneProps {
   terrain?: ProjectTerrainSurface | null;
-  terrainColors?: TerrainElevationColors;
   onModelPlanImage?: (projectId: number, markerId: string, image: ModelPlanImage | null) => void;
   canEditProject?: boolean;
   measurementUnits?: 'imperial' | 'metric';
@@ -243,7 +242,7 @@ interface ThreeDSceneProps {
   architecture?: DesignDocument;
   metersPerSceneUnit?: number;
   selectedArchitectureId?: string | null;
-  onArchitectureSelect?: (id: string | null) => void;
+  onArchitectureSelect?: (id: string | null, side?: 'front' | 'back') => void;
   architectureLevelId?: string | string[];
   architectureShowRoofs?: boolean;
 
@@ -2286,7 +2285,6 @@ function SceneModelDropTarget({
 
 export function ThreeDScene({
   terrain = null,
-  terrainColors,
   canEditProject = true,
   measurementUnits = 'imperial', onMeasurementUnitsChange,
   architecture, metersPerSceneUnit = 0.3048, selectedArchitectureId, onArchitectureSelect, architectureLevelId, architectureShowRoofs = true,
@@ -2403,6 +2401,12 @@ export function ThreeDScene({
     setShowSimulations(defaultSimulationVisibility);
   }, [projectId, defaultSimulationVisibility]);
   const [masonryLevelId, setMasonryLevelId] = useState('');
+  const [interiorView, setInteriorView] = useState<'off' | 'cutaway' | 'paint'>(initialViewState?.interiorView ?? 'off');
+  const renderedArchitecture = useMemo(() => architecture && interiorView === 'paint'
+    ? previewInteriorPaint(architecture) : architecture, [architecture, interiorView]);
+  useEffect(() => {
+    setInteriorView(initialViewState?.interiorView ?? 'off');
+  }, [projectId, initialViewState?.interiorView]);
   useEffect(() => {
     setMasonryLevelId('');
   }, [projectId]);
@@ -2490,7 +2494,7 @@ export function ThreeDScene({
   } | null>(null);
 
   const plantingLevel = terrain && placementLabel && placementPreviewPosition
-    ? terrainPlacementLevel(terrain, placementPreviewPosition.x * metersPerSceneUnit, placementPreviewPosition.z * metersPerSceneUnit, terrainColors)
+    ? terrainPlacementLevel(terrain, placementPreviewPosition.x * metersPerSceneUnit, placementPreviewPosition.z * metersPerSceneUnit)
     : null;
 
   useEffect(() => {
@@ -2935,7 +2939,7 @@ export function ThreeDScene({
       const asset = payload.data as ProjectGroundMapAsset;
       setGroundMapAsset(asset);
       const ratio = asset.height / asset.width;
-      setGroundMap(value => ({ ...value, visualMode: 'image', groundMapId: asset.id, width: 200, length: Math.max(1, 200 * ratio) }));
+      setGroundMap(value => ({ ...value, visualMode: 'image', groundMapId: asset.id, fitTerrain: undefined, extendTerrainId: undefined, width: 200, length: Math.max(1, 200 * ratio) }));
     } catch (error) { window.alert(error instanceof Error ? error.message : 'Ground Map upload failed'); }
     finally { setGroundMapBusy(false); }
   }, [groundMapAttribution, groundMapSourceProvider, projectId]);
@@ -2947,7 +2951,7 @@ export function ThreeDScene({
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'Ground Map removal failed');
       setGroundMapAsset(null);
-      setGroundMap(value => ({ ...value, visualMode: 'procedural', groundMapId: null }));
+      setGroundMap(value => ({ ...value, visualMode: 'procedural', groundMapId: null, fitTerrain: undefined, extendTerrainId: undefined }));
     } catch (error) { window.alert(error instanceof Error ? error.message : 'Ground Map removal failed'); }
     finally { setGroundMapBusy(false); }
   }, [groundMapAsset, projectId]);
@@ -3374,6 +3378,7 @@ export function ThreeDScene({
         visualSettings,
         ground: extraGround,
         groundMap,
+        interiorView,
         autoRotate: Boolean(autoRotate),
         showGrid,
         showSimulations,
@@ -3404,7 +3409,7 @@ export function ThreeDScene({
       };
     });
     return () => onViewStateProviderChange(null);
-  }, [visualSettings, sunlight, extraGround, groundMap, activeLayers, activeScenario, autoRotate, availableLayers, controlsReady, envPreset, onViewStateProviderChange, physicsDebug, projectId, scenarioInstructionVisible, showControls, showGizmoCube, showGraphicsBackend, showGrid, showSensors, showSimulations, designTransparency, designTransparencyValue, viewPresets]);
+  }, [visualSettings, sunlight, extraGround, groundMap, interiorView, activeLayers, activeScenario, autoRotate, availableLayers, controlsReady, envPreset, onViewStateProviderChange, physicsDebug, projectId, scenarioInstructionVisible, showControls, showGizmoCube, showGraphicsBackend, showGrid, showSensors, showSimulations, designTransparency, designTransparencyValue, viewPresets]);
 
   useEffect(() => {
     if (!controlsReady || !controlsRef.current) return;
@@ -3850,7 +3855,7 @@ export function ThreeDScene({
       <h3 className="font-semibold">Ground</h3>
       <p>{surface} · {displayLength(width)} × {displayLength(length)}{effectiveGroundVisualMode === 'hidden' && !terrain ? ' (hidden)' : ''}</p>
       <div className="border-b border-foreground/10 px-2 pb-2"><ProjectMeasurementUnits helpText="Display and input units only. Object sizes, calibration and physics stay unchanged. Retained by Save Project." value={measurementUnits} onChange={units => onMeasurementUnitsChange?.(units)} disabled={!onMeasurementUnitsChange} /></div>
-      {terrain && onOpenTerrainDetails && <Button type="button" variant="outline" size="sm" onClick={onOpenTerrainDetails}>Open Terrain details</Button>}
+      {terrain && onOpenTerrainDetails && <Button type="button" variant="outline" size="sm" onClick={onOpenTerrainDetails}>Terrain details and Level Colors</Button>}
       {!terrain && !hasMatchingGroundMapImage && <>
         <label className="block">Ground sizing
           <select className="block w-full rounded border bg-background p-1" value={extraGround.enabled ? 'manual' : 'automatic'} onChange={event => {
@@ -3884,6 +3889,28 @@ export function ThreeDScene({
         {groundSizeError && <p role="alert">{groundSizeError}</p>}
       </>}
     </section>
+    {architecture && <section className="space-y-2">
+      <label className="block font-semibold">Interior view
+        <select className="mt-1 block w-full rounded border border-input bg-background p-1 font-normal"
+          aria-label="Interior view" value={interiorView} onChange={event => setInteriorView(event.target.value as typeof interiorView)}>
+          <option value="off">Normal view</option>
+          <option value="cutaway">Hide roofs</option>
+          <option value="paint">Hide roofs + sample paint</option>
+        </select>
+      </label>
+      <p className="text-xs text-muted-foreground">Save Project to keep this view. Edit permanent finishes in Design under Appearance.</p>
+    </section>}
+    {architecture && <details className="px-2 py-1 text-xs">
+      <summary className="cursor-pointer">Exterior finishes</summary>
+      <label className="mt-2 block">Masonry level
+        <select className="mt-1 w-full rounded border border-foreground/10 bg-background p-1" value={masonryLevelId} onChange={event => setMasonryLevelId(event.target.value)}>
+          <option value="">Off</option>
+          {architecture.levels.filter(level => architecture.walls.some(wall => wall.levelId === level.id && !wall.railing)).map(level =>
+            <option key={level.id} value={level.id}>{level.name}</option>)}
+        </select>
+      </label>
+      <p className="text-foreground/65">Visual only for this session. Uploaded textures take priority.</p>
+    </details>}
     <section data-setup-section="map" tabIndex={-1}><h3 className="font-semibold">Ground Map</h3>{groundMapControls}</section>
     <section className="space-y-2"><h3 className="font-semibold">Lighting</h3>
       <label className="block">Environment preset<select
@@ -4108,23 +4135,6 @@ export function ThreeDScene({
             </button>
             <button onClick={() => setDesignTransparency(!designTransparency)} aria-pressed={designTransparency} className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs text-foreground/70 hover:bg-foreground/10 hover:text-foreground"><Blend aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />{designTransparency ? 'Hide' : 'Show'} Design Transparency</button>
             <label className="block px-2 py-1 text-xs">Transparency {designTransparencyValue}% <input type="range" min="0" max="100" disabled={!designTransparency} value={designTransparencyValue} onChange={e => setDesignTransparencyValue(Number(e.target.value))} /></label>
-            {terrain && onOpenTerrainDetails && <button type="button"
-              className="block w-full rounded px-2 py-1 text-left text-xs hover:bg-foreground/10"
-              onClick={() => {
-                setShowControls(false);
-                onOpenTerrainDetails();
-              }}>Terrain Level Colors</button>}
-            {architecture && <details className="px-2 py-1 text-xs">
-              <summary className="cursor-pointer">Exterior finishes</summary>
-              <label className="mt-2 block">Masonry level
-                <select className="mt-1 w-full rounded border border-foreground/10 bg-background p-1" value={masonryLevelId} onChange={event => setMasonryLevelId(event.target.value)}>
-                  <option value="">Off</option>
-                  {architecture.levels.filter(level => architecture.walls.some(wall => wall.levelId === level.id && !wall.railing)).map(level =>
-                    <option key={level.id} value={level.id}>{level.name}</option>)}
-                </select>
-              </label>
-              <p className="text-foreground/65">Visual only for this session. Uploaded textures take priority.</p>
-            </details>}
             <button onClick={() => setShowGrid(!showGrid)} aria-pressed={showGrid} className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs transition-colors ${showGrid ? 'bg-foreground/10 text-foreground' : 'text-foreground/70 hover:bg-foreground/10 hover:text-foreground'}`}>
               <Grid3X3 className="h-3.5 w-3.5" />
               {showGrid ? 'Hide Grid' : 'Show Grid'}
@@ -4303,7 +4313,7 @@ export function ThreeDScene({
             setHoveredSceneMarkerIdentity(null);
             setSceneContext(request);
           }} />
-        {projectId && architecture && <DesignSceneObjects masonryLevelId={masonryLevelId || undefined} transparencyValue={designTransparencyValue} transparent={designTransparency} document={architecture} projectId={projectId} metersPerSceneUnit={metersPerSceneUnit} selected={selectedArchitectureId} onSelect={onArchitectureSelect} visibleLevelId={architectureLevelId} showRoofs={architectureShowRoofs} visible={activeLayers.has('designs')} />}
+        {projectId && renderedArchitecture && <DesignSceneObjects masonryLevelId={masonryLevelId || undefined} transparencyValue={designTransparencyValue} transparent={designTransparency} document={renderedArchitecture} projectId={projectId} metersPerSceneUnit={metersPerSceneUnit} selected={selectedArchitectureId} onSelect={onArchitectureSelect} visibleLevelId={architectureLevelId} showRoofs={architectureShowRoofs && interiorView === 'off'} visible={activeLayers.has('designs')} />}
         <SceneGrassRoughness.Provider value={visualValue('roughness')}>
         <SceneHoverTitlePosition markerId={hoveredSceneMarker ? String(hoveredSceneMarker.id) : undefined} point={hoveredSceneMarkerIdentity?.point} labelRef={hoverTitleRef} />
         <SceneFrameReadyNotifier
@@ -4437,7 +4447,6 @@ export function ThreeDScene({
           <SensorOccupancySync stateRef={sensorCounterStateRef} onSeparated={clearSeparatedSensorOccupancy} />
           {terrain && <ProjectTerrainGround
             surface={terrain}
-            preview={terrainColors}
             metersPerSceneUnit={metersPerSceneUnit}
             groundSize={groundSize}
             centerX={groundCenterX}

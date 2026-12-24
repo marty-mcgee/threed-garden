@@ -3,14 +3,14 @@ import { useLayoutEffect, useRef } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import { Group } from 'three';
 import { DesignGeometryCache } from '@/libraries/services/threed/design/geometry';
-import type { DesignDocument } from '@/libraries/services/threed/design/document';
+import { designFaceAt, type DesignDocument } from '@/libraries/services/threed/design/document';
 import { sceneUnitsPerMetre } from '@/libraries/services/threed/scene-units';
 
 /** Mount inside the existing Scene Canvas. Only this owner's generated resources are changed. */
 export function DesignSceneObjects({ document, projectId, metersPerSceneUnit, selected = null, onSelect, masonryLevelId, visibleLevelId, showRoofs = true, visible = true, transparent = false, transparencyValue = 50 }: {
   document: DesignDocument; projectId: number; metersPerSceneUnit: number;
   masonryLevelId?: string;
-  selected?: string | null; onSelect?: (id: string) => void; visibleLevelId?: string | string[]; showRoofs?: boolean; visible?: boolean; transparent?: boolean; transparencyValue?: number;
+  selected?: string | null; onSelect?: (id: string, side?: 'front' | 'back') => void; visibleLevelId?: string | string[]; showRoofs?: boolean; visible?: boolean; transparent?: boolean; transparencyValue?: number;
 }) {
   const host = useRef<Group>(null), cache = useRef<DesignGeometryCache | null>(null);
   useLayoutEffect(() => {
@@ -32,7 +32,7 @@ export function DesignSceneObjects({ document, projectId, metersPerSceneUnit, se
   }, [document, selected, visibleLevelId, showRoofs, transparent, transparencyValue, projectId, masonryLevelId]);
   const select = (event: ThreeEvent<MouseEvent>) => {
     const id = event.object.userData.designEntityId;
-    if (typeof id === 'string') { event.stopPropagation(); onSelect?.(id); }
+    if (typeof id === 'string') { event.stopPropagation(); onSelect?.(id, event.face ? designFaceAt(document, id, event.face) : undefined); }
   };
   return <group visible={visible} ref={host} name={`project:${projectId}:architecture`} userData={{ sceneContextArchitecture: true }} scale={sceneUnitsPerMetre(metersPerSceneUnit)} onClick={select} />;
 }

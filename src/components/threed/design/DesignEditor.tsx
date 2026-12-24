@@ -5,6 +5,7 @@ import type { ModelPlanImage } from '@/libraries/services/threed/models/model-pl
 import type { ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 import { ProjectMeasurementUnits } from '@/components/project/ProjectMeasurementUnits';
 import { DesignNameInput } from './DesignNameInput';
+import { DesignFaceFinishes } from './DesignFaceFinishes';
 import { DesignColorPicker } from './DesignColorPicker';
 
 import { DEFAULT_DECK_POST_HEIGHT } from '@/libraries/services/threed/design/document';
@@ -33,7 +34,7 @@ import { DesignPlan, type DesignTool } from './DesignPlan';
 import { commitDesign, redoDesign, undoDesign, type DesignHistory } from '@/libraries/services/threed/design/history';
 import { architectureIsDirty, duplicateDesignLevel, importProjectArchitecture, projectArchitectureDraft, reconcileArchitectureSelection, type ProjectArchitectureDraft } from '@/libraries/services/threed/design/project-architecture';
 import { designOpeningMoveOptions, editObject, moveDesignOpeningToLevel, moveDesignSelectionToLevel, objectProperties, setStairOutline, setStairPosition, type DesignOpeningPlacement, type ObjectEdit } from '@/libraries/services/threed/design/object-properties';
-import { changesLockedLevels, stairLayout, defaultSurfaceFinish, designSurfaceFinishes, floorSurfaceLabel, planObjectColor, doorIsHinged, doorIsOpen, doorOperations, type DoorHingeSide, type DoorOperation, distance, entityLevelId, formatLength, INCH, moveLevel, moveNodes, parseDesign, removeEntity, removeLevel, signedArea, validateDesign, type DesignAppearance, type DesignDocument, type DesignLevel, type DesignRoof, type DesignRoofOpening } from '@/libraries/services/threed/design/document';
+import { wallFaceLabels, changesLockedLevels, stairLayout, defaultSurfaceFinish, designSurfaceFinishes, floorSurfaceLabel, planObjectColor, doorIsHinged, doorIsOpen, doorOperations, type DoorHingeSide, type DoorOperation, distance, entityLevelId, formatLength, INCH, moveLevel, moveNodes, parseDesign, removeEntity, removeLevel, signedArea, validateDesign, type DesignAppearance, type DesignDocument, type DesignLevel, type DesignRoof, type DesignRoofOpening } from '@/libraries/services/threed/design/document';
 const Preview = dynamic(() => import('./DesignPreview').then(module => module.DesignPreview), { ssr: false, loading: () => <div className="h-full min-h-0 rounded border p-4 text-xs">Loading Live 3D…</div> });
 
 function Dimension({ units, label, value, onChange, positive = true }: { units: 'imperial' | 'metric'; label: string; value: number; onChange: (value: number) => void; positive?: boolean }) {
@@ -109,6 +110,7 @@ export interface DesignEditorProps {
   active?: boolean;
   canSave?: boolean;
   detailsCard?: {
+    faceRequest?: { side?: 'front' | 'back' };
     host: HTMLElement;
     leftOffsetRem: number;
     onClose: () => void;
@@ -517,7 +519,10 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   }
   function changeAppearance(appearance?: DesignAppearance) {
     if (!namedObject || !canSave || importing) return;
-    commit({ ...doc, version: doc.version >= 11 ? doc.version : 11, [collection]: (doc[collection] ?? []).map(item => {
+    commit({ ...doc,
+      version: appearance?.front || appearance?.back ? 20 : doc.version >= 11 ? doc.version : 11,
+      ...(appearance?.front || appearance?.back ? { stairs: doc.stairs ?? [] } : {}),
+      [collection]: (doc[collection] ?? []).map(item => {
       if (item.id !== namedObject.id) return item;
       const { appearance: previous, ...geometry } = item;
       return appearance ? { ...geometry, appearance } : geometry;
@@ -525,6 +530,14 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   }
   const namedObject = wall ?? floor ?? roof ?? opening ?? roofOpening ?? stair;
   const finish = namedObject && defaultSurfaceFinish(namedObject);
+  const faceLabels = wall && !wall.railing ? wallFaceLabels(doc, wall)
+    : roof ? {
+      front: 'Outside / roof top',
+      back: 'Inside / ceiling',
+    } : floor && !floor.surface ? {
+      front: 'Floor top',
+      back: 'Ceiling below',
+    } : null;
   const objectType = stair ? 'Stairs' : wall ? (wall.railing ? 'Railing' : 'Wall') : floor ? floorSurfaceLabel(floor) : roof ? 'Roof'
     : roofOpening ? (roofOpening.kind === 'skylight' ? 'Skylight' : 'Roof Cutout')
     : opening ? (opening.kind === 'wall-cutout' ? 'Wall Cutout' : opening.kind === 'door' ? 'Door' : 'Window') : undefined;
@@ -672,6 +685,10 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
           }} /></label>}
           {namedObject && !selectedModel && <fieldset disabled={!canSave || importing} className="min-w-0 space-y-2 rounded-md border border-border bg-muted/30 px-2 pb-2 text-xs">
             <legend className="px-1 font-semibold">Appearance</legend>
+            {faceLabels && <DesignFaceFinishes key={namedObject.id} doc={doc} labels={faceLabels} request={detailsCard?.faceRequest}
+              appearance={namedObject.appearance} textures={textures} loadTextures={loadTextures} userId={paletteUserId}
+              disabled={!canSave || importing || saving} change={changeAppearance} />}
+            {faceLabels && <p className="font-medium">Object finish</p>}
             <div className="flex items-center justify-between"><span>Color</span>
               <DesignColorPicker key={namedObject.id} color={planObjectColor(namedObject)} document={doc} userId={paletteUserId}
                 disabled={!canSave || importing || saving} onApply={color => changeAppearance({ ...namedObject.appearance, color })} />
@@ -786,7 +803,7 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
           </label>}
           {floor?.surface === 'deck' && <Dimension units={units} label="Post height" positive={false} value={floor.postHeight ?? DEFAULT_DECK_POST_HEIGHT} onChange={value => commit({
             ...doc,
-            version: 18,
+            version: doc.version >= 18 ? doc.version : 18,
             stairs: doc.stairs ?? [],
             floors: doc.floors.map(item => item.id === floor.id ? { ...item, postHeight: value } : item),
           })} />}

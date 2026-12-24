@@ -19,6 +19,17 @@ const components=load('src/components/admin/projects/ProjectConfigurations.tsx',
 });
 const configCore=load('src/libraries/services/project/configuration.ts');
 const view={version:1,savedAt:'2026-10-15T12:00:00.000Z',viewMode:'design',panelHeight:45,cameraMode:'stationary',threeD:{cameraPosition:{x:5,y:5,z:5},cameraTarget:{x:0,y:0,z:0},activeLayers:['models','designs'],availableLayers:['models','designs'],environment:'park',autoRotate:false,showGrid:false,showGizmo:false}};
+view.threeD.groundMap = {
+  groundMapId: 6,
+  visualMode: 'image',
+  centerX: -26,
+  centerZ: 74,
+  width: 540,
+  length: 228,
+  height: -6.9,
+  rotationY: 73,
+  opacity: .5,
+};
 const original={measurementUnits:'imperial',threeDViewState:view,threeDArchitecture:{retained:true},unrelated:{retained:true}};
 const pageFile='src/app/admin/projects/[id]/page.tsx',pageAst=ts.createSourceFile(pageFile,fs.readFileSync(pageFile,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 let saveSource;function visit(node){if(ts.isVariableDeclaration(node)&&node.name.getText(pageAst)==='updateProject')saveSource=node.initializer.getText(pageAst);ts.forEachChild(node,visit);}visit(pageAst);assert(saveSource);
@@ -36,6 +47,9 @@ const text=node=>typeof node==='string'?node:Array.isArray(node)?node.map(text).
 const flush=async()=>{for(let i=0;i<24;i++)await Promise.resolve();};
 (async()=>{
  let tree=render();assert(one(tree,n=>n.type==='link').props.href==='/dashboard/scene?projectId=16');
+ assert(!text(tree).includes('Extend Terrain to map edges'));
+ const interior = one(tree, n => n.type === 'label' && text(n).includes('Interior view'));
+ one(interior, n => n.type === 'select').props.onChange({ target: { value: 'cutaway' } });
  one(tree,n=>n.type==='units').props.onChange('metric');tree=render();
  parent.formData={...parent.formData,name:'Renamed Project'};props.detailsDirty=true;tree=render();
  let finish,submitted;
@@ -52,7 +66,24 @@ const flush=async()=>{for(let i=0;i<24;i++)await Promise.resolve();};
  assert.equal(parent.formData.name,'Edited during Save');assert.equal(savedProject.name,'Renamed Project');
  assert.equal(submitted.name,'Renamed Project');assert.equal(submitted.description,'Description');
  assert.equal(all(one(tree,n=>n.type==='label'&&text(n).trim()==='Grid'),n=>n.type==='input')[0].props.checked,true);
- assert.deepEqual(submitted.configuration.changes,{measurementUnits:'metric'});
+ assert.deepEqual(submitted.configuration.changes, {
+   measurementUnits: 'metric',
+   threeD: {
+
+     interiorView: 'cutaway',
+   },
+ });
+ assert.deepEqual(JSON.parse(JSON.stringify(accepted.threeDViewState.threeD.groundMap)), {
+   ...view.threeD.groundMap,
+
+ });
+ assert.equal(accepted.threeDViewState.threeD.interiorView, 'cutaway');
+ for (const threeD of [{ fitTerrainToMap: 1 }, { interiorView: 'invalid' }, { groundMap: {} }]) {
+   assert.throws(() => configCore.projectConfigurationPatch(original, {
+     expected: submitted.configuration.expected,
+     changes: { threeD },
+   }), configCore.ProjectConfigurationError);
+ }
  transport=async(url,options)=>{submitted=JSON.parse(options.body);return {ok:false,json:async()=>({success:false,error:'Project settings changed in another window.'})};};
  one(tree,n=>n.type==='form').props.onSubmit({preventDefault(){}});await flush();tree=render();
  assert(text(tree).includes('Project settings changed in another window.'));assert(text(tree).includes('Unsaved Project changes'));

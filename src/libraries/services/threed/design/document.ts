@@ -3,7 +3,69 @@ export interface PlanPoint { x: number; z: number }
 export interface DesignNode extends PlanPoint { id: string }
 export interface DesignLevel { id: string; name: string; elevation: number }
 /** height belongs to start; absent endHeight keeps the constant-height workflow. */
-export interface DesignAppearance { color?: string; transparency?: number; texture?: string }
+export interface FaceFinish {
+  color?: string;
+  texture?: string;
+  scale?: number;
+  rotation?: number;
+  roughness?: number;
+}
+export interface DesignAppearance extends Pick<FaceFinish, 'color' | 'texture'> {
+  transparency?: number;
+  front?: FaceFinish;
+  back?: FaceFinish;
+}
+
+// Front faces the positive wall normal (-dz, dx). On a slab it faces up.
+function interiorWallSide(doc: DesignDocument, wall: DesignWall) {
+  const sides = new Set<number>();
+  for (const floor of doc.floors) {
+    if (floor.surface || floor.levelId !== wall.levelId || floor.elevation !== wall.elevation) continue;
+    const ids = floor.vertices;
+    const i = ids.indexOf(wall.start);
+    if (i < 0) continue;
+    const direction = ids[(i + 1) % ids.length] === wall.end ? 1
+      : ids[(i + ids.length - 1) % ids.length] === wall.end ? -1 : 0;
+    if (direction) sides.add(direction * Math.sign(signedArea(ids.map(id => doc.nodes.find(node => node.id === id)!))));
+  }
+  return sides.size === 1 ? [...sides][0] : 0;
+}
+
+/** Render-only sample. Never send this document to history, physics or Project Save. */
+export function previewInteriorPaint(doc: DesignDocument): DesignDocument {
+  const paint = { color: '#f1d7ac' };
+  return {
+    ...doc,
+    walls: doc.walls.map(wall => {
+      if (wall.railing || wall.appearance?.texture) return wall;
+      const inside = interiorWallSide(doc, wall);
+      if (!inside) return wall;
+      const side = inside > 0 ? 'front' : 'back';
+      if (wall.appearance?.[side]) return wall;
+      return {
+        ...wall,
+        appearance: {
+          ...wall.appearance,
+          [side]: paint,
+        },
+      };
+    }),
+  };
+}
+
+export function wallFaceLabels(doc: DesignDocument, wall: DesignWall) {
+  const { dx, dz } = wallFrame(doc, wall);
+  const inside = interiorWallSide(doc, wall);
+  const label = (sign: number) => {
+    const name = inside ? (inside === sign ? 'Inside' : 'Outside') : sign > 0 ? 'Side A' : 'Side B';
+    const direction = Math.abs(dx) >= Math.abs(dz) ? (dx * sign > 0 ? 'down' : 'up') : (dz * sign > 0 ? 'left' : 'right');
+    return name + ' (plan ' + direction + ')';
+  };
+  return {
+    front: label(1),
+    back: label(-1),
+  };
+}
 export interface DesignWall { railing?: { rise: number; postWidth: number; postSpacing: number }; id: string; appearance?: DesignAppearance; name?: string; levelId: string; start: string; end: string; height: number; endHeight?: number; thickness: number; elevation: number }
 const outdoorSurfaceLabels = {
   deck: 'Deck',
@@ -94,6 +156,29 @@ export const designSurfaceFinishes = {
   patio: 'Paving stones',
 } as const;
 
+export const faceSurfaceFinishes = {
+  ...designSurfaceFinishes,
+  masonry: 'Stone masonry',
+} as const;
+
+export function isFaceSurfaceTexture(value: string): value is keyof typeof faceSurfaceFinishes {
+  return Object.hasOwn(faceSurfaceFinishes, value);
+}
+
+export function designFaceAt(doc: DesignDocument, id: string, face: {
+  normal: { x: number; y: number; z: number };
+  materialIndex: number;
+}) {
+  if (doc.roofs.some(r => r.id === id)) return face.materialIndex === 0 ? 'front' : face.materialIndex === 1 ? 'back' : undefined;
+  const wall = doc.walls.find(w => w.id === id && !w.railing);
+  let dot = face.normal.y;
+  if (wall) {
+    const { dx, dz } = wallFrame(doc, wall);
+    dot = dx * face.normal.z - dz * face.normal.x;
+  } else if (!doc.floors.some(f => f.id === id)) return;
+  return dot > .999 ? 'front' : dot < -.999 ? 'back' : undefined;
+}
+
 export function defaultSurfaceFinish(entity: PlanObject): keyof typeof designSurfaceFinishes | undefined {
   if ('start' in entity) return 'wall';
   if ('pitch' in entity) return 'roof';
@@ -107,7 +192,7 @@ export function planObjectColor(entity: PlanObject): string {
 }
 
 export interface DesignDocument {
-  format: 'threed-home-design'; version: 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18; units: 'metres'; name: string;
+  format: 'threed-home-design'; version: 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20; units: 'metres'; name: string;
   stairs?: DesignStairs[];
   levels: DesignLevel[]; nodes: DesignNode[]; walls: DesignWall[]; floors: DesignFloor[]; roofs: DesignRoof[]; openings: DesignOpening[]; roofOpenings: DesignRoofOpening[];
   defaults: { wallHeight: number; wallThickness: number; floorThickness: number; doorHeight: number; doorWidth: number; windowHeight: number; windowWidth: number; windowSill: number };
@@ -203,11 +288,11 @@ function list(value: unknown, max: number): unknown[] { if (!Array.isArray(value
 export function validateDesign(value: unknown): DesignDocument {
   const legacy = !!value && typeof value === 'object' && (value as Record<string, unknown>).version === 1;
   const version = value && typeof value === 'object' ? (value as Record<string, unknown>).version : undefined;
-  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > 18)
-    return fail('Import a ThreeD Design version 1-18 JSON document (metres). Legacy .threed files require a separate converter.');
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > 20)
+    return fail('Import a ThreeD Design version 1-20 JSON document (metres). Legacy .threed files require a separate converter.');
   const leveled = version >= 3, roofed = version >= 4, roofOpened = version >= 5;
   const doc = object(value, ['format', 'version', 'units', 'name', 'nodes', 'walls', 'floors', 'defaults', ...(legacy ? [] : ['openings']), ...(leveled ? ['levels'] : []), ...(roofed ? ['roofs'] : []), ...(roofOpened ? ['roofOpenings'] : []), ...(version >= 13 ? ['stairs'] : [])]);
-  if (doc.format !== 'threed-home-design' || doc.units !== 'metres') fail('Import a ThreeD Design version 1-18 JSON document (metres). Legacy .threed files require a separate converter.');
+  if (doc.format !== 'threed-home-design' || doc.units !== 'metres') fail('Import a ThreeD Design version 1-20 JSON document (metres). Legacy .threed files require a separate converter.');
   if (typeof doc.name !== 'string' || !doc.name.trim() || doc.name.length > 120) fail('Design name must contain 1–120 characters.');
   // Pick a migration ID outside the old global ID namespace, including orphan nodes.
   const oldIds = new Set(['nodes', 'walls', 'floors', 'openings'].flatMap(key => Array.isArray(doc[key]) ? (doc[key] as { id?: unknown }[]).map(entity => entity?.id) : []));
@@ -228,7 +313,7 @@ export function validateDesign(value: unknown): DesignDocument {
     if (supportsAppearance && value && typeof value === "object" && "appearance" in value) fields = [...fields, "appearance"];
     return object(value, named ? [...fields, "name"] : fields);
   }
-  function entityPresentation(record: Record<string, unknown>): { name?: string; appearance?: DesignAppearance } {
+  function entityPresentation(record: Record<string, unknown>, allowFaces = false): { name?: string; appearance?: DesignAppearance } {
     const result: { name?: string; appearance?: DesignAppearance } = {};
     if ('appearance' in record) {
       const raw = record.appearance;
@@ -238,7 +323,27 @@ export function validateDesign(value: unknown): DesignDocument {
       // Project Save compares parsed documents before and after JSONB storage.
       for (const key of Object.keys(a).sort()) {
         const v = a[key];
-        if (key === 'color' && typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) appearance.color = v;
+        if (allowFaces && Number(version) >= 19 && (key === 'front' || key === 'back')) {
+          if (!v || typeof v !== 'object' || Array.isArray(v)) return fail('Invalid face finish.');
+          const face = v as Record<string, unknown>;
+          const finish: FaceFinish = {};
+          const styled = version === 20;
+          for (const field of Object.keys(face).sort()) {
+            const value = face[field];
+            if (field === 'texture' && typeof value === 'string' && (value === 'masonry' || (styled && isFaceSurfaceTexture(value)))) {
+              finish.texture = value;
+            } else if (field === 'color' || field === 'texture') {
+              Object.assign(finish, entityPresentation({ appearance: { [field]: value } }).appearance);
+            } else if (styled && typeof value === 'number' && Number.isFinite(value)) {
+              if (field === 'roughness' && value >= 0 && value <= 1) finish.roughness = value;
+              else if (field === 'scale' && face.texture && value >= .1 && value <= 10) finish.scale = value;
+              else if (field === 'rotation' && face.texture && Math.abs(value) <= 180) finish.rotation = value;
+              else return fail('Invalid face finish setting.');
+            } else return fail('Invalid face finish.');
+          }
+          if (!finish.texture && !finish.color) return fail('Missing face finish.');
+          appearance[key] = finish;
+        } else if (key === 'color' && typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) appearance.color = v;
         else if (key === 'transparency' && typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100) appearance.transparency = v;
         else if (key === 'texture' && typeof v === 'string' && v.length <= 2048 && /^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\/[^\s?#]+$/i.test(v)) appearance.texture = v;
         else return fail('Invalid Design appearance setting.');
@@ -263,14 +368,14 @@ export function validateDesign(value: unknown): DesignDocument {
     const height = finite(w.height, sloped ? 0 : INCH, 30, 'Wall start height');
     const endHeight = sloped ? finite(w.endHeight, 0, 30, 'Wall end height') : height;
     if (Math.max(height, endHeight) < INCH) fail('At least one wall endpoint must be one inch high.');
-    return { ...(railing && { railing }), ...entityPresentation(w), id: id(w.id), levelId: leveled ? id(w.levelId) : groundId, start: id(w.start), end: id(w.end), height, ...(sloped ? { endHeight } : {}), thickness: finite(w.thickness, INCH, 3, 'Wall thickness'), elevation: finite(w.elevation, -100, 100, 'Elevation') };
+    return { ...(railing && { railing }), ...entityPresentation(w, !railing), id: id(w.id), levelId: leveled ? id(w.levelId) : groundId, start: id(w.start), end: id(w.end), height, ...(sloped ? { endHeight } : {}), thickness: finite(w.thickness, INCH, 3, 'Wall thickness'), elevation: finite(w.elevation, -100, 100, 'Elevation') };
   });
   const floors: DesignFloor[] = list(doc.floors, 100).map(value => {
     const hasSurface = version >= 12 && value !== null && typeof value === 'object' && 'surface' in value;
     const hasPostHeight = version >= 18 && hasSurface && value.surface === 'deck' && 'postHeight' in value;
     const f = entityRecord(value, ['id', 'vertices', 'thickness', 'elevation', ...(leveled ? ['levelId'] : []), ...(hasSurface ? ['surface'] : []), ...(hasPostHeight ? ['postHeight'] : [])]);
     const floor: DesignFloor = {
-      ...entityPresentation(f),
+      ...entityPresentation(f, !hasSurface),
       id: id(f.id),
       levelId: leveled ? id(f.levelId) : groundId,
       vertices: list(f.vertices, 100).map(id),
@@ -319,7 +424,7 @@ export function validateDesign(value: unknown): DesignDocument {
     if (r.kind !== 'flat' && r.kind !== 'shed' && r.kind !== 'gable') fail('Choose a Flat, Shed or Gable roof.');
     if (typeof r.pitch !== 'number' || !Number.isFinite(r.pitch) || r.pitch < 0 || r.pitch > 24) fail('Roof pitch must be 0–24 inches of rise per 12 inches of run.');
     if (typeof r.direction !== 'number' || !Number.isFinite(r.direction) || r.direction < 0 || r.direction >= 360) fail('Roof direction must be at least 0 and less than 360 degrees.');
-    return { ...entityPresentation(r), id: id(r.id), levelId: id(r.levelId), vertices: list(r.vertices, 100).map(id), kind: r.kind as DesignRoof['kind'], pitch: roundMetres(r.pitch as number), direction: Math.min(359.999999, roundMetres(r.direction as number)), thickness: finite(r.thickness, INCH, 3, 'Roof thickness'), elevation: finite(r.elevation, -100, 100, 'Roof eave offset') };
+    return { ...entityPresentation(r, true), id: id(r.id), levelId: id(r.levelId), vertices: list(r.vertices, 100).map(id), kind: r.kind as DesignRoof['kind'], pitch: roundMetres(r.pitch as number), direction: Math.min(359.999999, roundMetres(r.direction as number)), thickness: finite(r.thickness, INCH, 3, 'Roof thickness'), elevation: finite(r.elevation, -100, 100, 'Roof eave offset') };
   });
   const openings: DesignOpening[] = (legacy ? [] : list(doc.openings, 200)).map(value => {
     const cutout = version >= 8 && value !== null && typeof value === 'object' && 'kind' in value && value.kind === 'wall-cutout';

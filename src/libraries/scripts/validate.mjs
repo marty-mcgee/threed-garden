@@ -66,6 +66,7 @@ const tasks = {
     node('validate-project-model-lock.cjs'),
     node('validate-model-top-view-export.cjs'),
     node('validate-design-appearance-top-view.cjs'),
+    ['node', '--import', 'tsx', `${scripts}/validate-design-face-finishes.mts`],
     node('validate-model-plan-capture.cjs'),
     node('validate-model-top-view-compatibility.cjs'),
   ],

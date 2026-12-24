@@ -14,13 +14,13 @@ function levelColor(hex: string) {
 
 // SceneCanvas uses the node renderer for both WebGPU and WebGL 2.
 // Compare the interpolated local height per pixel, before lighting.
-export function TerrainLevelMaterial({ appearance, preview }: {
+export function TerrainLevelMaterial({ appearance }: {
   appearance: TerrainDefinition['appearance'];
-  preview: boolean;
+
 }) {
   const colorNode = useMemo(() => {
     const palette = appearance.elevationColors;
-    if (!palette || (!preview && appearance.style?.display === 'height')) return null;
+    if (!palette || appearance.style?.display === 'height') return null;
     const above = attribute('terrainHeight', 'float').sub(palette.seaLevelM);
     const base = levelColor(appearance.color);
     let land: Node<'vec3'> = base;
@@ -38,7 +38,7 @@ export function TerrainLevelMaterial({ appearance, preview }: {
     const range = appearance.noiseRecipe?.heightM || 100;
     const depth = above.div(range * 1.3).add(1).max(0).pow(6).mul(1.4);
     return select(above.lessThanEqual(0), adjusted.mul(depth), adjusted);
-  }, [appearance, preview]);
+  }, [appearance]);
 
   if (!colorNode) return <TerrainMaterial appearance={appearance} roughness={0.92} />;
   const blocks = appearance.style?.surface === 'blocks';

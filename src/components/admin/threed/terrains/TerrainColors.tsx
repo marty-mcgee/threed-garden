@@ -2,39 +2,56 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { TerrainHelp } from './TerrainHelp';
+import { ThreeDColorPicker, type ColorCollection } from '@/components/threed/shared/ThreeDColorPicker';
 import { Input } from '@/components/ui/input';
 import { defaultTerrainElevationColors, parseTerrainElevationColors, terrainBandNames, type TerrainElevationColors } from '@/libraries/services/threed/terrains/terrain-core';
 
+const elevationFormat = new Intl.NumberFormat('en-US', {
+  maximumFractionDigits: 4,
+  roundingMode: 'trunc',
+  useGrouping: false,
+});
+
+// Keep untouched values at full precision in the draft, including on color edits.
+function displayElevation(value: string) {
+  if (!/[eE]/.test(value)) return value.replace(/(\.\d{4})\d+$/, '$1');
+  return elevationFormat.format(Number(value));
+}
+
 interface Props {
-  heightsM?: number[];
+  collection: ColorCollection;
+  minimum: number;
+  maximum: number;
   display?: 'color' | 'height';
   settings?: TerrainElevationColors;
+  retainedSettings?: TerrainElevationColors;
   disabled: boolean;
   onChange: (settings: TerrainElevationColors | undefined) => void;
   onPendingChange: (pending: boolean) => void;
 }
 
-export function TerrainColors({ settings, disabled, onChange, onPendingChange, heightsM, display }: Props) {
-  const [draft, setDraft] = useState(settings ?? defaultTerrainElevationColors());
+export function TerrainColors({ collection, settings, retainedSettings, disabled, onChange, onPendingChange, minimum, maximum, display }: Props) {
+  const palette = settings ?? retainedSettings;
+  const [draft, setDraft] = useState(palette ?? defaultTerrainElevationColors());
   const [sea, setSea] = useState(String(draft.seaLevelM));
   const [thresholds, setThresholds] = useState(draft.bands.map(band => String(band.fromM)));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const switchUpdate = useRef<TerrainElevationColors | null>(null);
   useEffect(() => {
-    if (settings && switchUpdate.current === settings) {
+    if (palette && switchUpdate.current === palette) {
       switchUpdate.current = null;
       return;
     }
     switchUpdate.current = null;
-    const next = settings ?? defaultTerrainElevationColors();
+    const next = palette ?? defaultTerrainElevationColors();
     setDraft(next);
     setSea(String(next.seaLevelM));
     setThresholds(next.bands.map(band => String(band.fromM)));
     setPending(false);
     onPendingChange(false);
     setError('');
-  }, [settings, onPendingChange]);
+  }, [palette, onPendingChange]);
   function toggleBand(index: number | null, enabled: boolean) {
     if (disabled || !settings) return;
     const update = (value: TerrainElevationColors): TerrainElevationColors => index === null ? {
@@ -65,6 +82,7 @@ export function TerrainColors({ settings, disabled, onChange, onPendingChange, h
         })),
       });
       switchUpdate.current = next;
+      setDraft(next);
       onChange(next);
       setError('');
       setPending(false);
@@ -85,8 +103,6 @@ export function TerrainColors({ settings, disabled, onChange, onPendingChange, h
     setThresholds(next);
     preview(draft, sea, next);
   }
-  const minimum = heightsM ? Math.min(...heightsM) : -Infinity;
-  const maximum = heightsM ? Math.max(...heightsM) : Infinity;
   const paletteFeedback = !settings ? 'Enable Elevation colors to edit these values.' : display === 'height' ? 'Height map overrides these colors. Select Terrain colors to see changes.' : '';
   function bandFeedback(index: number) {
     if (paletteFeedback) return paletteFeedback;
@@ -103,27 +119,62 @@ export function TerrainColors({ settings, disabled, onChange, onPendingChange, h
   const waterFeedback = paletteFeedback || (draft.waterEnabled === false ? 'Water is off; enable it to see its color.' : minimum > draft.seaLevelM ? 'No current Terrain heights reach Water. Adjust Sea Level or the Terrain heights.' : 'Water color previews immediately at or below Sea Level.');
   return <fieldset disabled={disabled} className="space-y-1">
     <div className="flex items-center gap-2">
-      <label className="flex items-center gap-2"><input type="checkbox" checked={Boolean(settings)} onChange={event => onChange(event.target.checked ? defaultTerrainElevationColors() : undefined)} /><TerrainHelp content="Enable Elevation colors to edit these settings. When disabled, the Terrain uses its Surface color. Colors follow elevation from valleys and hills through mountain stone and snow. Valid colors, thresholds and switches update the Canvas immediately and support Undo/Redo; Save Changes retains them. Incomplete or invalid numeric inputs retain the last valid preview and block Save until corrected. Height map overrides the palette; choose Terrain colors to see it."><span tabIndex={0} className="cursor-help rounded-sm focus-visible:outline focus-visible:outline-1">Elevation colors</span></TerrainHelp></label>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={Boolean(settings)}
+          onChange={event => onChange(event.target.checked ? palette ?? defaultTerrainElevationColors() : undefined)} />
+        <TerrainHelp content="Enable Elevation colors to edit the palette. Switch off to show Surface color, then back on to restore your levels. Save with Elevation colors on to keep them after reloading. Height map overrides these colors.">
+          <span tabIndex={0} className="cursor-help rounded-sm focus-visible:outline focus-visible:outline-1">Elevation colors</span>
+        </TerrainHelp>
+      </label>
     </div>
-    <div className="flex items-center gap-2"><TerrainHelp content={<>{paletteFeedback} Sea Level colors low ground as Water; it does not flatten ground or add water physics. Each band starts its specified metres above Sea Level. Thresholds must increase. Water includes Sea Level. Shore starts immediately above Sea Level. Shore width and Beach from are the same boundary: changing either updates both. Shore width is a vertical elevation range, not horizontal distance. Sharp height bands classify elevation per pixel on Continuous Terrain and per sample on Square blocks, without blending neighboring band colors. Disabled bands use the next enabled band below, or Surface color when none applies. Disabled Water uses Surface color. Turning a band off retains its settings. Sea Level remains the shared reference for every band.</>}><span tabIndex={0} className="cursor-help rounded-sm focus-visible:outline focus-visible:outline-1">Sea Level and thresholds</span></TerrainHelp></div>
     <fieldset disabled={!settings} className="space-y-1">
-      <div className="flex items-center justify-between gap-1"><label className="flex items-center gap-1"><input type="checkbox" role="switch" aria-label="Water enabled" checked={draft.waterEnabled !== false} onChange={event => toggleBand(null, event.target.checked)} /><TerrainHelp content={waterFeedback}><span tabIndex={0} className="cursor-help rounded-sm focus-visible:outline focus-visible:outline-1">Water</span></TerrainHelp></label>      <label className="block"><span className="sr-only">Water color</span><Input type="color" disabled={draft.waterEnabled === false} value={draft.waterColor} onChange={event => { const next = { ...draft, waterColor: event.target.value }; setDraft(next); preview(next); }} /></label></div>
-      <label className="grid grid-cols-[1fr_6rem] items-center gap-1"><TerrainHelp content={paletteFeedback || 'Sea Level shifts every elevation band. Water can be off while Sea Level still affects land colors. Valid values preview immediately.'}><span tabIndex={0} className="cursor-help rounded-sm focus-visible:outline focus-visible:outline-1">Sea Level (m)</span></TerrainHelp><Input type="number" min="-1000" max="1000" step="0.01" value={sea} onChange={event => { setSea(event.target.value); preview(draft, event.target.value); }} /></label>
-
-      <div className="flex items-center justify-between text-[10px] text-muted-foreground"><span>Band / color</span><span>Width / from (m)</span></div>
+      <label className="grid grid-cols-[1fr_6rem] items-center gap-1">
+        <TerrainHelp content={paletteFeedback || 'Sea Level shifts all elevation bands, even when Water is off. Water colors ground at or below Sea Level without changing heights or physics. Shore starts just above it. Each threshold is measured in metres above Sea Level.'}>
+          <span tabIndex={0} className="cursor-help rounded-sm focus-visible:outline focus-visible:outline-1">Sea Level (m)</span>
+        </TerrainHelp>
+        <Input type="number" min="-1000" max="1000" step="0.0001" value={displayElevation(sea)} onChange={event => {
+          const value = displayElevation(event.target.value);
+          setSea(value);
+          preview(draft, value);
+        }} />
+      </label>
+      <div className="flex items-center justify-between gap-1"><label className="flex items-center gap-1"><input type="checkbox" role="switch" aria-label="Water enabled" checked={draft.waterEnabled !== false} onChange={event => toggleBand(null, event.target.checked)} /><TerrainHelp content={waterFeedback}><span tabIndex={0} className="cursor-help rounded-sm focus-visible:outline focus-visible:outline-1">Water</span></TerrainHelp></label>
+        <ThreeDColorPicker compact collection={collection} label="Water color" color={draft.waterColor}
+          disabled={disabled || !settings || draft.waterEnabled === false} onApply={waterColor => {
+            const next = {
+              ...draft,
+              waterColor,
+            };
+            setDraft(next);
+            preview(next);
+          }} />
+      </div>
+      <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+        <TerrainHelp content="Continuous Terrain uses the height at each pixel. Square blocks use the height of each sample. Disabled bands keep their settings and fall back to the next enabled band below or the Surface color.">
+          <span tabIndex={0} className="cursor-help rounded-sm focus-visible:outline focus-visible:outline-1">Band / color</span>
+        </TerrainHelp>
+        <TerrainHelp content="Keep thresholds in increasing order. Shore width is the vertical rise from Sea Level to Beach. Editing either Shore width or Beach updates their shared boundary.">
+          <span tabIndex={0} className="cursor-help rounded-sm focus-visible:outline focus-visible:outline-1">Width / from (m)</span>
+        </TerrainHelp>
+      </div>
       {terrainBandNames.map((name, index) => <div key={name} className="grid grid-cols-[minmax(0,1fr)_2.5rem_5rem] items-center gap-1 border-t py-1">
         <label className="flex min-w-0 items-center gap-1"><input type="checkbox" role="switch" aria-label={name + ' enabled'} checked={draft.bands[index].enabled !== false} onChange={event => toggleBand(index, event.target.checked)} /><TerrainHelp content={bandFeedback(index)}><span tabIndex={0} className="cursor-help rounded-sm focus-visible:outline focus-visible:outline-1">{index === 0 ? 'Shore width' : name}</span></TerrainHelp></label>
-        <label className="block"><span className="sr-only">{name} color</span><Input type="color" disabled={draft.bands[index].enabled === false} value={draft.bands[index].color} onChange={event => {
-          const next = {
-            ...draft,
-            bands: draft.bands.map((band, bandIndex) => bandIndex === index ? { ...band, color: event.target.value } : band),
-          };
-          setDraft(next);
-          preview(next);
-        }} /></label>
-        <label className="block"><span className="sr-only">{name} {index === 0 ? 'width' : 'from'} (m)</span><Input type="number" min="0" max="2000" step="0.01" disabled={draft.bands[index].enabled === false} value={thresholds[index === 0 ? 1 : index]} onChange={event => changeThreshold(index, event.target.value)} /></label>
+        <ThreeDColorPicker compact collection={collection} label={name + ' color'} color={draft.bands[index].color}
+          disabled={disabled || !settings || draft.bands[index].enabled === false} onApply={color => {
+            const next = {
+              ...draft,
+              bands: draft.bands.map((band, bandIndex) => bandIndex === index ? {
+                ...band,
+                color,
+              } : band),
+            };
+            setDraft(next);
+            preview(next);
+          }} />
+        <label className="block"><span className="sr-only">{name} {index === 0 ? 'width' : 'from'} (m)</span><Input type="number" min="0" max="2000" step="0.0001" disabled={draft.bands[index].enabled === false}
+          value={displayElevation(thresholds[index === 0 ? 1 : index])} onChange={event => changeThreshold(index, displayElevation(event.target.value))} /></label>
       </div>)}
-      {pending && <p role="status">Correct invalid values before saving.</p>}
+      {pending && <p role="status">{settings ? 'Correct invalid values before saving.' : 'Enable Elevation colors to correct invalid values before saving.'}</p>}
       {error && <p role="alert" className="text-destructive">{error}</p>}
     </fieldset>
   </fieldset>;

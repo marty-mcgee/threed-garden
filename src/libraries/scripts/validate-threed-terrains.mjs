@@ -107,6 +107,7 @@ console.log('Saved display settings and actual instanced block buffers passed (o
       if (name.endsWith('/terrain-core')) return terrainCore;
       if (name === 'react') return react;
       if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
+      if (name.endsWith('/ThreeDColorPicker')) return { ThreeDColorPicker: 'Picker' };
       if (name.endsWith('/input')) return { Input: 'input' };
       if (name.endsWith('/TerrainHelp')) return { TerrainHelp: 'TerrainHelp' };
       if (name.endsWith('/ModelFieldHelp')) return { ModelFieldHelp: 'help' };
@@ -242,6 +243,33 @@ const savedDrawing = {
 const drawnTerrain = updateTerrainAuthoring(flat, [{ type: 'path', drawing: savedDrawing }]);
 assert.equal(drawnTerrain.heightsM[centerIndex], 3);
 assert.deepEqual(parseTerrainDefinition(JSON.parse(JSON.stringify(drawnTerrain))).appearance.authoring.operations[0].drawing, savedDrawing);
+{
+  const square = {
+    ...savedDrawing,
+    squareEnds: true,
+    radiusM: 12,
+    endHeightM: -2,
+  };
+  const edited = updateTerrainAuthoring(drawnTerrain, [{ type: 'path', drawing: square }]);
+  const reopened = parseTerrainDefinition(JSON.parse(JSON.stringify(edited)));
+  assert.deepEqual(reopened.appearance.authoring.operations[0].drawing, square);
+  assert.deepEqual(updateTerrainAuthoring(reopened, reopened.appearance.authoring.operations).heightsM, edited.heightsM);
+  for (let i = 0; i < flat.heightsM.length; i++) {
+    const x = (i % flat.columns / (flat.columns - 1) - .5) * flat.widthM;
+    if (x < -8 || x > 8) assert.equal(edited.heightsM[i], flat.heightsM[i], 'Widening the grade must not alter samples past its ends');
+  }
+  assert(drawnTerrain.heightsM[centerIndex - 7] > 0, 'Unflagged drawings still have rounded caps');
+  for (const invalid of [
+    { squareEnds: 'true' },
+    { mode: 'freeform' },
+    { points: [...square.points, square.points[0]] },
+    { points: [square.points[0], square.points[0]] },
+  ]) {
+    const raw = structuredClone(reopened);
+    Object.assign(raw.appearance.authoring.operations[0].drawing, invalid);
+    assert.throws(() => parseTerrainDefinition(raw));
+  }
+}
 const revisedDrawing = updateTerrainAuthoring(drawnTerrain, [{ type: 'path', drawing: { ...savedDrawing, startHeightM: 5, endHeightM: 5 } }]);
 assert.equal(revisedDrawing.heightsM[centerIndex], 5);
 const hiddenDrawing = updateTerrainAuthoring(revisedDrawing, [{ type: 'path', drawing: { ...savedDrawing, hidden: true } }]);
@@ -355,6 +383,11 @@ const grade = {
 };
 const guide = terrainCore.terrainLevelPreview(grade);
 assert.deepEqual(parseTerrainElevationColors(guide), guide);
+assert.equal(guide.waterEnabled, false);
+assert.equal(guide.seaLevelM, -1.0001);
+assert.deepEqual(guide.bands.map(band => band.color), defaultTerrainElevationColors().bands.map(band => band.color));
+assert.equal(guide.bands[1].color, '#e6c58d');
+assert.equal(guide.bands[5].color, '#ffffff');
 assert.equal(terrainCore.terrainLevelIndex(guide, -1), 0);
 assert.equal(terrainCore.terrainLevelIndex(guide, 0), 5);
 const scaled = {
@@ -405,14 +438,48 @@ runInNewContext(terrainSceneSource, {
   exports: terrainScene.exports,
   require(name) {
     if ((name.endsWith('/TerrainLevelMaterial') || name.endsWith('/TerrainDisplay'))) return {};
-    if (name.endsWith('/terrains/terrain-core')) return { terrainElevationColor };
-    if (name === 'three') return { BufferAttribute, BufferGeometry, Color };
+    if (name.endsWith('/terrains/terrain-core')) return terrainCore;
+    if (name === 'three') return {
+      ...THREE,
+      BufferAttribute,
+      BufferGeometry,
+      Color,
+    };
     if (name === 'react' || name === '@react-three/rapier' || name === 'react/jsx-runtime') return {};
     throw new Error(`Unexpected Terrain Scene dependency: ${name}`);
   },
 });
 const geometry = terrainScene.exports.buildTerrainGeometry({ name: 'Shared Terrain', definition, placement }, 1);
 assert.equal(geometry.vertices.length, definition.columns * definition.rows * 3);
+for (const rotationY of [placement.rotationYDeg, 35, 90]) {
+  const fitted = terrainCore.extendTerrainToMap({
+    name: 'Shared Terrain',
+    definition,
+    placement,
+  }, {
+    centerX: 21,
+    centerZ: -13,
+    width: 520,
+    length: 375,
+    rotationY,
+  }, 0.3048);
+  const expanded = terrainScene.exports.buildTerrainGeometry(fitted, 1);
+  assert.equal(fitted.placement.rotationYDeg, rotationY);
+  assert.equal(expanded.indices.length, geometry.indices.length + 24);
+  assert.deepEqual(expanded.vertices.slice(0, geometry.vertices.length), geometry.vertices);
+  for (let i = 0; i < definition.heightsM.length; i++) {
+
+    const sampled = terrainHeightAt(fitted.definition, fitted.placement, geometry.vertices[i * 3], geometry.vertices[i * 3 + 2]);
+    assert(Math.abs(sampled - geometry.vertices[i * 3 + 1]) < 2e-5);
+  }
+  const theta = rotationY * Math.PI / 180;
+  for (const x of [-260, 260]) for (const z of [-187.5, 187.5]) {
+    const height = terrainHeightAt(fitted.definition, fitted.placement,
+      (21 + x * Math.cos(theta) + z * Math.sin(theta)) * .3048,
+      (-13 - x * Math.sin(theta) + z * Math.cos(theta)) * .3048);
+    assert.notEqual(height, null);
+  }
+}
 assert.equal(geometry.indices.length, (definition.columns - 1) * (definition.rows - 1) * 6);
 for (let index = 0; index < definition.heightsM.length; index++) {
   const x = geometry.vertices[index * 3];
@@ -430,12 +497,92 @@ const actualScene = { exports: {} };
 runInNewContext(terrainSceneSource, {
   exports: actualScene.exports,
   require(name) {
-    if (name.endsWith('/terrains/terrain-core')) return { terrainElevationColor };
+    if (name === 'react') return {
+      useMemo: build => build(),
+      useEffect: () => {},
+    };
+    if (name === 'react/jsx-runtime') {
+      const element = (type, props) => ({
+        type,
+        props,
+      });
+      return {
+        jsx: element,
+        jsxs: element,
+      };
+    }
+    if (name === '@react-three/rapier') return {
+      RigidBody: 'body',
+      TrimeshCollider: 'collider',
+    };
+    if (name.endsWith('/terrains/terrain-core')) return terrainCore;
     if (name === 'three') return THREE;
     if ((name.endsWith('/TerrainLevelMaterial') || name.endsWith('/TerrainDisplay')) || name === 'react' || name === '@react-three/rapier' || name === 'react/jsx-runtime') return {};
     throw new Error(`Unexpected geometry dependency: ${name}`);
   },
 });
+const mapRoute = readFileSync(new URL('../../app/api/map/threed/route.ts', import.meta.url), 'utf8');
+const projection = mapRoute.slice(mapRoute.indexOf('    const map = viewState?.threeD?.groundMap;'), mapRoute.indexOf('    return NextResponse.json({', mapRoute.indexOf('    const legacySite =')));
+function legacyProjection(fitTerrain, appearance = {}, extendTerrainId) {
+  return runInNewContext(projection + '\nlegacySite;', {
+    projectData: { metersPerSceneUnit: .3048 },
+    terrainRow: {
+      placement,
+      definition: { appearance },
+    },
+    viewState: { threeD: { groundMap: {
+      groundMapId: 6,
+      centerX: -26,
+      centerZ: 74,
+      width: 540,
+      length: 228,
+      rotationY: 73,
+      fitTerrain,
+      extendTerrainId,
+    } } },
+  });
+}
+assert.equal(legacyProjection(true).perimeter.widthM, 540 * .3048);
+assert.equal(legacyProjection(undefined, {}, placement.terrainId).perimeter.rotationYDeg, 73);
+assert.equal(legacyProjection(false, {}, placement.terrainId), undefined);
+assert.equal(legacyProjection(true, { site: {} }), undefined);
+assert.equal(legacyProjection(undefined), undefined);
+const fittedSurface = terrainCore.extendTerrainToMap({
+  name: 'Rectangular Terrain',
+  definition: smallTerrain,
+  placement: {
+    ...placement,
+    centerXM: 0,
+    centerZM: 0,
+    scale: 1,
+  },
+}, {
+  centerX: -26,
+  centerZ: 74,
+  width: 540,
+  length: 228,
+  rotationY: 73,
+}, .3048);
+const ground = actualScene.exports.ProjectTerrainGround({
+  surface: fittedSurface,
+  metersPerSceneUnit: .3048,
+  groundSize: 1500,
+  centerX: 0,
+  centerZ: 0,
+});
+const meshes = ground.props.children.filter(child => child.type === 'mesh');
+assert.equal(meshes.length, 1, 'Only the Terrain should render and accept placement');
+const colliders = ground.props.children.find(child => child.type === 'body').props.children;
+assert.equal(colliders.length, 2);
+const terrainMesh = meshes[0].props.geometry;
+assert.equal(terrainMesh.attributes.position.array, colliders[1].props.args[0]);
+const local = terrainMesh.clone().translate(26, 0, -74).rotateY(-73 * Math.PI / 180);
+local.computeBoundingBox();
+const bounds = local.boundingBox;
+assert.ok(Math.abs(bounds.min.x + 270) < .001 && Math.abs(bounds.max.x - 270) < .001);
+assert.ok(Math.abs(bounds.min.z + 114) < .001 && Math.abs(bounds.max.z - 114) < .001);
+local.dispose();
+terrainMesh.dispose();
 const RAPIER = await import('@dimforge/rapier3d-compat');
 await RAPIER.init();
 for (const size of [129, 257]) {
@@ -589,6 +736,7 @@ runInNewContext(ts.transpileModule(readFileSync(new URL('../../components/admin/
   require(name) {
     if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
     if (name.endsWith('/TerrainHelp')) return { TerrainHelp: 'TerrainHelp' };
+    if (name.endsWith('/ThreeDColorPicker')) return { ThreeDColorPicker: 'Picker' };
     if (name.endsWith('/models/ModelFieldHelp')) return { ModelFieldHelp: 'Help' };
     if (name === 'react') return {
       useRef(initial) {
@@ -629,6 +777,9 @@ function nodes(tree) {
 renderColors();
 let controlNodes = nodes(renderColors());
 const numberInputs = () => controlNodes.filter(node => node.type === 'Input' && node.props.type === 'number');
+const waterSwitch = controlNodes.find(node => node.props?.['aria-label'] === 'Water enabled');
+assert.ok(controlNodes.indexOf(numberInputs()[0]) < controlNodes.indexOf(waterSwitch), 'Sea Level precedes Water');
+assert.ok(!controlNodes.some(node => node.props?.children === 'Sea Level and thresholds'));
 numberInputs()[2].props.onChange({ target: { value: '-1' } });
 controlNodes = nodes(renderColors());
 assert.equal(pendingColors, true);
@@ -644,14 +795,16 @@ controlsProps.settings = appliedColors;
 renderColors();
 controlNodes = nodes(renderColors());
 assert.equal(numberInputs()[2].props.value, '0.09');
-assert.match(readFileSync(new URL('../../components/admin/threed/terrains/TerrainEditor.tsx', import.meta.url), 'utf8'), /const saveDisabled = colorsPending \|\| stylePending \|\| Boolean\(generationError\) \|\| generationFailed \|\| Boolean\(brushSettingsError\) \|\| busy/);
+assert.match(readFileSync(new URL('../../components/admin/threed/terrains/TerrainEditor.tsx', import.meta.url), 'utf8'), /const invalidDraft = colorsPending \|\| stylePending \|\| Boolean\(brushSettingsError\) \|\| busy/);
 console.log('Actual Terrain color controls retain invalid drafts, block Save for invalid values and preview validated edits.');
 
 controlsProps.settings = undefined;
 renderColors();
 controlNodes = nodes(renderColors());
 assert.equal(numberInputs().length, 7, 'Inactive palette retains Sea Level and all six threshold fields');
-assert.equal(controlNodes.filter(node => node.type === 'Input' && node.props.type === 'color').length, 7);
+const colorPickers = () => controlNodes.filter(node => node.type === 'Picker');
+assert.equal(colorPickers().length, 7);
+assert(colorPickers().every(node => node.props.disabled));
 assert.ok(controlNodes.some(node => node.type === 'fieldset' && node.props.disabled === true));
 assert.equal(pendingColors, false);
 const beforeInactiveApply = appliedColors;
@@ -661,6 +814,10 @@ controlsProps.settings = appliedColors;
 renderColors();
 controlNodes = nodes(renderColors());
 assert.equal(controlNodes.filter(node => node.type === 'fieldset' && node.props.disabled).length, 0);
+assert.deepEqual(colorPickers().map(node => node.props.label), ['Water color', ...terrainBandNames.map(name => name + ' color')]);
+colorPickers()[3].props.onApply('#113355');
+assert.equal(appliedColors.bands[2].color, '#113355');
+assert.equal(appliedColors.bands[1].color, controlsProps.settings.bands[1].color);
 console.log('Inactive Terrain palette stays visible and disabled; activation restores editable fields.');
 
 const disabledBands = parseTerrainElevationColors({
@@ -755,6 +912,35 @@ assert.equal(terrainElevationColor(validShorePreview, 0.02), palette.bands[0].co
 assert.equal(terrainElevationColor(validShorePreview, 0.04), palette.bands[1].color);
 assert.deepEqual(parseTerrainElevationColors(JSON.parse(JSON.stringify(validShorePreview))), validShorePreview);
 console.log('Shore width and Beach start share one immediate, undoable boundary without coastal gaps; invalid drafts block Save.');
+
+const preciseColors = {
+  ...palette,
+  seaLevelM: -1.062987,
+  bands: palette.bands.map((band, i) => ({
+    ...band,
+    fromM: i * .177239,
+  })),
+};
+controlsProps.settings = preciseColors;
+renderColors();
+controlNodes = nodes(renderColors());
+assert.deepEqual(numberInputs().map(node => node.props.value), [
+  '-1.0629',
+  '0.1772',
+  '0.1772',
+  '0.3544',
+  '0.5317',
+  '0.7089',
+  '0.8861',
+]);
+colorPickers()[3].props.onApply('#123456');
+assert.equal(appliedColors.seaLevelM, preciseColors.seaLevelM);
+assert.deepEqual(appliedColors.bands.map(band => band.fromM), preciseColors.bands.map(band => band.fromM));
+numberInputs()[1].props.onChange({ target: { value: '0.178987' } });
+controlNodes = nodes(renderColors());
+assert.equal(numberInputs()[2].props.value, '0.1789');
+assert.equal(appliedColors.bands[1].fromM, .1789);
+assert.equal(appliedColors.bands[2].fromM, preciseColors.bands[2].fromM);
 
 const largeTerrain = generateTerrainDefinition(1, 800, 800, 129, 129, { reliefM: 20, hillSize: 1, detail: 0 });
 const previewPlacement = { ...placement, centerXM: 0, centerZM: 0, rotationYDeg: 0, scale: 1 };
@@ -851,9 +1037,151 @@ console.log('Terrain camera parser, restore, hydration guard and user movement c
 
 const editorSource = readFileSync(new URL('../../components/admin/threed/terrains/TerrainEditor.tsx', import.meta.url), 'utf8');
 {
-  const source = editorSource.slice(editorSource.indexOf('function validateGenerationDraft('), editorSource.indexOf('interface TerrainHistory'))
-    + editorSource.slice(editorSource.indexOf('  function changeGeneration('), editorSource.indexOf('  function sculpt(')).replace('function generate(', 'export function generate(').replace('function changeGeneration(', 'export function changeGeneration(');
-  const module = { exports: {} };
+  // Replay the actual master switch and the editor history independently
+  // of the 3D renderer. Only the active palette belongs in the Save payload.
+  const source = editorSource.slice(editorSource.indexOf('const historyLimit'), editorSource.indexOf('function TerrainEditorPanel'));
+  const reducer = {};
+  runInNewContext(ts.transpileModule(source + '\nexport { terrainHistoryReducer };', {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText, {
+    exports: reducer,
+    terrainLevelPreview: terrainCore.terrainLevelPreview,
+  });
+  const custom = {
+    ...preciseColors,
+    waterEnabled: false,
+    waterColor: '#234567',
+    bands: preciseColors.bands.map((band, index) => index === 4 ? {
+      ...band,
+      color: '#772233',
+      enabled: false,
+    } : band),
+  };
+  let history;
+  function dispatch(action) {
+    history = reducer.terrainHistoryReducer(history, action);
+    controlsProps.settings = history.present.definition.appearance.elevationColors;
+    controlsProps.retainedSettings = history.present.palette;
+    renderColors();
+    controlNodes = nodes(renderColors());
+  }
+  function toggle(checked) {
+    const master = controlNodes.find(node => node.type === 'input' && node.props.type === 'checkbox');
+    assert.equal(master.props.checked, !checked);
+    master.props.onChange({ target: { checked } });
+    const current = history.present.definition;
+    const appearance = { ...current.appearance };
+    if (appliedColors) appearance.elevationColors = appliedColors;
+    else delete appearance.elevationColors;
+    dispatch({
+      type: 'commit',
+      definition: {
+        ...current,
+        appearance,
+      },
+    });
+  }
+  dispatch({
+    type: 'load',
+    definition: {
+      ...definition,
+      appearance: {
+        ...definition.appearance,
+        elevationColors: custom,
+      },
+    },
+  });
+  for (let i = 0; i < 3; i++) {
+    toggle(false);
+    assert.equal(controlsProps.settings, undefined);
+    assert.equal(numberInputs()[0].props.value, '-1.0629');
+    assert.equal(numberInputs()[1].props.value, '0.1772');
+    assert.equal(colorPickers()[5].props.color, '#772233');
+    assert(colorPickers().every(node => node.props.disabled));
+    toggle(true);
+    assert.equal(appliedColors, custom, 'Restore all six bands, switch states, water and unrounded thresholds');
+    assert.equal(terrainElevationColor(appliedColors, -.5), custom.bands[3].color);
+    assert.equal(history.present.definition.heightsM, definition.heightsM);
+  }
+  toggle(false);
+  const off = history.present.definition;
+  dispatch({
+    type: 'commit',
+    definition: {
+      ...off,
+      appearance: {
+        ...off.appearance,
+        color: '#542357',
+      },
+    },
+  });
+  dispatch({ type: 'undo' });
+  dispatch({ type: 'redo' });
+  toggle(true);
+  assert.equal(appliedColors, custom, 'Editing the surface color while disabled retains the palette');
+  assert.equal(history.present.definition.appearance.color, '#542357');
+  numberInputs()[2].props.onChange({ target: { value: '' } });
+  toggle(false);
+  toggle(true);
+  assert(pendingColors && numberInputs()[2].props.value === '', 'Toggling cannot silently discard invalid edits or unblock Save');
+  dispatch({
+    type: 'load',
+    definition,
+  });
+  assert.equal(history.present.palette, undefined, 'A different Terrain cannot inherit the previous palette');
+  assert.equal(pendingColors, false);
+  toggle(true);
+  assert.deepEqual(appliedColors, defaultTerrainElevationColors());
+  assert.match(editorSource, /retainedSettings=\{history\.present\.palette\}/);
+  console.log('Elevation colors survive repeated toggles, disabled edits and history without leaking to the next Terrain.');
+}
+{
+  const generation = {};
+  const dialog = {};
+  const state = [];
+  let index;
+  let generated = 0;
+  for (const [file, exports] of [
+    ['terrain-generation.ts', generation],
+    ['TerrainGenerationDialog.tsx', dialog],
+  ]) {
+    const source = readFileSync(new URL('../../components/admin/threed/terrains/' + file, import.meta.url), 'utf8');
+    runInNewContext(ts.transpileModule(source, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        jsx: ts.JsxEmit.ReactJSX,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText, {
+      exports,
+      require(name) {
+        if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+        if (name === 'react') return {
+          useRef: initial => ({ current: initial }),
+          useState(initial) {
+            const i = index++;
+            if (!(i in state)) state[i] = initial;
+            return [state[i], value => { state[i] = typeof value === 'function' ? value(state[i]) : value; }];
+          },
+        };
+        if (name.endsWith('/terrain-core')) return {
+          ...terrainCore,
+          generateTerrainDefinition(...args) {
+            generated++;
+            return generateTerrainDefinition(...args);
+          },
+        };
+        if (name === './terrain-generation') return generation;
+        if (name.endsWith('/ui/input')) return { Input: 'Input' };
+        if (name.endsWith('/ui/button')) return { Button: 'Button' };
+        if (name === 'lucide-react' || name === './TerrainHelp' || name.endsWith('/ui/dialog')) return {};
+        throw new Error(name);
+      },
+    });
+  }
   const input = {
     ...drawnTerrain,
     appearance: {
@@ -865,78 +1193,764 @@ const editorSource = readFileSync(new URL('../../components/admin/threed/terrain
       brushSettings: defaultTerrainBrushSettings(),
     },
   };
-  let result;
-  let commits = 0;
-  const context = {
-    exports: module.exports,
-    definition: input,
-    busy: false,
-    loading: false,
-    maxTerrainGridSize: terrainCore.maxTerrainGridSize,
-    maxTerrainReliefM: terrainCore.maxTerrainReliefM,
-    setGenerationFailed() {},
-    seed: '23',
-    width: '40',
-    length: '40',
-    columns: '33',
-    rows: '33',
-    reliefM: '4',
-    hillSize: '1',
-    detailPercent: '35',
-    brushRadius: '4',
-    generationError: '',
-    generateTerrainDefinition,
-    updateTerrainAuthoring,
-    setError(value) { assert.equal(value, ''); },
-    setMessage() {},
-    commitDefinition(value) { result = value; commits++; context.definition = value; },
-  };
-  const fields = ['seed', 'width', 'length', 'columns', 'rows', 'reliefM', 'hillSize', 'detailPercent', 'brushRadius'];
-  for (const field of fields) context['set' + field[0].toUpperCase() + field.slice(1)] = value => { context[field] = value; };
-  runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
-  module.exports.generate();
-  assert.equal(commits, 1);
-  assert.deepEqual(result.heightsM, updateTerrainAuthoring(generateTerrainDefinition(23, 40, 40, 33, 33, { reliefM: 4, hillSize: 1, detail: 0.35, transitionRadiusM: 4 }), input.appearance.authoring.operations).heightsM);
+  const commits = [];
+  function render() {
+    index = 0;
+    return nodes(dialog.TerrainGenerationDialog({
+      definition: input,
+      disabled: false,
+      onGenerate: next => commits.push(next),
+    }));
+  }
+  const open = value => render()[0].props.onOpenChange(value);
+  const submit = () => render().find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+  const field = label => render().find(node => node.type === 'label' && nodes(node).some(child => child.props?.children === label));
+  const fill = (label, value) => nodes(field(label)).find(node => node.type === 'Input').props.onChange({ target: { value } });
+  const button = label => render().find(node => node.type === 'Button' && node.props.children === label);
+  assert.equal(field('Seed'), undefined);
+  open(true);
+  fill('Seed', '');
+  fill('Columns', '41.5');
+  assert.equal(button('Generate').props.disabled, true);
+  submit();
+  assert.equal(button('Replace base'), undefined);
+  fill('Seed', '23');
+  assert.equal(button('Generate').props.disabled, true);
+  fill('Columns', '33');
+  submit();
+  assert.ok(render().some(node => node.props?.role === 'alertdialog'));
+  assert.ok(render().some(node => nodes(node).some(child => child.props?.children?.includes?.('Destructive Edit'))));
+  open(false);
+  assert.equal(button('Replace base'), undefined);
+  open(true);
+  assert.equal(nodes(field('Seed')).find(node => node.type === 'Input').props.value, generation.terrainGenerationDraft(input).seed);
+  fill('Seed', '23');
+  fill('Base width (m)', '40');
+  fill('Base length (m)', '40');
+  fill('Columns', '33');
+  fill('Rows', '33');
+  fill('Relief height (m)', '4');
+  fill('Hill size', '1');
+  fill('Surface detail (%)', '35');
+  fill('Smoothing radius (m)', '4');
+  submit();
+  assert.equal(generated, 0, 'Opening, editing, requesting confirmation and cancelling never regenerate the Terrain');
+  assert.equal(commits.length, 0);
+  button('Replace base').props.onClick();
+  assert.equal(generated, 1);
+  assert.equal(commits.length, 1);
+  assert.equal(field('Seed'), undefined);
+  const [result] = commits;
+  const base = generateTerrainDefinition(23, 40, 40, 33, 33, {
+    reliefM: 4,
+    hillSize: 1,
+    detail: 0.35,
+    transitionRadiusM: 4,
+  });
+  assert.deepEqual(result.heightsM, updateTerrainAuthoring(base, input.appearance.authoring.operations).heightsM);
   for (const key of ['style', 'elevationColors', 'editorPanels', 'brushSettings']) assert.equal(result.appearance[key], input.appearance[key]);
   assert.equal(input.appearance.noiseRecipe, noiseRecipe);
   assert.equal(result.appearance.noiseRecipe, undefined);
-  module.exports.generate();
-  assert.equal(commits, 1, 'Optional Generate does not duplicate an already applied history step');
-  const edits = {
-    seed: '24',
-    width: '45',
-    length: '48',
-    columns: '41',
-    rows: '43',
-    reliefM: '6',
-    hillSize: '1.5',
-    detailPercent: '50',
-    brushRadius: '8',
-  };
-  for (const [field, value] of Object.entries(edits)) {
-    const before = commits;
-    module.exports.changeGeneration(field, value);
-    assert.equal(commits, before + 1, field + ' applies immediately in one commit');
-    assert.equal(context[field], value);
-    assert.equal(result.appearance.elevationColors, input.appearance.elevationColors);
-    assert.equal(result.appearance.style, input.appearance.style);
-    assert.deepEqual(result.appearance.authoring.operations, input.appearance.authoring.operations);
+  for (const current of [result, generateTerrainDefinition(1)]) {
+    assert.equal(generation.regenerateTerrain(current, generation.terrainGenerationDraft(current)), current, 'No duplicate history for identical settings');
   }
-  const valid = result;
-  const beforeInvalid = commits;
-  module.exports.changeGeneration('seed', '');
-  module.exports.changeGeneration('columns', '41.5');
-  assert.equal(result, valid);
-  assert.equal(commits, beforeInvalid);
-  module.exports.changeGeneration('seed', '25');
-  assert.equal(commits, beforeInvalid, 'Another invalid draft still blocks generation');
-  module.exports.changeGeneration('columns', '41');
-  assert.equal(commits, beforeInvalid + 1, 'Correcting the draft applies all current valid fields');
-  module.exports.generate();
-  assert.equal(commits, beforeInvalid + 1, 'Optional Generate remains idempotent');
-  console.log('Immediate generation applies each valid field, retains drawings/appearance, rejects incomplete drafts and avoids duplicate history.');
+  assert.doesNotMatch(editorSource, /changeGeneration\(|editorPanels\.generation/);
+  assert.match(editorSource, /setBrushRadius\(event\.target\.value\)/);
+  console.log('Terrain generation requires confirmation, isolates draft settings, replays drawings and preserves independent sculpting controls.');
 }
-const saveSource = editorSource.slice(editorSource.indexOf('  async function save()'), editorSource.indexOf('  const generationError', editorSource.indexOf('  async function save()'))).replace('async function save()', 'export async function save()');
+assert.match(editorSource, /aria-label="Terrain controls" className="[^"]*\brelative\b[^"]*\boverflow-y-auto\b/, 'The Terrain scroll panel contains the visually hidden threshold labels');
+const saveSource = editorSource.slice(editorSource.indexOf('  async function save(asCopy'), editorSource.indexOf('  let brushSettings:', editorSource.indexOf('  async function save(asCopy'))).replace('async function save(', 'export async function save(');
+const aligned = terrainCore.parseTerrainDefinition({
+  ...smallTerrain,
+  appearance: {
+    ...smallTerrain.appearance,
+    elevationColors: terrainCore.terrainLevelPreview(smallTerrain),
+    site: {
+      centerXM: 8,
+      centerZM: -10,
+      rotationYDeg: 0,
+      scale: 1,
+      perimeter: {
+        centerXM: -26 * .3048,
+        centerZM: 74 * .3048,
+        widthM: 540 * .3048,
+        lengthM: 228 * .3048,
+        rotationYDeg: 73,
+      },
+    },
+  },
+});
+const resolved = terrainCore.savedTerrainSurface({
+  name: 'Aligned',
+  placement,
+  definition: JSON.parse(JSON.stringify(aligned)),
+});
+assert.equal(resolved.placement.rotationYDeg, 73);
+assert.equal(resolved.definition.mapEdges.original.centerXM, 8);
+assert.deepEqual(resolved.definition.heightsM, smallTerrain.heightsM);
+{
+  const preview = {};
+  const heightMap = {};
+  const grade = {};
+  for (const [file, exports] of [
+    ['terrain-preview.ts', preview],
+    ['straight-grade.ts', grade],
+    ['TerrainHeightMap.tsx', heightMap],
+  ]) {
+    const source = readFileSync(new URL('../../components/admin/threed/terrains/' + file, import.meta.url), 'utf8');
+    runInNewContext(ts.transpileModule(source, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        jsx: ts.JsxEmit.ReactJSX,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText, {
+      exports,
+      require(name) {
+        if (name === 'react') return {
+          memo: component => component,
+          useId: () => 'terrain-grade-clip',
+          useMemo: build => build(),
+        };
+        if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+        if (name === './terrain-preview') return preview;
+        if (name.endsWith('/terrain-core')) return terrainCore;
+        throw new Error(name);
+      },
+    });
+  }
+  const savedImport = structuredClone(aligned);
+  const oldColors = [
+    '#435d35',
+    '#536c39',
+    '#637d45',
+    '#697f42',
+    '#6f8145',
+    '#738146',
+  ];
+  const oldPalette = savedImport.appearance.elevationColors;
+  oldPalette.seaLevelM = -3.062987;
+  oldPalette.waterEnabled = true;
+  oldPalette.waterColor = '#51aafd';
+  oldPalette.bands[2].enabled = false;
+  oldPalette.bands.forEach((band, index) => { band.color = oldColors[index]; });
+  const corrected = preview.previewImportedBandColors(savedImport);
+  const expectedDraft = structuredClone(savedImport);
+  expectedDraft.appearance.elevationColors.bands.forEach((band, index) => { band.color = palette.bands[index].color; });
+  assert.deepEqual(structuredClone(corrected), expectedDraft, 'Only the six generated colors change in the Admin draft');
+  assert.deepEqual(oldPalette.bands.map(band => band.color), oldColors);
+  assert.equal(preview.previewImportedBandColors(corrected), corrected);
+  const withoutMap = structuredClone(savedImport);
+  delete withoutMap.appearance.site;
+  assert.equal(preview.previewImportedBandColors(withoutMap), withoutMap);
+  oldPalette.bands[5].color = '#abbccd';
+  assert.equal(preview.previewImportedBandColors(savedImport), savedImport, 'A single custom swatch preserves the entire palette');
+  assert.equal(terrainCore.terrainLevelPreview(savedImport), oldPalette);
+  const renderMap = definition => nodes(heightMap.TerrainHeightMap({ definition: preview.terrainPreviewSurface(definition).definition })).find(node => node.type === 'svg');
+  const plain = renderMap(generateTerrainDefinition(1, 24, 12, 5, 5));
+  assert.equal(plain.props.viewBox, '-12 -6 24 12', 'Grid resolution must not set the aspect ratio');
+  assert.equal(plain.props.preserveAspectRatio, 'xMidYMid meet');
+  const section = grade.straightGradeSection({
+    width: '48',
+    blend: '6',
+  });
+  assert.equal(section.radiusM, 24);
+  assert.equal(section.feather, 0.25);
+  assert.equal(grade.straightGradeDraft(section).width, '48');
+  assert.equal(grade.straightGradeDraft(section).blend, '6');
+  const precise = {
+    radiusM: 12.3456789,
+    feather: 0.12345678,
+  };
+  const restored = grade.straightGradeSection(grade.straightGradeDraft(precise), precise);
+  assert.equal(restored.radiusM, precise.radiusM);
+  assert.equal(restored.feather, precise.feather);
+  for (const [width, blend] of [['', '2'], ['1', '-1'], ['NaN', '1'], ['0', '0'], ['2001', '0.01'], ['12', '6.9494']]) {
+    assert.equal(grade.straightGradeSection({ width, blend }), undefined);
+  }
+  assert.equal(grade.straightGradeSection({ width: '8', blend: '4' }).feather, 1);
+  assert.equal(grade.straightGradeSection({ width: '8', blend: '0' }).feather, 0);
+  assert.equal(grade.straightGradeSection({ width: '70', blend: 'NaN' }), undefined);
+  const ranges = grade.gradeWidthRanges(resolved.definition);
+  assert.equal(ranges.site, 358, 'The rotated 164.592 by 69.4944 m site can be covered from either side');
+  assert.deepEqual(Array.from(ranges.options), [70, 358, 2000]);
+  const away = [
+    { xM: 12, zM: -5 },
+    { xM: 12, zM: 5 },
+  ];
+  const tenMetres = { widthM: 10, lengthM: 10 };
+  assert.equal(grade.gradeTouchesSite(tenMetres, away, 6, true), false);
+  assert.equal(grade.gradeTouchesSite(tenMetres, away, 8, true), true);
+  assert.equal(grade.gradeTouchesSite(tenMetres, [
+    { xM: 7, zM: 0 },
+    { xM: 12, zM: 0 },
+  ], 3, false), true, 'A rounded cap can overlap even if the centerline is outside');
+  // L-shaped grade. The positive-across half beyond the midpoint is untouched.
+  const outline = [
+    { along: 0, across: -1 },
+    { along: 1, across: -1 },
+    { along: 1, across: 0 },
+    { along: .5, across: 0 },
+    { along: .5, across: 1 },
+    { along: 0, across: 1 },
+  ];
+  {
+    // Endpoints land exactly on samples of the 40 m, 33-column grid. A changed
+    // boundary vertex would also raise the adjacent triangle outside the grade.
+    const rectangle = {
+      ...savedDrawing,
+      squareEnds: true,
+      points: [
+        { xM: -5, zM: 0 },
+        { xM: 5, zM: 0 },
+      ],
+      startHeightM: 1,
+      radiusM: 7.5,
+      feather: 0,
+    };
+    const apply = drawing => updateTerrainAuthoring(flat, [{
+      type: 'path',
+      drawing,
+    }]);
+    const custom = {
+      ...rectangle,
+      outline,
+    };
+    const revision = parseTerrainDefinition(JSON.parse(JSON.stringify(apply(custom))));
+    assert.deepEqual(revision.appearance.authoring.operations[0].drawing, custom);
+    assert.deepEqual(updateTerrainAuthoring(revision, revision.appearance.authoring.operations).heightsM, revision.heightsM);
+    const identity = {
+      ...placement,
+      centerXM: 0,
+      centerZM: 0,
+      rotationYDeg: 0,
+      scale: 1,
+    };
+    for (const surface of [apply(rectangle), revision]) {
+      assert.equal(terrainHeightAt(surface, identity, 0, -3.75), 2);
+      for (const sign of [-1, 1]) {
+        assert.equal(terrainHeightAt(surface, identity, sign * 5.1, -3.75), 0, 'No triangle bleeds past either endpoint');
+      }
+    }
+    assert(terrainHeightAt(revision, identity, -2.5, 3.75) > 0);
+    assert.equal(terrainHeightAt(revision, identity, 2.5, 3.75), 0, 'The concave corner must stay open');
+    assert.equal(terrainHeightAt(revision, identity, 2.5, .1), 0, 'No interpolation across the notch');
+    const split = [
+      outline[0],
+      { along: .5, across: -1 },
+      ...outline.slice(1),
+    ];
+    for (const vertices of [outline.toReversed(), split]) {
+      const edited = apply({
+        ...custom,
+        outline: vertices,
+      });
+      assert.deepEqual(parseTerrainDefinition(edited).heightsM, revision.heightsM, 'Winding and split sides preserve the grade');
+    }
+    const crossed = [outline[0], outline[2], outline[1], outline[5]];
+    const backtracked = [outline[0], outline[1], split[1], ...outline.slice(2)];
+    for (const invalid of [
+      { outline: crossed },
+      { outline: backtracked },
+      { outline: outline.slice(0, 2) },
+      { outline: [...outline, { along: 0, across: 1.01 }] },
+      { squareEnds: false },
+    ]) {
+      const raw = structuredClone(revision);
+      Object.assign(raw.appearance.authoring.operations[0].drawing, invalid);
+      assert.throws(() => parseTerrainDefinition(raw), terrainCore.TerrainInputError);
+    }
+  }
+  for (const invalid of [
+    { squareEnds: true, followPerimeter: 'true' },
+    { mode: 'freeform', followPerimeter: true },
+  ]) {
+    const raw = structuredClone(drawnTerrain);
+    Object.assign(raw.appearance.authoring.operations[0].drawing, invalid);
+    assert.throws(() => parseTerrainDefinition(raw), terrainCore.TerrainInputError);
+  }
+  // Grade from -2 m to +2 m across the true footprint. Test both exact end
+  // bars and a larger Shape whose entire outline lies beyond the footprint.
+  for (const rotationYDeg of [0, 73]) {
+    const source = structuredClone(flat);
+    const widthM = rotationYDeg ? 64 : source.widthM;
+    const lengthM = rotationYDeg ? 60 : source.lengthM;
+    const origin = {
+      centerXM: 0,
+      centerZM: 0,
+    };
+    if (rotationYDeg) source.appearance.site = {
+      ...origin,
+      rotationYDeg: 0,
+      scale: 1,
+      perimeter: {
+        ...origin,
+        rotationYDeg,
+        widthM,
+        lengthM,
+      },
+    };
+    const angle = rotationYDeg * Math.PI / 180;
+    const point = (x, z) => ({
+      xM: x * Math.cos(angle) + z * Math.sin(angle),
+      zM: z * Math.cos(angle) - x * Math.sin(angle),
+    });
+    for (const mode of [{}, { followPerimeter: false }, { followPerimeter: true }]) {
+      for (const oversized of [false, true]) {
+        const end = oversized ? 3 : 2;
+        const drawing = {
+          ...savedDrawing,
+          ...mode,
+          squareEnds: true,
+          points: [
+            point(-end * widthM / 4, 0),
+            point(end * widthM / 4, 0),
+          ],
+          startHeightM: -end,
+          endHeightM: end,
+          radiusM: lengthM,
+          feather: 0,
+          ...(oversized && { outline: [
+            { along: 0, across: -1 },
+            { along: 1, across: -.8 },
+            { along: 1, across: 1 },
+            { along: 0, across: .8 },
+          ] }),
+        };
+        const edited = updateTerrainAuthoring(source, [{ type: 'path', drawing }]);
+        const saved = parseTerrainDefinition(JSON.parse(JSON.stringify(edited)));
+        assert.deepEqual(saved.appearance.authoring.operations[0].drawing, drawing);
+        const surface = preview.terrainPreviewSurface(saved);
+        const height = ({ xM, zM }) => terrainHeightAt(surface.definition, surface.placement, xM, zM);
+        const slope = mode.followPerimeter ? 2 : 0;
+        if (!rotationYDeg) {
+          assert.equal(saved.heightsM[0], slope ? -slope : 0);
+          assert.equal(saved.heightsM.at(-1), slope);
+          const forged = structuredClone(saved);
+          forged.heightsM[0] += .5;
+          assert.throws(() => parseTerrainDefinition(forged), terrainCore.TerrainInputError);
+        }
+        for (const sign of [-1, 1]) {
+          const rim = sign * widthM / 2;
+          assert.equal(height(point(rim + sign * .01, 0)), null);
+          for (let i = 0; i <= 96; i++) {
+            const t = i / 96 - .5;
+            assert(Math.abs((height(point(rim, t * lengthM)) ?? NaN) - slope * sign) < .0002, 'No spikes along the end bar');
+            assert(Math.abs((height(point(t * widthM, sign * lengthM / 2)) ?? NaN) - 2 * slope * t) < .0002,
+              'Clipped sides follow the slope continuously across zero');
+            if (slope) assert(Math.abs(height(point(rim * .995, t * lengthM)) - slope * sign * .995) < .0002,
+              'The last row of triangles must continue the grade right up to the rim');
+          }
+        }
+        if (!mode.followPerimeter || !oversized) continue;
+        const rendered = actualScene.exports.ProjectTerrainGround({
+          surface,
+          metersPerSceneUnit: 1,
+          groundSize: 200,
+          centerX: 0,
+          centerZ: 0,
+        });
+        const mesh = rendered.props.children.find(child => child.type === 'mesh').props.geometry;
+        const [outside, inside] = rendered.props.children.find(child => child.type === 'body').props.children;
+        assert.equal(mesh.attributes.position.array, inside.props.args[0]);
+        const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+        const support = world.createCollider(RAPIER.ColliderDesc.trimesh(...outside.props.args));
+        world.step();
+        for (const sign of [-1, 1]) {
+          const start = point(sign * (widthM / 2 + 1), 1);
+          const direction = point(-sign, 0);
+          const cast = y => support.castRay(new RAPIER.Ray(
+            { x: start.xM, y, z: start.zM },
+            { x: direction.xM, y: 0, z: direction.zM },
+          ), 2, false);
+          assert(Math.abs(cast(sign) - 1) < .0001, 'Physics support closes the gap at the signed rim');
+          assert(cast(-sign) < 0 && cast(3 * sign) < 0, 'The closure stops at zero and the Terrain');
+        }
+        world.free();
+        mesh.rotateY(-angle).computeBoundingBox();
+        assert(Math.abs(mesh.boundingBox.max.x - widthM / 2) < .0001 && Math.abs(mesh.boundingBox.min.x + widthM / 2) < .0001);
+        assert(Math.abs(mesh.boundingBox.max.z - lengthM / 2) < .0001 && Math.abs(mesh.boundingBox.min.z + lengthM / 2) < .0001);
+        mesh.dispose();
+      }
+    }
+  }
+  for (const [rotationYDeg, scale] of [[0, 1], [31, 1.5]]) {
+    const grid = generateTerrainDefinition(1, 38.4, 38.4, 5, 5);
+    grid.appearance.site = {
+      ...aligned.appearance.site,
+      rotationYDeg,
+      scale,
+    };
+    const svg = renderMap(grid);
+    const [, , width, length] = svg.props.viewBox.split(' ').map(Number);
+    const expected = terrainCore.savedTerrainSurface({
+      name: 'Map parity',
+      definition: grid,
+      placement,
+    });
+    assert(Math.abs(width - expected.definition.widthM) < 1e-8);
+    assert(Math.abs(length - expected.definition.lengthM) < 1e-8);
+    const edge = expected.definition.mapEdges;
+    const { cos, sin, offsetX, offsetZ } = edge;
+    const { vertices } = terrainScene.exports.buildTerrainGeometry(expected, 1);
+    const angle = expected.placement.rotationYDeg * Math.PI / 180;
+    for (const i of [0, 4, 20, 24]) {
+      const x = ((i % 5) / 4 - .5) * grid.widthM;
+      const z = (Math.floor(i / 5) / 4 - .5) * grid.lengthM;
+      const dx = vertices[i * 3] - expected.placement.centerXM;
+      const dz = vertices[i * 3 + 2] - expected.placement.centerZM;
+      assert(Math.abs((cos * x + sin * z + offsetX) * scale - (dx * Math.cos(angle) - dz * Math.sin(angle))) < 2e-5);
+      assert(Math.abs((-sin * x + cos * z + offsetZ) * scale - (dx * Math.sin(angle) + dz * Math.cos(angle))) < 2e-5);
+    }
+
+    // A click on the far end of the imported rectangle leaves all original grades intact.
+    const pad = generateTerrainDefinition(1, 38.4, 38.4, 129, 129);
+    pad.appearance.site = grid.appearance.site;
+    const dx = -width * .33 - offsetX;
+    const dz = -offsetZ;
+    const xM = dx * cos - dz * sin;
+    const zM = dx * sin + dz * cos;
+    assert(Math.max(Math.abs(xM), Math.abs(zM)) > 24);
+    const lower = {
+      type: 'brush',
+      stroke: {
+        xM,
+        zM,
+        radiusM: 4,
+        changeM: -.5,
+      },
+    };
+    const edited = updateTerrainAuthoring(pad, [lower]);
+    const raisedOutside = updateTerrainAuthoring(pad, [{
+      type: 'brush',
+      stroke: {
+        ...lower.stroke,
+        changeM: 5,
+      },
+    }]);
+    const raisedSite = terrainCore.savedTerrainSurface({
+      name: 'Peak outside the pad',
+      definition: raisedOutside,
+      placement,
+    });
+    const peak = terrainCore.terrainElevationRange(raisedSite.definition).maximum;
+    assert(peak > 4.6 && peak > Math.max(...raisedOutside.heightsM));
+    assert.equal(peak, preview.terrainPreviewSurface(raisedOutside).maximum);
+    const peakMesh = actualScene.exports.buildTerrainGeometry(raisedSite, 1).mesh;
+    peakMesh.computeBoundingBox();
+    assert(Math.abs(peakMesh.boundingBox.max.y - peak * raisedSite.placement.scale) < 1e-5);
+    peakMesh.dispose();
+    const reopened = parseTerrainDefinition(JSON.parse(JSON.stringify(edited)));
+    assert.deepEqual(edited.heightsM, pad.heightsM);
+    assert(reopened.heightsM.every((height, index) => height === pad.heightsM[index]));
+    assert.equal(reopened.mapEdges, undefined);
+    assert(Buffer.byteLength(JSON.stringify(reopened)) < terrainCore.maxTerrainRequestBytes);
+    const admin = preview.terrainPreviewSurface(reopened);
+    const scene = terrainCore.savedTerrainSurface({
+      name: 'Whole site',
+      definition: reopened,
+      placement,
+    });
+    const sampleAdmin = (x, z) => terrainHeightAt(admin.definition, admin.placement, x, z);
+    const value = sampleAdmin(xM, zM);
+    assert(value < -.47 && value >= -.50001);
+    assert(Math.abs(sampleAdmin(0, 0) - pad.heightsM[64 * 129 + 64]) < 1e-10);
+    const wx = scene.placement.centerXM - width * .33 * scale * Math.cos(angle);
+    const wz = scene.placement.centerZM + width * .33 * scale * Math.sin(angle);
+    const sampleScene = terrainHeightAt(scene.definition, scene.placement, wx, wz);
+    assert(Math.abs(sampleScene - value * scale) < 1e-6);
+    assert.equal(terrainHeightAt(scene.definition, scene.placement, wx + 1000, wz), null);
+    const painted = renderMap(reopened);
+    const strips = nodes(painted).filter(node => node.type === 'rect');
+    const row = Math.floor(Math.round(128 * length / width) / 2);
+    const strip = strips.find(({ props }) => props.y === row && props.x <= 21 && props.x + props.width > 21);
+    assert.match(strip.props.fill, /^hsl\(40 /, 'The full-site height map shows the new depression');
+    const built = actualScene.exports.buildTerrainGeometry(scene, .3048);
+    const world = new RAPIER.World({
+      x: 0,
+      y: -9.81,
+      z: 0,
+    });
+    world.createCollider(RAPIER.ColliderDesc.trimesh(built.vertices, built.indices));
+    world.step();
+    const ray = new RAPIER.Ray({ x: wx / .3048, y: 10, z: wz / .3048 }, { x: 0, y: -1, z: 0 });
+    const hit = world.castRay(ray, 100, true);
+    assert(hit && Math.abs((10 - hit.toi) * .3048 - sampleScene) < 1e-4);
+    let area = 0;
+    for (let i = 0; i < built.indices.length; i += 3) {
+      const a = built.indices[i] * 3;
+      const b = built.indices[i + 1] * 3;
+      const c = built.indices[i + 2] * 3;
+      const v = built.vertices;
+      const cross = (v[b + 2] - v[a + 2]) * (v[c] - v[a]) - (v[b] - v[a]) * (v[c + 2] - v[a + 2]);
+      assert(cross >= -1e-6, 'Upward-facing triangles across the perimeter');
+      area += cross / 2;
+    }
+    assert(Math.abs(area * .3048 ** 2 - width * length * scale ** 2) < .02, 'Triangles cover the rotated site exactly once');
+    built.mesh.dispose();
+    world.free();
+    const across = {
+      type: 'brush',
+      stroke: {
+        ...lower.stroke,
+        xM: -19.2,
+        zM: 0,
+        changeM: 1,
+      },
+    };
+    const raised = preview.terrainPreviewSurface(updateTerrainAuthoring(pad, [across]));
+    const plainPad = preview.terrainPreviewSurface(pad);
+    for (const x of [-19.5, -19.2, -18.9]) {
+      const before = terrainHeightAt(plainPad.definition, plainPad.placement, x, 0);
+      const after = terrainHeightAt(raised.definition, raised.placement, x, 0);
+      assert(after - before > .95, 'Brush crosses the old zero-height border continuously');
+    }
+    const path = {
+      type: 'path',
+      drawing: {
+        ...savedDrawing,
+        points: [
+          { xM: -15, zM: 0 },
+          { xM: -24, zM: 0 },
+        ],
+      },
+    };
+    const shaped = preview.terrainPreviewSurface(updateTerrainAuthoring(pad, [path]));
+    assert.equal(terrainHeightAt(shaped.definition, shaped.placement, -22, 0), 3);
+
+    // A single grade across the rotated site must have the same slope across
+    // its full width and blend into the surrounding ground on both sides.
+    const flat = generateTerrainDefinition(1, 38.4, 38.4, 129, 129, {
+      reliefM: 0,
+      hillSize: 1,
+      detail: 0,
+    });
+    flat.appearance.site = grid.appearance.site;
+    const localPoint = (x, z) => ({
+      xM: (x - offsetX) * cos - (z - offsetZ) * sin,
+      zM: (x - offsetX) * sin + (z - offsetZ) * cos,
+    });
+    const points = [
+      localPoint(-width * .25, 0),
+      localPoint(width * .25, 0),
+    ];
+    const wide = grade.straightGradeSection(grade.wideSlopeDraft(plainPad.definition));
+    const run = grade.straightGradeRun(plainPad.definition, points);
+    assert(Math.abs(run.lengthM - width / 2) < 1e-6);
+    assert(Math.abs(run.clearanceM - length / 2) < 1e-6);
+    assert(run.clearanceM > wide.radiusM);
+    const nearEnd = [
+      points[0],
+      localPoint(width * .49, 0),
+    ];
+    const roundRun = grade.straightGradeRun(plainPad.definition, nearEnd);
+    assert(roundRun.clearanceM < wide.radiusM);
+    const rectangularRun = grade.straightGradeRun(plainPad.definition, nearEnd, true);
+    assert(Math.abs(rectangularRun.clearanceM - length / 2) < 1e-6, 'Fit width uses the perpendicular, ignoring the distance beyond End');
+    assert.equal(roundRun.fitWidth, rectangularRun.fitWidth, 'Fit width is independent of end shape');
+    assert(Math.abs(roundRun.fitWidth - length) <= .000101);
+    const transverse = [
+      localPoint(0, -length / 2 - 5),
+      localPoint(0, length / 2 + 5),
+    ];
+    const crossRun = grade.straightGradeRun(plainPad.definition, transverse, true);
+    assert(Math.abs(crossRun.coverWidth - width) < .000101);
+    if (scale === 1) {
+      assert.equal(crossRun.coverWidth, 164.592);
+      assert.equal(roundRun.fitWidth, 69.4944);
+      const offsetRun = grade.straightGradeRun(plainPad.definition, [
+        localPoint(60, -10),
+        localPoint(60, 10),
+      ], true);
+      assert.equal(offsetRun.fitWidth, 44.592);
+      assert.equal(offsetRun.coverWidth, 284.592);
+    }
+    const diagonal = [
+      localPoint(width * .08, length * .1),
+      localPoint(-width * .49, -length * .21),
+    ];
+    const oblique = grade.straightGradeRun(plainPad.definition, diagonal, true);
+    assert.equal(oblique.coverWidth, grade.straightGradeRun(plainPad.definition, [...diagonal].reverse(), true).coverWidth);
+    assert(oblique.coverWidth > length && oblique.coverWidth <= grade.gradeWidthRanges(plainPad.definition).site);
+    for (const widthM of [oblique.coverWidth, 2000]) {
+      const expanded = {
+        ...savedDrawing,
+        ...grade.straightGradeSection({
+          width: String(widthM),
+          blend: '6.9494',
+        }),
+        points: diagonal,
+        squareEnds: true,
+        followPerimeter: true,
+        startHeightM: 0,
+        endHeightM: -2,
+      };
+      const restoredGrade = parseTerrainDefinition(JSON.parse(JSON.stringify(updateTerrainAuthoring(flat, [{
+        type: 'path',
+        drawing: expanded,
+      }]))));
+      const applied = restoredGrade.appearance.authoring.operations[0].drawing;
+      assert.deepEqual(applied.points, diagonal, 'Cover width never shifts the gold end bars');
+      assert.equal(applied.radiusM * 2, widthM);
+      assert.equal(grade.straightGradeDraft(applied).blend, '6.9494');
+      const expandedSite = preview.terrainPreviewSurface(restoredGrade);
+      for (const side of [-1, 1]) {
+        const p = localPoint(-width * .18, side * length / 2);
+        assert(terrainHeightAt(expandedSite.definition, expandedSite.placement, p.xM, p.zM) < -.1, 'Both sides follow the angled grade');
+      }
+      const behind = localPoint(width * .18, 0);
+      assert.equal(terrainHeightAt(expandedSite.definition, expandedSite.placement, behind.xM, behind.zM), 0, 'No extension past Start');
+    }
+    const drawing = {
+      ...savedDrawing,
+      ...wide,
+      points,
+      startHeightM: 0,
+      endHeightM: -2,
+    };
+    const footprint = nodes(heightMap.TerrainHeightMap({
+      definition: plainPad.definition,
+      straightGrade: drawing,
+    }));
+    const outlines = footprint.filter(node => node.type === 'rect' && node.props.rx);
+    assert.equal(outlines.length, 2);
+    assert.equal(outlines[0].props.rx, wide.radiusM);
+    assert(Math.abs(outlines[1].props.rx - length * .25) < 1e-4);
+    const graded = updateTerrainAuthoring(flat, [{
+      type: 'path',
+      drawing,
+    }]);
+    const savedGrade = parseTerrainDefinition(JSON.parse(JSON.stringify(graded)));
+    assert.equal(savedGrade.appearance.authoring.operations.length, 1);
+    const surface = preview.terrainPreviewSurface(savedGrade);
+    const height = (x, z) => {
+      const point = localPoint(x, z);
+      return terrainHeightAt(surface.definition, surface.placement, point.xM, point.zM);
+    };
+    for (const side of [-1, 1]) {
+      for (const t of [.25, .5, .75]) {
+        assert(Math.abs(height(width * (t - .5) / 2, side * length * .2) + 2 * t) < .002);
+      }
+      assert(Math.abs(height(0, side * length * .3) + .5) < .02);
+      assert.equal(height(0, side * length * .4), 0);
+      assert.equal(height(0, side * length * .5), 0);
+    }
+    const exact = {
+      ...drawing,
+      ...grade.straightGradeSection({ width: '70', blend: '6.9494' }),
+      squareEnds: true,
+      startHeightM: 1,
+      endHeightM: -2,
+    };
+    const line = grade.planEndpoints(plainPad.definition, points);
+    const corners = grade.planCorners(line, 12, outline);
+    assert(Math.abs(corners[0].x + width / 4) < 1e-8 && Math.abs(corners[0].z + 12) < 1e-8);
+    assert(Math.abs(corners[3].x) < 1e-8 && Math.abs(corners[3].z) < 1e-8);
+    for (const direction of ['line', 'right', 'left', 'up', 'down']) {
+      const axis = grade.planAxis(corners, direction, line);
+      const shape = grade.gradeShape(plainPad.definition, corners, axis, direction === 'line' ? points : undefined);
+      assert(shape);
+      if (direction === 'line') assert.equal(shape.points, points);
+      const restoredLine = grade.planEndpoints(plainPad.definition, shape.points);
+      const restoredCorners = grade.planCorners(restoredLine, shape.radiusM, shape.outline);
+      for (const [i, corner] of corners.entries()) {
+        assert(Math.hypot(corner.x - restoredCorners[i].x, corner.z - restoredCorners[i].z) < 1e-8,
+          'Changing slope direction must reconstruct the same plan polygon');
+      }
+    }
+    const custom = {
+      ...exact,
+      ...grade.gradeShape(plainPad.definition, corners, line, points),
+      feather: 0,
+    };
+    const customOverlay = nodes(heightMap.TerrainHeightMap({
+      definition: plainPad.definition,
+      straightGrade: custom,
+    }));
+    const polygon = customOverlay.find(node => node.type === 'polygon' && node.props.stroke);
+    const clip = customOverlay.find(node => node.type === 'clipPath');
+    assert.equal(polygon.props.points.split(' ').length, outline.length);
+    assert.equal(clip.props.children.props.points, polygon.props.points);
+    assert.equal(customOverlay.find(node => node.type === 'line').props.clipPath, 'url(#' + clip.props.id + ')');
+    assert(customOverlay.some(node => node.type === 'svg' && node.props.overflow === 'hidden'
+      && node.props.width === width && node.props.height === length), 'Crop the footprint to the Terrain');
+    const customRevision = parseTerrainDefinition(JSON.parse(JSON.stringify(updateTerrainAuthoring(flat, [{
+      type: 'path',
+      drawing: custom,
+    }]))));
+    const adminGrade = preview.terrainPreviewSurface(customRevision);
+    const sceneGrade = terrainCore.savedTerrainSurface({
+      name: 'Custom grade',
+      definition: customRevision,
+      placement,
+    });
+    const gradeMesh = new THREE.Mesh(actualScene.exports.buildTerrainGeometry(sceneGrade, 1).mesh);
+    const raycaster = new THREE.Raycaster();
+    raycaster.ray.direction.set(0, -1, 0);
+    for (const [along, acrossM, expectedHeight] of [
+      [-width / 8, 6, .25],
+      [width / 8, -6, -1.25],
+      [width / 8, 6, 0],
+      [width / 8, .1, 0],
+      [-width / 8, -12.1, 0],
+      [-width / 4 - .1, -6, 0],
+      [width / 4 + .1, -6, 0],
+    ]) {
+      const point = localPoint(along, acrossM);
+      const value = terrainHeightAt(adminGrade.definition, adminGrade.placement, point.xM, point.zM);
+      assert(value !== null && Math.abs(value - expectedHeight) < .0001, 'Admin respects the custom grade at ' + [along, acrossM]);
+      const worldX = sceneGrade.placement.centerXM + scale * (along * Math.cos(angle) + acrossM * Math.sin(angle));
+      const worldZ = sceneGrade.placement.centerZM + scale * (-along * Math.sin(angle) + acrossM * Math.cos(angle));
+      const sceneY = terrainHeightAt(sceneGrade.definition, sceneGrade.placement, worldX, worldZ);
+      assert(sceneY !== null && Math.abs(sceneY - value * scale) < 1e-6);
+      raycaster.ray.origin.set(worldX, 10, worldZ);
+      const [hit] = raycaster.intersectObject(gradeMesh);
+      assert(hit && Math.abs(hit.point.y - sceneY) < .0001, 'Rendered Scene triangles match the saved custom footprint');
+    }
+    gradeMesh.geometry.dispose();
+    gradeMesh.material.dispose();
+    const overlay = nodes(heightMap.TerrainHeightMap({
+      definition: plainPad.definition,
+      straightGrade: exact,
+    }));
+    const squareBands = overlay.filter(node => node.type === 'rect' && node.props.rx === 0);
+    assert.equal(squareBands.length, 2);
+    for (const band of squareBands) {
+      assert.equal(band.props.x, 0);
+      assert.equal(band.props.width, run.lengthM);
+    }
+    const rectangle = updateTerrainAuthoring(flat, [{ type: 'path', drawing: exact }]);
+    const rectangleRevision = parseTerrainDefinition(JSON.parse(JSON.stringify(rectangle)));
+    const rectangularSurface = preview.terrainPreviewSurface(rectangleRevision);
+    const sceneRectangle = terrainCore.savedTerrainSurface({
+      name: 'Exact grade',
+      definition: rectangleRevision,
+      placement,
+    });
+    for (const side of [-1, 1]) {
+      for (const across of [-10, 0, 10]) {
+        for (const offset of [-2, 2, 12]) {
+          const along = side * (width / 4 + offset);
+          const point = localPoint(along, across);
+          const value = terrainHeightAt(rectangularSurface.definition, rectangularSurface.placement, point.xM, point.zM);
+          const expected = offset > 0 ? 0 : 1 - 3 * (along / run.lengthM + .5);
+          assert(value !== null && Math.abs(value - expected) < .002, 'Rectangle stops on the chosen cross section, even beyond the original pad');
+          const worldX = sceneRectangle.placement.centerXM + scale * (along * Math.cos(angle) + across * Math.sin(angle));
+          const worldZ = sceneRectangle.placement.centerZM + scale * (-along * Math.sin(angle) + across * Math.cos(angle));
+          const sceneY = terrainHeightAt(sceneRectangle.definition, sceneRectangle.placement, worldX, worldZ);
+          assert(sceneY !== null && Math.abs(sceneY - value * scale) < 1e-6);
+        }
+      }
+    }
+  }
+  console.log('Custom Straight outlines preserve concavity, plan orientation, clipped previews and triangle support through revision replay.');
+  console.log('Straight grades retain full-width slopes, blended edges, clipped previews and existing drawing precision after reload.');
+  console.log('Full-site map, brush, path, saved replay, placement heights and Rapier ray hits agree on rotated and scaled sites.');
+}
+assert.throws(() => terrainCore.parseTerrainSite({ ...aligned.appearance.site, scale: 0 }));
+assert.throws(() => terrainCore.parseTerrainSite({ ...aligned.appearance.site, projectId: 1 }));
+let createdId;
+let copyDialogName = 'Aligned copy';
 let savePayload;
 let failCameraSave = false;
 const acknowledgedCameras = [];
@@ -947,7 +1961,12 @@ const noop = () => {};
 runInNewContext(ts.transpileModule(saveSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, {
   exports: saveModule.exports,
   saveDisabled: false,
-  definition,
+  copyDisabled: false,
+  copyName: 'Aligned copy',
+  setCopyId: id => { createdId = id; },
+  setCopyName: name => { copyDialogName = name; },
+  setSuggestedCopyName: noop,
+  definition: aligned,
   cameraDraft: savedView,
   editorPanels: panelDraft,
   brushSettings: { ...defaultTerrainBrushSettings(), radiusM: 8 },
@@ -964,22 +1983,97 @@ runInNewContext(ts.transpileModule(saveSource, { compilerOptions: { module: ts.M
   setSavedBrushSettings: noop,
   setSavedName: noop,
   setRecoveryRequired: noop,
-  setRecoveryChanged: noop,
   router: { refresh: noop, replace: noop },
   fetch: async (url, options) => {
     assert.equal(url, '/api/threed/terrains');
     savePayload = JSON.parse(options.body);
-    return { ok: !failCameraSave, json: async () => failCameraSave ? { success: false, error: 'Conflict' } : { success: true, data: { id: 5, revision: 9 } } };
+    return { ok: !failCameraSave, json: async () => failCameraSave ? { success: false, error: 'Conflict' } : { success: true, data: savePayload.terrainId ? { id: 5, revision: 9 } : { id: 17, revision: 1 } } };
   },
 });
 await saveModule.exports.save();
 assert.deepEqual(savePayload.definition.appearance.previewCamera, savedView);
 assert.equal(savePayload.expectedRevision, 8);
+assert.equal(savePayload.terrainId, 5);
+assert.equal(acknowledgedCameras.length, 1);
+failCameraSave = true;
+await saveModule.exports.save(true);
+assert.equal(copyDialogName, 'Aligned copy', 'Failed Save As retains the name for retry');
+assert.equal(createdId, undefined);
+failCameraSave = false;
+await saveModule.exports.save(true);
+assert.equal(createdId, 17);
+assert.equal(copyDialogName, null, 'Confirmed Save As closes the naming dialog');
+assert.equal(savePayload.name, 'Aligned copy');
+assert(!('terrainId' in savePayload) && !('expectedRevision' in savePayload));
+assert.deepEqual(savePayload.definition.appearance.site, aligned.appearance.site);
+assert.deepEqual(savePayload.definition.appearance.elevationColors, aligned.appearance.elevationColors);
 assert.equal(acknowledgedCameras.length, 1);
 failCameraSave = true;
 await saveModule.exports.save();
 assert.equal(acknowledgedCameras.length, 1, 'Failed Save does not acknowledge the camera draft');
 console.log('Actual manual Save includes camera in the Terrain revision payload and acknowledges it only on success.');
+
+{
+  const source = editorSource.slice(editorSource.indexOf('  function currentTerrainStatus()'), editorSource.indexOf('  const placement = !loading'));
+  const compiled = ts.transpileModule('export function render() {\n' + source + '\nreturn newTerrain; }', {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+  const calls = [];
+  const state = {
+    exports: {},
+    require: () => ({ jsx, jsxs: jsx }),
+    root: '/admin/threed/terrains',
+    recordId: 5,
+    revision: 8,
+    name: 'Current Terrain',
+    hasChanges: true,
+    busy: false,
+    loading: false,
+    saveDisabled: false,
+    invalidDraft: false,
+    recordUnavailable: false,
+    recoveryRequired: false,
+    requiresCopy: false,
+    drawnPath: [],
+    error: '',
+    newTerrainDialog: 'closed',
+    setNewTerrainDialog: value => { state.newTerrainDialog = value; },
+    save: (...args) => calls.push(args),
+  };
+  for (const type of ['Dialog', 'DialogTrigger', 'DialogContent', 'DialogHeader', 'DialogTitle', 'DialogDescription', 'DialogFooter', 'DialogClose', 'Button', 'Plus', 'ExternalLink', 'Save']) {
+    state[type] = type;
+  }
+  runInNewContext(compiled, state);
+  const render = () => nodes(state.exports.render());
+  const saveButton = () => render().find(node => node.type === 'Button' && node.props.children.includes?.('Save Existing Terrain'));
+  render()[0].props.onOpenChange(true);
+  assert.equal(render()[0].props.open, true);
+  const link = render().find(node => node.type === 'a');
+  assert.equal(link.props.href, '/admin/threed/terrains/new');
+  assert.equal(link.props.target, '_blank');
+  assert.match(link.props.rel, /noopener/);
+  assert.equal(link.props.onClick, undefined);
+  assert.equal(calls.length, 0);
+  saveButton().props.onClick({ type: 'click' });
+  assert.deepEqual(calls, [[]], 'Only explicit Save requests the existing revision, without a copy flag');
+  state.busy = true;
+  state.saveDisabled = true;
+  render()[0].props.onOpenChange(false);
+  assert.equal(render()[0].props.open, true);
+  assert.equal(render().some(node => node.type === 'a'), false);
+  state.busy = false;
+  state.error = 'Revision conflict';
+  assert.equal(render().find(node => node.props.role === 'alert').props.children, state.error);
+  state.error = '';
+  state.requiresCopy = true;
+  assert.equal(saveButton().props.disabled, true);
+  assert.match(render().find(node => node.props.role === 'status').props.children, /Save Current Terrain As/);
+  console.log('New Terrain keeps revision Save and new-tab navigation separate, retains errors and respects the copy guard.');
+}
 
 assert.deepEqual(savePayload.definition.appearance.editorPanels, panelDraft);
 assert.equal(acknowledgedPanels.length, 1, 'Failed Save retains unsaved panel state');
@@ -1020,11 +2114,11 @@ assert.equal(savePayload.definition.appearance.brushSettings.radiusM, 8);
 for (const bad of [{ ...brushSettings, radiusM: 0 }, { ...brushSettings, strengthM: 101 }, { ...brushSettings, feather: NaN }, { ...brushSettings, fillArea: 'true' }, { ...brushSettings, extra: true }]) assert.throws(() => parseTerrainBrushSettings(bad));
 console.log('Sculpt brush settings validate, round-trip in Terrain revisions and join the existing manual Save payload.');
 
-// Exercise the Project picker against owner-list and detail responses, leaving the copy POST to the shared dialog.
+// The Project picker selects a revision without creating Terrain records.
 {
   const state = [], requests = [], applied = [];
   let index = 0, latest = 4, copyReadable = false;
-  const copiedDefinition = generateTerrainDefinition(55);
+  const copiedDefinition = aligned;
   const pinned = {
     terrainId: 10,
     terrainRevision: 2,
@@ -1075,8 +2169,8 @@ console.log('Sculpt brush settings validate, round-trip in Terrain revisions and
       requests.push([url, options.method ?? 'GET']);
       const ok = url !== '/api/threed/terrains?id=11' || copyReadable;
       let data;
-      if (url === '/api/threed/terrains') data = [{ id: 10, name: 'Garden', revision: latest }];
-      else if (url === '/api/threed/terrains?id=10') data = { id: 10, name: 'Garden', revisions: [{ ...definition, revision: latest }] };
+      if (url === '/api/threed/terrains') data = [{ id: 10, name: 'Garden', revision: latest }, { id: 11, name: 'Garden copy', revision: 1 }];
+      else if (url === '/api/threed/terrains?id=10') data = { id: 10, name: 'Garden', revisions: [{ ...definition, revision: latest }, { ...definition, revision: 2 }] };
       else if (url === '/api/threed/terrains?id=11') data = { id: 11, name: 'Garden copy', revisions: [{ ...copiedDefinition, revision: 1 }] };
       else if (!url.startsWith('/api/project/assets')) throw new Error(url);
       return { ok, json: async () => ({ success: ok, data, assigned: false }) };
@@ -1091,36 +2185,34 @@ console.log('Sculpt brush settings validate, round-trip in Terrain revisions and
   const button = text => render().find(node => node.type === 'button' && [node.props.children].flat().includes(text));
   render();
   await settle();
-  latest = 5;
-  button('Duplicate Terrain').props.onClick();
+  const selects = () => render().filter(node => node.type === 'select');
+  assert.equal(selects()[1].props.value, 2);
+  assert.equal(button('Duplicate Terrain'), undefined);
+  selects()[1].props.onChange({ target: { value: '4' } });
   await settle();
-  let dialog = render().find(node => node.type === 'CopyDialog').props;
-  assert.equal(dialog.terrainRevision, 2);
-  assert.match(dialog.description, /Copy revision 2/);
-  const attempts = dialog.attempts;
-  dialog.onSaved(12, 'Deferred Terrain');
-  dialog.onClose();
-  assert.ok(render().some(node => node.type === 'option' && node.props.value === 12 && node.props.children.includes('Deferred Terrain')));
-  assert.equal(render().find(node => node.type === 'select').props.value, 10);
-  latest = 6;
-  button('Duplicate Terrain').props.onClick();
+  assert.equal(selects()[1].props.value, 4);
+  selects()[0].props.onChange({ target: { value: '11' } });
   await settle();
-  dialog = render().find(node => node.type === 'CopyDialog').props;
-  assert.equal(dialog.terrainRevision, 2);
-  assert.equal(dialog.attempts, attempts);
-  dialog.onSaved(11, 'Garden copy');
-  await assert.rejects(dialog.onCreated(11), /Could not load Terrain/);
+  assert.equal(selects()[0].props.value, 10, 'Failed read preserves selected revision');
   copyReadable = true;
-  await dialog.onCreated(11);
-  dialog.onClose();
+  selects()[0].props.onChange({ target: { value: '11' } });
+  await settle();
   assert.equal(applied.length, 0);
   assert.ok(requests.every(([, method]) => method === 'GET'));
   assert.equal(render().find(node => node.type === 'select').props.value, 11);
   button('Use in Project').props.onClick();
   await settle();
-  assert.deepEqual({ ...applied[0].placement }, { ...pinned, terrainId: 11, terrainRevision: 1 });
+  assert.deepEqual({ ...applied[0].placement }, {
+    ...pinned,
+    terrainId: 11,
+    terrainRevision: 1,
+    centerXM: 8,
+    centerZM: -10,
+    rotationYDeg: 0,
+    scale: 1,
+  });
   assert.deepEqual(applied[0].definition, copiedDefinition);
   assert.equal(applied[0].name, 'Garden copy');
   assert.deepEqual(requests.filter(([, method]) => method === 'POST'), [['/api/project/assets', 'POST']]);
-  console.log('Terrain copy uses the displayed pinned revision, previews revision 1, and keeps the Project placement transform on Use in Project.');
+  console.log('Terrain picker retains the pinned revision, previews other revisions, and applies saved Admin placement on Use in Project.');
 }

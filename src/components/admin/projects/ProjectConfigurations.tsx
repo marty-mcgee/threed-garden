@@ -26,6 +26,8 @@ function settings(config: unknown) {
     showGrid: scene?.showGrid ?? false, showGizmo: scene?.showGizmo ?? false,
     showSimulations: resolveProjectSimulationVisibility(view?.threeD, savedSetup?.threeD),
     designTransparency: scene?.designTransparency ?? false,
+    interiorView: view?.threeD?.interiorView ?? 'off' as const,
+
     azimuth: String(scene?.sunlight?.azimuth ?? 0), elevation: String(scene?.sunlight?.elevation ?? 45),
     groundEnabled: scene?.ground?.enabled ?? false, groundSize: String(scene?.ground?.size ?? 200), groundHeight: String(scene?.ground?.height ?? -.1),
     activeLayers: scene?.activeLayers ?? [],
@@ -38,7 +40,7 @@ function changes(before: Settings, after: Settings): ProjectConfigurationChanges
   if (before.measurementUnits !== after.measurementUnits) result.measurementUnits = after.measurementUnits;
   if (before.viewMode !== after.viewMode) result.viewMode = after.viewMode;
   if (before.cameraMode !== after.cameraMode) result.cameraMode = after.cameraMode;
-  for (const key of ['environment', 'autoRotate', 'showGrid', 'showGizmo', 'showSimulations', 'designTransparency'] as const) if (before[key] !== after[key]) Object.assign(scene, { [key]: after[key] });
+  for (const key of ['environment', 'autoRotate', 'showGrid', 'showGizmo', 'showSimulations', 'designTransparency', 'interiorView'] as const) if (before[key] !== after[key]) Object.assign(scene, { [key]: after[key] });
   if (before.azimuth !== after.azimuth || before.elevation !== after.elevation) scene.sunlight = { azimuth: Number(after.azimuth), elevation: Number(after.elevation) };
   if (before.groundEnabled !== after.groundEnabled || before.groundSize !== after.groundSize || before.groundHeight !== after.groundHeight) scene.ground = { enabled: after.groundEnabled, size: Number(after.groundSize), height: Number(after.groundHeight) };
   if (JSON.stringify([...before.activeLayers].sort()) !== JSON.stringify([...after.activeLayers].sort())) scene.activeLayers = after.activeLayers;
@@ -139,6 +141,18 @@ export function ProjectConfigurations({ project, disabled, onSaved, details, det
           <label className="flex min-h-10 items-center gap-2 rounded-lg border bg-background/50 px-3 py-2 text-sm"><input type="checkbox" checked={draft.groundEnabled} onChange={e=>set('groundEnabled',e.target.checked)} />Extra Ground Plane</label>
           {sceneUnavailable && <p className="text-xs text-muted-foreground">Save a 3D Scene view to configure its environment.</p>}
         </fieldset>
+        {scene && <fieldset className="space-y-3 rounded-xl border bg-muted/15 p-4">
+          <legend className="px-1 text-sm font-semibold">Interior view</legend>
+          <p className="text-xs text-muted-foreground">Manage Terrain placement and Level Colors in <a className="underline" href="/admin/threed/terrains">Admin Terrains</a>.</p>
+          <label className="block space-y-1 text-sm">Interior view
+            <select aria-label="Interior view" className={selectClass} value={draft.interiorView} onChange={event => set('interiorView', event.target.value as Settings['interiorView'])}>
+              <option value="off">Normal view</option>
+              <option value="cutaway">Hide roofs</option>
+              <option value="paint">Hide roofs + sample paint</option>
+            </select>
+          </label>
+          <p className="text-xs text-muted-foreground">The view preference leaves saved surface finishes unchanged.</p>
+        </fieldset>}
         <fieldset disabled={sceneUnavailable} className="rounded-xl border bg-muted/15 p-4"><legend className="px-1 text-sm font-semibold"><Layers aria-hidden="true" className="mr-1 inline h-4 w-4 text-cyan-500" />Scene Visibility</legend><div className="flex flex-wrap gap-x-5 gap-y-2">{layers.map(([id,label])=>{const available=!scene || (scene?.availableLayers ?? scene?.activeLayers ?? []).includes(id);return <label key={id} className="flex min-h-10 items-center gap-2 rounded-lg border bg-background/50 px-3 py-2 text-sm"><input type="checkbox" disabled={!available} checked={draft.activeLayers.includes(id)} onChange={e=>set('activeLayers',e.target.checked?[...draft.activeLayers,id]:draft.activeLayers.filter(key=>key!==id))} />{label}{!available && <span className="text-xs text-muted-foreground">(not in saved view)</span>}</label>;})}</div></fieldset>
       </fieldset>
     </CardContent>

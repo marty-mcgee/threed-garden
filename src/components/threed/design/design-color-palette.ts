@@ -13,6 +13,9 @@ export function usedDesignColors(doc: DesignDocument): string[] {
   ];
   for (const collection of collections) {
     for (const object of collection) {
+      for (const face of [object.appearance?.front, object.appearance?.back]) {
+        if (face?.color) explicit.add(face.color.toLowerCase());
+      }
       const colors = object.appearance?.color ? explicit : defaults;
       colors.add(planObjectColor(object).toLowerCase());
     }

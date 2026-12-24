@@ -143,7 +143,7 @@ function addShape(doc: DesignDocument, points: DrawPoint[], tool: 'wall' | 'rail
   if (isFloorTool(tool)) {
     return {
       ...doc,
-      version: surface === 'deck' ? 18 : surface && doc.version < 12 ? 12 : doc.version,
+      version: surface === 'deck' && doc.version < 18 ? 18 : surface && doc.version < 12 ? 12 : doc.version,
       ...(surface === 'deck' && { stairs: doc.stairs ?? [] }),
       nodes,
       floors: [...doc.floors, {

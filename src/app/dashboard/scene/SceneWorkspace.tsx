@@ -157,7 +157,7 @@ import { ThreeDRuntimeMarkerRegistry } from '@/libraries/services/threed/markers
 import { buildThreeDRuntimeMarkerResult } from '@/libraries/services/threed/markers/runtime-marker-builder';
 import type { ThreeDGeographicOrigin } from '@/libraries/services/threed/markers/map-coordinate-core';
 import type { StarterGroundMapRequest } from '@/libraries/services/threed/ground-maps/project-ground-map-core';
-import { confirmsTerrainPlacement, type TerrainElevationColors, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
+import { savedTerrainSurface, confirmsTerrainPlacement, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 import {
   PROJECT_VIEW_STATE_VERSION,
   defaultDesignWorkspace,
@@ -304,21 +304,8 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   const dismissProjectSummary = useCallback(() => setIsProjectSummaryOpen(false), []);
   const [data, setData] = useState<UnifiedMapData>(getDefaultMapData());
   const [projectTerrain, setProjectTerrain] = useState<ProjectTerrainSurface | null>(null);
-  const [levelPreview, setLevelPreview] = useState<{
-    surface: ProjectTerrainSurface['definition'];
-    colors: TerrainElevationColors;
-  } | null>(null);
-  const terrainColors = levelPreview && levelPreview.surface === projectTerrain?.definition ? levelPreview.colors : undefined;
-  const planTerrain = useMemo(() => projectTerrain && terrainColors ? {
-    ...projectTerrain,
-    definition: {
-      ...projectTerrain.definition,
-      appearance: {
-        ...projectTerrain.definition.appearance,
-        elevationColors: terrainColors,
-      },
-    },
-  } : projectTerrain, [projectTerrain, terrainColors]);
+  const [metersPerSceneUnit, setMetersPerSceneUnit] = useState(0.3048);
+  const displayTerrain = useMemo(() => projectTerrain && savedTerrainSurface(projectTerrain), [projectTerrain]);
   const [savedTerrainPlacement, setSavedTerrainPlacement] = useState<string>('null');
   const [isDefaultView, setIsDefaultView] = useState(!projectIdParam);
   const [savingProjectMarkers, setSavingProjectMarkers] = useState(false);
@@ -417,7 +404,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   const [placementThreedId, setPlacementThreedId] = useState<number | null>(null);
   const [modelPlacementDraft, setModelPlacementDraft] = useState({ x: '0', y: '0', z: '0', rotationY: '0' });
   const [placementScaleMultiplier, setPlacementScaleMultiplier] = useState('1');
-  const [metersPerSceneUnit, setMetersPerSceneUnit] = useState(0.3048);
+
   const [placementModelRole, setPlacementModelRole] = useState<'object' | 'environment'>('object');
   const [placingModel, setPlacingModel] = useState(false);
   const [placingCharacter, setPlacingCharacter] = useState(false);
@@ -672,7 +659,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   const [designHistoryHost, setDesignHistoryHost] = useState<HTMLDivElement | null>(null);
   const [designAssetsHost, setDesignAssetsHost] = useState<HTMLDivElement | null>(null);
   const [designDetailsHost, setDesignDetailsHost] = useState<HTMLDivElement | null>(null);
-  const [designDetailsSelection, setDesignDetailsSelection] = useState<{ projectId: string; id: string } | null>(null);
+  const [designDetailsSelection, setDesignDetailsSelection] = useState<{ projectId: string; id: string; side?: 'front' | 'back' } | null>(null);
   const [designActionsBusy, setDesignActionsBusy] = useState(false);
   // Editable client drafts are keyed by Project. They are hydrated from the API's
   // projectContext.architecture, backed by project.config JSONB on the server.
@@ -726,10 +713,14 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     return () => { window.removeEventListener('beforeunload', unload); document.removeEventListener('click', navigate, true); };
   }, []);
   const [designVisited, setDesignVisited] = useState(routeViewMode === 'design');
-  function openDesignDetailsCard(id: string) {
+  function openDesignDetailsCard(id: string, side?: 'front' | 'back') {
     if (!selectedProjectId || loading || transform.session || activeSceneOperation || selectArchitecture(id) !== true) return;
     setDesignVisited(true);
-    setDesignDetailsSelection({ projectId: selectedProjectId, id });
+    setDesignDetailsSelection({
+      projectId: selectedProjectId,
+      id,
+      side,
+    });
   }
   const sceneViewMode = viewMode === 'design' ? '3d' : viewMode;
   const [hasOpenedThreeD, setHasOpenedThreeD] = useState(false);
@@ -1787,7 +1778,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
       setUnavailableProjectId(outcome.status === 'unavailable' ? selectedProjectId : null);
       try {
       if (outcome.status === 'default') {
-        setLevelPreview(null);
+
         setProjectTerrain(null);
         setSavedTerrainPlacement('null');
         projectConfigurationRef.current = null;
@@ -1817,6 +1808,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
           draft.savedGroups = JSON.stringify(session.groups);
         }
         setMetersPerSceneUnit(session.metersPerSceneUnit); renderArchitecture(value => value + 1);
+
         setInitialProjectViewState(session.savedViewState);
         setProjectSetup(session.projectSetup);
         setMultimediaProjectId(!supportView && session.savedViewState?.multimedia?.open ? String(selectedProjectId) : null);
@@ -4275,11 +4267,12 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
           && marker.isActive !== false && marker.isVisible !== false
           && marker.data?.visible !== false && (marker.data?.status ?? 'active') === 'active')}
         selectedCharacterId={selectedMarker?.type === 'characters' ? selectedMarker.id : null}
-        terrain={planTerrain} metersPerSceneUnit={metersPerSceneUnit} onModelSelect={id => { const marker = projectRuntimeMarkers.find(marker => String(marker.id) === id); if (marker) selectProjectAsset(marker); }} key={selectedProjectId} frameRequest={architectureFrame?.projectId === selectedProjectId ? architectureFrame : null} active={viewMode === 'design'} historyHost={designHistoryHost} onActionsBusyChange={setDesignActionsBusy} canSave={canEditProject && !loading}
+        terrain={displayTerrain} metersPerSceneUnit={metersPerSceneUnit} onModelSelect={id => { const marker = projectRuntimeMarkers.find(marker => String(marker.id) === id); if (marker) selectProjectAsset(marker); }} key={selectedProjectId} frameRequest={architectureFrame?.projectId === selectedProjectId ? architectureFrame : null} active={viewMode === 'design'} historyHost={designHistoryHost} onActionsBusyChange={setDesignActionsBusy} canSave={canEditProject && !loading}
         paletteUserId={session?.user?.id}
         detailsCard={designDetailsHost && designDetailsSelection?.projectId === selectedProjectId && designDetailsSelection.id === architectureDraft.selected
           && !selectedMarker && !selectedIncident && !isTerrainDetailsOpen && groupInspector === null && !groundMapInspector?.open ? {
             host: designDetailsHost,
+            faceRequest: designDetailsSelection,
             leftOffsetRem: isLeftSceneWorkspaceOpen ? 18 : 0,
             onClose: () => setDesignDetailsSelection(null),
           } : undefined}
@@ -4312,14 +4305,15 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
                 sceneContextBlocked={sceneViewMode === '2d' || Boolean(activeSceneOperation || savingProjectMarkers || loading || architecturePreview)}
                 getSceneMarkerContextActions={getSceneMarkerContextActions}
                 onOpenDesignDetailsCard={openDesignDetailsCard}
-                terrain={projectTerrain}
-                terrainColors={terrainColors}
+
+                terrain={displayTerrain}
+
                 measurementUnits={designWorkspace.measurementUnits ?? 'imperial'}
                 onMeasurementUnitsChange={canEditProject ? measurementUnits => changeArchitecture(draft => ({ ...draft, workspace: { ...(draft.workspace ?? defaultDesignWorkspace()), measurementUnits } })) : undefined}
                 metersPerSceneUnit={metersPerSceneUnit}
                 onModelPlanImage={handleModelPlanImage}
                 selectedArchitectureId={architectureDraft.selected}
-                onArchitectureSelect={selectArchitecture}
+                onArchitectureSelect={(id, side) => id && side ? openDesignDetailsCard(id, side) : selectArchitecture(id)}
                 architectureLevelId={designWorkspace.visibleLevelIds ?? (designWorkspace.showAllLevels ? undefined : designWorkspace.levelId)}
                 architectureShowRoofs={viewMode !== 'design' || architectureVisibility.showRoofs}
                 onResourceIssuesChange={handleResourceIssuesChange}
@@ -4462,11 +4456,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         projectId={selectedProjectId ?? ''}
         canEdit={canEditProject}
         leftOffsetRem={isLeftSceneWorkspaceOpen ? 18 : 0}
-        preview={terrainColors}
-        onPreview={colors => setLevelPreview(colors ? {
-          surface: projectTerrain.definition,
-          colors,
-        } : null)}
+        fitted={displayTerrain ?? undefined}
         onChange={setProjectTerrain}
         onChoose={() => setIsTerrainOpen(true)}
         onClose={() => setIsTerrainDetailsOpen(false)}

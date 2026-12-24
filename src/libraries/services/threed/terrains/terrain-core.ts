@@ -95,7 +95,7 @@ export function defaultTerrainElevationColors(): TerrainElevationColors {
       },
       {
         fromM: 0.08,
-        color: '#efb28f',
+        color: '#e6c58d',
       },
       {
         fromM: 0.2,
@@ -111,7 +111,7 @@ export function defaultTerrainElevationColors(): TerrainElevationColors {
       },
       {
         fromM: 1.6,
-        color: '#e4edf2',
+        color: '#ffffff',
       },
     ],
   };
@@ -151,7 +151,7 @@ export function parseTerrainElevationColors(value: unknown): TerrainElevationCol
   };
 }
 
-// Session-only planting guide for Terrains without an authored palette.
+// Starting Level Colors for an Admin alignment draft without an authored palette.
 export function terrainLevelPreview(definition: TerrainDefinition): TerrainElevationColors {
   if (definition.appearance.elevationColors) return definition.appearance.elevationColors;
   let low = Infinity;
@@ -161,20 +161,13 @@ export function terrainLevelPreview(definition: TerrainDefinition): TerrainEleva
     high = Math.max(high, height);
   }
   const step = Math.max((high - low) / terrainBandNames.length, .001);
-  const colors = [
-    '#435d35',
-    '#536c39',
-    '#637d45',
-    '#697f42',
-    '#6f8145',
-    '#738146',
-  ];
+  const defaults = defaultTerrainElevationColors();
   const seaLevelM = Math.max(-1000, low - .0001);
   return {
     seaLevelM,
     waterEnabled: false,
-    waterColor: '#00a9ff',
-    bands: colors.map((color, index) => ({
+    waterColor: defaults.waterColor,
+    bands: defaults.bands.map(({ color }, index) => ({
       color,
       fromM: index === 0 ? 0 : low - seaLevelM + index * step,
     })),
@@ -289,7 +282,60 @@ export function parseTerrainPreviewCamera(value: unknown): TerrainPreviewCamera 
   };
 }
 
+export interface TerrainSite {
+  centerXM: number;
+  centerZM: number;
+  rotationYDeg: number;
+  scale: number;
+  perimeter?: {
+    centerXM: number;
+    centerZM: number;
+    widthM: number;
+    lengthM: number;
+    rotationYDeg: number;
+  };
+}
+
+export function parseTerrainSite(value: unknown): TerrainSite {
+  const input = object(value);
+  const fields = ['centerXM', 'centerZM', 'rotationYDeg'];
+  if (Object.keys(input).some(key => !fields.includes(key) && key !== 'scale' && key !== 'perimeter')) {
+    throw new TerrainInputError('Invalid Terrain site.');
+  }
+  const transform = (data: Record<string, unknown>) => ({
+    centerXM: bounded(data.centerXM, -100000, 100000, 'X position'),
+    centerZM: bounded(data.centerZM, -100000, 100000, 'Z position'),
+    rotationYDeg: bounded(data.rotationYDeg, -360, 360, 'rotation'),
+  });
+  const site: TerrainSite = {
+    ...transform(input),
+    scale: bounded(input.scale, .01, 100, 'scale'),
+  };
+  if (input.perimeter !== undefined) {
+    const perimeter = object(input.perimeter);
+    if (Object.keys(perimeter).some(key => !fields.includes(key) && key !== 'widthM' && key !== 'lengthM')) {
+      throw new TerrainInputError('Invalid Terrain perimeter.');
+    }
+    site.perimeter = {
+      ...transform(perimeter),
+      widthM: bounded(perimeter.widthM, .01, 10000, 'perimeter width'),
+      lengthM: bounded(perimeter.lengthM, .01, 10000, 'perimeter length'),
+    };
+  }
+  return site;
+}
+
 export interface TerrainDefinition {
+  /** Derived Project surface only. Source samples keep their authored spacing. */
+  mapEdges?: {
+    width: number;
+    length: number;
+    offsetX: number;
+    offsetZ: number;
+    cos: number;
+    sin: number;
+    original: TerrainPlacementDraft;
+  };
   formatVersion: 1;
   widthM: number;
   lengthM: number;
@@ -298,6 +344,7 @@ export interface TerrainDefinition {
   heightsM: number[];
   appearance: {
     color: string;
+    site?: TerrainSite;
     previewCamera?: TerrainPreviewCamera;
     style?: TerrainStyle;
     noiseRecipe?: TerrainNoiseRecipe;
@@ -312,6 +359,12 @@ export interface TerrainDefinition {
 export interface TerrainDrawing {
   id: string;
   mode: 'straight' | 'freeform';
+  /** Absent on legacy paths, which retain their rounded end caps. */
+  squareEnds?: boolean;
+  /** Older drawings leave the zero-height perimeter unchanged. */
+  followPerimeter?: boolean;
+  /** Fraction along the run and signed fraction of the radius towards (-uz, ux). */
+  outline?: { along: number; across: number }[];
   points: { xM: number; zM: number }[];
   radiusM: number;
   startHeightM: number;
@@ -409,14 +462,8 @@ export function parseTerrainDefinition(value: unknown): TerrainDefinition {
     throw new TerrainInputError('Terrain height count does not match its grid.');
   }
   const heightsM = input.heightsM.map(height => bounded(height, -1000, 1000, 'height'));
-  for (let column = 0; column < columns; column++) {
-    if (heightsM[column] !== 0 || heightsM[(rows - 1) * columns + column] !== 0) throw new TerrainInputError('Terrain border must meet flat ground at zero height.');
-  }
-  for (let row = 0; row < rows; row++) {
-    if (heightsM[row * columns] !== 0 || heightsM[row * columns + columns - 1] !== 0) throw new TerrainInputError('Terrain border must meet flat ground at zero height.');
-  }
   const appearance = object(input.appearance);
-  if (Object.keys(appearance).some(key => key !== 'style' && key !== 'noiseRecipe' && key !== 'color' && key !== 'authoring' && key !== 'generation' && key !== 'elevationColors' && key !== 'previewCamera' && key !== 'editorPanels' && key !== 'brushSettings') || typeof appearance.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(appearance.color)) {
+  if (Object.keys(appearance).some(key => key !== 'site' && key !== 'style' && key !== 'noiseRecipe' && key !== 'color' && key !== 'authoring' && key !== 'generation' && key !== 'elevationColors' && key !== 'previewCamera' && key !== 'editorPanels' && key !== 'brushSettings') || typeof appearance.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(appearance.color)) {
     throw new TerrainInputError('Invalid Terrain appearance.');
   }
   let elevationColors: TerrainElevationColors | undefined;
@@ -428,6 +475,7 @@ export function parseTerrainDefinition(value: unknown): TerrainDefinition {
   const editorPanels = appearance.editorPanels === undefined ? undefined : parseTerrainEditorPanels(appearance.editorPanels);
   const previewCamera = appearance.previewCamera === undefined ? undefined : parseTerrainPreviewCamera(appearance.previewCamera);
   const authoring = appearance.authoring === undefined ? undefined : parseTerrainAuthoring(appearance.authoring, columns * rows);
+  validateTerrainBorder(heightsM, columns, rows, widthM, lengthM, authoring);
   const generation = appearance.generation === undefined ? undefined : parseTerrainGeneration(appearance.generation);
   return {
     formatVersion: 1,
@@ -438,6 +486,7 @@ export function parseTerrainDefinition(value: unknown): TerrainDefinition {
     heightsM,
     appearance: {
       color: appearance.color,
+      ...(appearance.site === undefined ? {} : { site: parseTerrainSite(appearance.site) }),
       ...(appearance.style === undefined ? {} : { style: parseTerrainStyle(appearance.style) }),
       ...(appearance.noiseRecipe === undefined ? {} : { noiseRecipe: parseTerrainNoiseRecipe(appearance.noiseRecipe) }),
       ...(previewCamera ? { previewCamera } : {}),
@@ -448,6 +497,70 @@ export function parseTerrainDefinition(value: unknown): TerrainDefinition {
       ...(generation ? { generation } : {}),
     },
   };
+}
+
+type TerrainOutline = NonNullable<TerrainDrawing['outline']>;
+
+/** The last edge returns to the first vertex. Adjacent edges may split a straight side. */
+export function terrainOutlineError(outline: TerrainOutline): string | undefined {
+  if (!Array.isArray(outline) || outline.length < 3 || outline.length > 16) {
+    return 'A Terrain outline needs 3 to 16 vertices.';
+  }
+  for (const point of outline) {
+    if (!point || typeof point !== 'object' || Array.isArray(point)
+      || Object.keys(point).some(key => key !== 'along' && key !== 'across')
+      || !Number.isFinite(point.along) || point.along < 0 || point.along > 1
+      || !Number.isFinite(point.across) || point.across < -1 || point.across > 1) {
+      return 'Keep each outline vertex between Start and End and within the area width.';
+    }
+  }
+
+  const epsilon = 1e-12;
+  function side(a: TerrainOutline[number], b: TerrainOutline[number], c: TerrainOutline[number]) {
+    const cross = (b.along - a.along) * (c.across - a.across) - (b.across - a.across) * (c.along - a.along);
+    return Math.abs(cross) <= epsilon ? 0 : Math.sign(cross);
+  }
+
+  let twiceArea = 0;
+  const count = outline.length;
+  for (let i = 0; i < count; i++) {
+    const a = outline[i];
+    const b = outline[(i + 1) % count];
+    const c = outline[(i + 2) % count];
+    const dx = b.along - a.along;
+    const dz = b.across - a.across;
+    if (Math.hypot(dx, dz) <= epsilon) return 'Separate adjacent outline vertices. Each edge needs a length.';
+    if (!side(a, b, c) && dx * (c.along - b.along) + dz * (c.across - b.across) < 0) {
+      return 'Adjacent outline edges cannot double back or overlap.';
+    }
+    twiceArea += a.along * b.across - b.along * a.across;
+  }
+  for (let i = 0; i < count; i++) {
+    const a = outline[i];
+    const b = outline[(i + 1) % count];
+    for (let j = i + 2; j < count; j++) {
+      if (i === 0 && j === count - 1) continue;
+      const c = outline[j];
+      const d = outline[(j + 1) % count];
+      if (Math.max(a.along, b.along) < Math.min(c.along, d.along) || Math.max(c.along, d.along) < Math.min(a.along, b.along)
+        || Math.max(a.across, b.across) < Math.min(c.across, d.across) || Math.max(c.across, d.across) < Math.min(a.across, b.across)) continue;
+      if (side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0) {
+        return 'Outline edges cannot cross, touch or overlap other edges.';
+      }
+    }
+  }
+  if (Math.abs(twiceArea) <= epsilon) return 'The outline must enclose an area.';
+}
+
+function checkedTerrainOutline(value: unknown, mode: unknown, squareEnds: unknown): TerrainOutline | undefined {
+  if (value === undefined) return;
+  if (mode !== 'straight' || squareEnds !== true) {
+    throw new TerrainInputError('An outline requires a Straight drawing with square ends.');
+  }
+  if (!Array.isArray(value)) throw new TerrainInputError('A Terrain outline must be a list of vertices.');
+  const error = terrainOutlineError(value);
+  if (error) throw new TerrainInputError(error);
+  return value;
 }
 
 function parseTerrainAuthoring(value: unknown, heightCount: number): TerrainAuthoring {
@@ -478,6 +591,14 @@ function parseTerrainAuthoring(value: unknown, heightCount: number): TerrainAuth
       const point = object(rawPoint);
       return { xM: bounded(point.xM, -1000, 1000, 'drawing X'), zM: bounded(point.zM, -1000, 1000, 'drawing Z') };
     });
+    if (drawing.squareEnds !== undefined) {
+      if (typeof drawing.squareEnds !== 'boolean' || drawing.mode !== 'straight' || points.length !== 2
+        || Math.hypot(points[1].xM - points[0].xM, points[1].zM - points[0].zM) < 0.01) {
+        throw new TerrainInputError('An end shape requires a Straight drawing with two distinct endpoints.');
+      }
+    }
+    const outline = checkedTerrainOutline(drawing.outline, drawing.mode, drawing.squareEnds);
+    checkPerimeterMode(drawing.followPerimeter, drawing.mode, points.length);
     if (drawing.fillArea !== undefined && typeof drawing.fillArea !== 'boolean') throw new TerrainInputError('Invalid filled plateau option.');
     if (drawing.fillArea) {
       if (drawing.mode !== 'freeform' || drawing.startHeightM !== drawing.endHeightM) throw new TerrainInputError('Filled plateaus require a freeform boundary and one elevation.');
@@ -486,6 +607,14 @@ function parseTerrainAuthoring(value: unknown, heightCount: number): TerrainAuth
     return { type: 'path', drawing: {
       id: drawing.id,
       mode: drawing.mode,
+      ...(drawing.squareEnds === undefined ? {} : { squareEnds: drawing.squareEnds }),
+      ...(drawing.followPerimeter === undefined ? {} : { followPerimeter: drawing.followPerimeter }),
+      ...(outline && {
+        outline: outline.map(({ along, across }) => ({
+          along,
+          across,
+        })),
+      }),
       points,
       radiusM: bounded(drawing.radiusM, 0.01, 1000, 'drawing radius'),
       startHeightM: bounded(drawing.startHeightM, -1000, 1000, 'start elevation'),
@@ -622,21 +751,90 @@ export function sculptTerrainDefinition(
   radiusM: number,
   changeM: number,
 ): TerrainDefinition {
-  if (![xM, zM, radiusM, changeM].every(Number.isFinite) || radiusM <= 0 || radiusM > 1000 || Math.abs(changeM) > 1000) {
-    throw new TerrainInputError('Invalid Terrain brush.');
+  return applyTerrainSamples(definition, terrainBrushEvaluator(xM, zM, radiusM, changeM));
+}
+
+interface TerrainOperationEvaluator {
+  followPerimeter?: boolean;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  apply: (height: number, x: number, z: number, spanX: number, spanZ: number, rim?: boolean) => number;
+}
+
+function checkPerimeterMode(value: unknown, mode: unknown, count: number): asserts value is boolean | undefined {
+  if (value !== undefined && (typeof value !== 'boolean' || mode !== 'straight' || count !== 2)) {
+    throw new TerrainInputError('Perimeter grading requires a Straight drawing with two endpoints.');
   }
+}
+
+// A signed source border must be explained by its saved grades. Arbitrary
+// heights on a generated or imported grid still fail the original border gate.
+function validateTerrainBorder(heights: number[], columns: number, rows: number, widthM: number, lengthM: number, authoring?: TerrainAuthoring) {
+  const grades = (authoring?.operations ?? [])
+    .filter(op => op.type === 'path' && op.drawing.followPerimeter !== undefined)
+    .map(op => terrainOperationEvaluator(op, {
+      widthM,
+      lengthM,
+    }));
+  const spanX = widthM / (columns - 1);
+  const spanZ = lengthM / (rows - 1);
+  function check(col: number, row: number) {
+    const index = row * columns + col;
+    if (authoring?.baseHeightsM[index]) throw new TerrainInputError('Terrain base border must have zero height.');
+    if (!grades.length && heights[index] === 0) return;
+    const x = (col / (columns - 1) - 0.5) * widthM;
+    const z = (row / (rows - 1) - 0.5) * lengthM;
+    const expected = grades.reduce((h, grade) => grade.apply(h, x, z, spanX, spanZ, true), 0);
+    if (heights[index] !== expected) throw new TerrainInputError('Terrain border height must match the saved grades.');
+  }
+  for (let col = 0; col < columns; col++) {
+    check(col, 0);
+    check(col, rows - 1);
+  }
+  for (let row = 1; row < rows - 1; row++) {
+    check(0, row);
+    check(columns - 1, row);
+  }
+}
+
+function applyTerrainSamples(definition: TerrainDefinition, evaluator: TerrainOperationEvaluator): TerrainDefinition {
+  const spanX = definition.widthM / (definition.columns - 1);
+  const spanZ = definition.lengthM / (definition.rows - 1);
   const heightsM = definition.heightsM.map((height, index) => {
     const column = index % definition.columns;
     const row = Math.floor(index / definition.columns);
-    if (column === 0 || row === 0 || column === definition.columns - 1 || row === definition.rows - 1) return 0;
+    const rim = column === 0 || row === 0 || column === definition.columns - 1 || row === definition.rows - 1;
+    if (rim && evaluator.followPerimeter === undefined) return height;
     const x = (column / (definition.columns - 1) - 0.5) * definition.widthM;
     const z = (row / (definition.rows - 1) - 0.5) * definition.lengthM;
+    if (x < evaluator.minX || x > evaluator.maxX || z < evaluator.minZ || z > evaluator.maxZ) return height;
+    return evaluator.apply(height, x, z, spanX, spanZ, rim);
+  });
+  return {
+    ...definition,
+    heightsM,
+  };
+}
+
+function terrainBrushEvaluator(xM: number, zM: number, radiusM: number, changeM: number): TerrainOperationEvaluator {
+  if (![xM, zM, radiusM, changeM].every(Number.isFinite) || radiusM <= 0 || radiusM > 1000 || Math.abs(changeM) > 1000) {
+    throw new TerrainInputError('Invalid Terrain brush.');
+  }
+  function apply(height: number, x: number, z: number): number {
     const distance = Math.hypot(x - xM, z - zM);
     if (distance >= radiusM) return height;
     const falloff = (1 + Math.cos(Math.PI * distance / radiusM)) / 2;
     return Number(Math.max(-1000, Math.min(1000, height + changeM * falloff)).toFixed(4));
-  });
-  return { ...definition, heightsM };
+  }
+  return {
+    minX: xM - radiusM,
+    maxX: xM + radiusM,
+    minZ: zM - radiusM,
+    maxZ: zM + radiusM,
+    apply,
+  };
 }
 
 function terrainBrushWeight(distance: number, radiusM: number, feather: number): number {
@@ -664,25 +862,208 @@ export function shapeTerrainPathDefinition(
   feather: number,
   fillArea = false,
 ): TerrainDefinition {
+  return applyTerrainSamples(definition, terrainPathEvaluator(path, radiusM, startHeightM, endHeightM, feather, fillArea));
+}
+
+type TerrainFrame = Pick<TerrainDefinition, 'widthM' | 'lengthM' | 'mapEdges'>;
+
+const rectangleCorners: TerrainOutline = [
+  {
+    along: 0,
+    across: -1,
+  },
+  {
+    along: 1,
+    across: -1,
+  },
+  {
+    along: 1,
+    across: 1,
+  },
+  {
+    along: 0,
+    across: 1,
+  },
+];
+
+// Fit width rounds down to 0.0001 m. A side at the site boundary has no
+// neighbouring ground to blend into. Interior sides keep their normal guard.
+const rimTolerance = 0.000051;
+
+export function gradePerimeterSides(surface: TerrainFrame, points: TerrainDrawing['points'], radiusM: number, outline = rectangleCorners) {
+  const [start, end] = points;
+  const dx = end.xM - start.xM;
+  const dz = end.zM - start.zM;
+  const ratio = radiusM / Math.hypot(dx, dz);
+  const edge = surface.mapEdges;
+  const corners = outline.map(({ along, across }) => {
+    const x = start.xM + dx * along - dz * ratio * across;
+    const z = start.zM + dz * along + dx * ratio * across;
+    return {
+      x: edge ? edge.cos * x + edge.sin * z + edge.offsetX : x,
+      z: edge ? -edge.sin * x + edge.cos * z + edge.offsetZ : z,
+    };
+  });
+  const hx = surface.widthM / 2 - rimTolerance;
+  const hz = surface.lengthM / 2 - rimTolerance;
+  return corners.map((a, i) => {
+    const b = corners[(i + 1) % corners.length];
+    return (a.x >= hx && b.x >= hx) || (a.x <= -hx && b.x <= -hx)
+      || (a.z >= hz && b.z >= hz) || (a.z <= -hz && b.z <= -hz);
+  });
+}
+
+// Work in local metres so blending has the same physical width on sloped and
+// axis-aligned sides, regardless of the ratio between run length and width.
+function terrainOutlineMask(
+  outline: TerrainOutline,
+  start: TerrainDrawing['points'][number],
+  ux: number,
+  uz: number,
+  length: number,
+  radius: number,
+  blend: number,
+  perimeterSides?: boolean[],
+) {
+  const vertices = outline.map(({ along, across }) => ({
+    x: start.xM + ux * along * length - uz * across * radius,
+    z: start.zM + uz * along * length + ux * across * radius,
+    along,
+  }));
+  const edges = vertices.map((a, index) => {
+    const b = vertices[(index + 1) % vertices.length];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    return {
+      a,
+      b,
+      dx,
+      dz,
+      minX: Math.min(a.x, b.x),
+      maxX: Math.max(a.x, b.x),
+      minZ: Math.min(a.z, b.z),
+      maxZ: Math.max(a.z, b.z),
+      // Very short splits can coincide after translation to a distant site.
+      inverseLengthSquared: dx || dz ? 1 / (dx * dx + dz * dz) : 0,
+      endBar: a.along === b.along && (a.along === 0 || a.along === 1),
+      atPerimeter: perimeterSides?.[index],
+    };
+  });
+  const epsilon = 1e-9;
+  const padding = perimeterSides ? rimTolerance : epsilon;
+  const blendSquared = blend * blend;
+  return {
+    minX: Math.min(...edges.map(edge => edge.minX)) - padding,
+    maxX: Math.max(...edges.map(edge => edge.maxX)) + padding,
+    minZ: Math.min(...edges.map(edge => edge.minZ)) - padding,
+    maxZ: Math.max(...edges.map(edge => edge.maxZ)) + padding,
+    weight(x: number, z: number, spanX: number, spanZ: number) {
+      let inside = false;
+      let onPerimeterSide = false;
+      let nearestSquared = blendSquared;
+      for (const edge of edges) {
+        const { a, b, dx, dz } = edge;
+        const px = x - a.x;
+        const pz = z - a.z;
+        const cross = px * dz - pz * dx;
+        if ((a.z > z) !== (b.z > z) && (cross < 0) === (dz > 0)) inside = !inside;
+        if (edge.atPerimeter) {
+          if (x >= edge.minX - padding && x <= edge.maxX + padding
+            && z >= edge.minZ - padding && z <= edge.maxZ + padding
+            && cross * cross * edge.inverseLengthSquared <= padding * padding) onPerimeterSide = true;
+          continue;
+        }
+
+        // A changed sample influences every incident triangle. Check its cell
+        // box against each segment, including notches between the box corners.
+        if (edge.maxX > x - spanX + epsilon && edge.minX < x + spanX - epsilon
+          && edge.maxZ > z - spanZ + epsilon && edge.minZ < z + spanZ - epsilon
+          && Math.abs(cross) < (spanX - epsilon) * Math.abs(dz) + (spanZ - epsilon) * Math.abs(dx)) return 0;
+        if (!blend || edge.endBar) continue;
+        const t = Math.max(0, Math.min(1, (px * dx + pz * dz) * edge.inverseLengthSquared));
+        const ex = px - t * dx;
+        const ez = pz - t * dz;
+        nearestSquared = Math.min(nearestSquared, ex * ex + ez * ez);
+      }
+      if (!inside && !onPerimeterSide) return 0;
+      if (nearestSquared >= blendSquared) return 1;
+      return (1 - Math.cos(Math.PI * Math.sqrt(nearestSquared) / blend)) / 2;
+    },
+  };
+}
+
+function terrainPathEvaluator(
+  path: TerrainDrawing['points'],
+  radiusM: number,
+  startHeightM: number,
+  endHeightM: number,
+  feather: number,
+  fillArea = false,
+  squareEnds = false,
+  outline?: TerrainOutline,
+  perimeter?: TerrainFrame,
+  followPerimeter?: boolean,
+): TerrainOperationEvaluator {
   validateTerrainShape(radiusM, feather, [startHeightM, endHeightM, ...path.flatMap(point => [point.xM, point.zM])]);
   if (path.length < 2 || path.length > 256) throw new TerrainInputError('Draw a path with 2 to 256 points.');
+  if (squareEnds && (path.length !== 2 || fillArea)) throw new TerrainInputError('A rectangular grade needs two endpoints.');
+  if (outline && radiusM < 0.01) throw new TerrainInputError('An outline needs a width of at least 0.02 m.');
   if (fillArea) {
     validatePlateau(path);
     if (startHeightM !== endHeightM) throw new TerrainInputError('A filled plateau requires one elevation.');
     path = [...path, path[0]];
   }
   const lengths = [0];
+  let minX = path[0].xM;
+  let maxX = minX;
+  let minZ = path[0].zM;
+  let maxZ = minZ;
   for (let index = 1; index < path.length; index++) {
+    minX = Math.min(minX, path[index].xM);
+    maxX = Math.max(maxX, path[index].xM);
+    minZ = Math.min(minZ, path[index].zM);
+    maxZ = Math.max(maxZ, path[index].zM);
     lengths.push(lengths[index - 1] + Math.hypot(path[index].xM - path[index - 1].xM, path[index].zM - path[index - 1].zM));
   }
   const totalLength = lengths.at(-1) ?? 0;
   if (totalLength < 0.01) throw new TerrainInputError('Draw a longer Terrain path.');
-  const heightsM = definition.heightsM.map((height, index) => {
-    const column = index % definition.columns;
-    const row = Math.floor(index / definition.columns);
-    if (column === 0 || row === 0 || column === definition.columns - 1 || row === definition.rows - 1) return 0;
-    const x = (column / (definition.columns - 1) - 0.5) * definition.widthM;
-    const z = (row / (definition.rows - 1) - 0.5) * definition.lengthM;
+  if (squareEnds) {
+    // Project onto the finite run before applying any lateral blend. Clamping
+    // the projection first would paint a semicircle beyond each endpoint.
+    const [start, end] = path;
+    const ux = (end.xM - start.xM) / totalLength;
+    const uz = (end.zM - start.zM) / totalLength;
+    const halfX = Math.abs(uz) * radiusM;
+    const halfZ = Math.abs(ux) * radiusM;
+    const epsilon = 1e-9;
+    const boundary = outline ?? (perimeter ? rectangleCorners : undefined);
+    const sides = perimeter && gradePerimeterSides(perimeter, path, radiusM, boundary);
+    const mask = boundary && terrainOutlineMask(boundary, start, ux, uz, totalLength, radiusM, feather * radiusM, sides);
+    return {
+      followPerimeter,
+      minX: mask?.minX ?? minX - halfX - epsilon,
+      maxX: mask?.maxX ?? maxX + halfX + epsilon,
+      minZ: mask?.minZ ?? minZ - halfZ - epsilon,
+      maxZ: mask?.maxZ ?? maxZ + halfZ + epsilon,
+      apply(height, x, z, spanX, spanZ, rim) {
+        const dx = x - start.xM;
+        const dz = z - start.zM;
+        const along = dx * ux + dz * uz;
+        // Keep interpolation on the inside of the end bars and lateral edges.
+        const endMargin = spanX * Math.abs(ux) + spanZ * Math.abs(uz);
+        if (!sides && (along < endMargin - epsilon || along > totalLength - endMargin + epsilon)) return height;
+        const across = Math.abs(dz * ux - dx * uz);
+        if (!sides && across + spanX * Math.abs(uz) + spanZ * Math.abs(ux) > radiusM + epsilon) return height;
+        const weight = mask ? mask.weight(x, z, spanX, spanZ) : terrainBrushWeight(across, radiusM, feather);
+        if (weight === 0) return height;
+        if (rim && followPerimeter === false) return 0;
+        const fraction = Math.max(0, Math.min(1, along / totalLength));
+        const target = startHeightM + (endHeightM - startHeightM) * fraction;
+        return Number((height + (target - height) * weight).toFixed(4));
+      },
+    };
+  }
+  function apply(height: number, x: number, z: number, _spanX: number, _spanZ: number, rim?: boolean): number {
     let nearestDistance = Infinity;
     let nearestProgress = 0;
     for (let segment = 1; segment < path.length; segment++) {
@@ -708,10 +1089,31 @@ export function shapeTerrainPathDefinition(
       }
     }
     const weight = inside ? 1 : terrainBrushWeight(nearestDistance, radiusM, feather);
+    if (rim && followPerimeter === false && weight > 0) return 0;
     const target = startHeightM + (endHeightM - startHeightM) * nearestProgress;
     return weight === 0 ? height : Number((height + (target - height) * weight).toFixed(4));
-  });
-  return { ...definition, heightsM };
+  }
+  return {
+    followPerimeter,
+    minX: minX - radiusM,
+    maxX: maxX + radiusM,
+    minZ: minZ - radiusM,
+    maxZ: maxZ + radiusM,
+    apply,
+  };
+}
+
+/** Evaluate a saved operation in source-local metres. Hidden drawings still shape the surface. */
+function terrainOperationEvaluator(operation: TerrainAuthoring['operations'][number], surface: TerrainFrame): TerrainOperationEvaluator {
+  if (operation.type === 'brush') {
+    const { xM, zM, radiusM, changeM } = operation.stroke;
+    return terrainBrushEvaluator(xM, zM, radiusM, changeM);
+  }
+  const { points, radiusM, startHeightM, endHeightM, feather, fillArea, squareEnds, followPerimeter } = operation.drawing;
+  checkPerimeterMode(followPerimeter, operation.drawing.mode, points.length);
+  const outline = checkedTerrainOutline(operation.drawing.outline, operation.drawing.mode, squareEnds);
+  return terrainPathEvaluator(points, radiusM, startHeightM, endHeightM, feather, fillArea, squareEnds, outline,
+    followPerimeter === undefined ? undefined : surface, followPerimeter);
 }
 
 export function updateTerrainAuthoring(definition: TerrainDefinition, operations: TerrainAuthoring['operations']): TerrainDefinition {
@@ -723,14 +1125,341 @@ export function updateTerrainAuthoring(definition: TerrainDefinition, operations
     appearance: { ...definition.appearance },
   };
   for (const operation of operations) {
-    if (operation.type === 'brush') {
-      next = sculptTerrainDefinition(next, operation.stroke.xM, operation.stroke.zM, operation.stroke.radiusM, operation.stroke.changeM);
-    } else {
-      const drawing = operation.drawing;
-      next = shapeTerrainPathDefinition(next, drawing.points, drawing.radiusM, drawing.startHeightM, drawing.endHeightM, drawing.feather, drawing.fillArea);
-    }
+    next = applyTerrainSamples(next, terrainOperationEvaluator(operation, definition));
   }
   return { ...next, appearance: { ...next.appearance, authoring: { baseHeightsM: [...baseHeightsM], operations } } };
+}
+
+/** Cover all four image corners without cropping the existing Terrain or moving its pad. */
+export function extendTerrainToMap(surface: ProjectTerrainSurface, map: {
+  width: number;
+  length: number;
+  centerX: number;
+  centerZ: number;
+  rotationY: number;
+}, metres: number): ProjectTerrainSurface {
+  const { definition: d, placement: p } = surface;
+  const angle = map.rotationY * Math.PI / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const delta = (p.rotationYDeg - map.rotationY) * Math.PI / 180;
+  const a = Math.cos(delta);
+  const b = Math.sin(delta);
+  const x = p.centerXM - map.centerX * metres;
+  const z = p.centerZM - map.centerZ * metres;
+  const cx = (x * cos - z * sin) / p.scale;
+  const cz = (x * sin + z * cos) / p.scale;
+  const hx = (Math.abs(a) * d.widthM + Math.abs(b) * d.lengthM) / 2;
+  const hz = (Math.abs(a) * d.lengthM + Math.abs(b) * d.widthM) / 2;
+  const halfWidth = map.width * metres / (2 * p.scale);
+  const halfLength = map.length * metres / (2 * p.scale);
+  // Retain a small clearance when the source crosses an image edge so
+  // the outer ring never intersects the original collider.
+  const minX = Math.min(-halfWidth, cx - hx - .001);
+  const maxX = Math.max(halfWidth, cx + hx + .001);
+  const minZ = Math.min(-halfLength, cz - hz - .001);
+  const maxZ = Math.max(halfLength, cz + hz + .001);
+  const midX = (minX + maxX) / 2;
+  const midZ = (minZ + maxZ) / 2;
+  return {
+    ...surface,
+    placement: {
+      ...p,
+      centerXM: map.centerX * metres + (cos * midX + sin * midZ) * p.scale,
+      centerZM: map.centerZ * metres + (cos * midZ - sin * midX) * p.scale,
+      rotationYDeg: map.rotationY,
+    },
+    definition: {
+      ...d,
+      widthM: maxX - minX,
+      lengthM: maxZ - minZ,
+      mapEdges: {
+        width: d.widthM,
+        length: d.lengthM,
+        offsetX: cx - midX,
+        offsetZ: cz - midZ,
+        cos: a,
+        sin: b,
+        original: p,
+      },
+    },
+  };
+}
+
+/** Resolve only a pinned revision. Project maps never change the saved footprint. */
+export function savedTerrainSurface(surface: ProjectTerrainSurface): ProjectTerrainSurface {
+  const site = surface.definition.appearance.site;
+  if (!site || surface.definition.mapEdges) return surface;
+  const { perimeter, ...placement } = site;
+  const source = {
+    ...surface,
+    placement: {
+      ...surface.placement,
+      ...placement,
+    },
+  };
+  if (!perimeter) return source;
+  return extendTerrainToMap(source, {
+    centerX: perimeter.centerXM,
+    centerZ: perimeter.centerZM,
+    width: perimeter.widthM,
+    length: perimeter.lengthM,
+    rotationY: perimeter.rotationYDeg,
+  }, 1);
+}
+
+// Runtime-only. The original grid and the existing authoring operations are
+// the revision data. A perimeter stroke must also affect the shared old border.
+interface SculptedSiteGrid {
+  positions: number[];
+  indices: number[];
+  heightAt: (x: number, z: number) => number;
+}
+
+const siteGrids = new WeakMap<TerrainDefinition, SculptedSiteGrid | null>();
+
+// Retain every source station exactly. The flat space between edits needs
+// only one interval. Bound the added resolution independently of map size.
+function siteAxis(size: number, count: number, center: number, halfSpan: number, spans: [number, number][]) {
+  const coordinates = Array.from({ length: count }, (_, i) => (i / (count - 1) - .5) * size);
+  const spacing = Math.min(.5, size / (count - 1));
+  function extension(sign: number) {
+    const distance = halfSpan + sign * center - size / 2;
+    const steps = Math.min(192, Math.max(1, Math.ceil(distance / spacing - 1e-9)));
+    const step = distance / steps;
+    const values: number[] = [];
+    for (let i = 1; i <= steps; i++) {
+      const value = sign * (size / 2 + step * i);
+      if (i === steps || spans.some(([low, high]) => value >= low - step && value <= high + step)) {
+        values.push(value);
+      }
+    }
+    return values;
+  }
+  const before = extension(-1).reverse();
+  const values = before.concat(coordinates, extension(1));
+  // The first and last stations of a stroke can have different neighbours.
+  const spansM = values.map((value, i) => Math.max(value - (values[i - 1] ?? value), (values[i + 1] ?? value) - value));
+  function interval(point: number) {
+    let left = 0;
+    let right = values.length - 1;
+    while (right - left > 1) {
+      const middle = (left + right) >> 1;
+      if (values[middle] <= point) left = middle;
+      else right = middle;
+    }
+    return left;
+  }
+  return {
+    values,
+    spansM,
+    start: before.length,
+    interval,
+  };
+}
+
+function buildSculptedSiteGrid(d: TerrainDefinition): SculptedSiteGrid | null {
+  const edge = d.mapEdges;
+  const operations = d.appearance.authoring?.operations;
+  if (!edge || !operations?.length) return null;
+  const { cos, sin, offsetX, offsetZ, width, length } = edge;
+  const sourceEdits = operations.map(operation => terrainOperationEvaluator(operation, d));
+  const edits = sourceEdits.filter(edit =>
+    edit.minX < -width / 2 || edit.maxX > width / 2 || edit.minZ < -length / 2 || edit.maxZ > length / 2);
+  if (!edits.length) return null;
+  const perimeterEdits = edits.filter(edit => edit.followPerimeter !== undefined);
+  // The saved pad may once have been the outside edge. Replay only when a
+  // grade needs the real map frame instead of that smaller rectangle.
+  const base = perimeterEdits.length ? d.appearance.authoring?.baseHeightsM : undefined;
+
+  const halfX = d.widthM / 2;
+  const halfZ = d.lengthM / 2;
+  const xs = siteAxis(width, d.columns, -cos * offsetX + sin * offsetZ,
+    Math.abs(cos) * halfX + Math.abs(sin) * halfZ, edits.map(edit => [edit.minX, edit.maxX]));
+  const zs = siteAxis(length, d.rows, -sin * offsetX - cos * offsetZ,
+    Math.abs(sin) * halfX + Math.abs(cos) * halfZ, edits.map(edit => [edit.minZ, edit.maxZ]));
+  const columns = xs.values.length;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const cells = new Uint32Array((columns - 1) * (zs.values.length - 1) + 1);
+  const vertices = new Int32Array(columns * zs.values.length).fill(-1);
+  const outside = new Uint8Array(vertices.length);
+  function sample(x: number, z: number, col: number, row: number, rim: boolean, sourceIndex = -1) {
+    if (sourceIndex >= 0 && !base) return d.heightsM[sourceIndex];
+    let height = sourceIndex >= 0 && base ? base[sourceIndex] : 0;
+    const applicable = rim ? perimeterEdits : sourceIndex >= 0 ? sourceEdits : edits;
+    for (const edit of applicable) {
+      if (x < edit.minX || x > edit.maxX || z < edit.minZ || z > edit.maxZ) continue;
+      height = edit.apply(height, x, z, xs.spansM[col], zs.spansM[row], rim);
+    }
+    return height;
+  }
+  // Source coordinates are local to the saved pad, clipping planes to the map.
+  const distances = [
+    (x: number, z: number) => halfX + (cos * x + sin * z + offsetX),
+    (x: number, z: number) => halfX - (cos * x + sin * z + offsetX),
+    (x: number, z: number) => halfZ + (-sin * x + cos * z + offsetZ),
+    (x: number, z: number) => halfZ - (-sin * x + cos * z + offsetZ),
+  ];
+  for (let row = 0; row < zs.values.length; row++) {
+    const z = zs.values[row];
+    for (let col = 0; col < columns; col++) {
+      const x = xs.values[col];
+      const i = row * columns + col;
+      const mx = cos * x + sin * z + offsetX;
+      const mz = -sin * x + cos * z + offsetZ;
+      outside[i] = (mx < -halfX ? 1 : mx > halfX ? 2 : 0) | (mz < -halfZ ? 4 : mz > halfZ ? 8 : 0);
+      if (outside[i]) continue;
+      const u = col - xs.start;
+      const v = row - zs.start;
+      const interior = u > 0 && u < d.columns - 1 && v > 0 && v < d.rows - 1;
+      const rim = Math.abs(mx) >= halfX - 1e-8 || Math.abs(mz) >= halfZ - 1e-8;
+      const height = sample(x, z, col, row, rim, interior ? v * d.columns + u : -1);
+      vertices[i] = positions.length / 3;
+      positions.push(x, height, z);
+    }
+  }
+
+  // Every welded intersection needs the same grade as an ordinary rim
+  // station. A zero-height cut vertex would create teeth along a sloping edge.
+  const intersections = new Map<string, number>();
+  function clipCell(corners: number[], mask: number) {
+    let polygon = corners.map(i => ({
+      x: xs.values[i % columns],
+      z: zs.values[Math.floor(i / columns)],
+      vertex: vertices[i],
+    }));
+    for (let side = 0; side < 4 && polygon.length; side++) {
+      if (!(mask & (1 << side))) continue;
+      const distance = distances[side];
+      const clipped: typeof polygon = [];
+      let a = polygon[polygon.length - 1];
+      for (const b of polygon) {
+        const da = distance(a.x, a.z);
+        const db = distance(b.x, b.z);
+        if ((da < 0) !== (db < 0)) {
+          const t = da / (da - db);
+          clipped.push({
+            x: a.x + t * (b.x - a.x),
+            z: a.z + t * (b.z - a.z),
+            vertex: -1,
+          });
+        }
+        if (db >= 0) clipped.push(b);
+        a = b;
+      }
+      polygon = clipped;
+    }
+    const face = polygon.map(({ x, z, vertex }) => {
+      if (vertex >= 0) return vertex;
+      const key = Math.round(x * 1e8) + ',' + Math.round(z * 1e8);
+      const existing = intersections.get(key);
+      if (existing !== undefined) return existing;
+      const index = positions.length / 3;
+      const height = perimeterEdits.length ? sample(x, z, xs.interval(x), zs.interval(z), true) : 0;
+      positions.push(x, height, z);
+      intersections.set(key, index);
+      return index;
+    });
+    for (let i = 2; i < face.length; i++) {
+      const a = face[0] * 3;
+      const b = face[i - 1] * 3;
+      const c = face[i] * 3;
+      const area = (positions[b + 2] - positions[a + 2]) * (positions[c] - positions[a])
+        - (positions[b] - positions[a]) * (positions[c + 2] - positions[a + 2]);
+      if (area > 1e-12) indices.push(face[0], face[i - 1], face[i]);
+    }
+  }
+
+  let cell = 0;
+  for (let row = 0; row < zs.values.length - 1; row++) {
+    for (let col = 0; col < columns - 1; col++) {
+      cells[cell++] = indices.length;
+      const a = row * columns + col;
+      const b = a + 1;
+      const c = a + columns;
+      const e = c + 1;
+      if (outside[a] & outside[b] & outside[c] & outside[e]) continue;
+      const mask = outside[a] | outside[b] | outside[c] | outside[e];
+      if (mask) clipCell([a, c, e, b], mask);
+      else indices.push(vertices[a], vertices[c], vertices[b], vertices[b], vertices[c], vertices[e]);
+    }
+  }
+  cells[cell] = indices.length;
+
+  // Use the same indexed triangles as rendering and physics, including cut cells.
+  function heightAt(x: number, z: number) {
+    const cell = zs.interval(z) * (columns - 1) + xs.interval(x);
+    for (let i = cells[cell]; i < cells[cell + 1]; i += 3) {
+      const a = indices[i] * 3;
+      const b = indices[i + 1] * 3;
+      const c = indices[i + 2] * 3;
+      const bx = positions[b] - positions[a];
+      const bz = positions[b + 2] - positions[a + 2];
+      const cx = positions[c] - positions[a];
+      const cz = positions[c + 2] - positions[a + 2];
+      const dx = x - positions[a];
+      const dz = z - positions[a + 2];
+      const determinant = bx * cz - bz * cx;
+      const u = (dx * cz - dz * cx) / determinant;
+      const v = (dz * bx - dx * bz) / determinant;
+      if (u >= -1e-8 && v >= -1e-8 && u + v <= 1 + 1e-8) {
+        return positions[a + 1] * (1 - u - v) + positions[b + 1] * u + positions[c + 1] * v;
+      }
+    }
+    return 0;
+  }
+  return {
+    positions,
+    indices,
+    heightAt,
+  };
+}
+
+export function sculptedSiteGrid(definition: TerrainDefinition) {
+  if (!definition.mapEdges || !definition.appearance.authoring?.operations.length) return null;
+  const cached = siteGrids.get(definition);
+  if (cached !== undefined) return cached;
+  const grid = buildSculptedSiteGrid(definition);
+  siteGrids.set(definition, grid);
+  return grid;
+}
+
+// The original samples omit edits beyond the base grid. Read the same
+// unscaled surface as the mesh for Admin and the Project DetailsCard.
+export function terrainElevationRange(definition: TerrainDefinition) {
+  const grid = sculptedSiteGrid(definition);
+  const samples = grid ? grid.positions : definition.heightsM;
+  let minimum = Infinity;
+  let maximum = -Infinity;
+  for (let i = grid ? 1 : 0; i < samples.length; i += grid ? 3 : 1) {
+    minimum = Math.min(minimum, samples[i]);
+    maximum = Math.max(maximum, samples[i]);
+  }
+  return {
+    minimum,
+    maximum,
+  };
+}
+
+function siteHeightAt(d: TerrainDefinition, x: number, z: number) {
+  const edge = d.mapEdges;
+  const grid = sculptedSiteGrid(d);
+  if (!edge || !grid) return undefined;
+  const dx = x - edge.offsetX;
+  const dz = z - edge.offsetZ;
+  return grid.heightAt(dx * edge.cos - dz * edge.sin, dx * edge.sin + dz * edge.cos);
+}
+
+function sampleGrid(d: TerrainDefinition, x: number, z: number) {
+  const e = d.mapEdges;
+  if (!e) return [x / d.widthM + 0.5, z / d.lengthM + 0.5];
+  const dx = x - e.offsetX;
+  const dz = z - e.offsetZ;
+  return [
+    Math.min(1, Math.max(0, (dx * e.cos - dz * e.sin) / e.width + 0.5)),
+    Math.min(1, Math.max(0, (dx * e.sin + dz * e.cos) / e.length + 0.5)),
+  ];
 }
 
 export function terrainHeightAt(definition: TerrainDefinition, placement: TerrainPlacementDraft, xM: number, zM: number): number | null {
@@ -739,11 +1468,13 @@ export function terrainHeightAt(definition: TerrainDefinition, placement: Terrai
   const dz = zM - placement.centerZM;
   const localX = (dx * Math.cos(angle) - dz * Math.sin(angle)) / placement.scale;
   const localZ = (dx * Math.sin(angle) + dz * Math.cos(angle)) / placement.scale;
-  const u = localX / definition.widthM + 0.5;
-  const v = localZ / definition.lengthM + 0.5;
-  if (u < 0 || u > 1 || v < 0 || v > 1) return null;
-  const gx = u * (definition.columns - 1);
-  const gz = v * (definition.rows - 1);
+  if (Math.abs(localX) > definition.widthM / 2 + 1e-8 || Math.abs(localZ) > definition.lengthM / 2 + 1e-8) return null;
+  const siteHeight = siteHeightAt(definition, localX, localZ);
+  if (siteHeight !== undefined) return siteHeight * placement.scale;
+  const [u, v] = sampleGrid(definition, localX, localZ);
+  // Clamp roundoff only after rejecting points past the actual map bounds.
+  const gx = Math.min(1, Math.max(0, u)) * (definition.columns - 1);
+  const gz = Math.min(1, Math.max(0, v)) * (definition.rows - 1);
   const col = Math.min(Math.floor(gx), definition.columns - 2);
   const row = Math.min(Math.floor(gz), definition.rows - 2);
   const fx = gx - col;
@@ -793,9 +1524,16 @@ export function terrainPlanCells(definition: TerrainDefinition, columns = 16, ro
     for (let column = 0; column < columns; column++) {
       const x = -definition.widthM / 2 + column * width;
       const z = -definition.lengthM / 2 + row * length;
-      const sourceColumn = Math.round((column + 0.5) * (definition.columns - 1) / columns);
-      const sourceRow = Math.round((row + 0.5) * (definition.rows - 1) / rows);
-      cells.push({ x, z, width, length, height: definition.heightsM[sourceRow * definition.columns + sourceColumn] });
+      const [u, v] = sampleGrid(definition, x + width / 2, z + length / 2);
+      const sourceColumn = Math.round(u * (definition.columns - 1));
+      const sourceRow = Math.round(v * (definition.rows - 1));
+      cells.push({
+        x,
+        z,
+        width,
+        length,
+        height: siteHeightAt(definition, x + width / 2, z + length / 2) ?? definition.heightsM[sourceRow * definition.columns + sourceColumn],
+      });
     }
   }
   return cells;

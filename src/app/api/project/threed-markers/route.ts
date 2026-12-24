@@ -87,7 +87,7 @@ import {
 import { IMPORTED_SENSOR_GROUP, removeLegacyAttachedSensors } from '@/libraries/services/threed/physics/sensor-legacy-compat';
 import { readSensorGroups } from '@/libraries/services/threed/physics/sensor-group-core';
 import { validatePhysicsSensorCuboids } from '@/libraries/services/threed/physics/sensor-cuboid-core';
-import { parseTerrainPlacement, TerrainInputError } from '@/libraries/services/threed/terrains/terrain-core';
+import { parseTerrainPlacement, parseTerrainSite, TerrainInputError } from '@/libraries/services/threed/terrains/terrain-core';
 import { projectTerrainPlacements, threedDuplicateReceipts, threedTerrainRevisions, threedTerrains } from '@/libraries/schema/threed';
 
 const MAX_REQUEST_BYTES = 1_048_576;
@@ -346,7 +346,10 @@ async function saveSnapshot(request: NextRequest) {
           savedTerrain = null;
         } else {
           if (terrain.id !== (currentTerrain?.id ?? null)) throw new ProjectConfigurationConflict('Terrain placement changed since this Scene loaded. Your edits are retained. Review the latest Terrain before saving again.');
-          const [source] = await tx.select({ id: threedTerrains.id }).from(threedTerrains)
+          const [source] = await tx.select({
+            id: threedTerrains.id,
+            appearance: threedTerrainRevisions.appearance,
+          }).from(threedTerrains)
             .innerJoin(threedTerrainRevisions, and(
               eq(threedTerrainRevisions.terrainId, threedTerrains.id),
               eq(threedTerrainRevisions.revision, terrain.terrainRevision),
@@ -369,6 +372,14 @@ async function saveSnapshot(request: NextRequest) {
               eq(projectAssets.isActive, true),
             )).limit(1);
           if (!source || !assignment) throw new TerrainInputError('Terrain revision must be actively assigned to this Project and ThreeD Module.');
+          const site = (source.appearance as { site?: unknown } | null)?.site;
+          if (site !== undefined) {
+            const saved = parseTerrainSite(site);
+            if (terrain.centerXM !== saved.centerXM || terrain.centerZM !== saved.centerZM ||
+                terrain.rotationYDeg !== saved.rotationYDeg || terrain.scale !== saved.scale) {
+              throw new TerrainInputError('Select the saved Terrain revision again to use its Admin placement.');
+            }
+          }
           const values = {
             userId,
             projectId,

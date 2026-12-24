@@ -14,6 +14,8 @@ export interface StarterGroundMapRequest {
 
 export interface ProjectGroundMapTransform {
   surface?: StarterGroundMap;
+  extendTerrainId?: number;
+  fitTerrain?: boolean;
   visualMode: ProjectGroundMapVisualMode;
   groundMapId: number | null;
   centerX: number;
@@ -39,10 +41,13 @@ function finite(value: unknown, min: number, max: number): number {
 export function parseProjectGroundMapTransform(value: unknown): ProjectGroundMapTransform {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid_ground_map_transform');
   const input = value as Record<string, unknown>;
-  if (Object.keys(input).some(key => !['visualMode', 'groundMapId', 'centerX', 'centerZ', 'width', 'length', 'height', 'rotationY', 'opacity', 'surface'].includes(key))) {
+  if (Object.keys(input).some(key => !['visualMode', 'groundMapId', 'centerX', 'centerZ', 'width', 'length', 'height', 'rotationY', 'opacity', 'surface', 'extendTerrainId', 'fitTerrain'].includes(key))) {
     throw new Error('invalid_ground_map_transform');
   }
   if (!PROJECT_GROUND_MAP_VISUAL_MODES.includes(input.visualMode as ProjectGroundMapVisualMode)) throw new Error('invalid_ground_map_transform');
+  if (input.fitTerrain !== undefined && typeof input.fitTerrain !== 'boolean') throw new Error('invalid_ground_map_transform');
+  const extendTerrainId = input.extendTerrainId;
+  if (extendTerrainId !== undefined && (typeof extendTerrainId !== 'number' || !Number.isSafeInteger(extendTerrainId) || extendTerrainId <= 0)) throw new Error('invalid_ground_map_transform');
   const surface = input.surface;
   if (surface !== undefined && surface !== 'grass' && surface !== 'soil') throw new Error('invalid_ground_map_transform');
   const id = input.groundMapId === null ? null : Number(input.groundMapId);
@@ -51,6 +56,8 @@ export function parseProjectGroundMapTransform(value: unknown): ProjectGroundMap
     visualMode: input.visualMode as ProjectGroundMapVisualMode,
     ...(surface === undefined ? {} : { surface }),
     groundMapId: id,
+    ...(input.fitTerrain !== undefined ? { fitTerrain: input.fitTerrain }
+      : extendTerrainId === undefined ? {} : { extendTerrainId }),
     centerX: finite(input.centerX, -1_000_000, 1_000_000),
     centerZ: finite(input.centerZ, -1_000_000, 1_000_000),
     width: finite(input.width, 1, 20_000),

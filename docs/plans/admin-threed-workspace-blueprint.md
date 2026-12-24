@@ -4,6 +4,12 @@ In Models, Characters and Terrains, the list row offers a Duplicate icon beside 
 
 The standalone Model, Character and Terrain edit routes share the [saved-record duplication action](../releases/v0.38.1.md). It operates on one owner-scoped record and leaves the current editor open.
 
+On Edit Terrain, the compact **New Terrain** header action opens a dialog with separate **Save Existing Terrain** and **Open in a New Tab** actions. The former uses the current revision and the editor’s Save guards. The latter opens the Add Terrain route and preserves the original tab.
+
+In the Terrain editor, **Straight** groups end shape, overall width, inward edge blend, perimeter behavior and endpoint elevations below the height map. The width slider has a local range selector up to 2,000 m. **Fit width** and **Cover width** use the nearer edge and both sides respectively. Both keep the rectangle’s end bars fixed. Drag the gold handles to extend the run beyond the perimeter. **Shape** edits 3–16 corners across and beyond the height map. The width control scales their offsets across the run. The dialog frames the complete drawing and marks overhangs in amber. **Use shape** returns to the preview. **Follow grade** carries the slope to the boundary and **Pin to 0 m** fixes the affected rim at zero. **Apply elevation** updates one editable path. **Save Changes** stores the end shape, complete outline and perimeter choice with the drawing in the Terrain revision. Older drawings keep their previous behavior until edited.
+
+The Terrain editor keeps the last valid elevation palette with each Undo and Redo entry. Switching **Elevation colors** off renders the Surface color. Switching it on restores the retained palette. Loading another Terrain resets this local history. Only the active definition goes into a saved revision.
+
 The Admin Blueprint started with the Models workspace in v0.19.12. The [original ThreeD rollout](v0.19.13.md) established the shared presentation. The current plan extends those conventions across the four Top Modules page by page.
 
 The Scenarios list and Edit Scenario workspace use the same named copy dialog. A Scenario copy keeps the saved Project, ThreeD module, Simulation order and groups, guide settings, and Album associations. Project owners can also duplicate the selected saved Scenario from the Scene overlay. The Simulation editor and Scenario sequence editor expose Target Handoff for shared-ball runs. The Scenario setting follows the saved setup when copied.

@@ -33,6 +33,18 @@ group('Project Save and Restore retains exact Ground Map alignment', () => {
       activeLayers: [], environment: 'default-daylight', autoRotate: false, showGrid: false, showGizmo: true, groundMap: aligned },
   });
   assert.deepEqual(parsed.threeD?.groundMap, aligned);
+  const extended = {
+    ...aligned,
+    extendTerrainId: 8,
+  };
+  const roundTrip = parseThreeDProjectViewState(JSON.parse(JSON.stringify({
+    ...parsed,
+    threeD: {
+      ...parsed.threeD,
+      groundMap: extended,
+    },
+  })));
+  assert.deepEqual(roundTrip.threeD?.groundMap, extended);
   for (const surface of ['grass', 'soil']) {
     const ground = { ...DEFAULT_PROJECT_GROUND_MAP_TRANSFORM, surface };
     const restored = parseThreeDProjectViewState({ ...parsed, threeD: { ...parsed.threeD, groundMap: ground } });
