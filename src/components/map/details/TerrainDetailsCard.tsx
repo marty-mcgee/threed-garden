@@ -1,11 +1,12 @@
 'use client';
 
-import type { CSSProperties, Ref } from 'react';
+import type { CSSProperties } from 'react';
 import { Mountain, X } from 'lucide-react';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { DetailsCardSection } from './DetailsCardSection';
 import { DetailsSectionScope } from './PersistentDetails';
 import { useProjectOverlayPosition } from '../panels/ProjectOverlayLayout';
+import { SceneOverlay } from '../panels/SceneOverlay';
 import { TerrainRemovalAction } from '@/components/threed/terrains/TerrainRemovalAction';
 import { TerrainSummary } from '@/components/threed/terrains/TerrainSummary';
 import type { ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
@@ -24,18 +25,27 @@ export function TerrainDetailsCard({ fitted, surface, savedPlacement, projectId,
   saving: boolean;
 }) {
   const overlay = useProjectOverlayPosition('details');
-  const style: CSSProperties = {
-    left: `${leftOffsetRem}rem`,
+  const style = {
+    '--threed-inspector-left': `${leftOffsetRem}rem`,
     backgroundColor: 'var(--threed-details-background, rgba(17, 26, 40, 0.5))',
-    ...overlay.style,
-  };
+  } as CSSProperties;
+  const scope = `${projectId}:terrain:${surface.placement.terrainId}`;
 
-  return <DetailsSectionScope.Provider value={`${projectId}:terrain:${surface.placement.terrainId}`}>
-    <div ref={overlay.ref as Ref<HTMLDivElement>} data-positioned={overlay.style ? 'true' : undefined} className="flex flex-col threed-workspace-panel threed-details-surface threed-inspector absolute top-[38px] z-40 max-h-[calc(100%-38px)] w-[min(18rem,calc(100vw-1.5rem))] overflow-hidden rounded-lg border border-foreground/15 text-foreground shadow-xl pointer-events-auto [scrollbar-width:thin]" style={style}>
-      <div {...overlay.handle} aria-label="Move Terrain DetailsCard" className={`${overlay.handle.className} shrink-0 flex items-start justify-between gap-2 border-b border-foreground/10 px-3 py-3`}>
-        <div className="flex min-w-0 items-center gap-2"><Mountain aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-500" /><strong className="min-w-0 break-words text-sm">{surface.name}</strong><ModelFieldHelp label="Terrain DetailsCard">Choose a saved revision and Save Project to retain the assignment. Edit the surface and placement in Admin Terrains.</ModelFieldHelp></div>
+  return <DetailsSectionScope.Provider value={scope}>
+    <SceneOverlay
+      overlay={overlay}
+      label="Terrain DetailsCard"
+      moveLabel="Move Terrain DetailsCard"
+      resetKey={scope}
+      icon={<Mountain aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-500" />}
+      heading={surface.name}
+      help={<ModelFieldHelp label="Terrain DetailsCard">Choose a saved revision and Save Project to retain the assignment. Edit the surface and placement in Admin Terrains.</ModelFieldHelp>}
+      close={
         <button type="button" onClick={onClose} aria-label="Close Terrain DetailsCard" className="flex h-7 w-7 shrink-0 items-center justify-center rounded hover:bg-foreground/10"><X className="h-4 w-4" /></button>
-      </div>
+      }
+      className="flex flex-col threed-workspace-panel threed-details-surface threed-inspector absolute top-[38px] left-[clamp(0px,var(--threed-inspector-left),100%_-_18rem)] z-40 max-h-[calc(100%-38px)] w-[min(18rem,calc(100vw-1.5rem))] max-w-full overflow-hidden rounded-lg border border-foreground/15 text-foreground shadow-xl pointer-events-auto [scrollbar-width:thin]"
+      style={style}
+    >
       <div className="min-h-0 overflow-y-auto px-2 pb-2 text-xs">
         <DetailsCardSection title="Terrain summary" defaultOpen>
           <TerrainSummary surface={fitted ?? surface} savedPlacement={savedPlacement} checkLatest={canEdit} />
@@ -51,6 +61,6 @@ export function TerrainDetailsCard({ fitted, surface, savedPlacement, projectId,
 
         </div>}
       </div>
-    </div>
+    </SceneOverlay>
   </DetailsSectionScope.Provider>;
 }

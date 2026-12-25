@@ -17,7 +17,24 @@ export const PROJECT_VIEW_STATE_VERSION = 1 as const;
 export type ProjectViewMode = '2d' | '3d' | 'combined' | 'design';
 export type ProjectCameraMode = 'follow' | 'topdown' | 'firstperson' | 'orbit' | 'stationary';
 
-export type ProjectOverlayPositions = Partial<Record<'simulations' | 'scenarios' | 'tour' | 'sceneSetup' | 'sensorGroup' | 'sensors' | 'details' | 'multimedia', { x: number; y: number }>>;
+const PROJECT_OVERLAY_IDS = [
+  'simulations',
+  'scenarios',
+  'tour',
+  'sceneSetup',
+  'sensorGroup',
+  'sensors',
+  'details',
+  'multimedia',
+  'compass',
+  'weather',
+  'graphicsUsage',
+] as const;
+
+export type ProjectOverlayPositions = Partial<Record<typeof PROJECT_OVERLAY_IDS[number], {
+  x: number;
+  y: number;
+}>>;
 
 export interface ProjectVector3 {
   x: number;
@@ -68,6 +85,30 @@ export const sceneVisualControls = {
   ambient: { label: 'Ambient light', min: 0, max: 3, initial: 1 },
   reflections: { label: 'Environment lighting on materials', min: 0, max: 3, initial: 1 },
   shadow: { label: 'Sun shadow strength', min: 0, max: 1, initial: 1 },
+  skyFill: {
+    label: 'Sky fill',
+    min: 0,
+    max: 1,
+    initial: 0.45,
+  },
+  accent: {
+    label: 'Accent light',
+    min: 0,
+    max: 1,
+    initial: 0.55,
+  },
+  accentDirection: {
+    label: 'Accent direction (°)',
+    min: 0,
+    max: 360,
+    initial: 120,
+  },
+  relief: {
+    label: 'Surface relief',
+    min: 0,
+    max: 3,
+    initial: 1.6,
+  },
   grassScale: { label: 'Procedural grass tile size (m)', min: 1, max: 16, initial: 4 },
   roughness: { label: 'Grass material roughness', min: 0, max: 1, initial: 0.85 },
 } as const;
@@ -460,9 +501,9 @@ export function parseThreeDProjectViewState(value: unknown): ThreeDProjectViewSt
   if (input.design !== undefined) { try { result.design = parseDesignWorkspace(input.design); } catch { throw new ProjectViewStateError(); } }
   if (input.overlayPositions !== undefined) {
     const positions = record(input.overlayPositions);
-    if (!positions || Object.keys(positions).some(key => !['simulations', 'scenarios', 'tour', 'sceneSetup', 'sensorGroup', 'sensors', 'details', 'multimedia'].includes(key))) throw new ProjectViewStateError();
+    if (!positions || Object.keys(positions).some(key => !PROJECT_OVERLAY_IDS.some(id => id === key))) throw new ProjectViewStateError();
     result.overlayPositions = {};
-    for (const key of ['simulations', 'scenarios', 'tour', 'sceneSetup', 'sensorGroup', 'sensors', 'details', 'multimedia'] as const) {
+    for (const key of PROJECT_OVERLAY_IDS) {
       if (positions[key] === undefined) continue;
       const position = record(positions[key]);
       if (!position || typeof position.x !== 'number' || typeof position.y !== 'number') throw new ProjectViewStateError();

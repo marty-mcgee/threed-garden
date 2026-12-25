@@ -36,8 +36,29 @@ const withVisualSettings = (visualSettings: unknown) => ({
   ...saved,
   threeD: { ...saved.threeD, visualSettings },
 });
-const visuals = { sun: 0, ambient: 1.5, reflections: 2, shadow: 0, grassScale: 8, roughness: 0.35 };
+const visuals = {
+  sun: 0,
+  ambient: 1.5,
+  reflections: 2,
+  shadow: 0,
+  skyFill: 0,
+  accent: 1,
+  accentDirection: 360,
+  relief: 3,
+  grassScale: 8,
+  roughness: 0.35,
+};
 assert.deepEqual(parseThreeDProjectViewState(withVisualSettings(visuals)).threeD?.visualSettings, visuals);
+for (const [key, max] of Object.entries({
+  skyFill: 1,
+  accent: 1,
+  accentDirection: 360,
+  relief: 3,
+})) {
+  for (const value of [-0.1, max + 0.1, NaN, Infinity, '1', null]) {
+    assert.throws(() => parseThreeDProjectViewState(withVisualSettings({ [key]: value })));
+  }
+}
 const withTerrainLighting = (terrainLighting: unknown) => ({
   ...saved,
   threeD: {
@@ -103,6 +124,38 @@ for (const viewMode of ['3d', '2d', 'combined', 'design']) {
 assert.throws(() => parseThreeDProjectViewState({ ...saved, viewMode: 'unknown' }));
 const overlayPositions = { sceneSetup: { x: 0.25, y: 0.5 }, multimedia: { x: 0.8, y: 0.3 }, details: { x: 0.75, y: 0.25 }, simulations: { x: 0.3, y: 0.5 }, scenarios: { x: 0, y: 1 }, tour: { x: 1, y: 0 }, sensorGroup: { x: 0.1, y: 0.2 }, sensors: { x: 1, y: 0.4 } };
 assert.deepEqual(parseThreeDProjectViewState(JSON.parse(JSON.stringify({ ...saved, overlayPositions }))).overlayPositions, overlayPositions);
+const allPositions = {
+  ...overlayPositions,
+  compass: {
+    x: 0,
+    y: 1,
+  },
+  weather: {
+    x: 1,
+    y: 0.25,
+  },
+  graphicsUsage: {
+    x: 0.75,
+    y: 0.5,
+  },
+};
+assert.deepEqual(parseThreeDProjectViewState({
+  ...saved,
+  overlayPositions: allPositions,
+}).overlayPositions, allPositions);
+for (const id of Object.keys(allPositions)) {
+  for (const invalid of [NaN, Infinity, -0.001, 1.01, '0', null, undefined]) {
+    assert.throws(() => parseThreeDProjectViewState({
+      ...saved,
+      overlayPositions: {
+        [id]: {
+          x: 0.5,
+          y: invalid,
+        },
+      },
+    }));
+  }
+}
 assert.equal(parseThreeDProjectViewState(saved).overlayPositions, undefined);
 assert.equal(parseThreeDProjectViewState(saved).projectTourOpen, undefined);
 for (const projectTourOpen of [true, false]) {

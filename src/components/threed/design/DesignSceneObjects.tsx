@@ -7,9 +7,10 @@ import { designFaceAt, type DesignDocument } from '@/libraries/services/threed/d
 import { sceneUnitsPerMetre } from '@/libraries/services/threed/scene-units';
 
 /** Mount inside the existing Scene Canvas. Only this owner's generated resources are changed. */
-export function DesignSceneObjects({ document, projectId, metersPerSceneUnit, selected = null, onSelect, masonryLevelId, visibleLevelId, showRoofs = true, visible = true, transparent = false, transparencyValue = 50 }: {
+export function DesignSceneObjects({ document, projectId, metersPerSceneUnit, selected = null, onSelect, masonryLevelId, relief, visibleLevelId, showRoofs = true, visible = true, transparent = false, transparencyValue = 50 }: {
   document: DesignDocument; projectId: number; metersPerSceneUnit: number;
   masonryLevelId?: string;
+  relief?: number;
   selected?: string | null; onSelect?: (id: string, side?: 'front' | 'back') => void; visibleLevelId?: string | string[]; showRoofs?: boolean; visible?: boolean; transparent?: boolean; transparencyValue?: number;
 }) {
   const host = useRef<Group>(null), cache = useRef<DesignGeometryCache | null>(null);
@@ -18,6 +19,9 @@ export function DesignSceneObjects({ document, projectId, metersPerSceneUnit, se
     cache.current = owner; parent.add(owner.group);
     return () => { parent.remove(owner.group); owner.dispose(); cache.current = null; };
   }, [projectId]);
+  useLayoutEffect(() => {
+    cache.current?.setRelief(relief);
+  }, [projectId, relief]);
   useLayoutEffect(() => {
     const owner = cache.current; if (!owner) return;
     owner.update(document, selected, visibleLevelId, showRoofs, transparent, transparencyValue, {

@@ -1,8 +1,10 @@
 'use client';
 
+import type { CSSProperties } from 'react';
 import { Goal, Radio, X } from 'lucide-react';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { useProjectOverlayPosition } from '@/components/map/panels/ProjectOverlayLayout';
+import { SceneOverlay } from '@/components/map/panels/SceneOverlay';
 import type { RuntimeMarker } from '@/libraries/types/map';
 import { readSoccerGoalSensors } from '@/libraries/services/threed/physics/soccer-goal-target';
 import { readPhysicsSensorCuboids } from '@/libraries/services/threed/physics/sensor-cuboid-core';
@@ -34,12 +36,23 @@ export function SensorGroupInspector({ groupId, markers, leftOffsetRem, onClose,
     }));
   }) : [];
   const counters = members.filter(member => member.sensor.behavior === 'counter').length;
-  return <section ref={overlay.ref} aria-label="Sensor Group details" className="threed-workspace-panel threed-details-surface threed-inspector absolute top-[38px] z-40 flex max-h-[calc(100%-2.25rem)] w-72 flex-col overflow-hidden rounded-lg border border-foreground/15 text-foreground shadow-xl"
-    style={{ left: `${leftOffsetRem}rem`, backgroundColor: 'var(--threed-details-background)', ...overlay.style }}>
-    <header {...overlay.handle} className={`${overlay.handle.className} flex shrink-0 items-center justify-between gap-2 p-2`}>
-      <div className="flex min-w-0 items-center gap-2"><Radio aria-hidden="true" className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-300" /><h2 className="truncate text-sm font-semibold">{group?.name ?? 'New Sensor Group'}</h2><span data-overlay-control><ModelFieldHelp label="Sensor Groups">Assign sensors to a group from their sensor settings. Open Environment ? Show Sensors to watch entry counts. Group names save immediately; sensor membership saves with the sensor.</ModelFieldHelp></span></div>
+  return <SceneOverlay
+    overlay={overlay}
+    label="Sensor Group details"
+    moveLabel="Move Sensor Group details"
+    resetKey={groupId}
+    icon={<Radio aria-hidden="true" className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-300" />}
+    heading={group?.name ?? 'New Sensor Group'}
+    help={<ModelFieldHelp label="Sensor Groups">Assign sensors to a group from their sensor settings. Open Environment ? Show Sensors to watch entry counts. Group names save immediately; sensor membership saves with the sensor.</ModelFieldHelp>}
+    close={
       <button type="button" onClick={onClose} aria-label="Close Sensor Group details" className="rounded p-1 hover:bg-foreground/10"><X className="h-4 w-4" /></button>
-    </header>
+    }
+    className="threed-workspace-panel threed-details-surface threed-inspector absolute top-[38px] left-[clamp(0px,var(--threed-inspector-left),100%_-_18rem)] z-40 flex max-h-[calc(100%-2.25rem)] w-72 max-w-full flex-col overflow-hidden rounded-lg border border-foreground/15 text-foreground shadow-xl"
+    style={{
+      '--threed-inspector-left': `${leftOffsetRem}rem`,
+      backgroundColor: 'var(--threed-details-background)',
+    } as CSSProperties}
+  >
     <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-2">
       {group && <div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -58,5 +71,5 @@ export function SensorGroupInspector({ groupId, markers, leftOffsetRem, onClose,
       </div>}
       <SensorGroupEditor key={groupId} initialGroupId={groupId} showHelp={false} disabled={editingDisabled} canDelete={!members.length} onSelectGroup={onSelectGroup} />
     </div>
-  </section>;
+  </SceneOverlay>;
 }

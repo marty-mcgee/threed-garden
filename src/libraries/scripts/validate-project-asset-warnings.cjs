@@ -26,6 +26,7 @@ const mocks = {
   '../details/physics-sensor-owner': loadUnits('src/components/map/details/physics-sensor-owner.ts'),
   '@/libraries/services/threed/models/model-library-collections-core': loadUnits('src/libraries/services/threed/models/model-library-collections-core.ts'),
   './ArchitectureAssetsSection': { ArchitectureAssetsSection: 'Architecture' },
+  './MaterialQuantities': { MaterialQuantities: 'Quantities' },
   './ProjectAssetCategorySelect': sharedSelector,
   '@/components/map/panels/ProjectAssetCategorySelect': sharedSelector,
   './ProjectMultimediaAssets': { ProjectMultimediaAssets: 'Multimedia' },

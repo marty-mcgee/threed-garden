@@ -29,6 +29,8 @@ import { getProjectTourFrame, type ProjectTourFrameRequest, type ProjectTourScen
 import { terrainSpawnFloorY, terrainPlacementLevel, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { useProjectOverlayPosition } from './panels/ProjectOverlayLayout';
+import { SceneCompass } from './panels/SceneCompass';
+import { SceneOverlay, SceneOverlayPositionActions } from './panels/SceneOverlay';
 
 import type { ScenarioStartRequest, SensorGroupMonitorRequest } from '@/libraries/services/threed/scenario-core';
 import { ProjectSimulationLauncher, type ScenarioActor } from './panels/ProjectSimulationLauncher';
@@ -70,6 +72,7 @@ import {
   useCallback,
   memo,
   Suspense,
+  type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -2273,6 +2276,23 @@ function SceneModelDropTarget({
   return null;
 }
 
+function GraphicsUsagePanel({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+  const overlay = useProjectOverlayPosition('graphicsUsage');
+  return (
+    <SceneOverlay
+      overlay={overlay}
+      label="Graphics Usage"
+      heading="Scene Graphics Usage"
+      aria-label="Scene Graphics Usage"
+      icon={<Gauge aria-hidden="true" className="size-4 text-cyan-600 dark:text-cyan-300" />}
+      close={<button type="button" aria-label="Close Graphics Usage" onClick={onClose}><X aria-hidden="true" className="size-4" /></button>}
+      className="threed-workspace-panel threed-scene-panel-surface absolute bottom-10 left-3 z-20 flex w-72 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-lg border text-xs shadow-xl backdrop-blur-md"
+    >
+      <div className="min-h-0 overflow-y-auto overscroll-contain px-2 pb-2">{children}</div>
+    </SceneOverlay>
+  );
+}
+
 export function ThreeDScene({
   terrain = null,
   canEditProject = true,
@@ -4062,7 +4082,7 @@ export function ThreeDScene({
           actions={contextActions} onClose={() => setSceneContext(null)} />
       )}
       {placementLabel && (
-        <div className="pointer-events-none absolute left-3 top-3 z-10 rounded border border-cyan-300/40 bg-black/70 px-3 py-1.5 text-xs text-white shadow-lg backdrop-blur-sm">
+        <div data-scene-hover-obstacle className="pointer-events-none absolute left-3 top-3 z-10 rounded border border-cyan-300/40 bg-black/70 px-3 py-1.5 text-xs text-white shadow-lg backdrop-blur-sm">
           Click the ground to {movingModelName ? 'move' : 'place'} <span className="font-medium">{placementLabel}</span>
           {plantingLevel && <div className="mt-1 flex items-center gap-1.5">
             <span aria-hidden className="size-3 rounded-sm border border-white/60" style={{ backgroundColor: plantingLevel.color }} />
@@ -4071,7 +4091,7 @@ export function ThreeDScene({
         </div>
       )}
       {groundMap.visualMode === 'image' && groundMapAsset && (groundMapAsset.attribution || groundMapAsset.sourceProvider) && (
-        <div className="pointer-events-none absolute bottom-2 right-2 z-10 max-w-[50%] rounded bg-black/55 px-2 py-1 text-[9px] text-white/70 backdrop-blur-sm">
+        <div data-scene-hover-obstacle className="pointer-events-none absolute bottom-2 right-2 z-10 max-w-[50%] rounded bg-black/55 px-2 py-1 text-[9px] text-white/70 backdrop-blur-sm">
           {groundMapAsset.attribution || groundMapAsset.sourceProvider}
         </div>
       )}
@@ -4168,6 +4188,7 @@ export function ThreeDScene({
               <Compass className="h-3.5 w-3.5" />
               {showCompass ? 'Hide Compass' : 'Show Compass'}
             </button>
+            <SceneOverlayPositionActions onReset={() => setShowControls(false)} />
             <button onClick={() => setShowGizmoCube(!showGizmoCube)} aria-pressed={showGizmoCube} className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs text-foreground/70 transition-colors hover:bg-foreground/10 hover:text-foreground">
               <Move3D className="h-3.5 w-3.5" />
               {showGizmoCube ? 'Hide Gizmo' : 'Show Gizmo'}
@@ -4257,11 +4278,11 @@ export function ThreeDScene({
         </div>
       )}
 
-      <div
-        className={`pointer-events-none absolute right-4 z-50 flex h-18 w-18 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white shadow-lg ${showGizmoCube ? 'bottom-26' : 'bottom-4'}`}
-        style={{ display: showCompass ? undefined : 'none' }}
-        aria-label="True north and Scene positive X and Z axes"
-        title={`True north · Project heading ${geographicHeadingDegrees.toFixed(1)}°`}
+      <SceneCompass
+        visible={showCompass && !renderFailure && !physicsFailed}
+        showGizmoCube={showGizmoCube}
+        heading={geographicHeadingDegrees}
+        canEditProject={canEditProject}
       >
         <div ref={compassNeedleRef} className="absolute flex h-16 w-16 flex-col items-center justify-start transition-transform duration-75">
           <span className="text-[9px] font-bold leading-none text-red-300">N</span>
@@ -4270,7 +4291,7 @@ export function ThreeDScene({
         <div ref={compassXRef} className="absolute flex h-12 w-12 flex-col items-center justify-start text-rose-200 transition-transform duration-75"><span className="text-[9px] font-bold">+X</span><span className="text-sm leading-3">↑</span></div>
         <div ref={compassZRef} className="absolute flex h-10 w-10 flex-col items-center justify-start text-sky-300 transition-transform duration-75"><span className="text-[9px] font-bold">+Z</span><span className="text-sm leading-3">↑</span></div>
         <span className="absolute bottom-0.5 text-[7px] text-white/45">TRUE</span>
-      </div>
+      </SceneCompass>
 
       {/* Tooltip */}
       {/* <div className="absolute bottom-3 right-3 z-10 text-[10px] text-white/40 bg-black/40 px-2 py-1 rounded">
@@ -4316,6 +4337,9 @@ export function ThreeDScene({
       <Canvas
         showGraphicsBackend={showGraphicsBackend}
         showGraphicsUsage={showGraphicsUsage}
+        renderGraphicsUsage={metrics => (
+          <GraphicsUsagePanel onClose={() => setShowGraphicsUsage(false)}>{metrics}</GraphicsUsagePanel>
+        )}
         dpr={reducedGraphics ? 0.75 : undefined}
         onWheel={() => {
           if (cameraMode === 'follow') {
@@ -4344,7 +4368,9 @@ export function ThreeDScene({
             setHoveredSceneMarkerIdentity(null);
             setSceneContext(request);
           }} />
-        {projectId && renderedArchitecture && <DesignSceneObjects masonryLevelId={masonryLevelId || undefined} transparencyValue={designTransparencyValue} transparent={designTransparency} document={renderedArchitecture} projectId={projectId} metersPerSceneUnit={metersPerSceneUnit} selected={selectedArchitectureId} onSelect={onArchitectureSelect} visibleLevelId={architectureLevelId} showRoofs={architectureShowRoofs && interiorView === 'off'} visible={activeLayers.has('designs')} />}
+        {projectId && renderedArchitecture && <DesignSceneObjects
+          relief={environmentPreset.lightingPreset === null ? visualValue('relief') : undefined}
+          masonryLevelId={masonryLevelId || undefined} transparencyValue={designTransparencyValue} transparent={designTransparency} document={renderedArchitecture} projectId={projectId} metersPerSceneUnit={metersPerSceneUnit} selected={selectedArchitectureId} onSelect={onArchitectureSelect} visibleLevelId={architectureLevelId} showRoofs={architectureShowRoofs && interiorView === 'off'} visible={activeLayers.has('designs')} />}
         <SceneGrassRoughness.Provider value={visualValue('roughness')}>
         <SceneHoverTitlePosition markerId={hoveredSceneMarker ? String(hoveredSceneMarker.id) : undefined} point={hoveredSceneMarkerIdentity?.point} labelRef={hoverTitleRef} />
         <Suspense fallback={null}>
@@ -4358,6 +4384,7 @@ export function ThreeDScene({
           preset={environmentPreset}
           sunlight={sunlight}
           ambient={visualValue('ambient')}
+          settings={visualSettings}
           sun={visualValue('sun')}
           shadows={reducedGraphics ? 0 : visualValue('shadow')}
           layout={shadowLayout}

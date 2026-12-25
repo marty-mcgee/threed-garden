@@ -44,7 +44,11 @@ assert.equal(translatedLeft, 0);
 assert.equal(result.style.top, 32, 'Top edge touches the actual toolbar bottom');
 layout.positions.simulations = { x: 1, y: 1 };
 result = render();
-result.handle.onPointerCancel(); result.handle.onPointerMove(event(-9999, -9999)); assert.equal(layout.positions.simulations.x, 1);
+result.handle.onPointerUp({ ...event(0, 0), pointerId: 2 });
+assert.equal(captured, true, 'Another touch cannot release the drag.');
+result.handle.onPointerCancel(event(0, 0));
+assert.equal(captured, false);
+result.handle.onPointerMove(event(-9999, -9999)); assert.equal(layout.positions.simulations.x, 1);
 result.handle.onPointerDown(event(0, 0, { closest: () => ({}) })); result.handle.onPointerMove(event(-9999, -9999)); assert.equal(layout.positions.simulations.x, 1);
 parent.clientWidth = 600; result = render(); result = render(); assert.equal(result.style.left, 250);
 layout.positions = {}; result = render(); assert.equal(result.style, undefined);
@@ -72,4 +76,78 @@ result = render(); result = render(); result.handle.onPointerDown(event(0, 0)); 
 assert.equal(layout.positions.details.x, 1); assert.equal(layout.positions.details.y, 1);
 result = render(); assert.equal(result.style.left, 650);
 layout.positions = JSON.parse(JSON.stringify(layout.positions)); result = render(); assert.equal(result.style.left,650);
-layout.positions = {}; result = render(); assert.equal(result.style,undefined,'Reset restores the DetailsCard default placement.');
+layout.positions.weather = { x: 0.4, y: 0.1 };
+result.reset();
+result = render(); assert.equal(result.style,undefined,'Reset restores the DetailsCard default placement.');
+assert.equal(layout.positions.weather.x, 0.4, 'Reset only changes the selected panel.');
+overlayId = 'weather';
+layout.canEditProject = false;
+result = render();
+assert.match(result.handle.title, /temporary/);
+parent.clientWidth = panel.offsetWidth;
+render();
+result = render();
+result.handle.onKeyDown({ key: 'ArrowDown', currentTarget: handle, target: handle, preventDefault() {}, stopPropagation() {} });
+assert.equal(layout.positions.weather.x, 0.4, 'Moving vertically preserves the horizontal preference on narrow screens.');
+parent.clientWidth = 1000;
+layout.canEditProject = true;
+
+overlayId = 'compass';
+const pane = new Element(1000, 200);
+panel.parentElement = { parentElement: pane };
+pane.getBoundingClientRect = () => ({ bottom: pane.clientHeight });
+panel.offsetWidth = panel.offsetHeight = 72;
+panel.left = 912;
+panel.top = 112;
+result = render();
+result = render();
+result.handle.onPointerDown(event(912, 112));
+result.handle.onPointerMove(event(2000, 2000));
+result.handle.onPointerUp(event(2000, 2000));
+assert.equal(layout.positions.compass.x, 1);
+assert.equal(layout.positions.compass.y, 1);
+result = render();
+assert.equal(result.style.left, 928);
+assert.equal(result.style.top, 120, 'Compass stays above the divider in a short split pane.');
+pane.clientHeight = 100;
+render();
+assert.equal(render().bounds.top, 32, 'Keep the full toolbar reserve even when the dial cannot fit.');
+
+const { placeCompass } = require('../../components/map/panels/compass-position.ts');
+const limits = {
+  left: 0,
+  top: 32,
+  right: 1000,
+  bottom: 692,
+};
+const preferred = {
+  left: 912,
+  top: 612,
+};
+const setup = {
+  left: 580,
+  top: 38,
+  right: 1000,
+  bottom: 700,
+};
+const sensors = {
+  left: 400,
+  top: 550,
+  right: 580,
+  bottom: 700,
+};
+assert.deepEqual(placeCompass(preferred, limits, 72, [setup]), {
+  left: 500,
+  top: 612,
+});
+assert.deepEqual(placeCompass(preferred, limits, 72, [setup, sensors]), {
+  left: 500,
+  top: 470,
+}, 'Use a free corner between two panels.');
+assert.equal(placeCompass(preferred, limits, 72, [limits]), null);
+assert.equal(placeCompass(preferred, { ...limits, bottom: 92 }, 72, []), null);
+assert.deepEqual(placeCompass(preferred, limits, 72, []), {
+  left: 912,
+  top: 612,
+}, 'Closing the panels restores the original preference.');
+console.log('PASS: Compass travel, split pane clipping, overlapping panels and temporary displacement.');

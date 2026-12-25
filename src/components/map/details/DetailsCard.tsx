@@ -12,8 +12,9 @@ import { assignedBedPlantings } from '@/libraries/services/threed/beds/bed-plant
 
 import { useAnimationActionSlots } from '@/components/admin/threed/animations/AnimationActionSlots';
 import { getCharacterAnimationAvailability, subscribeCharacterAnimationAvailability } from '@/libraries/services/threed/animations/runtime-availability';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useProjectOverlayPosition } from '../panels/ProjectOverlayLayout';
+import { SceneOverlay } from '../panels/SceneOverlay';
 import { useSession } from 'next-auth/react';
 import { hasModelLoadFailure, subscribeModelLoadFailures } from '@/libraries/services/threed/models/model-load-failures';
 import { Box, Copy, Radio, Crosshair, ExternalLink, Gamepad2, Pause, ScanSearch, X } from 'lucide-react';
@@ -454,9 +455,6 @@ export function DetailsCard({ plantingSource, onGrowthPreview, growthScenarioNam
   if (!isCharacterMarker && (d.notes || d.description)) metaRows.push({ label: 'Notes', value: (d.notes || d.description).slice(0, 80) });
 
   const selectedMarkerId = String(selected.id || '');
-  const selectedSensorCount = selectedSensorId
-    ? readPhysicsSensorCuboids(selected.metadata).length
-    : 0;
   const selectedMarkerIdSuffix = selectedMarkerId.match(/(\d+)$/)?.[1];
   const quickTargetId = Number(d.id ?? selectedMarkerIdSuffix);
   const quickTargetType = selectedTargetCapabilities?.markerType;
@@ -494,34 +492,32 @@ export function DetailsCard({ plantingSource, onGrowthPreview, growthScenarioNam
     />
     : null;
 
+  const scope = `${projectId}:${selected.type}:${selected.id}:${selectedSensorId ?? 'asset'}`;
+  const label = selectedSensorId ? 'Physics Sensor' : 'Asset details';
+  const sensors = selectedSensorId ? readPhysicsSensorCuboids(selected.metadata) : [];
+  const help = readOnly
+    ? 'Inspect this Project asset. This DetailsCard is read-only.'
+    : selectedSensorId
+      ? `Edit this Physics Sensor. ${sensors.length} sensors are configured on this asset.`
+      : isProjectModelInstance
+        ? 'This card edits a placed Model instance. Expand a section for its settings and use the question-mark help for guidance. Architectural walls, floors, roofs and openings are edited in Design Properties. Selecting a Library preview does not change the selected Scene instance.'
+        : 'Inspect this Project asset and use its controls to adjust settings, position or available Actions.';
   return (
-    <DetailsSectionScope.Provider value={`${projectId}:${selected.type}:${selected.id}:${selectedSensorId ?? 'asset'}`}>
+    <DetailsSectionScope.Provider value={scope}>
     <DetailsCardActionsProvider>
-    <div
-      ref={overlay.ref as React.Ref<HTMLDivElement>}
-      data-positioned={overlay.style ? 'true' : undefined}
-      className={`flex flex-col threed-workspace-panel threed-details-surface threed-inspector ${selectedSensorId ? 'threed-sensor-inspector' : ''} absolute top-[38px] z-40 max-h-[calc(100%-38px)] w-[min(18rem,calc(100vw-1.5rem))] overflow-hidden rounded-lg border border-foreground/15 text-foreground shadow-xl pointer-events-auto [scrollbar-width:thin]`}
-      style={{
-        left: `${leftOffsetRem}rem`,
-        backgroundColor: 'var(--threed-details-background, rgba(17, 26, 40, 0.5))',
-        ...overlay.style,
-      }}
-    >
-      {/* Header */}
-      <div
-        {...overlay.handle}
-        aria-label="Move asset details panel"
-        className={`${overlay.handle.className} shrink-0 flex items-start justify-between gap-2 px-3 ${isCharacterMarker ? 'py-1.5' : 'border-b border-foreground/10 py-3'}`}
-      >
-        <div className="min-w-0 pb-1 pt-0.5">
-          <div className="flex min-w-0 items-center gap-2">
-          {selectedSensorId ? <Radio aria-hidden="true" className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-300" /> : <Box aria-hidden="true" className="h-4 w-4 shrink-0 text-violet-600 dark:text-violet-300" />}
-          <div className="min-w-0 break-words text-sm font-semibold text-foreground" title={selectedSensorId ? (readPhysicsSensorCuboids(selected.metadata).find(sensor => sensor.id === selectedSensorId)?.name ?? 'New Physics Sensor') : selected.name || selected.title || selected.label || 'Unknown'}>
-            {selectedSensorId ? (readPhysicsSensorCuboids(selected.metadata).find(sensor => sensor.id === selectedSensorId)?.name ?? 'New Physics Sensor') : selected.name || selected.title || selected.label || 'Unknown'}
-          </div>
-          <ModelFieldHelp label={selectedSensorId ? 'Physics Sensor' : 'Asset details'}>{readOnly ? 'Inspect this Project asset. This DetailsCard is read-only.' : selectedSensorId ? `Edit this Physics Sensor. ${selectedSensorCount} sensors are configured on this asset.` : isProjectModelInstance ? 'This card edits a placed Model instance. Expand a section for its settings and use the question-mark help for guidance. Architectural walls, floors, roofs and openings are edited in Design Properties. Selecting a Library preview does not change the selected Scene instance.' : 'Inspect this Project asset and use its controls to adjust settings, position or available Actions.'}</ModelFieldHelp>
-          </div>
-        </div>
+    <SceneOverlay
+      overlay={overlay}
+      label={label}
+      moveLabel="Move asset details panel"
+      resetKey={scope}
+      icon={selectedSensorId
+        ? <Radio aria-hidden="true" className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-300" />
+        : <Box aria-hidden="true" className="h-4 w-4 shrink-0 text-violet-600 dark:text-violet-300" />}
+      heading={selectedSensorId
+        ? sensors.find(sensor => sensor.id === selectedSensorId)?.name ?? 'New Physics Sensor'
+        : selected.name || selected.title || selected.label || 'Unknown'}
+      help={<ModelFieldHelp label={label}>{help}</ModelFieldHelp>}
+      close={
         <button
           type="button"
           onClick={onClose}
@@ -531,8 +527,13 @@ export function DetailsCard({ plantingSource, onGrowthPreview, growthScenarioNam
         >
           <X className="h-4 w-4" />
         </button>
-      </div>
-
+      }
+      className={`flex flex-col threed-workspace-panel threed-details-surface threed-inspector ${selectedSensorId ? 'threed-sensor-inspector' : ''} absolute top-[38px] left-[clamp(0px,var(--threed-inspector-left),100%_-_18rem)] z-40 max-h-[calc(100%-38px)] w-[min(18rem,calc(100vw-1.5rem))] max-w-full overflow-hidden rounded-lg border border-foreground/15 text-foreground shadow-xl pointer-events-auto [scrollbar-width:thin]`}
+      style={{
+        '--threed-inspector-left': `${leftOffsetRem}rem`,
+        backgroundColor: 'var(--threed-details-background, rgba(17, 26, 40, 0.5))',
+      } as CSSProperties}
+    >
       {selectedSensorId && <DetailsCardActionsSlot className="flex-wrap justify-end border-b border-foreground/10 px-3 py-2 [&>[data-asset-action=move]]:hidden [&>[data-asset-action=lock]]:order-2 [&>[data-asset-action=save]]:hidden" />}
 
       <div className="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-2 pb-2 [scrollbar-width:thin]">
@@ -1144,7 +1145,7 @@ export function DetailsCard({ plantingSource, onGrowthPreview, growthScenarioNam
 
       {isCharacterMarker && !selectedSensorId && multimediaDetails}
       </div>
-    </div>
+    </SceneOverlay>
     </DetailsCardActionsProvider>
     </DetailsSectionScope.Provider>
   );

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Box, CheckCircle2, ExternalLink, Focus, Map, Sparkles, User, X } from 'lucide-react';
 import { useProjectOverlayPosition } from './ProjectOverlayLayout';
+import { SceneOverlay } from './SceneOverlay';
 import { STARTER_GROUND_MAPS, type StarterGroundMap } from '@/libraries/services/threed/ground-maps/project-ground-map-core';
 import { Button } from '@/components/ui/button';
 import {
@@ -73,35 +74,29 @@ export function ProjectSetupPanel({
   } satisfies Record<ProjectTourStepKey, typeof Box>;
 
   return (
-    <section ref={overlay.ref} style={overlay.style}
-      className={`threed-workspace-panel threed-toolbar-dropdown-surface absolute right-3 top-10 z-30 w-[min(28rem,calc(100%_-_2rem))] max-h-[calc(100%_-_4rem)] overflow-y-auto overscroll-contain rounded-xl border border-white/10 shadow-2xl backdrop-blur-md transition-opacity opacity-100`}
+    <SceneOverlay
+      overlay={overlay}
+      label="Project Tour"
+      moveLabel="Move Project Tour panel"
+      titleId="project-setup-title"
       aria-labelledby="project-setup-title"
+      icon={<Sparkles className="h-4 w-4 text-cyan-500" aria-hidden="true" />}
+      close={
+        <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={onClose}>
+          <X className="h-3.5 w-3.5" />
+          <span className="sr-only">Close Project Tour</span>
+        </Button>
+      }
+      className="threed-workspace-panel threed-toolbar-dropdown-surface absolute right-3 top-10 z-30 flex w-[min(28rem,calc(100%_-_2rem))] max-h-[calc(100%_-_4rem)] flex-col overflow-hidden rounded-xl border border-white/10 shadow-2xl backdrop-blur-md transition-opacity opacity-100"
     >
-      <div className="h-1 bg-gradient-to-r from-cyan-400 via-blue-500 to-indigo-500" />
-      <div className="p-3">
-        <div {...overlay.handle} className={`${overlay.handle.className} flex items-start justify-between gap-3`}>
-          <div className="flex min-w-0 gap-2">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cyan-500/15 ring-1 ring-cyan-400/30">
-              <Sparkles className="h-4 w-4 text-cyan-500" aria-hidden="true" />
-            </div>
-            <div>
-              <h2 id="project-setup-title" className="text-base font-semibold">
-                Project Tour
-              </h2>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                {!hasThreeDModule
-                  ? 'Connect the ThreeD module before adding Scene assets.'
-                  : tour.isComplete
-                    ? 'Continue exploring or revisit any step.'
-                    : 'Build a Scene with an Environment, a Model, and a Character.'}
-              </p>
-            </div>
-          </div>
-          <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={onClose}>
-            <X className="h-3.5 w-3.5" />
-            <span className="sr-only">Close Project Tour</span>
-          </Button>
-        </div>
+      <div className="min-h-0 overflow-y-auto overscroll-contain p-3">
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {!hasThreeDModule
+            ? 'Connect the ThreeD module before adding Scene assets.'
+            : tour.isComplete
+              ? 'Continue exploring or revisit any step.'
+              : 'Build a Scene with an Environment, a Model, and a Character.'}
+        </p>
         {!hasThreeDModule && (
           <div className="mt-3 rounded-lg border border-cyan-400/25 bg-cyan-500/10 p-3">
             <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-cyan-700 dark:text-cyan-300">
@@ -262,6 +257,6 @@ export function ProjectSetupPanel({
         )}
 
       </div>
-    </section>
+    </SceneOverlay>
   );
 }

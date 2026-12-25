@@ -8,7 +8,7 @@
 
 ### Six-stage roadmap
 
-Marty selected [v0.46.6 - ThreeD Responsive Shared Components](v0.46.6.md) for the combined release. The six version numbers below identify the roadmap stages. The latest confirmed production release is v0.46.0.
+[v0.46.6 - ThreeD Responsive Shared Components](v0.46.6.md#production-status) shipped all six roadmap stages together. The version numbers below identify the stages.
 
 | Stage | Patch | What to compare |
 | --- | --- | --- |

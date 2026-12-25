@@ -36,6 +36,8 @@ const tasks = {
   'threed-project-presentation-browser': [node('validate-project-presentation-browser.cjs')],
   'project-header-browser': [node('validate-project-header-browser.cjs')],
   'threed-mobile-panels-browser': [node('validate-mobile-project-panels-browser.cjs')],
+  'threed-scene-overlays-browser': [node('validate-scene-overlays-browser.cjs')],
+  'architectural-lighting-browser': [node('validate-architectural-lighting-browser.cjs')],
   'threed-assembly-browser': [node('validate-assembly-workspace-browser.cjs')],
   'learn-data-structure': [
     [...node('generate-schema-visualization.cjs'), '--check'],
@@ -414,6 +416,7 @@ const ci = [
 const unavailableFixtures = ['threed-fbx-material-targets'];
 // Native Chromium/WebGL is optional and intentionally separate from portable CI/all.
 const runnableTasks = Object.keys(tasks).filter((name) => !unavailableFixtures.includes(name) && ![
+  'architectural-lighting-browser',
   'threed-model-builder-browser',
   'threed-home-design-browser',
   'shadcn-ui-browser',

@@ -88,9 +88,33 @@ Under **Lighting**, drag a slider or enter a number. With **ThreeD Default**, se
 
 To see sun shadows, raise **Sun intensity** and **Sun shadows** and turn off **Reduced Graphics**. At 90° the sun is directly overhead, so lower **Sun Elevation** to see a change in direction.
 
-**Reset lighting** restores the sun angles, light levels and shadow strength. It keeps your environment preset, Terrain choice and grass settings. **Grass materials** has a separate reset.
+**Lighting → Architectural lighting** opens by default. With **ThreeD Default** selected, frame a roof corner and try these adjustments before choosing **Save Project**.
+
+- **Sky fill** shifts some Ambient light toward the sky and ground. Increase it to soften shaded walls.
+- **Accent light** adds low side lighting to the Scene. Turn **Accent direction** to catch the fascia or illuminate a dark elevation. The angle follows the same axes as Sun Direction. The accent casts no additional shadow. Both fill and accent need Ambient light above zero.
+- **Surface relief** brings out joints in built-in shingles, masonry, paving and decking. Set it to zero to compare the flat texture. This leaves siding, paint, uploaded textures and the shape of the building intact.
+
+Image presets keep these settings inactive until you return to **ThreeD Default**. **Reset lighting** restores the sun angles, light levels, shadow strength and architectural settings. It keeps your environment preset, Terrain choice and grass settings. **Grass materials** has a separate reset.
 
 Under **Camera**, choose **Camera Mode** for Character control. Adjust **Field of view** to change how much of the Scene fits on screen. **Auto-Rotate** and **Orientation Gizmo** share their settings with the Scene menu. **Reset camera** returns to 45°, stops rotation and hides the gizmo. It keeps the current mode, position and target. To reframe the Scene, use **Reset View**. **Zoom** and **Saved position and target** show the saved view.
+
+### Arrange Scene overlays
+
+Drag the grip or title with a mouse or touch. You can also press **Tab** to focus the title and use the arrow keys to move the panel 16 pixels at a time. The header stays within the available workspace. Tall panels scroll inside the frame.
+
+Scene Setup, DetailsCard, Sensor Group details, Physics Sensors, Simulations, Scenarios, Project Tour, Weather, Multimedia and Graphics Usage share these controls.
+
+- **Collapse** keeps the header visible. Use **Expand** to return to your draft. Collapsing Simulations lets a run continue. Closing Simulations stops it.
+- **Reset Position** returns that panel to its default location. The control becomes available after you move the panel. The different DetailsCard views share a position.
+- **Scene → Reset All Overlay Positions** restores every default, including the Compass and currently closed panels. Your other Scene settings stay intact.
+
+Use **Save Project** to keep moves or resets. The Project stores relative positions so the panels can fit different screen sizes. Collapse and Expand are temporary. In a read-only Project all layout changes are temporary.
+
+### Move the Compass
+
+Drag the round Compass with a mouse or touch, or focus it with Tab and use the arrow keys to move it 16 pixels at a time. The dial stays in the 3D part of Design, 3D and Combined views. It moves aside for open panels and returns when they close. If there is no room, it hides until space is available.
+
+Choose **Save Project** to remember the position. **Scene → Reset Compass Position** appears after you move the dial. It restores the lower-right default without moving other overlays. Save again to keep the reset. **Hide Compass** and **Show Compass** preserve placement. In a read-only Project, movement is temporary.
 
 ### Ground, Interior view and Scene Visibility
 
@@ -105,6 +129,14 @@ Right-click a visible Project object to open its **DetailsCard** or **Focus** th
 Right-click empty 3D Scene space to find the grid toggle and **Reset View**. If you can edit the Project, **Scene Setup** also opens **Scene Appearance** here. Drag with the right mouse button to pan. With the 3D Scene Canvas focused, press **Shift+F10** or the **Menu** key to open the menu for the selected Project asset. Press **Escape** to dismiss it.
 
 ## 2D Design tools and navigation
+
+### Material Quantities
+
+Open **Project Assets → Architecture → Material Quantities**. Choose **Entire Project** or a level. Expand a total to see each contributing Design object and its quantity. The report follows Design edits, Undo, Redo and measurement units. Hidden objects count, and asset searches do not change totals.
+
+Wall area measures one face along the wall centerline using the average endpoint height. Roof area follows the pitch. Both deduct hosted openings, including custom cutouts. Doors, Windows and Skylights count separately. Railings use plan length. Floors, Decks, Patios and Driveways use their own polygon areas. Volumes multiply net area by modeled thickness, excluding deck posts and without correcting for joints or overlapping objects. These measurements exclude catalog Models, material allowances and costs.
+
+### Design controls
 
 Right-click a Design object or Model footprint and choose **Open DetailsCard** to inspect it while staying in Design view. You can also open a Design object's card from **Project Assets → Architecture**. The card shows the available fields for Walls, Roofs, Floors, Decks, Patios, Driveways, Stairs, and hosted openings. Edits use Design Undo and **Save Project**. Guests can inspect fields on read-only Projects.
 

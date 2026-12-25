@@ -101,6 +101,10 @@ export function SceneAppearanceControls(props: Props) {
               delete next.ambient;
               delete next.reflections;
               delete next.shadow;
+              delete next.skyFill;
+              delete next.accent;
+              delete next.accentDirection;
+              delete next.relief;
               return next;
             });
           },

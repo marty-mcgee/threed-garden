@@ -2,7 +2,11 @@
 
 ## Current checkpoint
 
-[v0.46.6 - ThreeD Responsive Shared Components](docs/releases/v0.46.6.md) is the local production candidate. It combines the [six roadmap stages](docs/releases/unreleased.md#six-stage-roadmap) and compact Dashboard Scene Setup. Admin retains Terrain editing. Dashboard retains placement, architectural changes and explicit Project Save. The latest confirmed release is v0.46.0.
+Project Assets → Architecture includes a read-only Material Quantities report derived from the current Design history. See [ThreeD Controls](docs/users/THREED_CONTROLS.md#material-quantities). No new persistence or pricing.
+
+[v0.46.7 - ThreeD Responsive Scene Overlays](docs/releases/v0.46.7.md) is the release candidate for the movable Dashboard Compass, shared responsive Scene overlays, architectural lighting in ThreeD Default and Design Material Quantities.
+
+Marty confirmed [v0.46.6 - ThreeD Responsive Shared Components](docs/releases/v0.46.6.md#production-status) in Production on December 25, 2026. GitHub verified deployment of `e581ec96`. It combines the [six roadmap stages](docs/releases/unreleased.md#six-stage-roadmap) and compact Dashboard Scene Setup. Admin retains Terrain editing. Dashboard retains placement, architectural changes and explicit Project Save.
 
 Marty confirmed [v0.46.0 - ThreeD Shared Components](docs/releases/v0.46.0.md#production-status) in Production on December 25, 2026. GitHub verified the deployment of `ed5d9834`. It begins the [v0.46.x roadmap](docs/releases/unreleased.md#threed-app-v046x) for unifying Dashboard and Admin. [Admin list controls](docs/releases/v0.46.0.md#admin-list-controls) share compact styling across Designs, Plans, Scenarios and Simulation Results. On the Users page, Add User now sits at the far right and Refresh is gone.
 

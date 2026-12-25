@@ -32,6 +32,61 @@ const complete = document.validateDesign({...source, roofs:[{id:'roof',levelId:'
  roofOpenings:[{id:'skylight',roofId:'roof',kind:'skylight',along:.4,across:.4,width:.6,length:.8},{id:'cutout',roofId:'roof',kind:'cutout',along:1.5,across:.4,width:.6,length:.8}],
  openings:[...source.openings,{id:'window',wallId:'w2',kind:'window',offset:.4,width:.6,height:.6,sill:1}]});
 const assets = inventory.architectureAssets(complete);
+{
+  const { materialQuantities, formatQuantity } = load(root + 'material-quantities.ts', {
+    './document': document,
+    '../scene-units': sceneUnits,
+  });
+  const total = (doc, label, level) => materialQuantities(doc, level).find(row => row.label === label)?.total;
+  const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, actual + ' vs ' + expected);
+  const area = 3.048 ** 2;
+  assert.equal(formatQuantity(total(complete, 'Floor area'), 2, 'imperial'), '100.00 ft²');
+  assert.equal(formatQuantity(total(complete, 'Floor volume'), 3, 'imperial'), '50.00 ft³');
+  assert.equal(formatQuantity(total(complete, 'Wall length'), 1, 'metric'), '12.19 m');
+  close(total(complete, 'Net roof area'), area - 2 * .6 * .8);
+  const walls = 4 * 3.048 * 2.4384 - .9144 * 2.032 - .6 ** 2;
+  close(total(complete, 'Wall volume'), walls * .1524);
+  for (const label of ['Doors', 'Windows', 'Skylights']) assert.equal(total(complete, label), 1);
+  const edited = history.commitDesign(history.designHistory(complete), {
+    ...complete,
+    version: 6,
+    nodes: [
+      ...complete.nodes,
+      ...complete.nodes.map(node => ({
+        ...node,
+        id: 'upper-' + node.id,
+      })),
+    ],
+    levels: [
+      ...complete.levels,
+      {
+        id: 'upper',
+        name: 'Upper',
+        elevation: 4,
+      },
+    ],
+    walls: complete.walls.map(wall => ({
+      ...wall,
+      endHeight: 3,
+    })),
+    roofs: complete.roofs.map(roof => ({
+      ...roof,
+      vertices: roof.vertices.map(id => 'upper-' + id),
+      levelId: 'upper',
+      kind: 'gable',
+      pitch: 9,
+    })),
+  });
+  const roof = 'Net roof area';
+  close(total(edited.present, 'Net wall area · one face'), walls + 4 * 3.048 * (3 - 2.4384) / 2);
+  assert.equal(total(edited.present, roof, 'ground'), undefined);
+  assert.equal(total(edited.present, 'Skylights', 'upper'), 1);
+  close(total(edited.present, roof, 'upper'), (area - .96) * 1.25);
+  const undone = history.undoDesign(edited);
+  close(total(undone.present, roof), area - .96);
+  close(total(history.redoDesign(undone).present, roof), (area - .96) * 1.25);
+  assert.equal(materialQuantities(document.newDesign()).length, 0);
+}
 assert.equal(assets.length,10);assert.equal(new Set(assets.map(a=>a.id)).size,10);
 assert.deepEqual(Array.from(new Set(assets.map(a=>a.type))).sort(),['Door','Floor','Roof','Roof Cutout','Skylight','Wall','Window']);
 assert.equal(inventory.architectureAssets(complete,'skylight')[0].id,'skylight');
@@ -352,7 +407,17 @@ const savedFileOverlay = {
 async function checkClientSave(model,view) {
  let finish, transportCount=0, body, feedback;
  const drafts={current:new Map([['15',draft]])};
- const scene = { ...view.threeD, designTransparency: false, designTransparencyValue: 37 };
+ const scene = {
+   ...view.threeD,
+   designTransparency: false,
+   designTransparencyValue: 37,
+   visualSettings: {
+     skyFill: 0.75,
+     accent: 0,
+     accentDirection: 310,
+     relief: 2.15,
+   },
+ };
 const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:null,measurementUnits:'imperial'}}},selectedProjectId:'15',canEditProject:true,loading:false,savingProjectMarkers:false,projectSaveBusy:{current:false},saveRequestRef:{current:0},architectureDrafts:drafts,acknowledgeArchitecture:architecture.acknowledgeArchitecture,parseProjectArchitecture:architecture.parseProjectArchitecture,
  placingModelRef:{current:false},placingCharacterRef:{current:false},confirmsProjectMarkerSnapshot,setLastProjectSaveId:()=>{},unconfirmedModelCopies:{current:new Set()},
  physicsSensorSaveBusy:{current:false},pendingPhysicsSensorSave:{current:null},placingPhysicsSensor:null,
@@ -504,7 +569,24 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  // Latest editor state -> actual client Save -> PUT transaction -> GET -> session -> actual Dashboard hydration.
  const multimediaSection = 'threed:details:v1:assets:15:multimedia';
  drafts.current.set('15',{...draft,workspace:{...workspace.defaultDesignWorkspace(),plan:{x:-321,y:224,scale:73},showMeasurements:true,visibleLevelIds:[],lockedLevelIds:['ground'],selectedEntityId:'door',split:62,sections:{'design:properties':false,[multimediaSection]:false}}});
- context.overlayPositions={details:{x:0.7,y:0.2}};
+ context.overlayPositions = {
+   details: {
+     x: 0.7,
+     y: 0.2,
+   },
+   compass: {
+     x: 0.2,
+     y: 0.95,
+   },
+   weather: {
+     x: 0.25,
+     y: 0.5,
+   },
+   graphicsUsage: {
+     x: 0.1,
+     y: 0.7,
+   },
+ };
  context.projectConfigurationRef.current={projectId:'15',stamp:configuration.projectConfigurationStamp(stored.config)};
  context.fetch=async(url,options)=>{body=JSON.parse(options.body);const result=await save(request(body));return {ok:result.status===200,status:result.status,json:async()=>result.body};};
  await callback();assert.equal(feedback,'');assert(!architecture.architectureIsDirty(drafts.current.get('15')));
@@ -512,6 +594,8 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  const loaded=session.buildThreeDProjectSession(response.body,'15');assert(loaded.success);assert.equal(loaded.session.savedViewState.design.showMeasurements,true);
  assert.equal(loaded.session.savedViewState.threeD.designTransparency,false);
  assert.equal(loaded.session.savedViewState.threeD.designTransparencyValue,37,'Project Save retains the transparency percentage while the toggle is off.');
+ assert.deepEqual({ ...loaded.session.savedViewState.threeD.visualSettings }, scene.visualSettings,
+   'Dashboard Save, the snapshot transaction, GET and Project reopen must preserve architectural lighting.');
  const fresh={current:new Map([['15',architecture.projectArchitectureDraft()]])};
  const hydration={};const restored=await hydrateDashboard(loaded.session,fresh,'15',hydration);
  assert.deepEqual(JSON.parse(JSON.stringify(loaded.session.savedViewState.multimedia)),{open:true,albumId:28,trackId:71,reference:savedFileOverlay},'Multimedia state survives the actual mocked PUT/GET/session roundtrip');
@@ -544,6 +628,8 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  assert.equal(loaded.session.data.threed.raw.models[0].filePath,'saved.glb');assert.equal(loaded.session.data.threed.raw.projectThreedMarkers[0].markerId,model.markerId);
  assert.equal(stored.config.unrelated.keep,true);
  assert.equal(loaded.session.savedViewState.overlayPositions.details.x,0.7);assert.equal(loaded.session.savedViewState.overlayPositions.details.y,0.2);
+ assert.deepEqual(JSON.parse(JSON.stringify(loaded.session.savedViewState.overlayPositions)), context.overlayPositions,
+   'Project Save and reload restore the DetailsCard, Compass, Weather and Graphics Usage independently.');
  assert.equal(restored.workspace.plan.x,-321);assert.equal(restored.workspace.plan.scale,73);assert.equal(restored.workspace.split,62);assert.equal(restored.workspace.sections['design:properties'],false);
  assert.deepEqual(Array.from(restored.workspace.visibleLevelIds), []);
  assert.equal(restored.selected, null, 'A saved selection on a hidden Level stays cleared after Project reload');
@@ -700,6 +786,14 @@ async function run(){
  workspaceWriteFault=null;
  await checkClientSave(model,view);
  const unnamed=document.validateDesign({...withRoof,version:8,openings:[...withRoof.openings,{id:"upper-cutout",wallId:"upper-wall",kind:"wall-cutout",offset:0,sill:0,width:1,height:1,outline:[{x:0,z:0},{x:1,z:0},{x:0,z:1}]}],roofOpenings:withRoof.roofOpenings.map(o=>({...o,kind:'cutout',outline:[{x:0,z:0},{x:1,z:0},{x:0,z:1}]})),levels:[...withRoof.levels,{id:'upper',name:'Upper',elevation:3.048}],nodes:[...withRoof.nodes,{id:'up-a',x:5,z:0},{id:'up-b',x:8,z:0}],walls:[...withRoof.walls,{...withRoof.walls[0],id:'upper-wall',levelId:'upper',start:'up-a',end:'up-b'}]});
+ const { materialQuantities } = load(root + 'material-quantities.ts', {
+   './document': document,
+   '../scene-units': sceneUnits,
+ });
+ const upperArea = materialQuantities(unnamed, 'upper').find(row => row.label === 'Net wall area · one face');
+ assert.ok(Math.abs(upperArea.total - (3 * 2.4384 - .5)) < 1e-8, 'Subtract triangular wall cutout');
+ const roofArea = materialQuantities(unnamed).find(row => row.label === 'Net roof area');
+ assert.ok(Math.abs(roofArea.total - (3.048 ** 2 - .254 ** 2 / 2)) < 1e-8, 'Subtract triangular roof cutout');
  const labeled = {...unnamed, version:10};
  for (const key of ["walls","floors","roofs","openings","roofOpenings"]) labeled[key] = unnamed[key].map(item => ({...item,name:"Named " + item.id}));
  labeled.openings = labeled.openings.map(o => o.kind === 'door' ? {...o,operation:'slidingWood',isOpen:true} : o);

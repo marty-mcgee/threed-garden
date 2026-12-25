@@ -24,6 +24,8 @@ The Models catalog opens the Animations tab of the Edit Model workspace at `/adm
 
 Admin Project Setup and Dashboard Scene Setup render the same [SceneAppearanceFields](../../src/components/project/SceneAppearanceFields.tsx). Change shared labels, controls, order and responsive layout there. The Admin form supplies draft values and saved sources. The Dashboard supplies live controls and resets through [SceneAppearanceControls](../../src/components/map/panels/SceneAppearanceControls.tsx). Keep permission checks, unit conversions and Save behavior with their existing owners. Other Project overlays use the same opt-in `project-setup-*` styles in [globals.css](../../src/app/globals.css).
 
+The **Architectural lighting** controls in Lighting follow this same boundary. Dashboard previews and saves the four values in the existing Project view snapshot. Admin shows read-only saved values or defaults and leaves them out of its Setup patch. Selecting an image preset keeps these values inactive.
+
 | Shared UI | Host responsibilities |
 | --- | --- |
 | [Project Details and Access](../../src/components/project/ProjectIdentityFields.tsx) | Admin passes Project Modules, Featured Image and Active. Dashboard passes the template picker and its input limits. Save As uses only the name field. |

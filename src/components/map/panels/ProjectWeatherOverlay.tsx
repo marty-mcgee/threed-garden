@@ -4,8 +4,11 @@ import { CloudSun, RefreshCw, X } from 'lucide-react';
 import { ProjectWeatherLocationPanel } from '@/components/project/ProjectWeatherLocationPanel';
 import { Button } from '@/components/ui/button';
 import { useProjectWeather } from '@/components/map/hooks/useProjectWeather';
+import { useProjectOverlayPosition } from './ProjectOverlayLayout';
+import { SceneOverlay } from './SceneOverlay';
 
 export function ProjectWeatherOverlay({ projectId, canEdit = false, onClose }: { projectId: string; canEdit?: boolean; onClose: () => void }) {
+  const overlay = useProjectOverlayPosition('weather');
   const { snapshot, busy, error, reload, update } = useProjectWeather(projectId);
   const latest = snapshot?.readings[0];
   const date = (value: string) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString() : 'Unknown observation time';
@@ -15,14 +18,20 @@ export function ProjectWeatherOverlay({ projectId, canEdit = false, onClose }: {
   const wind = (value: number | null) => value == null ? metric(value, '') : metric(value, ' mph') + ' | ' + metric(value * 1.609344, ' km/h');
   const stale = latest && (!latest.recordedAt || Date.now() - Date.parse(latest.recordedAt) > 1_800_000);
   return (
-    <section id="project-weather-overlay" role="region" aria-labelledby="project-weather-title"
-      className="threed-workspace-panel threed-scene-panel-surface project-setup-dialog project-appearance-card absolute right-2 top-[38px] z-[46] flex max-h-[calc(100%-46px)] w-80 max-w-[calc(100%-1rem)] flex-col overflow-y-auto overscroll-contain border shadow-xl backdrop-blur-md"
-      onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
-      <header className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2">
-        <h2 id="project-weather-title" className="flex min-w-0 items-center gap-2 text-base font-semibold"><CloudSun aria-hidden="true" className="size-4 shrink-0 text-sky-600 dark:text-sky-400" />Project Weather</h2>
-        <Button autoFocus type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Close Project Weather" onClick={onClose}><X className="h-3.5 w-3.5" /></Button>
-      </header>
-      <div className="project-setup-body min-h-20 space-y-3 overflow-y-auto overscroll-contain p-3 text-xs" aria-busy={busy}>
+    <SceneOverlay
+      overlay={overlay}
+      id="project-weather-overlay"
+      role="region"
+      aria-labelledby="project-weather-title"
+      titleId="project-weather-title"
+      label="Project Weather"
+      moveLabel="Move Project Weather panel"
+      icon={<CloudSun aria-hidden="true" className="size-4 shrink-0 text-sky-600 dark:text-sky-400" />}
+      close={<Button autoFocus type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Close Project Weather" onClick={onClose}><X className="h-3.5 w-3.5" /></Button>}
+      className="threed-workspace-panel threed-scene-panel-surface project-setup-dialog project-appearance-card absolute right-2 top-[38px] z-[46] flex max-h-[calc(100%-46px)] w-80 max-w-[calc(100%-1rem)] flex-col overflow-hidden border shadow-xl backdrop-blur-md"
+      onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}
+    >
+      <div className="project-setup-body min-h-0 space-y-3 overflow-y-auto overscroll-contain p-3 text-xs" aria-busy={busy}>
         {busy && <p role="status">{latest ? 'Updating Weather…' : 'Loading Weather…'}</p>}
         {error && <p role="alert" className="project-setup-error">{error}</p>}
         {snapshot && <ProjectWeatherLocationPanel location={snapshot.location} locationSource={snapshot.locationSource}>
@@ -60,6 +69,6 @@ export function ProjectWeatherOverlay({ projectId, canEdit = false, onClose }: {
         <Button type="button" variant="outline" className="grow" disabled={busy} onClick={() => void reload()}><RefreshCw aria-hidden="true" className="size-4" />Reload</Button>
         {canEdit && <Button type="button" variant="success" className="grow" disabled={busy || !snapshot?.location || !snapshot.providerConfigured} onClick={() => void update()}>Update Weather</Button>}
       </footer>
-    </section>
+    </SceneOverlay>
   );
 }

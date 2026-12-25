@@ -210,6 +210,31 @@ owner.update(doc,null,undefined,true,false);for(const entry of baseline){assert.
   assert(roof.material.slice(1).every(material => !material.map && !material.bumpMap));
   const originalMaps = surfaces.map(mesh => primary(mesh).map);
   const originalGeometries = surfaces.map(mesh => mesh.geometry);
+  const roofUVs = roof.geometry.getAttribute('uv');
+  assert(roofUVs, 'A first render using an image preset must prepare UV0 for later relief.');
+  const originalUVs = roofUVs.array.slice();
+  const originalBump = primary(roof).bumpScale;
+  const sidingBump = wall.material.bumpScale;
+  renderer.setRelief(1.6);
+  const roofTop = roof.geometry.groups.find(group => group.materialIndex === 0);
+  for (let i = roofTop.start; i < roofTop.start + roofTop.count; i++) {
+    const index = roof.geometry.index.getX(i);
+    const source = roof.geometry.getAttribute('uv1');
+    assert.equal(roofUVs.getX(index), source.getX(index));
+    assert.equal(roofUVs.getY(index), source.getY(index));
+  }
+  const enhancedBump = primary(roof).bumpScale;
+  const aligned = roofUVs.version;
+  renderer.setRelief(0);
+  assert.equal(primary(roof).bumpScale, 0);
+  assert.equal(patio.material.bumpScale, 0);
+  renderer.setRelief(1.6);
+  assert.equal(primary(roof).bumpScale, enhancedBump);
+  assert.equal(wall.material.bumpScale, sidingBump);
+  assert.equal(roofUVs.version, aligned, 'Slider movements update uniforms only.');
+  renderer.setRelief(undefined);
+  assert.equal(primary(roof).bumpScale, originalBump);
+  assert.deepEqual(roofUVs.array, originalUVs);
   const hostedWindow = renderer.group.getObjectByName('window');
   const hostedSkylight = renderer.group.getObjectByName('skylight');
   assert.equal(loads, 0, 'Default finishes require no downloaded image.');
@@ -281,6 +306,7 @@ owner.update(doc,null,undefined,true,false);for(const entry of baseline){assert.
     }, 'wall', undefined, true, true, 50);
   }
   paint({ texture: catalogUrl });
+  assert(roofUVs.array.some(value => value !== 0), 'An uploaded roof texture receives its own projection.');
   assert.equal(loads, 1);
   assert(roof.material.every(material => material.map === catalogMap));
   for (const mesh of surfaces) {
@@ -376,6 +402,43 @@ owner.update(doc,null,undefined,true,false);for(const entry of baseline){assert.
   assert.equal(overriddenWall.material.roughnessMap, null);
   assert.equal(overriddenPatio.material.map, catalogMap);
   assert.equal(overriddenPatio.children.length, 0);
+  const catalogCoordinates = overriddenWall.geometry.getAttribute('uv').array.slice();
+  const mixed = front => overrides.update({
+    ...design,
+    walls: design.walls.map(item => ({
+      ...item,
+      appearance: {
+        ...appearance,
+        front,
+      },
+    })),
+  }, null);
+  overrides.setRelief(2);
+  mixed({
+    texture: 'masonry',
+    rotation: 30,
+    scale: 2,
+    roughness: .3,
+  });
+  const [edge, face, back] = overriddenWall.material;
+  assert.equal(edge.map, catalogMap);
+  assert.equal(back.map, catalogMap);
+  assert.equal(face.bumpMap, face.map);
+  assert.equal(face.map.channel, 2);
+  assert.equal(face.roughness, .3);
+  const geometry = overriddenWall.geometry;
+  const objectUvs = geometry.getAttribute('uv');
+  for (const group of geometry.groups) {
+    for (let i = group.start; i < group.start + group.count; i++) {
+      const index = geometry.index.getX(i);
+      const expected = group.materialIndex === 1 ? geometry.getAttribute('uv2').array : catalogCoordinates;
+      assert.equal(objectUvs.getX(index), expected[2 * index]);
+      assert.equal(objectUvs.getY(index), expected[2 * index + 1]);
+    }
+  }
+  mixed({ color: '#ffffff' });
+  assert.equal(face.bumpMap, null);
+  assert.deepEqual(objectUvs.array, catalogCoordinates, 'Replacing the built-in finish restores object UVs.');
   overrides.dispose();
   const collision = new DesignGeometryCache('collision');
   collision.update(design, null);

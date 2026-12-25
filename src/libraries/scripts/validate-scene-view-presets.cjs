@@ -10,7 +10,7 @@ for (const name of ['ThreeDScene', 'ThreeDDesign']) {
   const file = `src/components/map/${name}.tsx`;
   const ast = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const expressions = {};
-  let hydrate, provider, inventory, designVisibility, restoreTransparency, restoreTransparencyDeps, providerDeps;
+  let hydrate, provider, inventory, designVisibility, restoreTransparency, restoreTransparencyDeps, restoreSettings, providerDeps;
   function visit(node) {
     if (ts.isVariableDeclaration(node) && ts.isArrayBindingPattern(node.name) && node.name.elements[0]?.getText(ast) === 'viewPresets') expressions.viewPresets = node.initializer.getText(ast);
     if (ts.isVariableDeclaration(node) && ['saveCurrentView', 'deleteViewPreset', 'viewPresets', 'availableLayers', 'savedDesignTransparencyValue'].includes(node.name.getText(ast))) {
@@ -24,6 +24,7 @@ for (const name of ['ThreeDScene', 'ThreeDDesign']) {
         restoreTransparency = effect;
         restoreTransparencyDeps = node.arguments[1]?.getText(ast);
       }
+      if (effect?.includes('setVisualSettings(')) restoreSettings = effect;
       if (effect?.includes('onViewStateProviderChange(() =>')) providerDeps = node.arguments[1]?.getText(ast);
     }
     if (ts.isCallExpression(node) && node.expression.getText(ast) === 'onViewStateProviderChange' && node.arguments[0]?.getText(ast).includes('cameraPosition:')) provider = node.arguments[0].getText(ast);
@@ -52,6 +53,16 @@ for (const name of ['ThreeDScene', 'ThreeDDesign']) {
     useState(initial) { return [initial, () => {}]; },
     markers: [{ type: 'models' }], architecture: {}, normalizeSceneLayerType: type => type,
   };
+  if (name === 'ThreeDScene') {
+    context.envPreset = 'threed-default';
+    context.visualSettings = {
+      skyFill: 0,
+      accent: 0.75,
+      accentDirection: 270,
+      relief: 0,
+    };
+    context.setVisualSettings = value => { context.visualSettings = value; };
+  }
   const evaluate = source => vm.runInNewContext(compile(`(${source})`), context);
   const capture = evaluate(provider);
   const save = evaluate(expressions.saveCurrentView);
@@ -62,6 +73,12 @@ for (const name of ['ThreeDScene', 'ThreeDDesign']) {
   assert.equal(context.viewPresets.length, 0, 'Simulated render has not committed yet');
   const saved = JSON.parse(JSON.stringify(capture()));
   if (name === 'ThreeDScene') {
+    assert.match(providerDeps, /\bvisualSettings\b/);
+    assert.deepEqual(saved.visualSettings, context.visualSettings);
+    context.visualSettings = {};
+    context.initialViewState = saved;
+    evaluate(restoreSettings)();
+    assert.deepEqual(capture().visualSettings, saved.visualSettings, 'Reopen restores architectural lighting, including explicit zeros.');
     context.cameraAngle = 63;
     context.controlsRef.current.object.fov = undefined;
     assert.equal(capture().cameraFov, 63, 'Capture uses the current lens if the camera temporarily lacks a field of view.');
@@ -99,6 +116,10 @@ for (const name of ['ThreeDScene', 'ThreeDDesign']) {
   context.projectId = 16;
   evaluate(hydrate)();
   assert.equal(capture().viewPresets.length, 0, 'Next Project cannot inherit prior presets');
+  if (name === 'ThreeDScene') {
+    evaluate(restoreSettings)();
+    assert.equal(Object.keys(capture().visualSettings).length, 0, 'A new Project cannot inherit architectural lighting.');
+  }
   assert.deepEqual(Array.from(evaluate(inventory)()), ['designs', 'models']);
   assert.equal(evaluate(designVisibility), true);
   context.activeLayers.delete('designs');

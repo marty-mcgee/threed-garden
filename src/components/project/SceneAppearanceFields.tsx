@@ -253,9 +253,10 @@ export function SceneAppearanceFields(props: SceneAppearanceProps) {
       onDraft={live ? undefined : input => props.onAngle(key, input)}
       onChange={amount => props.onAngle(key, String(amount))} />;
   }
-  function light(key: 'sun' | 'ambient' | 'reflections' | 'shadow', label: string, inactive = false) {
+  function light(key: Exclude<keyof SceneVisualSettings, 'grassScale' | 'roughness'>, label: string, inactive = false) {
     const control = sceneVisualControls[key];
     return <SceneAdjustment label={label} value={visual?.[key] ?? control.initial} min={control.min} max={control.max}
+      step={key === 'accentDirection' ? 1 : 0.05}
       origin={origin(visual?.[key])} section={source?.lighting} inactive={inactive} disabled={disabled}
       onChange={live && (amount => live.onAdjustment(key, amount))} />;
   }
@@ -283,6 +284,18 @@ export function SceneAppearanceFields(props: SceneAppearanceProps) {
         {light('ambient', 'Ambient light')}
         {(imageLighting || visual?.reflections !== undefined) && light('reflections', 'Environment light', !imageLighting)}
         {light('shadow', 'Sun shadows', sun === 0 || live?.reducedGraphics)}
+        <details open className="space-y-2 border-t pt-2">
+          <summary className="cursor-pointer font-semibold">Architectural lighting</summary>
+          <p className="text-xs text-muted-foreground">{imageLighting
+            ? 'Choose ThreeD Default to use these settings.'
+            : ambient === 0
+              ? 'Raise Ambient light to use sky fill and the accent light.'
+              : 'Sky fill softens shaded walls. Aim the accent across fascia and stone. Relief adds depth to built-in textures.'}</p>
+          {light('skyFill', sceneVisualControls.skyFill.label, imageLighting || ambient === 0)}
+          {light('accent', sceneVisualControls.accent.label, imageLighting || ambient === 0)}
+          {light('accentDirection', sceneVisualControls.accentDirection.label, imageLighting || ambient === 0 || visual?.accent === 0)}
+          {light('relief', sceneVisualControls.relief.label, imageLighting)}
+        </details>
         <div className="project-setup-choice flex flex-wrap items-center gap-2" data-appearance-field="Terrain lighting" data-origin={origin(saved?.terrainLighting)}>
           <span>Terrain lighting</span>
           <Origin name={origin(saved?.terrainLighting)} section={source?.lighting} sceneOnly={!live} />

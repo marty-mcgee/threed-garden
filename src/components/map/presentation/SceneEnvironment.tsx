@@ -5,7 +5,8 @@ import { Environment, useThree } from '@react-three/fiber';
 import { Plane, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import type { ThreeDEnvironmentPreset } from '@/libraries/services/threed/environment-presets';
-import type { ProjectThreeDViewState } from '@/libraries/services/threed/markers/project-view-state-core';
+import type { ProjectThreeDViewState, SceneVisualSettings } from '@/libraries/services/threed/markers/project-view-state-core';
+import { ACCENT_COLOR, GROUND_COLOR, SKY_COLOR, architecturalLighting } from '@/libraries/services/threed/architectural-lighting';
 
 export function SceneBackdrop({ preset, intensity }: {
   preset: ThreeDEnvironmentPreset;
@@ -27,8 +28,9 @@ export function SceneBackdrop({ preset, intensity }: {
   </>;
 }
 
-export function SceneLighting({ preset, sunlight, ambient, sun, shadows, layout, centerX, centerZ }: {
+export function SceneLighting({ preset, sunlight, ambient, settings = {}, sun, shadows, layout, centerX, centerZ }: {
   preset: ThreeDEnvironmentPreset;
+  settings?: SceneVisualSettings;
   sunlight: NonNullable<ProjectThreeDViewState['sunlight']>;
   ambient: number;
   sun: number;
@@ -37,11 +39,15 @@ export function SceneLighting({ preset, sunlight, ambient, sun, shadows, layout,
   centerX: number;
   centerZ: number;
 }) {
+  const fill = preset.lightingPreset === null ? architecturalLighting(ambient, sunlight, settings) : null;
   return <>
-    <ambientLight intensity={ambient} />
+    <ambientLight intensity={fill?.ambient ?? ambient} />
     <ShadowLight intensity={sun} strength={shadows} layout={layout}
       centerX={centerX} centerZ={centerZ} azimuth={sunlight.azimuth} elevation={sunlight.elevation} />
-    {preset.lightingPreset !== null && <>
+    {fill ? <>
+      <hemisphereLight args={[SKY_COLOR, GROUND_COLOR]} intensity={fill.sky} />
+      <directionalLight color={ACCENT_COLOR} position={fill.direction} intensity={fill.accent} />
+    </> : <>
       <directionalLight position={[-5, 5, -5]} intensity={0.22 * ambient} />
       <hemisphereLight args={['#87CEEB', '#c1bba7']} intensity={0.4 * ambient} />
     </>}

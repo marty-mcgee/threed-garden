@@ -106,16 +106,22 @@ function SceneGraphicsSampler({ onSample }: { onSample: (sample: SceneGraphicsSa
   return null;
 }
 
-function SceneGraphicsUsage({ sample }: { sample: SceneGraphicsSample }) {
+type GraphicsUsageRenderer = (metrics: ReactNode) => ReactNode;
+
+function SceneGraphicsUsage({ sample, render }: { sample: SceneGraphicsSample; render?: GraphicsUsageRenderer }) {
+  const metrics = (
+    <dl className="mt-1 grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 tabular-nums">
+      <dt>Tracked Graphics Memory</dt><dd>{sample.bytes === null ? 'Unavailable' : `${(sample.bytes / (1024 * 1024)).toFixed(1)} MiB`}</dd>
+      <dt>Textures / Geometries</dt><dd>{sample.textures} / {sample.geometries}</dd>
+      <dt>Canvas Buffer</dt><dd>{sample.width} × {sample.height} px</dd>
+    </dl>
+  );
+  if (render) return render(metrics);
   return (
-    <section aria-label="Scene Graphics Usage"
+    <section data-scene-hover-obstacle aria-label="Scene Graphics Usage"
       className="pointer-events-none absolute bottom-10 left-3 z-10 max-w-[calc(100%-1.5rem)] rounded border border-white/15 bg-slate-950/90 px-2 py-1.5 text-xs text-white">
       <h2 className="font-medium">Scene Graphics Usage</h2>
-      <dl className="mt-1 grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 tabular-nums">
-        <dt>Tracked Graphics Memory</dt><dd>{sample.bytes === null ? 'Unavailable' : `${(sample.bytes / (1024 * 1024)).toFixed(1)} MiB`}</dd>
-        <dt>Textures / Geometries</dt><dd>{sample.textures} / {sample.geometries}</dd>
-        <dt>Canvas Buffer</dt><dd>{sample.width} × {sample.height} px</dd>
-      </dl>
+      {metrics}
     </section>
   );
 }
@@ -178,9 +184,10 @@ function SceneRenderGuard({ onBackendChange, onFramePresented }: {
   return null;
 }
 
-export function SceneCanvas({ children, showGraphicsBackend = false, showGraphicsUsage = false, ...props }: GPUCanvasProps & {
+export function SceneCanvas({ children, showGraphicsBackend = false, showGraphicsUsage = false, renderGraphicsUsage, ...props }: GPUCanvasProps & {
   showGraphicsBackend?: boolean;
   showGraphicsUsage?: boolean;
+  renderGraphicsUsage?: GraphicsUsageRenderer;
 }) {
   const [graphicsBackend, setGraphicsBackend] = useState<SceneGraphicsBackend | null>(null);
   const [graphicsSample, setGraphicsSample] = useState<SceneGraphicsSample | null>(null);
@@ -196,12 +203,12 @@ export function SceneCanvas({ children, showGraphicsBackend = false, showGraphic
         )}
       </SceneSurfaceViewport>
       {showGraphicsBackend && graphicsBackend && (
-        <div role="status" aria-label="Active 3D graphics backend"
+        <div data-scene-hover-obstacle role="status" aria-label="Active 3D graphics backend"
           className="pointer-events-none absolute bottom-3 left-3 z-10 rounded border border-white/15 bg-slate-950/75 px-2 py-1 text-xs text-white shadow-sm">
           {graphicsBackend === 'webgpu' ? 'WebGPU' : 'WebGL 2 fallback'}
         </div>
       )}
-      {showGraphicsUsage && graphicsSample && <SceneGraphicsUsage sample={graphicsSample} />}
+      {showGraphicsUsage && graphicsSample && <SceneGraphicsUsage sample={graphicsSample} render={renderGraphicsUsage} />}
     </CanvasBoundary>
   );
 }

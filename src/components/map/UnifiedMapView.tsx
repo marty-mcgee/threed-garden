@@ -858,7 +858,7 @@ export function UnifiedMapView({
   return (
     <div ref={containerRef} className="relative h-full w-full">
       {markerBuildResult.issues.length > 0 && (
-        <details className="absolute left-3 top-3 z-40 max-w-lg rounded border border-amber-400/40 bg-black/90 text-white shadow-xl">
+        <details data-scene-hover-obstacle className="absolute left-3 top-3 z-40 max-w-lg rounded border border-amber-400/40 bg-black/90 text-white shadow-xl">
           <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs font-medium text-amber-200">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             {reviewMarkerCount > 0

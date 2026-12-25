@@ -381,6 +381,21 @@
   border-radius: 3px;
 }
 
+/* Keep forms, portals and running Scene tools mounted while their panel is folded. */
+[data-scene-overlay][hidden],
+[data-scene-overlay][data-collapsed] > :not([data-scene-overlay-header]) {
+  display: none !important;
+}
+[data-scene-overlay]:focus-within {
+  z-index: 49;
+}
+[data-scene-overlay-header] [data-overlay-control] > :is(button, a) {
+  @apply inline-flex size-7 shrink-0 items-center justify-center rounded-md p-0 text-foreground/75 hover:bg-foreground/10 hover:text-foreground disabled:opacity-40;
+}
+.threed-workspace-panel [data-scene-overlay-header] :focus-visible {
+  outline-offset: -2px;
+}
+
 /* Opt-in Home/Dashboard/Learn presentation using the existing App panel palette.
    Alpha applies to backgrounds only, keeping text and controls fully readable. */
 .threed-presentation {
@@ -419,6 +434,9 @@
 }
 
 @media (any-pointer: coarse) {
+  [data-scene-overlay-header] [role="button"] {
+    min-height: 44px;
+  }
   .threed-project-toolbar :is(button, a),
   .threed-design-plan-column :is(button, [role="button"]),
   .threed-toolbar-dropdown-surface [role="menuitem"] {

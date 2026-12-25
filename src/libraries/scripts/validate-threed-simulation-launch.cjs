@@ -2,7 +2,16 @@
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript');
 const jsx = (type, props) => type?.name === 'ScenarioStep' ? type(props) : ({ type, props });
 const proxy = new Proxy({}, { get: (_, key) => String(key) });
-const nodes = value => Array.isArray(value) ? value.flatMap(nodes) : value && typeof value === 'object' ? [value, ...nodes(value.props?.children)] : [];
+function nodes(value) {
+  if (Array.isArray(value)) return value.flatMap(nodes);
+  if (!value || typeof value !== 'object') return [];
+  const header = value.type === 'SceneOverlay' ? [
+    value.props.help,
+    value.props.actions,
+    value.props.close,
+  ] : [];
+  return [value, ...nodes(header), ...nodes(value.props?.children)];
+}
 function load(file, mocks = {}, globals = {}, cache = new Map()) {
   file = path.resolve(file); if (cache.has(file)) return cache.get(file);
   const exports = {}; cache.set(file, exports);
@@ -15,6 +24,7 @@ function load(file, mocks = {}, globals = {}, cache = new Map()) {
       if (name.endsWith('scene-multimedia-read')) return { readSceneMultimedia: async () => { throw Error('Legacy fixture must not read Multimedia'); }, SceneMultimediaReadError: class extends Error {} };
 
       if (name === './ScenarioRunSlot') return { ScenarioRunSlot: 'ScenarioRunSlot', useScenarioRunSlot: () => mocks.selectedSlot ?? null };
+      if (name === './SceneOverlay') return { SceneOverlay: 'SceneOverlay' };
       if (name === 'react-dom') return { createPortal: child => child };
       if (name in mocks) return mocks[name];
       if (name.endsWith('/project-grants')) return { hasProjectGrant: () => false };
@@ -120,6 +130,8 @@ function launcherFixture(total = 1, initial = context, options = {}, launches = 
     prepares.push(next); const chosen = participants.simulationLaunchParticipants(next, scene);
     scene = { ...scene, controlledCharacterId: chosen.characterId, target: chosen.target };
   } }));
+  assert.equal(rt.tree.type, 'SceneOverlay');
+  assert.equal(rt.tree.props.label, 'Simulations');
   const find = predicate => nodes(rt.tree).find(predicate);
   return { rt, requests, prepares, timers, find, toggle(projectId) { listeners.get('threed:simulation-panel')?.({ detail: { projectId } }); rt.render(); }, hold(value) { hold = value; }, release() { queued.splice(0).forEach(fn => fn()); },
     available(value) { total = value; }, fail(value) { fail = value; },
@@ -162,6 +174,9 @@ function scenarioGuideFixture() {
   panelRt.mount(() => panel.ProjectScenariosPanel({isOpen: true, projectId: '16', markers, selected: selection, guide, goalTools, startedScenarioName: null,
     onSelectedChange: next => { selection = next; selected.push(next); }, onGuideChange: next => {guide = next; guides.push(next);},
     onClose: () => closed.push(true), onStartScenario: next => starts.push(next)}));
+  assert.equal(panelRt.tree.type, 'SceneOverlay');
+  assert.equal(panelRt.tree.props.label, 'Scenarios');
+  assert.equal(panelRt.tree.props.close.props['aria-label'], 'Close Scenarios');
   const dialogRt = runtime();
   const chooser = load('src/components/map/panels/ProjectScenarioLoadDialog.tsx', {
     react: dialogRt.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'lucide-react': proxy, 'next/link': {default: 'Link'},

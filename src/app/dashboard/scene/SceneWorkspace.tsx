@@ -3524,7 +3524,18 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     <SceneMultimediaProvider projectId={selectedProjectId} initialWorkspace={savedMultimediaWorkspace} workspaceSavedAt={savedMultimediaWorkspace ? initialProjectViewState?.savedAt : undefined} onRegisterWorkspace={registerMultimediaWorkspace} onOpenProjectPreview={() => { setWeatherProjectId(null); setMultimediaProjectId(selectedProjectId); }}>
     <ScenarioRunSlotProvider>
     <ProjectDetailsSections.Provider value={canEditProject ? { sections: designWorkspace.sections, change: (key, open) => changeArchitecture(draft => { const workspace = draft.workspace ?? defaultDesignWorkspace(); return { ...draft, workspace: { ...workspace, sections: { ...workspace.sections, [key]: open } } }; }) } : null}>
-    <ProjectOverlayLayoutContext.Provider value={{ positions: overlayPositions, move: (id, position) => setOverlayPositions(current => ({ ...current, [id]: position })) }}>
+    <ProjectOverlayLayoutContext.Provider value={{
+      positions: overlayPositions,
+      canEditProject,
+      projectKey: String(selectedProjectId),
+      resetAll: () => setOverlayPositions({}),
+      move: (id, position) => setOverlayPositions(current => {
+        const next = { ...current };
+        if (position) next[id] = position;
+        else delete next[id];
+        return next;
+      }),
+    }}>
       {ToastComponent}
       {!!sharedModelOptions?.length && (
         <details className="border-b bg-card px-3 py-2 text-xs">

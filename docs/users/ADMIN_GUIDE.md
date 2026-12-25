@@ -168,7 +168,7 @@ In **Projects → Add Project** or **Edit Project**, open **Setup → Scene Appe
 | Section | Shared settings | Dashboard options |
 | --- | --- | --- |
 | Canvas | Environment preset | Show or hide the graphics backend label |
-| Lighting | Sun Direction and Sun Elevation | Adjust light levels, Sun shadows and Terrain lighting |
+| Lighting | Sun Direction and Sun Elevation | Adjust light levels, Sun shadows, Architectural lighting and Terrain lighting |
 | Camera | Camera Mode, Auto-Rotate and Orientation Gizmo | Adjust Field of view and frame the Scene |
 | Ground | Ground Size and Ground Height in Scene units, Extra Ground Plane | Enter the same dimensions in feet or metres when the manual plane is active |
 | Interior view | Choose a view after saving a 3D Scene | Preview the building with roofs visible or hidden |
@@ -177,6 +177,8 @@ In **Projects → Add Project** or **Edit Project**, open **Setup → Scene Appe
 Badges on **Canvas**, **Lighting** and **Camera** show where the values came from. **Default** uses the App’s starting value. **Project Setup** applies before a 3D view is saved. **Saved view** comes from the Project’s saved workspace. **Unsaved** marks a change in the form. Check individual fields for exceptions.
 
 To compare a change across both editors, choose **Save Project** in the Dashboard and reopen **Edit Project → Setup** in Admin. For changes made in Admin, choose **Save Changes** and reopen the Project Scene. Unsaved edits stay in the editor where you made them.
+
+Under **Lighting → Architectural lighting**, review the Project's sky fill, accent strength and direction, and surface relief. These settings apply to **ThreeD Default**. Change them in [Dashboard Scene Setup](THREED_CONTROLS.md#environment-lighting-and-camera) and choose **Save Project**. Reopen Admin Setup to see the saved values.
 
 **ThreeD Default** uses a plain background with sun and ambient light. Switching from an image preset keeps your light levels. If both lights are off, save the preset change, choose **Open Project Scene** and use [Scene Setup → Lighting](THREED_CONTROLS.md#environment-lighting-and-camera) to raise either light or **Reset lighting**. Choose **Save Project** to keep the result. **Inactive** means a value is retained but currently has no effect.
 

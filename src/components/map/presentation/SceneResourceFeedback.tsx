@@ -31,7 +31,7 @@ export function SceneResourceFeedback({ physicsFailed, warningsDismissed, resour
   }, [reportPresentation, sceneLoadingProgress, sceneLoadingLabel, scenePostProduction, physicsFailed]);
   return <>
       {!physicsFailed && !warningsDismissed && (resourceFailed || visibleResourceIssues.length > 0) && (
-        <aside aria-label="Scene file loading warnings" className="absolute bottom-4 left-4 z-40 max-w-sm max-h-[35%] overflow-auto rounded-lg border border-amber-600/40 bg-amber-50/95 dark:border-amber-400/40 dark:bg-slate-950/90 p-3 text-xs text-amber-950 dark:text-amber-100 shadow-lg">
+        <aside data-scene-hover-obstacle aria-label="Scene file loading warnings" className="absolute bottom-4 left-4 z-40 max-w-sm max-h-[35%] overflow-auto rounded-lg border border-amber-600/40 bg-amber-50/95 dark:border-amber-400/40 dark:bg-slate-950/90 p-3 text-xs text-amber-950 dark:text-amber-100 shadow-lg">
           <div className="flex items-start justify-between gap-3">
             <p role="status" className="font-semibold">Some files could not be loaded</p>
             <button type="button" aria-label="Close file loading warnings" title="Close warnings" className="shrink-0 rounded p-1 hover:bg-amber-900/10 dark:hover:bg-white/10 focus-visible:outline focus-visible:outline-2" onClick={onDismissWarnings}><X className="h-3.5 w-3.5" /></button>

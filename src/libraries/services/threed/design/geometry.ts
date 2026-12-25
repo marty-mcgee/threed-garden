@@ -984,14 +984,115 @@ export interface DesignExteriorView {
   masonryLevelId?: string;
 }
 
+// Keep the previous image-preset scale. ThreeD Default uses a separate gain
+// per pattern so fine wood grain stays quieter than deep paving joints.
+const reliefBySurface = {
+  roof: {
+    base: .05,
+    strength: 1.35,
+  },
+  masonry: {
+    base: .025,
+    strength: .9,
+  },
+  patio: {
+    base: .025,
+    strength: 1.2,
+  },
+  deck: {
+    base: .025,
+    strength: .5,
+  },
+} as const;
+
+function ensureObjectUvs(geometry: BufferGeometry) {
+  if (geometry.hasAttribute('uv') && !geometry.userData.emptyObjectUvs) return false;
+  const position = geometry.getAttribute('position'), normal = geometry.getAttribute('normal');
+  const uv = geometry.getAttribute('uv') ?? new Float32BufferAttribute(position.count * 2, 2);
+  for (let i = 0; i < position.count; i++) {
+    const nx = Math.abs(normal.getX(i)), ny = Math.abs(normal.getY(i)), nz = Math.abs(normal.getZ(i));
+    uv.setXY(i, nx > ny && nx > nz ? position.getZ(i) : position.getX(i), ny >= nx && ny >= nz ? position.getZ(i) : position.getY(i));
+  }
+  geometry.setAttribute('uv', uv);
+  uv.needsUpdate = true;
+  delete geometry.userData.emptyObjectUvs;
+  return true;
+}
+
 /** Retained mesh owners; unchanged signatures keep their geometry and GPU resources. */
 export class DesignGeometryCache {
   readonly group = new Group();
   private textures = new Map<string, Texture>();
+  private reliefScales = new Map<MeshStandardMaterial, { base: number; strength: number }>();
+  private reliefUvs = new WeakMap<BufferGeometry, {
+    original: Float32Array;
+    channels: string;
+    version: number;
+  }>();
+  private relief?: number;
   private entries = new Map<string, { signature: string; mesh: Mesh<BufferGeometry, MeshStandardMaterial | MeshStandardMaterial[]> }>();
   private openings = new Map<string, { signature: string; group: Group }>();
   private skylights = new Map<string, { signature: string; group: Group }>();
   constructor(private readonly purpose: 'render' | 'collision' = 'render') {}
+
+  /** Adjust existing material uniforms without rebuilding the Design or accumulating scale. */
+  setRelief(amount?: number) {
+    const changedMode = (amount === undefined) !== (this.relief === undefined);
+    this.relief = amount;
+    for (const [material, scale] of this.reliefScales) {
+      material.bumpScale = amount === undefined ? scale.base : scale.strength * amount;
+    }
+    if (changedMode) {
+      for (const { mesh } of this.entries.values()) {
+        this.alignRelief(mesh.geometry, Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
+      }
+    }
+  }
+
+  // Three's node bump sampler uses UV0 for derivatives even when the color
+  // texture uses UV1 (native) or UV2 (side finish). Groups have disjoint
+  // vertices. Mirror only the relevant faces and retain uploaded texture UVs.
+  private alignRelief(geometry: BufferGeometry, materials: MeshStandardMaterial[]) {
+    const previous = this.reliefUvs.get(geometry);
+    const supported = materials.some(material => this.reliefScales.has(material));
+    // The node shader chooses attributes on first compile. Provide UV0 even
+    // when an image preset is active before switching to ThreeD Default.
+    if (supported && !geometry.hasAttribute('uv')) {
+      // Match a missing attribute's zero coordinates until a catalog Texture
+      // needs its own projection. Keep the same buffer across preset changes.
+      geometry.setAttribute('uv', new Float32BufferAttribute(geometry.getAttribute('position').count * 2, 2));
+      geometry.userData.emptyObjectUvs = true;
+    }
+    const active = this.relief !== undefined && supported;
+    if (!active && !previous) return;
+    const channels = materials.map(material => this.reliefScales.has(material) ? material.bumpMap!.channel : 0).join(',');
+    const native = geometry.getAttribute('uv1');
+    const version = native instanceof Float32BufferAttribute ? native.version : 0;
+    if (active && previous?.channels === channels && previous.version === version) return;
+    const uv = geometry.getAttribute('uv');
+    const original = previous?.original ?? new Float32Array(uv.array);
+    if (previous) uv.array.set(original);
+    if (active) {
+      this.reliefUvs.set(geometry, {
+        original,
+        channels,
+        version,
+      });
+      const copy = (material: MeshStandardMaterial, start: number, count: number) => {
+        if (!this.reliefScales.has(material)) return;
+        const source = geometry.getAttribute('uv' + material.bumpMap!.channel);
+        for (let i = start; i < start + count; i++) {
+          const index = geometry.index?.getX(i) ?? i;
+          uv.setXY(index, source.getX(index), source.getY(index));
+        }
+      };
+      if (materials.length === 1) copy(materials[0], 0, geometry.index?.count ?? uv.count);
+      else for (const group of geometry.groups) copy(materials[group.materialIndex ?? 0], group.start, group.count);
+    } else {
+      this.reliefUvs.delete(geometry);
+    }
+    uv.needsUpdate = true;
+  }
 
   update(doc: DesignDocument, selected: string | null, visibleLevelId?: string | string[], showRoofs = true, transparent = false, transparencyValue = 50, exterior?: DesignExteriorView) {
     const desired = new Set<string>(), nodes = new Map(doc.nodes.map(node => [node.id, node]));
@@ -1107,6 +1208,7 @@ export class DesignGeometryCache {
     }
     for (const [id, entry] of this.skylights) if (!skylightIds.has(id)) { this.group.remove(entry.group); disposeOpening(entry.group); this.skylights.delete(id); }
     if (this.purpose === 'collision') return;
+    this.reliefScales.clear();
     const entities = new Map([...doc.walls, ...doc.floors, ...doc.roofs, ...doc.openings, ...doc.roofOpenings, ...(doc.stairs ?? [])].map(entity => [entity.id, entity]));
     const usedTextures = new Set<string>();
     const floors = new Map<DesignFloor, PlanPoint[]>();
@@ -1132,16 +1234,7 @@ export class DesignGeometryCache {
           map.colorSpace = SRGBColorSpace;
           this.textures.set(url, map);
         }
-        const geometry = object.geometry;
-        if (!geometry.getAttribute('uv')) {
-          const position = geometry.getAttribute('position'), normal = geometry.getAttribute('normal');
-          const uv: number[] = [];
-          for (let i = 0; i < position.count; i++) {
-            const nx = Math.abs(normal.getX(i)), ny = Math.abs(normal.getY(i)), nz = Math.abs(normal.getZ(i));
-            uv.push(nx > ny && nx > nz ? position.getZ(i) : position.getX(i), ny >= nx && ny >= nz ? position.getZ(i) : position.getY(i));
-          }
-          geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-        }
+        if (ensureObjectUvs(object.geometry)) this.reliefUvs.delete(object.geometry);
       } else if (solid && finish) {
         usedTextures.add(finish);
         map = this.textures.get(finish) ?? null;
@@ -1216,9 +1309,17 @@ export class DesignGeometryCache {
           material.bumpMap = relief;
           material.needsUpdate = true;
         }
-        if (finish) material.bumpScale = finish === 'roof' ? .05 : finish === 'wall' ? .006 : .025;
         material.roughness = face?.roughness ?? original.roughness;
-        if (face && relief) material.bumpScale = face.texture === 'roof' ? .05 : face.texture === 'wall' ? .006 : .025;
+        const surface = face?.texture ?? finish;
+        if (relief && surface && isFaceSurfaceTexture(surface)) {
+          // Keep the subtle siding courses independent of the hard finishes.
+          if (surface === 'wall') material.bumpScale = .006;
+          else {
+            const scale = reliefBySurface[surface];
+            this.reliefScales.set(material, scale);
+            material.bumpScale = this.relief === undefined ? scale.base : scale.strength * this.relief;
+          }
+        }
         if (face ? face.texture === 'masonry' : finish === 'masonry') {
           if (material.roughnessMap !== relief) {
             material.roughnessMap = relief;
@@ -1236,6 +1337,7 @@ export class DesignGeometryCache {
 
         material.depthWrite = nextTransparent ? false : true;
       }
+      this.alignRelief(object.geometry, materials);
       // The sun shadow map is opaque. Keep glazing and faded Design objects out of it.
       const opaque = materials.every(material => !material.transparent);
       object.castShadow = opaque;
@@ -1247,5 +1349,6 @@ export class DesignGeometryCache {
     for (const child of this.group.children) child.visible = (visibleLevelId === undefined || (Array.isArray(visibleLevelId) ? visibleLevelId.includes(entityLevelId(doc, child.name)!) : entityLevelId(doc, child.name) === visibleLevelId)) && (showRoofs || !roofIds.has(child.name));
   }
   dispose() {
+    this.reliefScales.clear();
     for (const texture of this.textures.values()) texture.dispose(); this.textures.clear(); for (const entry of this.entries.values()) { disposeSolid(entry.mesh); } for (const entry of this.openings.values()) disposeOpening(entry.group); for (const entry of this.skylights.values()) disposeOpening(entry.group); this.skylights.clear(); this.openings.clear(); this.entries.clear(); this.group.clear(); }
 }

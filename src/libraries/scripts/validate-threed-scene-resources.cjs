@@ -59,6 +59,7 @@ function effect(setup, deps, phase) {
   if (!previous || !sameDeps(previous.deps, deps)) active.changed.push(index);
 }
 const context = vm.createContext({
+  ...require('../services/threed/architectural-lighting.ts'),
   groundTextureTint: '#c6c6c6',
   THREE: { ...THREE, CanvasTexture: ObservedCanvasTexture },
   document: { createElement(type) { assert.equal(type, 'canvas'); return canvas(); } },
@@ -177,17 +178,54 @@ const backdrop = context.SceneBackdrop({
 assert.equal(backdrop.type, 'Environment');
 assert.match(backdrop.props.color, /^#[\da-f]{6}$/i);
 assert(!backdrop.props.preset && !backdrop.props.files && !backdrop.props.map);
-const lights = context.SceneLighting({
-  preset: neutral,
-  sunlight: {
-    azimuth: 24,
-    elevation: 52,
-  },
-  ambient: 0,
-  sun: 1.5,
-  shadows: 0.3,
-}).props.children.filter(Boolean);
-assert.deepEqual(Array.from(lights, light => light.type), ['ambientLight', context.ShadowLight]);
+const rig = (ambient, settings, preset = neutral) => {
+  const [base, sun, fill] = context.SceneLighting({
+    preset,
+    settings,
+    sunlight: {
+      azimuth: 24,
+      elevation: 52,
+    },
+    ambient,
+    sun: 1.5,
+    shadows: 0.3,
+  }).props.children;
+  return [base, sun, ...fill.props.children];
+};
+const lights = rig(0);
+assert.deepEqual(lights.map(light => light.type), [
+  'ambientLight',
+  context.ShadowLight,
+  'hemisphereLight',
+  'directionalLight',
+]);
+assert(lights.slice(2).every(light => !light.props.castShadow && light.props.intensity === 0));
+const [base, , sky, accent] = rig(1);
+assert(base.props.intensity < 1 && base.props.intensity > 0);
+assert(sky.props.intensity > 0 && accent.props.intensity > 0);
+assert(!accent.props.castShadow);
+const aligned = rig(2, {
+  skyFill: 1,
+  accent: 0.4,
+  accentDirection: 90,
+});
+assert.equal(aligned[0].props.intensity, 0);
+assert.equal(aligned[3].props.intensity, 0.8);
+const [x, y, z] = aligned[3].props.position;
+assert(x > .9 && y > 0 && y < .5 && Math.abs(z) < 1e-8);
+const flat = rig(1, {
+  skyFill: 0,
+  accent: 0,
+});
+assert.equal(flat[0].props.intensity, 1);
+assert(flat.slice(2).every(light => light.props.intensity === 0));
+const forest = rig(1, {
+  accent: 1,
+  skyFill: 1,
+}, { lightingPreset: 'forest' });
+assert.equal(forest[0].props.intensity, 1);
+assert.equal(forest[2].props.intensity, .22);
+assert.equal(forest[3].props.intensity, .4);
 assert.equal(lights[0].props.intensity, 0);
 assert.equal(lights[1].props.intensity, 1.5);
 assert.equal(lights[1].props.strength, 0.3);

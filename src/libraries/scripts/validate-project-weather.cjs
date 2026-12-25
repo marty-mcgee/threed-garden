@@ -275,6 +275,8 @@ function overlayChecks() {
     providerConfigured: false,
   };
   const overlay = load('src/components/map/panels/ProjectWeatherOverlay.tsx', {
+    './ProjectOverlayLayout': { useProjectOverlayPosition: id => id },
+    './SceneOverlay': { SceneOverlay: 'SceneOverlay' },
     '@/components/project/ProjectWeatherLocationPanel': locationPanel,
     'react/jsx-runtime': { jsx, jsxs: jsx }, 'lucide-react': { CloudSun: 'icon', RefreshCw: 'icon', X: 'icon' },
     '@/components/ui/button': { Button: 'Button' },
@@ -284,10 +286,13 @@ function overlayChecks() {
     }) },
   });
   const tree = overlay.ProjectWeatherOverlay({ projectId: '17', canEdit: true, onClose() { closed++; } });
+  assert.equal(tree.type, 'SceneOverlay');
+  assert.equal(tree.props.overlay, 'weather');
   assert.equal(tree.props.id, 'project-weather-overlay');
   assert(nodes(tree).some(node => node.props?.href === '/admin/projects/17#weather-settings'));
   assert.equal(nodes(tree).find(node => node.props?.children === 'Update Weather').props.disabled, true);
-  nodes(tree).find(node => node.props?.['aria-label'] === 'Close Project Weather').props.onClick();
+  assert.equal(tree.props.close.props['aria-label'], 'Close Project Weather');
+  tree.props.close.props.onClick();
   tree.props.onKeyDown({ key: 'Escape', stopPropagation() {} });
   assert.equal(closed, 2); assert.equal(updates, 0);
   const renderGuest = () => nodes(overlay.ProjectWeatherOverlay({

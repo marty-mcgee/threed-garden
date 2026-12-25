@@ -80,6 +80,10 @@ view.threeD.visualSettings = {
   ambient: 0,
   reflections: 0.95,
   shadow: 0.2,
+  skyFill: 0,
+  accent: 0.75,
+  accentDirection: 275,
+  relief: 0,
   grassScale: 6.2,
   roughness: 0.85,
 };
@@ -143,9 +147,10 @@ function readout(tree, label) {
 function legend(tree, name) {
  return text(one(tree, node => node.type === 'legend' && text(node).trim().startsWith(name)));
 }
-function checkSharedFields(admin, sections) {
+function renderDashboard(overrides = {}) {
   const scene = adminFields.saved;
   const hookCount = states.length;
+  const adminCursor = cursor;
   const live = dashboard.SceneAppearanceControls({
     value: adminFields.value,
     saved: scene,
@@ -167,8 +172,14 @@ function checkSharedFields(admin, sections) {
     onCameraFov() {},
     onShowGraphicsBackend() {},
     terrain: null,
+    ...overrides,
   });
   states.length = hookCount;
+  cursor = adminCursor;
+  return live;
+}
+function checkSharedFields(admin, sections) {
+  const live = renderDashboard();
   function layout(tree) {
     const form = one(tree, node => node.props?.className?.split(' ').includes('project-scene-appearance'));
     return all(form, node => node.type === 'fieldset').map(panel => {
@@ -184,7 +195,99 @@ function checkSharedFields(admin, sections) {
   }
   assert.deepEqual(layout(live), layout(admin), 'Dashboard and Admin must keep the same sections and controls in order.');
   assert.equal(all(live, n => n.type === 'LockKeyhole').length, 0);
-  assert.equal(all(admin, n => n.type === 'LockKeyhole').length, 7);
+  assert.equal(all(admin, n => n.type === 'LockKeyhole').length, 11);
+}
+const architecturalLights = [
+  ['Sky fill', 'skyFill', 0.45, 1],
+  ['Accent light', 'accent', 0.55, 1],
+  ['Accent direction', 'accentDirection', 120, 360],
+  ['Surface relief', 'relief', 1.6, 3],
+];
+function checkArchitecturalLighting(admin) {
+  for (const [label, key] of architecturalLights) {
+    const field = readout(admin, label);
+    assert.equal(field.value, String(view.threeD.visualSettings[key]));
+    assert.equal(field.origin, 'Saved view');
+    assert.equal(field.inactive, true, label + ' is inactive with an image preset.');
+  }
+  let settings = {
+    grassScale: 6.2,
+    roughness: 0.85,
+  };
+  let sunlight;
+  const preview = (environment = 'threed-default') => renderDashboard({
+    value: {
+      ...adminFields.value,
+      environment,
+    },
+    settings,
+    setSettings(update) { settings = update(settings); },
+    onSunlight(value) { sunlight = value; },
+  });
+  const control = (tree, label, type = 'input') => one(
+    one(tree, n => n.props?.['data-appearance-field'] === label),
+    n => n.type === type,
+  ).props;
+  const lightingGroup = tree => one(tree, n => n.type === 'details' &&
+    all(n, child => child.type === 'summary' && text(child).trim() === 'Architectural lighting').length);
+  const group = lightingGroup(preview());
+  assert.equal(group.props.open, true, 'Dashboard shows Architectural lighting by default.');
+  assert.equal(lightingGroup(admin).props.open, true, 'Admin shows Architectural lighting by default.');
+  for (const [label, , initial, max] of architecturalLights) {
+    for (const type of ['input', 'slider']) {
+      const field = control(group, label, type);
+      assert(!field.disabled, label + ' is editable with ThreeD Default.');
+      assert.equal(field.min, 0);
+      assert.equal(field.max, max);
+      assert.equal(type === 'input' ? Number(field.value) : field.value[0], initial);
+    }
+  }
+  const direction = control(group, 'Accent direction');
+  assert.equal(direction['aria-label'], 'Accent direction (°)');
+  const setDirection = value => direction.onChange({
+    currentTarget: {
+      value: String(value),
+      valueAsNumber: value,
+    },
+  });
+  setDirection(360);
+  assert.equal(settings.accentDirection, 360);
+  setDirection(361);
+  assert.equal(settings.accentDirection, 360);
+  direction.onBlur();
+  control(group, 'Sky fill', 'slider').onValueChange([0]);
+  control(group, 'Surface relief', 'slider').onValueChange([0]);
+  control(group, 'Accent light', 'slider').onValueChange([0]);
+  const noAccent = preview();
+  assert(control(noAccent, 'Accent direction').disabled);
+  assert(!control(noAccent, 'Sky fill').disabled);
+  for (const [label, key] of architecturalLights) {
+    const expected = key === 'accentDirection' ? 360 : 0;
+    assert.equal(settings[key], expected);
+    assert.equal(Number(control(noAccent, label).value), expected);
+  }
+  control(noAccent, 'Accent light', 'slider').onValueChange([0.8]);
+  assert(!control(preview(), 'Accent direction').disabled);
+  const image = preview('park');
+  for (const [label] of architecturalLights) {
+    assert(control(image, label).disabled);
+    assert(control(image, label, 'slider').disabled);
+  }
+  control(preview(), 'Ambient light', 'slider').onValueChange([0]);
+  const noAmbient = preview();
+  for (const [label, key] of architecturalLights) {
+    assert.equal(Boolean(control(noAmbient, label).disabled), key !== 'relief');
+  }
+  one(noAmbient, n => n.type === 'button' && /^Reset\s+lighting$/.test(text(n).trim())).props.onClick();
+  assert.deepEqual({ ...sunlight }, {
+    azimuth: 0,
+    elevation: 45,
+  });
+  assert.deepEqual({ ...settings }, {
+    grassScale: 6.2,
+    roughness: 0.85,
+  });
+  console.log('PASS: architectural lighting defaults, live edits, explicit zeros, inactive controls, scoped reset and read-only Admin values.');
 }
 (async()=>{
  let tree=render();assert(one(tree,n=>n.type==='link').props.href==='/dashboard/scene?projectId=16');
@@ -203,6 +306,7 @@ function checkSharedFields(admin, sections) {
    .map(node => sections.find(name => text(node).trim().startsWith(name)))
    .filter(Boolean), sections);
  checkSharedFields(tree, sections);
+ checkArchitecturalLighting(tree);
  const sectionFields = name => all(one(tree, node => node.type === 'fieldset' && node.props['aria-label'] === name),
    node => node.props?.['data-appearance-field']).map(node => node.props['data-appearance-field']);
  assert.deepEqual(sectionFields('Canvas'), ['Graphics backend label']);
@@ -213,6 +317,7 @@ function checkSharedFields(admin, sections) {
    'Ambient light',
    'Environment light',
    'Sun shadows',
+   ...architecturalLights.map(([label]) => label),
    'Terrain lighting',
  ]);
  assert.deepEqual(sectionFields('Camera'), [
@@ -241,6 +346,8 @@ function checkSharedFields(admin, sections) {
  assert.match(text(tree), /Both lights are off\./);
  assert.equal(readout(tree, 'Environment light').inactive, true);
  assert.equal(readout(tree, 'Environment light').value, '0.95');
+ assert.equal(readout(tree, 'Accent direction').inactive, true);
+ assert(!readout(tree, 'Surface relief').inactive);
  assert.match(text(tree), /Inactive/);
  const interior = one(tree, n => n.type === 'select' && n.props['aria-label'] === 'Interior view');
  interior.props.onChange({ target: { value: 'cutaway' } });
@@ -274,7 +381,12 @@ function checkSharedFields(admin, sections) {
    environment: 'threed-default',
    interiorView: 'cutaway',
  });
- for (const threeD of [{ fitTerrainToMap: 1 }, { interiorView: 'invalid' }, { groundMap: {} }]) {
+ for (const threeD of [
+   { fitTerrainToMap: 1 },
+   { interiorView: 'invalid' },
+   { groundMap: {} },
+   { visualSettings: view.threeD.visualSettings },
+ ]) {
    assert.throws(() => configCore.projectConfigurationPatch(original, {
      expected: submitted.configuration.expected,
      changes: { threeD },
@@ -329,6 +441,11 @@ function checkSharedFields(admin, sections) {
  assert.equal(one(tree, n => n.props?.['aria-label'] === 'Scene Environment').props.value, 'threed-default');
  assert.match(legend(tree, 'Canvas'), /Default/);
  assert.equal(readout(tree, 'Field of view').value, '45');
+ for (const [label, , initial] of architecturalLights) {
+   const field = readout(tree, label);
+   assert.equal(field.origin, 'Default');
+   assert.equal(field.value, String(initial));
+ }
  assert(!text(tree).includes('Saved position and target'));
 
  const simulations = one(tree,n=>n.type==='label' && text(n).trim()==='Simulations Panel');

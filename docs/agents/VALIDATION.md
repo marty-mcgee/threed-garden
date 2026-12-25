@@ -6,6 +6,10 @@ Run focused checks and fresh TypeScript, then the applicable CI group and guarde
 
 The [shared components roadmap](../releases/unreleased.md#six-stage-roadmap) uses `npm run validate -- threed-terrains project-configurations shared-assets threed-plant-list threed-planting-list threed-simulation-results architecture-appearance threed-designs`. Optional offline browser checks use `node src/libraries/scripts/validate-terrain-summary-browser.cjs` and `node src/libraries/scripts/validate-shared-components-browser.cjs`. Both mount real components with fixtures in headless Edge on Windows, with GPU and WebGL disabled. They require no server or credentials.
 
+For Dashboard overlays, run `npm run validate -- threed-overlay-layout threed-designs threed-inspectors`. The optional `npm run validate -- threed-scene-overlays-browser` mounts the shared header, Compass and Scene Setup in a mock workspace with the Project snapshot parser. It uses offline headless Edge on Windows with GPU and WebGL disabled. No server or credentials are required.
+
+For ThreeD Default lighting, run `npm run validate -- threed-scene-resources project-configurations threed-overlay-layout threed-designs design-appearance-top-view`. The optional `npm run validate -- architectural-lighting-browser` compares matched views of a sample house in an offline software WebGL 2 browser. It checks the fascia, shingles, masonry and paving individually. Set `THREED_LIGHTING_CAPTURE=1` for temporary PNG captures. Check native WebGPU and the signed-in Project separately.
+
 Historical validation evidence and specialized checklists follow. Their old version numbers, server practices and release permissions do not override current [AGENTS.md](../../AGENTS.md).
 
 ## v0.26.4 release preparation - October 15, 2026

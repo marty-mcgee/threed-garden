@@ -3,6 +3,7 @@ import { BookOpen, Goal, Plus, Radio, RotateCcw, X } from 'lucide-react';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { Button } from '@/components/ui/button';
 import type { useProjectOverlayPosition } from './ProjectOverlayLayout';
+import { SceneOverlay } from './SceneOverlay';
 import { sensorMemberKey, type SensorMember, type SensorCounterState } from '@/libraries/services/threed/physics/sensor-counter-core';
 
 export interface PhysicsSensorSetupActions {
@@ -28,12 +29,23 @@ interface PhysicsSensorsPanelProps {
 /** Rendering only: subscriptions, counts and overlay position remain Scene-owned. */
 export function PhysicsSensorsPanel({ sensorsOverlay, visibleCounterGroups, counterGroupId, counterGroupName, onClearFilter, clearFilterLabel, sensorCounterState, resetSensorCounterState, onClose, setup }: PhysicsSensorsPanelProps) {
   return (
-    <section ref={sensorsOverlay.ref} style={sensorsOverlay.style} data-scene-hover-obstacle aria-label="Physics Sensors" className="threed-workspace-panel threed-scene-panel-surface absolute right-0 top-10 z-50 flex max-h-[calc(100%_-_4rem)] w-72 max-w-full flex-col overflow-hidden rounded-lg border border-foreground/15 text-xs text-foreground shadow-xl backdrop-blur-md">
-      <header {...sensorsOverlay.handle} className={`${sensorsOverlay.handle.className} flex shrink-0 items-center justify-between gap-2 px-3 py-2`}>
-        <div className="flex items-center gap-2"><h2 className="flex items-center gap-2 text-sm font-semibold"><Radio aria-hidden="true" className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />Physics Sensors</h2><span data-overlay-control><ModelFieldHelp label="Physics Sensors">Counts continue while this panel is closed. Save Project to keep them after reload. Reset All Counts applies across the Project.</ModelFieldHelp></span></div>
-        <div className="flex shrink-0 items-center gap-1"><button type="button" disabled={!visibleCounterGroups.length} onClick={resetSensorCounterState} aria-label="Reset All Counts" title="Reset All Counts" className="rounded p-1 text-foreground/70 hover:bg-foreground/10 disabled:opacity-40"><RotateCcw className="h-4 w-4" /></button><button type="button" onClick={onClose} aria-label="Close Physics Sensors" className="rounded p-1 text-foreground/70 hover:bg-foreground/10"><X className="h-4 w-4" /></button></div>
-      </header>
-      <div className="min-h-0 space-y-2 overflow-y-auto overscroll-contain px-3 pb-3 [scrollbar-width:thin]">
+    <SceneOverlay
+      overlay={sensorsOverlay}
+      label="Physics Sensors"
+      moveLabel="Move sensors panel"
+      data-scene-hover-obstacle
+      aria-label="Physics Sensors"
+      icon={<Radio aria-hidden="true" className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />}
+      help={<ModelFieldHelp label="Physics Sensors">Counts continue while this panel is closed. Save Project to keep them after reload. Reset All Counts applies across the Project.</ModelFieldHelp>}
+      actions={
+        <button type="button" disabled={!visibleCounterGroups.length} onClick={resetSensorCounterState} aria-label="Reset All Counts" title="Reset All Counts" className="rounded p-1 text-foreground/70 hover:bg-foreground/10 disabled:opacity-40">
+          <RotateCcw className="h-4 w-4" />
+        </button>
+      }
+      close={<button type="button" onClick={onClose} aria-label="Close Physics Sensors" className="rounded p-1 text-foreground/70 hover:bg-foreground/10"><X className="h-4 w-4" /></button>}
+      className="threed-workspace-panel threed-scene-panel-surface absolute right-0 top-10 z-[46] flex max-h-[calc(100%_-_4rem)] w-80 max-w-full flex-col overflow-hidden rounded-lg border border-foreground/15 text-xs text-foreground shadow-xl backdrop-blur-md"
+    >
+      <div className="min-h-0 space-y-2 overflow-y-auto overscroll-contain px-3 py-2 [scrollbar-width:thin]">
         {counterGroupName && <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-cyan-500/25 px-2 py-1.5">
           <span className="break-words font-medium">{counterGroupName}</span>
           {onClearFilter && <button type="button" onClick={onClearFilter} className="underline underline-offset-2">{clearFilterLabel}</button>}
@@ -75,6 +87,6 @@ export function PhysicsSensorsPanel({ sensorsOverlay, visibleCounterGroups, coun
           </ul>
         </details>
       </div>
-    </section>
+    </SceneOverlay>
   );
 }

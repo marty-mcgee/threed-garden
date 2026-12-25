@@ -1,6 +1,7 @@
 'use client';
 
 import { ArchitectureAssetsSection } from './ArchitectureAssetsSection';
+import { MaterialQuantities } from './MaterialQuantities';
 import { ProjectMultimediaAssets } from './ProjectMultimediaAssets';
 import { formatProjectSceneLength } from '@/libraries/services/project/measurement-units';
 import { architectureAssets } from '@/libraries/services/threed/design/asset-inventory';
@@ -386,6 +387,7 @@ export function ProjectAssetsPanel({
                   </div>
                 </PersistentDetails>
               ))}
+              {showArchitecture && architecture && <MaterialQuantities key={selectedProjectId} document={architecture} units={measurementUnits} />}
               {showArchitecture && onSelectArchitecture && onLocateArchitecture && <ArchitectureAssetsSection defaultOpen={projectAssetType === 'architecture'} assets={visibleArchitecture} selectedId={selectedArchitectureId} onSelect={onSelectArchitecture} onLocate={onLocateArchitecture} locateAvailable={architectureLocateAvailable} />}
               <DetailsSectionScope.Provider value={assetsSectionScope}>
               {resourceIssues.length > 0 && <PersistentDetails storageId="file-loading-warnings" aria-label="Project file loading warnings" className="rounded-lg border border-amber-400/40 bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">

@@ -1,6 +1,6 @@
 # ThreeD Garden release history
 
-[v0.46.6 - ThreeD Responsive Shared Components](v0.46.6.md) is the local production candidate. It combines all six roadmap stages in one handoff. The intervening version numbers identify stages of work.
+Marty and GitHub confirmed [v0.46.6 - ThreeD Responsive Shared Components](v0.46.6.md#production-status) in Production on December 25, 2026. It combines all six roadmap stages. The intervening version numbers identify stages of work.
 
 Marty and GitHub confirmed [v0.46.0 - ThreeD Shared Components](v0.46.0.md#production-status) in Production on December 25, 2026.
 
@@ -22,6 +22,7 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 ## Release records
 
+- [v0.46.7 - ThreeD Responsive Scene Overlays](v0.46.7.md) (release candidate)
 - [v0.46.6 - ThreeD Responsive Shared Components](v0.46.6.md)
 - [v0.46.5 — ThreeD Architectural Appearance Components](v0.46.5.md)
 - [v0.46.4 — ThreeD Simulation and Scenario Components](v0.46.4.md)

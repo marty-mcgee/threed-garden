@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { useToast } from '@/components/ui/toast';
 import { useProjectOverlayPosition } from './ProjectOverlayLayout';
+import { SceneOverlay } from './SceneOverlay';
 import { GrowthPlantingPicker } from './GrowthPlantingPicker';
 import { ProjectSimulationControls } from './ProjectSimulationControls';
 import { ProjectScenarioRuns, type ScenarioMemberResult, type TargetContactSequence } from './ProjectScenarioRuns';
@@ -338,75 +339,82 @@ export function ProjectSimulationLauncher({ onOpenGrowth, context, saveResults, 
   const selectedRow = rows.find(row => String(row.id) === selectedId);
   const draftParams = new URLSearchParams({ projectId: String(context.projectId) });
 
-  return <div ref={overlay.ref as React.Ref<HTMLDivElement>} style={overlay.style} data-scene-hover-obstacle aria-label="Run Simulation" hidden={hidden} aria-hidden={hidden} inert={hidden}
-    className={`threed-workspace-panel threed-toolbar-dropdown-surface absolute left-1/2 top-10 z-40 max-h-[calc(100%_-_4rem)] overflow-y-auto overscroll-contain w-[min(22rem,calc(100%_-_1.5rem))] -translate-x-1/2 space-y-2 rounded-lg border border-foreground/15 bg-background/85 p-2 text-center shadow-lg backdrop-blur-md transition-opacity pointer-events-auto opacity-100`}>
-    <div {...overlay.handle} className={`${overlay.handle.className} flex items-center justify-between gap-3 text-left`}>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <h2 className="flex items-center gap-2 text-sm font-semibold"><FlaskConical aria-hidden="true" className="h-4 w-4 text-cyan-600 dark:text-cyan-300" /> Simulations</h2>
-      <span data-overlay-control><ModelFieldHelp label="Run Simulation">Run Simulation plays one saved set of Actions. The Scene supports Run and Kick with one Character and ball, and Multimedia commands with one Character and target object. Run Scenario plays its saved Simulations in order. Owners can open a saved Result for each Simulation.</ModelFieldHelp></span>
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
+  return <SceneOverlay
+    overlay={overlay}
+    label="Simulations"
+    moveLabel="Move simulations panel"
+    data-scene-hover-obstacle
+    aria-label="Run Simulation"
+    hidden={hidden}
+    aria-hidden={hidden}
+    inert={hidden}
+    icon={<FlaskConical aria-hidden="true" className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />}
+    help={<ModelFieldHelp label="Run Simulation">Run Simulation plays one saved set of Actions. The Scene supports Run and Kick with one Character and ball, and Multimedia commands with one Character and target object. Run Scenario plays its saved Simulations in order. Owners can open a saved Result for each Simulation.</ModelFieldHelp>}
+    actions={<>
       {saveResults && <Button asChild variant="ghost" size="icon" className="h-7 w-7"><Link aria-label="Create Simulation" title="Create Simulation" href={`/admin/threed/simulations/new?${draftParams}`}><Plus aria-hidden="true" className="h-3.5 w-3.5" /></Link></Button>}
       <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Refresh Simulations" title="Refresh Simulations" disabled={sequenceBusy || preparing || busy || loading} onClick={reload}><RotateCw className="h-3.5 w-3.5" /></Button>
-      <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Close Simulations" onClick={() => { stop(); setHidden(true); }}><X className="h-3.5 w-3.5" /></Button>
+    </>}
+    close={<Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Close Simulations" onClick={() => { stop(); setHidden(true); }}><X className="h-3.5 w-3.5" /></Button>}
+    className="threed-workspace-panel threed-toolbar-dropdown-surface absolute left-1/2 top-10 z-40 flex max-h-[calc(100%_-_4rem)] w-[min(22rem,calc(100%_-_1.5rem))] -translate-x-1/2 flex-col overflow-hidden rounded-lg border border-foreground/15 bg-background/85 shadow-lg backdrop-blur-md transition-opacity pointer-events-auto opacity-100"
+  >
+    <div className="min-h-0 space-y-2 overflow-y-auto overscroll-contain p-2 text-center">
+      {onOpenGrowth && context.allowed && (
+        <GrowthPlantingPicker
+          markers={context.markers.filter(marker => context.layers.has(marker.type) && (context.visibleMarkerIds?.has(marker.id) ?? true))}
+          disabled={!context.ready || context.busy || preparing || busy || sequenceBusy}
+          onOpen={marker => {
+            setHidden(true);
+            onOpenGrowth(marker);
+          }}
+        />
+      )}
+      {total > 1 && <label className="block text-left text-xs"><span className="sr-only">Simulation</span>
+        <select aria-label="Simulation" value={selectedId} disabled={preparing || busy || loading || sequenceBusy} onChange={event => { setSelectedId(event.target.value); setLaunch(null); setRequest(0); setStopRequest(0); setState(null); setError(''); setRunError(''); }}
+          className="h-8 w-full rounded-md border border-foreground/15 bg-background/60 px-2 text-xs">
+          <option value="">Choose a Simulation to run</option>{selectedId && !rows.some(row => String(row.id) === selectedId) && <option value={selectedId}>{launch?.simulation.name ?? 'Selected Simulation'}</option>}
+          {rows.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+        </select>
+        {total > 25 && <span className="mt-1 flex items-center justify-between"><Button variant="ghost" size="sm" disabled={!page || sequenceBusy || preparing || busy || loading} onClick={() => setPage(value => value - 1)}>Previous</Button>Page {page + 1} of {Math.ceil(total / 25)}<Button variant="ghost" size="sm" disabled={(page + 1) * 25 >= total || sequenceBusy || preparing || busy || loading} onClick={() => setPage(value => value + 1)}>Next</Button></span>}
+      </label>}
+      {total === 1 && selectedRow && <p className="text-left text-xs font-medium">{selectedRow.name}</p>}
+      <Button className="h-8 w-full bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:bg-muted/60 disabled:text-muted-foreground"
+        aria-busy={preparing || busy}
+        aria-describedby="simulation-launch-status" disabled={sequenceBusy || (!preparing && !busy && !!disabledReason)} onClick={() => preparing || busy ? stop() : void start()}>
+        {preparing ? <LoaderCircle className="h-4 w-4 animate-spin" /> : busy ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+        {preparing ? 'Preparing… · Stop' : busy ? 'Stop Simulation' : 'Run Simulation'}
+      </Button>
+      <div id="simulation-launch-status" role="status" className={error || runError || preparing || busy || state || sceneDisabledReason || !total ? 'text-left text-[11px]' : 'sr-only'}>
+        {error || runError || (preparing ? readiness ?? 'Preparing the Simulation’s participants…' : busy ? (state?.phase === 'running' && launch ? `Running Action ${state.stepIndex + 1}: ${simulationActionLabel(launch.simulation.definition.steps[state.stepIndex]?.action ?? '')}` : 'Checking Simulation...')
+          : disabledReason ?? (state ? `Simulation ${state.phase}${state.reason ? ` · ${state.reason}` : ''}` : `Ready · ${selectedRow?.name ?? launch?.simulation.name}`))}
       </div>
+      {!loading && !error && !total && !preparing && !busy && <div className="mt-1 space-y-2 rounded-lg border border-foreground/15 bg-background/90 p-2 text-left text-xs backdrop-blur-md">
+        {saveResults ? <>
+          <ol className="list-inside list-decimal space-y-1 text-[11px]">
+            <li>Choose the Character, target and Actions for the Simulation.</li>
+            <li>Save the Simulation with Active enabled, then refresh here.</li>
+          </ol>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link className="text-emerald-700 underline dark:text-emerald-300" href={`/admin/threed/simulations/new?${draftParams}`}>Prepare Simulation</Link>
+            <Link className="text-muted-foreground underline" href={`/admin/threed/simulations?projectId=${context.projectId}`}>Review saved Simulations</Link>
+          </div>
+        </> : <p>The Project owner needs to make an active Simulation available. Refresh after the owner saves it.</p>}
+      </div>}
+      {launch && <details className="mt-1 max-h-[min(28rem,calc(100dvh-13rem))] overflow-y-auto rounded-lg border border-foreground/15 bg-background/90 p-2 text-left text-xs backdrop-blur-md">
+        <summary className="cursor-pointer">Simulation details · {launch.simulation.name}</summary>
+        <ProjectSimulationControls key={controlsKey} context={context} subscribeSensors={subscribeSensors} launch={{ ...launch, saveResults, request, stopRequest, onStatus }} />
+      </details>}
+      {groupRuns.map(({ launch, actor, groupIndex, report, ready, onTargetContact }) => {
+        const binding = groupActors?.find(item => item.markerId === actor.markerId);
+        return <GroupSimulation key={launch.simulation.id} launch={launch} actor={actor} binding={binding}
+          saveResults={saveResults} context={context} subscribeSensors={subscribeSensors} report={report} ready={ready} groupIndex={groupIndex} enabled={groupIndex <= releasedGroup} onTargetContact={onTargetContact} />;
+      })}
+      {context.projectId && <ProjectScenarioRuns key={context.projectId} projectId={context.projectId} saveResults={saveResults} refresh={refresh} visible={!hidden}
+        disabled={!!sequenceDisabledReason} disabledReason={sequenceDisabledReason}
+        controller={sequenceController} onActiveChange={setSequenceBusy} onStop={() => stop()} runSimulation={runScenarioMember} runGroup={onGroupPrepare ? runGroup : undefined}
+        prepareGroup={onGroupPrepare ? prefetchGroup : undefined} runContactSequence={onGroupPrepare ? runContactSequence : undefined} />}
+      {ToastComponent}
     </div>
-    {onOpenGrowth && context.allowed && (
-      <GrowthPlantingPicker
-        markers={context.markers.filter(marker => context.layers.has(marker.type) && (context.visibleMarkerIds?.has(marker.id) ?? true))}
-        disabled={!context.ready || context.busy || preparing || busy || sequenceBusy}
-        onOpen={marker => {
-          setHidden(true);
-          onOpenGrowth(marker);
-        }}
-      />
-    )}
-    {total > 1 && <label className="block text-left text-xs"><span className="sr-only">Simulation</span>
-      <select aria-label="Simulation" value={selectedId} disabled={preparing || busy || loading || sequenceBusy} onChange={event => { setSelectedId(event.target.value); setLaunch(null); setRequest(0); setStopRequest(0); setState(null); setError(''); setRunError(''); }}
-        className="h-8 w-full rounded-md border border-foreground/15 bg-background/60 px-2 text-xs">
-        <option value="">Choose a Simulation to run</option>{selectedId && !rows.some(row => String(row.id) === selectedId) && <option value={selectedId}>{launch?.simulation.name ?? 'Selected Simulation'}</option>}
-        {rows.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-      </select>
-      {total > 25 && <span className="mt-1 flex items-center justify-between"><Button variant="ghost" size="sm" disabled={!page || sequenceBusy || preparing || busy || loading} onClick={() => setPage(value => value - 1)}>Previous</Button>Page {page + 1} of {Math.ceil(total / 25)}<Button variant="ghost" size="sm" disabled={(page + 1) * 25 >= total || sequenceBusy || preparing || busy || loading} onClick={() => setPage(value => value + 1)}>Next</Button></span>}
-    </label>}
-    {total === 1 && selectedRow && <p className="text-left text-xs font-medium">{selectedRow.name}</p>}
-    <Button className="h-8 w-full bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-500 disabled:bg-muted/60 disabled:text-muted-foreground"
-      aria-busy={preparing || busy}
-      aria-describedby="simulation-launch-status" disabled={sequenceBusy || (!preparing && !busy && !!disabledReason)} onClick={() => preparing || busy ? stop() : void start()}>
-      {preparing ? <LoaderCircle className="h-4 w-4 animate-spin" /> : busy ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-      {preparing ? 'Preparing… · Stop' : busy ? 'Stop Simulation' : 'Run Simulation'}
-    </Button>
-    <div id="simulation-launch-status" role="status" className={error || runError || preparing || busy || state || sceneDisabledReason || !total ? 'text-left text-[11px]' : 'sr-only'}>
-      {error || runError || (preparing ? readiness ?? 'Preparing the Simulation’s participants…' : busy ? (state?.phase === 'running' && launch ? `Running Action ${state.stepIndex + 1}: ${simulationActionLabel(launch.simulation.definition.steps[state.stepIndex]?.action ?? '')}` : 'Checking Simulation...')
-        : disabledReason ?? (state ? `Simulation ${state.phase}${state.reason ? ` · ${state.reason}` : ''}` : `Ready · ${selectedRow?.name ?? launch?.simulation.name}`))}
-    </div>
-    {!loading && !error && !total && !preparing && !busy && <div className="mt-1 space-y-2 rounded-lg border border-foreground/15 bg-background/90 p-2 text-left text-xs backdrop-blur-md">
-      {saveResults ? <>
-        <ol className="list-inside list-decimal space-y-1 text-[11px]">
-          <li>Choose the Character, target and Actions for the Simulation.</li>
-          <li>Save the Simulation with Active enabled, then refresh here.</li>
-        </ol>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link className="text-emerald-700 underline dark:text-emerald-300" href={`/admin/threed/simulations/new?${draftParams}`}>Prepare Simulation</Link>
-          <Link className="text-muted-foreground underline" href={`/admin/threed/simulations?projectId=${context.projectId}`}>Review saved Simulations</Link>
-        </div>
-      </> : <p>The Project owner needs to make an active Simulation available. Refresh after the owner saves it.</p>}
-    </div>}
-    {launch && <details className="mt-1 max-h-[min(28rem,calc(100dvh-13rem))] overflow-y-auto rounded-lg border border-foreground/15 bg-background/90 p-2 text-left text-xs backdrop-blur-md">
-      <summary className="cursor-pointer">Simulation details · {launch.simulation.name}</summary>
-      <ProjectSimulationControls key={controlsKey} context={context} subscribeSensors={subscribeSensors} launch={{ ...launch, saveResults, request, stopRequest, onStatus }} />
-    </details>}
-    {groupRuns.map(({ launch, actor, groupIndex, report, ready, onTargetContact }) => {
-      const binding = groupActors?.find(item => item.markerId === actor.markerId);
-      return <GroupSimulation key={launch.simulation.id} launch={launch} actor={actor} binding={binding}
-        saveResults={saveResults} context={context} subscribeSensors={subscribeSensors} report={report} ready={ready} groupIndex={groupIndex} enabled={groupIndex <= releasedGroup} onTargetContact={onTargetContact} />;
-    })}
-    {context.projectId && <ProjectScenarioRuns key={context.projectId} projectId={context.projectId} saveResults={saveResults} refresh={refresh} visible={!hidden}
-      disabled={!!sequenceDisabledReason} disabledReason={sequenceDisabledReason}
-      controller={sequenceController} onActiveChange={setSequenceBusy} onStop={() => stop()} runSimulation={runScenarioMember} runGroup={onGroupPrepare ? runGroup : undefined}
-      prepareGroup={onGroupPrepare ? prefetchGroup : undefined} runContactSequence={onGroupPrepare ? runContactSequence : undefined} />}
-    {ToastComponent}
-  </div>;
+  </SceneOverlay>;
 }
 
 function GroupSimulation({ launch, actor, binding, context, saveResults, subscribeSensors, report, ready, enabled, onTargetContact }: GroupRun & {

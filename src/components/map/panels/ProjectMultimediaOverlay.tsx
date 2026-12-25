@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { ProjectReferenceMedia } from './ProjectReferenceMedia';
 import { ProjectPlaywrightCapture } from './ProjectPlaywrightCapture';
 import { useProjectOverlayPosition } from './ProjectOverlayLayout';
+import { SceneOverlay } from './SceneOverlay';
 import { ModuleIcon } from '@/components/settings/ModuleAppearanceProvider';
 import { loadProjectMultimediaPreview, ProjectMultimediaPlayback, useSceneMultimedia } from '../multimedia/SceneMultimediaProvider';
 import type { ProjectMultimediaPreview } from '@/libraries/services/project/multimedia-preview-contract';
@@ -31,18 +32,25 @@ export function ProjectMultimediaOverlay({ projectId, onClose, open = true, canE
   useEffect(() => {
     if (open) closeRef.current?.focus();
   }, [open]);
-  return <section ref={overlay.ref} style={overlay.style} id="project-multimedia-overlay" hidden={!open} role="region" aria-labelledby="project-multimedia-title"
+  return <SceneOverlay
+    overlay={overlay}
+    id="project-multimedia-overlay"
+    hidden={!open}
+    role="region"
+    aria-labelledby="project-multimedia-title"
+    titleId="project-multimedia-title"
+    label="Project Multimedia"
+    moveLabel="Move multimedia panel"
+    icon={<ModuleIcon moduleKey="multimedia" className="h-4 w-4" />}
+    close={<Button ref={closeRef} type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Close Project Multimedia" onClick={onClose}><X className="h-3.5 w-3.5" /></Button>}
     className="threed-workspace-panel threed-scene-panel-surface absolute right-2 top-[38px] z-[46] flex max-h-[calc(100%-46px)] w-96 max-w-[calc(100%-1rem)] flex-col overflow-hidden rounded-md border shadow-xl backdrop-blur-md"
-    onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
-    <header {...overlay.handle} className={`${overlay.handle.className} flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2`}>
-      <h2 id="project-multimedia-title" className="flex items-center gap-2 text-sm font-semibold"><ModuleIcon moduleKey="multimedia" className="h-4 w-4" />Project Multimedia</h2>
-      <Button ref={closeRef} type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Close Project Multimedia" onClick={onClose}><X className="h-3.5 w-3.5" /></Button>
-    </header>
+    onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}
+  >
     <div className="min-h-0 overflow-y-auto overscroll-contain p-3 text-xs">
       {process.env.NODE_ENV === 'development' && open && status === 'authenticated' && session?.user?.role === 'super_admin' && <ProjectPlaywrightCapture projectId={projectId} />}
       {status === 'loading' ? <p role="status">Checking Multimedia access…</p> : <ProjectMultimediaBrowser key={`${projectId}:${status}:${session?.user?.id ?? 'public'}`} projectId={Number(projectId)} showReferences={open && canEdit && status === 'authenticated'} />}
     </div>
-  </section>;
+  </SceneOverlay>;
 }
 
 type Album = {
