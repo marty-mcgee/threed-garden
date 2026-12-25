@@ -8,6 +8,44 @@ Admin Project Setup provides a clear configuration entry point for the active Pr
 
 The Project is the authority for its Scene experience. App-wide styling, account permissions and device/runtime safety limits retain their existing scope. Reusable Library resources retain their identities; Project placements and associations define their use in this Scene.
 
+## Scene Setup and Admin synchronization
+
+December 24, 2026. This review covers the current local Scene and Admin forms. The October inspection below describes the earlier implementation.
+
+### What shares data today
+
+The [Project schema](../../src/libraries/schema/project/index.ts) owns `config`. [Add and Edit Project](../../src/components/admin/projects/ProjectConfigurations.tsx) and [Scene Setup](../../src/components/map/ThreeDScene.tsx) render [SceneAppearanceFields](../../src/components/project/SceneAppearanceFields.tsx) from the [same preset catalog](../../src/libraries/services/threed/environment-presets.ts) and [validated Project state](../../src/libraries/services/threed/markers/project-view-state-core.ts). Admin shows locks beside Scene-only controls and excludes those values from its draft.
+
+| Section | Editable in Admin Project Setup and Scene | Additional values saved through Scene |
+| --- | --- | --- |
+| Canvas | Environment preset | Graphics backend label |
+| Lighting | Sun direction and elevation | Sun and ambient intensity, environment light and shadow strength in `visualSettings`, plus `terrainLighting` |
+| Camera | Camera Mode, Auto-Rotate and Orientation Gizmo | Field of view, zoom, camera position and target |
+| Ground | Extra Ground Plane, size and height. Admin shows Scene Units. Dashboard converts to Project units when the plane is available. | Ground Map controls |
+| Interior view | View preference for an existing 3D view | — |
+| Scene Visibility | Grid, Simulations Panel, Transparent Design Objects and available layers, subject to permissions | — |
+
+**Terrain colors** belong to a separate record. Admin Terrains sets the palette and thresholds on a Terrain revision. The Project selects that revision and stores `terrainLighting` for its 3D view.
+
+Before the first workspace Save, Admin uses `projectSetup` and the built-in defaults. When a saved 3D view exists, `threeDViewState.threeD` supplies the Scene preferences. Missing optional values use their Scene defaults. A workspace without a 3D view leaves the Admin environment controls disabled until the user saves a 3D view. Invalid workspaces must keep their existing warning.
+
+The [Project configuration service](../../src/libraries/services/project/configuration.ts) applies only changed, allowed keys. [Admin Save](../../src/app/api/project/route.ts) and [Scene Save](../../src/app/api/project/threed-markers/route.ts) check the Project configuration stamp under a row lock. Changes reach another tab on reload or reopen. Preserve unsaved edits and report conflicts.
+
+### Admin implementation and priorities
+
+1. **Projects → Setup** is implemented locally. [Scene Appearance](../users/ADMIN_GUIDE.md#review-scene-appearance) groups existing controls under Canvas, Lighting and Camera. It reads additional values from the loaded snapshot, identifies fallback values and marks unsaved edits. A switch to ThreeD Default with zero sun and ambient intensity warns before Save. The warning points to the existing **Open Project Scene** action. Browser-local Reduced Graphics remains independent.
+2. **Terrains.** Offer a Project comparison only for an explicitly chosen Project using the same Terrain ID and revision. Reuse the [map import check](../../src/components/admin/threed/terrains/TerrainEditor.tsx) and the existing [Project context](../../src/app/api/map/threed/route.ts). Display the Project lighting choice and link to its Scene. Keep the Terrain preview camera, background, lighting and Level Colors under Terrain revision control. Never infer a Project from a Terrain name.
+3. **Models, imports and Assembly Groups.** [Asset preview](../../src/components/admin/threed/models/ThreeDModelAssetPreview.tsx), [import preview](../../src/components/admin/threed/models/ThreeDModelImportPreview.tsx) and [Assembly Canvas](../../src/components/threed/assemblies/AssemblyCanvas.tsx) repeat the same studio lights. Share that lighting component while preserving asset framing, camera reset, transparent captures and top views. An asset can be used in many Projects.
+4. **Designs, Characters, Scenarios and Simulations.** Follow the [Design editor](../../src/components/threed/design/DesignStandalone.tsx) pattern of opening the canonical Scene for Project context. Keep standalone animation and Simulation previews isolated. [Scenario environment markers](../../src/libraries/services/threed/scenarios/scenario-input.ts) identify placed Models. They do not select lighting presets.
+
+The Camera and Workspace Preferences help buttons clarify two distinctions. **Camera Mode** controls the view of a controlled Character. The lens is a separate preference. **View Mode** records a workspace value, while [Scene launch](../../src/app/dashboard/scene/SceneWorkspace.tsx) uses the requested URL view or Design.
+
+### Verification for the first Admin change
+
+- Test Add Project, a saved setup without a workspace, a legacy view with omitted values, an invalid workspace and a saved view with zero intensities. Show the effective value and source without making the form dirty.
+- Change only the environment. Confirm the submitted patch omits all other settings and the reopened view retains the lens, light levels, grass, Terrain lighting, Ground Map and pose. Check stale saves and pending edits across tab changes.
+- Keep initial delivery read-only for values outside the Admin allowlist. Any later editing of nested `visualSettings` needs an approved, validated per-key merge so changing light levels preserves grass settings.
+
 ## Existing implementation inspected
 
 | Responsibility | Actual existing source/storage |

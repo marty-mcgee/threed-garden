@@ -882,7 +882,7 @@ The Project Header menu presents an 80%-opaque compact hierarchy for Project nav
 
 A transient Project-scoped onboarding session keeps the Project Tour active through Environment, Character, and ordinary Model placement. The Tour yields to the existing Library, returns after a successful placement with progress derived from authoritative Runtime Markers, and can show completion at **3 of 3**. Explicit dismissal ends the session, and Project switching clears it. No onboarding status is stored in the database.
 
-The registered **Default Daylight** key is now the sole fallback for Projects without saved ThreeD view state. Browser-wide Environment inheritance was removed so a prior Project's unsaved selection cannot leak into a new Project. An explicitly saved Project Environment remains authoritative and restores normally.
+At this checkpoint **Default Daylight** became the fallback for Projects without saved ThreeD view state. Browser-wide Environment inheritance was removed so a prior Project's unsaved selection cannot leak into a new Project. The [current Environment defaults](../users/THREED_CONTROLS.md#environment-lighting-and-camera) retain explicitly saved Project choices.
 
 This checkpoint was released successfully to production as **v0.19.6 — ThreeD Dashboard Project Templates and Onboarding** (`package.json` version `0.19.6`) on September 4, 2026. It adds no database schema, automatic asset placement, copied content, new marker ownership, or changes to the persistent Canvas/Rapier and Character runtime boundaries.
 

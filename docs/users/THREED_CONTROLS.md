@@ -24,7 +24,7 @@ If the Scene shows **Project Unavailable**, check the Project link. If you were 
 - Use the view buttons in their displayed order: **3D, Design, 2D, Combined**. Design contains the editable architectural plan; 2D is the geographic Map.
 - In **Tools → Project Tour**, start with **Flat Grass**, **Flat Soil**, or a **Terrain**. **Flat Garden** is 24 m square and level. **Gentle Meadow** is 32 m square with low relief. Use **Browse Environment Models** for imported maps. The next step opens the Model Library with **All Models** selected. Choose **Starter Objects** in the **Model Category** dropdown for a lightweight first Model. This category shows ready, public Library Models assigned to an active **Starter Objects** Model Category owned by a verified Super Admin. Use [Model Categories](/admin/threed/model-categories) to manage the category (slug `starter-objects`) and the Model editor to assign Models. The approved starter Model is **Synty: Prop Watering Can 01**. To place a full-size building, select **All Models** under **Model Category**.
 - The Project Tour frames the full Model you just placed once the Scene has loaded it. Use **Frame Placed Model** during **Add a Character** to return to that view. In **Review Your Scene**, use **Frame Scene** to bring the starter ground and placed assets into view, then select **Save Project**. The Review card shows Save progress and any error. Taking control of the Character is optional. In Design view, **Fit Plan** and **Zoom to Selection** include placed Characters. **Watch Project Walkthroughs** opens the Inglenook and Soccer demos in a new tab.
-- Open **Scene > Scene Setup** for ground dimensions, Ground Map, lighting and Environment Model. The Scene menu also provides view and layer controls.
+- Open **Scene → Scene Setup** for **Scene Appearance**. The panel starts with the same sections as [Admin Project Setup](ADMIN_GUIDE.md#review-scene-appearance). Scroll past **Scene Visibility** for Terrain colors, Grass materials, Measurements, Ground Map and Environment Model.
 - Open a Project with `&view=2d` in its Scene URL to use the map without starting the 3D renderer. Once you switch to a 3D-capable view, ThreeD retains the renderer for later view switches in that Project.
 - Turn on **Scene > Reduced Graphics** to lower the Canvas pixel ratio to 0.75 and turn off sun shadows. The App remembers this on the current browser when storage is available. To use it from the first frame of a Project, add `&graphics=low` to its Scene URL. Use `&graphics=standard` for a standard-quality comparison.
 - Turn on **Scene > Show Graphics Usage** to see tracked renderer memory, texture and geometry counts, and Canvas buffer dimensions. The readout samples the Scene once a second. Browser, driver, CPU, Physics, and other tabs also use memory beyond what the renderer tracks.
@@ -32,7 +32,9 @@ If the Scene shows **Project Unavailable**, check the Project link. If you were 
 - In 3D, Design or Combined mode, select **Add** to choose Shapes, Models, Characters, FarmBots, Beds or Plantings. In the Model Library, choose a **Model Category** or **All Models**, then search by name. Each Model shows whether it is ready to place. Project Assets lists instances already placed in the Project. **Inspect** previews a reusable Model; **Place** adds another instance.
 - In 2D-only mode, **Add Model** retains the Map-supported Model placement workflow.
 - While a marker is awaiting placement or a Model is awaiting repositioning, the header shows the active operation. Select its X button to cancel that complete Scene operation.
+- In **Create a Project from a Template**, fill in **Project Name**, add an optional **Description** and choose a template. **Public Project** starts off. You can edit these details later in **Admin → Projects → Setup**.
 - Use **Save ThreeD Project** in the toolbar or Project menu to save edits to the open Project. To keep a separate version, choose **Save As: New Version** beside Save, enter a name, then choose **Create and open copy**. The new private Project includes the current Scene and Design edits. Later saves go to the open copy. If the connection breaks during creation, reopen **Save As: New Version** in the same Scene session and choose **Retry same copy**.
+- Open **Weather** to see the **Current Weather Location** and the source of its coordinates. Editors can follow **Weather Settings** to change the location in Admin. **Reload** reads stored observations. **Update Weather** requests an observation for the current location.
 - In **Project Assets**, use **Asset Categories** below Search to filter the list. A new Project opens in **Design** with **Project Assets** and the **Project Tour** visible. **All Asset Categories** shows each section heading, with its contents collapsed by default. Expand a section to see its assets. **Save Project** remembers your section choices. Choose **Starter Objects** to open the Model Library with the starter selection. **Scene > Scene Visibility** controls what is drawn in the Scene. Use Levels for storeys and ThreeD Groups for named selections.
 - Use **Tools → Scenarios** for plan guidance and **Tools → Simulations** for supported Action runs.
 
@@ -46,13 +48,46 @@ Select a placed Model and click the **Duplicate Model** icon in its DetailsCard.
 
 On a placed Character's **DetailsCard**, use the small **Duplicate Character** icon and name the copy. **Create copy** saves a separate Character using the original's catalog settings. **Place Copy** also brings across the saved Project placement settings, including scale, facing, tint, visibility, and Character Physics. Click an available spawn location in the Scene.
 
-In **Project Terrain**, choose **Duplicate Terrain** to copy the revision shown in the picker. Use **Preview latest revision** first if you want to copy that revision. **Preview copied Terrain** opens revision 1 of the copy. **Use in Project** keeps the current placement settings, and **Save Project** saves the result.
+In **Project Terrain**, choose a **Saved Terrain** and **Revision**, then choose **Use in Project**. Select **Save Project** to retain that revision. **Manage in Admin Terrains** opens the editor for placement, Level Colors and elevation thresholds.
+
+## Terrain colors and lighting
+
+Open **Scene → Scene Setup** in Design, 3D or Combined view. With a Terrain assigned, go to **Lighting → Terrain lighting** and choose how the Terrain appears in 3D. Select **Save Project** to keep your choice.
+
+- **Scene lighting** is the default. Sunlight, ambient light, the environment and shadows all affect the Terrain.
+- **Saved colors** removes lighting and shadows from the Terrain alone. The Terrain retains its saved display settings, including saturation, water depth coloring and height display. Models and buildings stay lit.
+
+Below **Scene Visibility**, **Colors** shows the assigned Terrain’s name, revision and enabled swatches, or indicates that the height map is active. The swatches follow the same order as **Admin → ThreeD → Terrains → Colors and thresholds**. To use a revised palette, select the saved Terrain revision for the Project and save the Project.
+
+The Design Plan traces the saved elevation bands. The 2D Map and the Map in Combined view show the same contours with transparency so the underlying map stays readable. Both views are independent of 3D lighting.
+
+### Environment, Lighting and Camera
+
+In **Scene Appearance**, preview changes as you edit. In a narrow panel, the sliders and number fields move below their labels. **Save Project** stays visible while you scroll. Save and reopen **Setup** in Admin to review your changes there.
+
+Under **Canvas**, choose an **Environment preset** and check **Graphics backend label** to show the active renderer. **Reset canvas** selects **ThreeD Default** and hides the label. New Projects start with this plain charcoal background, sun and ambient light. Changing the preset keeps your camera position and light settings.
+
+Each reset applies to its own section. Choose **Save Project** to keep the changes when you reopen the Project. **Reduced Graphics** stays with this browser.
+
+Under **Lighting**, drag a slider or enter a number. With **ThreeD Default**, setting both **Sun intensity** and **Ambient light** to zero turns off both lights. Choose **Reset lighting** to bring them back. Presets such as **Default Daylight** and **Forest** also provide **Environment light**, which can keep materials bright when those two lights are off.
+
+To see sun shadows, raise **Sun intensity** and **Sun shadows** and turn off **Reduced Graphics**. At 90° the sun is directly overhead, so lower **Sun Elevation** to see a change in direction.
+
+**Reset lighting** restores the sun angles, light levels and shadow strength. It keeps your environment preset, Terrain choice and grass settings. **Grass materials** has a separate reset.
+
+Under **Camera**, choose **Camera Mode** for Character control. Adjust **Field of view** to change how much of the Scene fits on screen. **Auto-Rotate** and **Orientation Gizmo** share their settings with the Scene menu. **Reset camera** returns to 45°, stops rotation and hides the gizmo. It keeps the current mode, position and target. To reframe the Scene, use **Reset View**. **Zoom** and **Saved position and target** show the saved view.
+
+### Ground, Interior view and Scene Visibility
+
+- In **Ground**, check **Extra Ground Plane** to enter **Ground Size** and **Ground Height** in the Project’s measurement units. Uncheck it to return to automatic sizing. An assigned Terrain or active Ground Map image takes precedence and disables these controls.
+- In **Interior view**, choose **Hide roofs** or **Hide roofs + sample paint** to inspect a building. Choose **Normal view** to restore the exterior. These options preserve the saved surface finishes.
+- In **Scene Visibility**, use the checkboxes for **Grid**, **Simulations Panel**, **Transparent Design Objects** and individual layers. The available layers depend on the Project.
 
 ## 3D Scene context menu
 
 Right-click a visible Project object to open its **DetailsCard** or **Focus** the camera on it. Owners can also **Move** or **Duplicate** objects that support those actions. **Open DetailsCard** on a Design object opens the same fields as Design Properties in a movable panel while you stay in the current view.
 
-Right-click empty 3D Scene space to find **Scene Setup**, the grid toggle, and **Reset View**. Scene Setup is available to Project owners. Drag with the right mouse button to pan. With the 3D Scene Canvas focused, press **Shift+F10** or the **Menu** key to open the menu for the selected Project asset. Press **Escape** to dismiss it.
+Right-click empty 3D Scene space to find the grid toggle and **Reset View**. If you can edit the Project, **Scene Setup** also opens **Scene Appearance** here. Drag with the right mouse button to pan. With the 3D Scene Canvas focused, press **Shift+F10** or the **Menu** key to open the menu for the selected Project asset. Press **Escape** to dismiss it.
 
 ## 2D Design tools and navigation
 

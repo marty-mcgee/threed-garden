@@ -245,13 +245,37 @@ function hookChecks() {
     console.log('PASS: actual Weather hook opens read-only, updates explicitly, preserves last reading on failure and rejects stale responses after close/Project switch.');
   })();
 }
+// Render the same real location panel in each host with inert UI primitives.
+const jsx = (type, props) => typeof type === 'function' ? type(props) : {
+  type,
+  props,
+};
+const nodes = node => !node || typeof node !== 'object' ? [] : Array.isArray(node)
+  ? Array.from(node).flatMap(nodes) : [node, ...nodes(node.props?.children)];
+const locationPanel = load('src/components/project/ProjectWeatherLocationPanel.tsx', {
+  'react/jsx-runtime': {
+    jsx,
+    jsxs: jsx,
+  },
+});
+const missingLocation = 'No Weather location is configured for this Project.';
+function currentLocation(tree) {
+  const panel = tree.find(node => node.type === 'fieldset' &&
+    nodes(node).some(child => child.type === 'legend' && child.props.children === 'Current Weather Location'));
+  assert(panel);
+  return nodes(panel).filter(node => node.type === 'dd')
+    .map(node => [node.props.children].flat().join(''));
+}
 function overlayChecks() {
-  const jsx = (type, props) => ({ type, props });
-  const nodes = node => !node || typeof node !== 'object' ? [] : Array.isArray(node)
-    ? node.flatMap(nodes) : [node, ...nodes(node.props?.children)];
   let updates = 0, closed = 0;
-  const snapshot = { location: null, readings: [], providerConfigured: false };
+  const snapshot = {
+    location: null,
+    locationSource: null,
+    readings: [],
+    providerConfigured: false,
+  };
   const overlay = load('src/components/map/panels/ProjectWeatherOverlay.tsx', {
+    '@/components/project/ProjectWeatherLocationPanel': locationPanel,
     'react/jsx-runtime': { jsx, jsxs: jsx }, 'lucide-react': { CloudSun: 'icon', RefreshCw: 'icon', X: 'icon' },
     '@/components/ui/button': { Button: 'Button' },
     '@/components/map/hooks/useProjectWeather': { useProjectWeather: () => ({
@@ -266,6 +290,32 @@ function overlayChecks() {
   nodes(tree).find(node => node.props?.['aria-label'] === 'Close Project Weather').props.onClick();
   tree.props.onKeyDown({ key: 'Escape', stopPropagation() {} });
   assert.equal(closed, 2); assert.equal(updates, 0);
+  const renderGuest = () => nodes(overlay.ProjectWeatherOverlay({
+    projectId: '17',
+    onClose() {},
+  }));
+  for (const entry of [nodes(tree), renderGuest()]) {
+    assert.deepEqual(currentLocation(entry), []);
+    assert(entry.some(node => node.props?.children === missingLocation));
+  }
+  assert(!renderGuest().some(node => node.props?.href?.includes('/admin/')));
+  snapshot.location = {
+    latitude: 0,
+    longitude: -123.456789,
+  };
+  for (const [source, label] of [
+    ['weather', 'Project override'],
+    ['project', 'Project origin'],
+    ['module', 'ThreeD Weather'],
+    [null, 'Unavailable'],
+  ]) {
+    snapshot.locationSource = source;
+    const guest = renderGuest();
+    assert.deepEqual(currentLocation(guest), [label, '0.0000°', '-123.4568°']);
+    assert(!guest.some(node => node.props?.href || node.type === 'Input'));
+    assert(!JSON.stringify(guest).includes('provider is not configured'));
+  }
+  snapshot.locationSource = 'weather';
   snapshot.readings = [
     { id: 1, temperature: 32, humidity: 0, rainfallInches: 1, windSpeed: 10, recordedAt: new Date().toISOString() },
     { id: 2, temperature: null, humidity: null, rainfallInches: 0, windSpeed: 0, recordedAt: new Date().toISOString() },
@@ -285,8 +335,6 @@ function overlayChecks() {
 }
 async function settingsFormChecks() {
   let slots = [], cursor = 0, effects = [], requests = [], navigation;
-  const jsx = (type, props) => ({ type, props });
-  const nodes = node => !node || typeof node !== 'object' ? [] : Array.isArray(node) ? node.flatMap(nodes) : [node, ...nodes(node.props?.children)];
   const react = {
     useState(value) { const i = cursor++; if (!(i in slots)) slots[i] = value; return [slots[i], next => { slots[i] = typeof next === 'function' ? next(slots[i]) : next; }]; },
     useRef(value) { const i = cursor++; return slots[i] ??= { current: value }; },
@@ -294,6 +342,7 @@ async function settingsFormChecks() {
   };
   class Anchor { constructor() { this.pathname = '/admin/projects'; this.search = ''; this.target = ''; } hasAttribute() { return false; } }
   const editor = load('src/components/admin/projects/ProjectWeatherSettings.tsx', {
+    '@/components/project/ProjectWeatherLocationPanel': locationPanel,
     react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'lucide-react': { CloudSun: 'icon' },
     '@/components/ui/button': { Button: 'Button' }, '@/components/ui/input': { Input: 'Input' },
     '@/libraries/services/threed/project-weather-core': core,
@@ -311,6 +360,7 @@ async function settingsFormChecks() {
   tree = render(); assert.equal(tree.find(n => n.props?.['aria-label'] === 'Weather Latitude').props.value, '39.3'); assert.equal(tree.find(n => n.props?.['aria-label'] === 'Weather Longitude').props.value, '-123.5'); tree.find(n => n.props?.['aria-label'] === 'Weather Latitude').props.onChange({ target: { value: '0' } });
   tree = render(); tree.find(n => n.props?.['aria-label'] === 'Weather Longitude').props.onChange({ target: { value: '0' } });
   tree = render(); assert.equal(requests.length, 1, 'Edits never auto-save or fetch Weather');
+  assert.deepEqual(currentLocation(tree), ['ThreeD Weather', '39.3000°', '-123.5000°'], 'Unsaved coordinates never replace the resolved location.');
   let prevented = false; navigation({ target: { closest: () => new Anchor() }, button: 0, preventDefault() { prevented = true; }, stopImmediatePropagation() {} });
   assert.equal(prevented, true, 'Dirty form can cancel internal navigation');
   const save = tree.find(n => n.props?.children === 'Save Weather Settings'); assert.equal(save.props.disabled, false); save.props.onClick();
@@ -319,9 +369,35 @@ async function settingsFormChecks() {
   requests[1].resolve({ ok: false, json: async () => ({ error: 'Conflict' }) }); await drain();
   tree = render(); assert.equal(tree.find(n => n.props?.['aria-label'] === 'Weather Latitude').props.value, '0');
   assert(tree.some(n => n.props?.role === 'alert' && n.props.children === 'Conflict'));
+  assert.deepEqual(currentLocation(tree), ['ThreeD Weather', '39.3000°', '-123.5000°']);
   tree.find(n => n.props?.children === 'Discard').props.onClick(); tree = render();
   assert.equal(tree.find(n => n.props?.['aria-label'] === 'Weather Latitude').props.value, '39.3');
   assert.equal(tree.find(n => n.props?.children === 'Save Weather Settings').props.disabled, true);
+  tree.find(node => node.props?.['aria-label'] === 'Weather Longitude').props.onChange({ target: { value: '-123.456789' } });
+  render().find(node => node.props?.children === 'Save Weather Settings').props.onClick();
+  const setting = JSON.parse(requests[2].options.body).location;
+  assert.equal(setting.longitude, -123.456789, 'The compact readout must not round the saved coordinates.');
+  const saved = {
+    ...baseline,
+    setting,
+    location: {
+      latitude: setting.latitude,
+      longitude: setting.longitude,
+    },
+    locationSource: 'weather',
+  };
+  requests[2].resolve({
+    ok: true,
+    json: async () => ({
+      success: true,
+      data: saved,
+    }),
+  });
+  await drain();
+  tree = render();
+  assert.deepEqual(currentLocation(tree), ['Project override', '39.3000°', '-123.4568°']);
+  assert.equal(tree.find(node => node.props?.['aria-label'] === 'Weather Longitude').props.value, '-123.456789');
+  console.log('PASS: Dashboard and Admin share Weather location labels and coordinates while Admin retains full draft precision. Mocked UI/network.');
   console.log('PASS: actual Admin Weather Settings form loads without writes, saves explicitly with an expected baseline, retains failed drafts, guards navigation and supports Discard. Mocked UI/network.');
 }
 serverChecks().then(hookChecks).then(overlayChecks).then(settingsFormChecks).catch(error => { console.error(error); process.exitCode = 1; });

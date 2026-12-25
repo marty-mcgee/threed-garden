@@ -16,8 +16,20 @@ function compile(file) {
 const dialog = compile('src/components/map/panels/ProjectDuplicateDialog.tsx');
 const feedback = { exports: {}, require: () => ({}) };
 vm.runInNewContext(compile('src/components/map/hooks/useWorkspaceSaveFeedback.ts'), feedback);
-const jsx = (type, props) => ({ type, props });
+const jsx = (type, props) => typeof type === 'function' ? type(props) : {
+  type,
+  props,
+};
+const runtime = {
+  jsx,
+  jsxs: jsx,
+};
 const ui = new Proxy({}, { get: (_, key) => String(key) });
+const identity = {};
+vm.runInNewContext(compile('src/components/project/ProjectIdentityFields.tsx'), {
+  exports: identity,
+  require: name => name === 'react/jsx-runtime' ? runtime : ui,
+});
 function elements(node) {
   if (Array.isArray(node)) return node.flatMap(elements);
   if (!node || typeof node !== 'object') return [];
@@ -47,7 +59,8 @@ function mount(attempts = new Map()) {
     }),
     require(name) {
       if (name === 'react') return react;
-      if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+      if (name === 'react/jsx-runtime') return runtime;
+      if (name === '@/components/project/ProjectIdentityFields') return identity;
       if (name.endsWith('useWorkspaceSaveFeedback')) return feedback.exports;
       return ui;
     },
@@ -157,6 +170,28 @@ async function checkAssetCopy() {
 }
 
 async function main() {
+  const named = mount();
+  const form = named.render();
+  const fields = form.filter(node => ['Input', 'Textarea', 'Switch'].includes(node.type));
+  assert.deepEqual(fields.map(node => node.props.id), ['duplicate-project-name']);
+  const input = fields[0].props;
+  assert.equal(input.value, 'Home v001');
+  assert.equal(input.maxLength, 120);
+  assert.equal(input.autoFocus, true);
+  assert.equal(form.find(node => node.props.htmlFor === input.id).props.children, 'New Project name');
+  input.onChange({ target: { value: '  Private copy  ' } });
+  const saving = named.submit();
+  assert.equal(named.render().find(node => node.props.id === input.id).props.disabled, true);
+  const body = JSON.parse(named.requests[0].body);
+  assert.equal(body.name, 'Private copy');
+  assert.deepEqual(Object.keys(body).sort(), ['name', 'requestKey', 'snapshot', 'sourceProjectId']);
+  named.respond(409, {
+    success: false,
+    error: 'Project settings changed',
+  });
+  await saving;
+  assert.equal(named.render().find(node => node.props.id === input.id).props.value.trim(), 'Private copy');
+
   const first = mount();
   const submitted = first.submit();
   await first.submit();

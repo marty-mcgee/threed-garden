@@ -7,6 +7,8 @@ import { useEffect, useRef, memo } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { TrafficIncident, RuntimeMarker as ThreeDMarker } from '@/libraries/types/map';
+import type { ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
+import { terrainMapOverlay, type ProjectMapPoint } from './presentation/terrain-map-overlay';
 import type { ProjectMapViewState } from '@/libraries/services/threed/markers/project-view-state-core';
 import {
   isMatchingThreeDModelLibraryDragPayload,
@@ -29,6 +31,8 @@ L.Icon.Default.mergeOptions({
 
 export interface ArchitectureMapLine { id: string; positions: [number, number][]; closed: boolean }
 interface LeafletMapProps {
+  terrain?: ProjectTerrainSurface | null;
+  mapPoint: ProjectMapPoint;
   architectureFocus?: { sequence: number; positions: [number, number][] } | null;
   architectureLines?: ArchitectureMapLine[];
   selectedArchitectureId?: string | null;
@@ -100,6 +104,8 @@ function escapeHtml(str: string | null | undefined): string {
 }
 
 function LeafletMapComponent({
+  terrain,
+  mapPoint,
   architectureFocus, architectureLines, selectedArchitectureId, onArchitectureSelect,
   incidents,
   markers,
@@ -180,9 +186,31 @@ function LeafletMapComponent({
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !mapRef.current) return;
-    const observer = new ResizeObserver(() => { if (mapRef.current?.clientWidth && mapRef.current?.clientHeight) map.invalidateSize({ pan: false }); });
-    observer.observe(mapRef.current); return () => observer.disconnect();
+    // Preserve the geographic center when revealing the hidden map or resizing Combined.
+    const observer = new ResizeObserver(() => {
+      if (mapRef.current?.clientWidth && mapRef.current?.clientHeight) map.invalidateSize();
+    });
+    observer.observe(mapRef.current);
+    return () => observer.disconnect();
   }, []);
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !terrain) return;
+    // The 2D map stays mounted in 3D-only mode. Defer contour work until
+    // its existing resize observer reports a visible map.
+    let overlay: L.SVGOverlay | undefined;
+    function attach() {
+      if (!map || !terrain || !map.getSize().x || !map.getSize().y) return;
+      map.off('resize', attach);
+      overlay = terrainMapOverlay(map, terrain, mapPoint)?.addTo(map).bringToBack();
+    }
+    map.on('resize', attach);
+    attach();
+    return () => {
+      map.off('resize', attach);
+      overlay?.remove();
+    };
+  }, [terrain, mapPoint]);
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;

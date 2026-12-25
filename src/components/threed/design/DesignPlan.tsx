@@ -15,7 +15,8 @@ import { DEFAULT_DECK_POST_HEIGHT, doorIsHinged, doorIsOpen, hingedDoorSwing, ne
 import { formatPlanLength, framePlan, gridFeet as planGridFeet, rulerTicks, RULER_SIZE, zoomPlan } from '@/libraries/services/threed/design/plan-navigation';
 import { detachDesignSelectionNodes, duplicateDesignSelection, entityPoints, setStairFootprint, setStairOutline } from '@/libraries/services/threed/design/object-properties';
 import type { ModelPlanImage } from '@/libraries/services/threed/models/model-plan-image';
-import { terrainElevationColor, terrainHeightAt, terrainPlanCells, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
+import { terrainHeightAt, type ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
+import { terrainPlanPaint } from './terrain-plan';
 import { wallFootprint } from '@/libraries/services/threed/design/geometry';
 
 import type { RuntimeMarker } from '@/libraries/types/map';
@@ -299,9 +300,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
     // Draw large environments first so their footprints cannot cover smaller Models.
     return area(right) - area(left);
   });
-  const levelColors = terrain?.definition.appearance.elevationColors;
-  const terrainCells = useMemo(() => terrain ? terrainPlanCells(terrain.definition, levelColors ? 48 : 16, levelColors ? 48 : 16) : [], [terrain?.definition, levelColors]);
-  const terrainRelief = useMemo(() => terrain ? Math.max(1, ...terrain.definition.heightsM.map(Math.abs)) : 1, [terrain?.definition]);
+  const terrainPaint = terrain && terrainPlanPaint(terrain.definition);
   const cancelModel = () => {
     const current = modelGesture.current;
     modelGesture.current = null;
@@ -1371,10 +1370,10 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
       <rect width={size.width} height={size.height} fill={`url(#${patternId})`} />
       <g pointerEvents="none" stroke="#4d91a6" strokeWidth="1"><line x1={view.x} x2={view.x} y1={RULER_SIZE} y2={size.height}/><line y1={view.y} y2={view.y} x1={RULER_SIZE} x2={size.width}/></g>
       <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
-        {terrain && <g data-plan-terrain={terrain.placement.terrainId} pointerEvents="none" transform={`translate(${terrain.placement.centerXM} ${terrain.placement.centerZM}) rotate(${-terrain.placement.rotationYDeg}) scale(${terrain.placement.scale})`}>
+        {terrain && terrainPaint && <g data-plan-terrain={terrain.placement.terrainId} pointerEvents="none" transform={`translate(${terrain.placement.centerXM} ${terrain.placement.centerZM}) rotate(${-terrain.placement.rotationYDeg}) scale(${terrain.placement.scale})`}>
           <title>{`${terrain.name} Terrain elevation plan`}</title>
-          <rect x={-terrain.definition.widthM / 2} y={-terrain.definition.lengthM / 2} width={terrain.definition.widthM} height={terrain.definition.lengthM} fill={terrain.definition.appearance.color} fillOpacity=".8" />
-          {terrainCells.map((cell, index) => <rect key={index} x={cell.x} y={cell.z} width={cell.width} height={cell.length} fill={levelColors ? terrainElevationColor(levelColors, cell.height, terrain.definition.appearance.color) : cell.height >= 0 ? '#f8fafc' : '#091423'} fillOpacity={levelColors ? 1 : Math.min(.48, Math.abs(cell.height) / terrainRelief * .48)} />)}
+          <rect x={-terrain.definition.widthM / 2} y={-terrain.definition.lengthM / 2} width={terrain.definition.widthM} height={terrain.definition.lengthM} fill={terrainPaint.base} fillOpacity={terrainPaint.opacity} />
+          {terrainPaint.layers.map(({ path, fill, opacity }, index) => <path key={index} d={path} fill={fill} fillOpacity={opacity} fillRule="evenodd" />)}
           <rect x={-terrain.definition.widthM / 2} y={-terrain.definition.lengthM / 2} width={terrain.definition.widthM} height={terrain.definition.lengthM} fill="none" stroke="#86efac" strokeWidth={2 / (view.scale * terrain.placement.scale)} />
         </g>}
         {hover && points.length > 0 && <g pointerEvents="none" stroke="#38bdf8" strokeWidth={1 / view.scale} strokeDasharray={`${4 / view.scale} ${4 / view.scale}`}>

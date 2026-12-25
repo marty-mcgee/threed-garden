@@ -20,6 +20,16 @@ The Models catalog opens the Animations tab of the Edit Model workspace at `/adm
 
 ## Current page audit
 
+[Project Setup](project-configuration-authority.md#scene-setup-and-admin-synchronization) shares the Canvas, Lighting and Camera grouping with Scene Setup on both Add Project and Edit Project. The single Project form displays Scene-only values from the validated saved view. Read-only values stay outside its draft and Save payload.
+
+Admin Project Setup and Dashboard Scene Setup render the same [SceneAppearanceFields](../../src/components/project/SceneAppearanceFields.tsx). Change shared labels, controls, order and responsive layout there. The Admin form supplies draft values and saved sources. The Dashboard supplies live controls and resets through [SceneAppearanceControls](../../src/components/map/panels/SceneAppearanceControls.tsx). Keep permission checks, unit conversions and Save behavior with their existing owners. Other Project overlays use the same opt-in `project-setup-*` styles in [globals.css](../../src/app/globals.css).
+
+| Shared UI | Host responsibilities |
+| --- | --- |
+| [Project Details and Access](../../src/components/project/ProjectIdentityFields.tsx) | Admin passes Project Modules, Featured Image and Active. Dashboard passes the template picker and its input limits. Save As uses only the name field. |
+| [Terrain Level Colors](../../src/components/threed/terrains/TerrainLevelColors.tsx) | Admin supplies editable colors, thresholds and retained drafts. Scene supplies the selected revision for a read-only palette. |
+| [Current Weather Location](../../src/components/project/ProjectWeatherLocationPanel.tsx) | Both surfaces display the resolved location. Admin owns coordinate drafts. Dashboard owns observation requests and limits actions to authorized users. |
+
 The November 20 [Admin page audit and Blueprint recommendations](admin-page-blueprint-audit.md) maps all 48 ThreeD routes and the 40 peer-Module and shared Admin routes. Use the [ThreeD route inventory](admin-page-blueprint-audit.md#threed-route-inventory) to find examples of ranked lists, parent-scoped editors, relationship pickers, specialized authoring tools and read-only reports. The [follow-up table](admin-page-blueprint-audit.md#first-follow-ups-to-verify) pairs each observed gap with a concrete verification case.
 
 Plant detail and the catalog now share the Edit Plant dialog. Use this example when an editor should preserve the detail URL, discard a canceled field draft and display the confirmed saved record. [Plant workflow](../users/ADMIN_GUIDE.md#edit-a-plant-from-its-detail-page)
@@ -43,9 +53,11 @@ The sections below preserve the original ThreeD rollout and its references. Thei
 
 Billing and Plans follow the standalone Harvests header. The Admin layout supplies the outer inset. The numeric count, expanding search, filters, green Add button and outlined Refresh button share the header. Page size sits beside First, Previous, Next and Last on the range row.
 
+[AdminListControls](../../src/components/admin/shared/AdminListControls.tsx) supplies compact action styling for Designs, Plans, Simulation Results and Scenarios. Use it with the small Button size for 28 px desktop controls and 12 px labels. Scenarios and Simulation Results share the page controls for 25, 50 or 100 records. Each list owns its query state, reset rules and navigation guards. The Designs filter row uses the workspace gap without a second frame.
+
 Billing uses the shared workspace header and compact row actions at `/admin/billing` and `/admin/billing/plans`. Paid Accounts support page selection. Plans use a sticky sortable table with one Stripe Product per row. Search and sorting apply to the full catalog for the selected environment and status before pagination. Expand a Plan to manage its recurring Prices. Both levels provide labeled icon buttons for eligible actions.
 
-The Super Admin Users list shows read-only **Signup Authentication** and **Email Verification** badges with help at each column heading. See [Manage Users as a Super Admin](../users/ADMIN_GUIDE.md#manage-users-as-a-super-admin) for how the list interprets the saved evidence.
+The Super Admin Users list keeps **Add User** at the far right of the toolbar when available and omits **Refresh**. It shows read-only **Signup Authentication** and **Email Verification** badges with help at each column heading. See [Manage Users as a Super Admin](../users/ADMIN_GUIDE.md#manage-users-as-a-super-admin) for how the list interprets the saved evidence.
 
 Session roles and server-side Super Admin checks use the current account's active status, deletion status and saved email verification. Users mutations protect the last eligible Super Admin when changing a role or email or deleting an account.
 

@@ -83,6 +83,11 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
   page:1,
  })});await flush();tree=render();
  const filter=find(tree,n=>n.type==='select'&&n.props['aria-label']==='Filter by role');
+ const header=find(tree,n=>n.type==='header');
+ const addUser=button(header,'Add User');
+ assert.equal(addUser.props.children.props.href,'/admin/users/new');
+ assert.match(addUser.props.className,/\bml-auto\b/);
+ assert(!button(header,'Refresh'));
  assert.deepEqual(Array.from(filter.props.children,option=>option.props.value),['all','admin','super_admin','user']);
  assert(find(tree,n=>n.type==='Table'));assert(find(tree,n=>n.type==='module-icon'));assert(!text(tree).includes('No Users found.'));
  for(const title of ['Signup Authentication','Email Verification']){

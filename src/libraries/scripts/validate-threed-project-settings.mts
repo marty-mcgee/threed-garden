@@ -1,18 +1,58 @@
 import assert from 'node:assert/strict';
 // @ts-ignore Node source extension.
-import { parseThreeDProjectViewState, resolveRestoredThreeDActiveLayers } from '../services/threed/markers/project-view-state-core.ts';
+import { defaultProjectSetup, parseProjectSetup, parseThreeDProjectViewState, resolveRestoredThreeDActiveLayers } from '../services/threed/markers/project-view-state-core.ts';
 // @ts-ignore Node source extension.
 import { resolveCharacterPhysics } from '../services/threed/characters/character-physics.ts';
 // @ts-ignore Node source extension.
-import { DEFAULT_THREE_D_ENVIRONMENT_PRESET_KEY } from '../services/threed/environment-presets.ts';
+import { DEFAULT_THREE_D_ENVIRONMENT_PRESET_KEY, resolveThreeDEnvironmentPreset, THREE_D_ENVIRONMENT_PRESETS } from '../services/threed/environment-presets.ts';
 const saved = {version:1, savedAt:new Date().toISOString(), viewMode:'3d', panelHeight:50, cameraMode:'orbit', threeD:{ cameraPosition:{x:1,y:2,z:3}, cameraTarget:{x:0,y:0,z:0}, activeLayers:['models'], environment:DEFAULT_THREE_D_ENVIRONMENT_PRESET_KEY, autoRotate:false, showGrid:false, showGizmo:true, sunlight:{azimuth:210,elevation:25}, ground:{enabled:true,size:300,height:-0.2}}};
 assert.deepEqual(parseThreeDProjectViewState(JSON.parse(JSON.stringify(saved))).threeD, saved.threeD);
+const setup = defaultProjectSetup();
+const first = THREE_D_ENVIRONMENT_PRESETS[0];
+assert.equal(DEFAULT_THREE_D_ENVIRONMENT_PRESET_KEY, 'threed-default');
+assert.equal(setup.threeD.environment, 'threed-default');
+assert.equal(first.key, 'threed-default');
+assert.equal(first.label, 'ThreeD Default');
+assert.equal(first.lightingPreset, null);
+assert(!first.backgroundUrl && !first.proceduralSky);
+assert.equal(resolveThreeDEnvironmentPreset('unregistered'), first);
+const daylight = resolveThreeDEnvironmentPreset('default-daylight');
+assert.equal(daylight.lightingPreset, 'park');
+assert.equal(daylight.proceduralSky, true);
+const withEnvironment = <T extends { threeD: object }>(state: T, environment: string) => ({
+  ...state,
+  threeD: {
+    ...state.threeD,
+    environment,
+  },
+});
+for (const { key } of THREE_D_ENVIRONMENT_PRESETS) {
+  assert.equal(parseProjectSetup(withEnvironment(setup, key)).threeD.environment, key);
+  assert.equal(parseThreeDProjectViewState(withEnvironment(saved, key)).threeD?.environment, key);
+}
+assert.throws(() => parseProjectSetup(withEnvironment(setup, 'unregistered')));
+assert.throws(() => parseThreeDProjectViewState(withEnvironment(saved, 'unregistered')));
 const withVisualSettings = (visualSettings: unknown) => ({
   ...saved,
   threeD: { ...saved.threeD, visualSettings },
 });
 const visuals = { sun: 0, ambient: 1.5, reflections: 2, shadow: 0, grassScale: 8, roughness: 0.35 };
 assert.deepEqual(parseThreeDProjectViewState(withVisualSettings(visuals)).threeD?.visualSettings, visuals);
+const withTerrainLighting = (terrainLighting: unknown) => ({
+  ...saved,
+  threeD: {
+    ...saved.threeD,
+    terrainLighting,
+  },
+});
+assert.equal(parseThreeDProjectViewState(saved).threeD?.terrainLighting, undefined);
+for (const mode of ['palette', 'scene']) {
+  const reopened = parseThreeDProjectViewState(JSON.parse(JSON.stringify(withTerrainLighting(mode))));
+  assert.equal(reopened.threeD?.terrainLighting, mode);
+}
+for (const mode of [null, true, 0, 'off', ['scene'], {}]) {
+  assert.throws(() => parseThreeDProjectViewState(withTerrainLighting(mode)));
+}
 for (const invalid of [{ shadow: 1.1 }, { grassScale: 0 }, { sun: '1' }, { unknown: 1 }, null]) {
   assert.throws(() => parseThreeDProjectViewState(withVisualSettings(invalid)));
 }

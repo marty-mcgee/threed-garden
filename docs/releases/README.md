@@ -1,6 +1,8 @@
 # ThreeD Garden release history
 
-[v0.45.5 - ThreeD Architectural Finishes and Terrain Editing](v0.45.5.md) is the combined local candidate for manual release.
+The local release candidate is [v0.46.0 - ThreeD Shared Components](v0.46.0.md).
+
+Marty and GitHub confirmed [v0.45.5 - ThreeD Architectural Finishes and Terrain Editing](v0.45.5.md#production-status) in Production on December 24, 2026.
 
 Marty confirmed [v0.45.4 - ThreeD Plant Growth Scenarios and Simulations](v0.45.4.md#production-status) released to Production.
 
@@ -12,8 +14,13 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 [Preserved entry-point history](history/2026-10-17/README.md) retains former README, AGENTS, CONTEXT and documentation-hub narration, including superseded statuses and unique acceptance evidence. [Repository maintenance record](../plans/repository-maintenance-2026-10-17.md).
 
+## Upcoming work
+
+[ThreeD App v0.46.x — Shared Components](unreleased.md#threed-app-v046x) focuses on unifying Dashboard and Admin.
+
 ## Release records
 
+- [v0.46.0 - ThreeD Shared Components](v0.46.0.md)
 - [v0.45.5 - ThreeD Architectural Finishes and Terrain Editing](v0.45.5.md)
 - [v0.45.4 - ThreeD Plant Growth Scenarios and Simulations](v0.45.4.md)
 - [v0.45.3 - ThreeD Unified Map](v0.45.3.md)

@@ -41,6 +41,7 @@ for (const name of ['ThreeDScene', 'ThreeDDesign']) {
     newPresetName: 'Field', activeLayers: new Set(['models', 'designs']), availableLayers: ['models', 'designs'],
     projectId: 15, sensorCounterStateRef: { current: { counts: {}, occupied: [] } },
     interiorView: 'paint',
+    terrainLighting: 'palette',
     envPreset: 'sunset', sunlight: {}, visualSettings: {}, extraGround: {}, groundMap: {}, autoRotate: false,
     showGrid: false, showSimulations: true, designTransparency: false, designTransparencyValue: 37, showGizmoCube: true, showGraphicsBackend: false, showControls: false,
     physicsDebug: false, activeScenario: null, scenarioInstructionVisible: false, showSensors: false,
@@ -61,7 +62,15 @@ for (const name of ['ThreeDScene', 'ThreeDDesign']) {
   assert.equal(context.viewPresets.length, 0, 'Simulated render has not committed yet');
   const saved = JSON.parse(JSON.stringify(capture()));
   if (name === 'ThreeDScene') {
+    context.cameraAngle = 63;
+    context.controlsRef.current.object.fov = undefined;
+    assert.equal(capture().cameraFov, 63, 'Capture uses the current lens if the camera temporarily lacks a field of view.');
+    context.controlsRef.current.object.fov = 52;
+    assert.equal(capture().cameraFov, 52);
+    assert.match(providerDeps, /\bcameraAngle\b/);
     assert.equal(saved.interiorView, 'paint');
+    assert.equal(saved.terrainLighting, 'palette');
+    assert.match(providerDeps, /\bterrainLighting\b/);
     assert.match(providerDeps, /\binteriorView\b/);
   }
   assert.equal(saved.viewPresets.length, 1, name);

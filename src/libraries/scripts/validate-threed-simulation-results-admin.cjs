@@ -28,8 +28,12 @@ function load(file, deps = {}, globals = {}) {
 const root = 'src/libraries/services/threed/simulations/';
 const input = load(`${root}simulation-input.ts`);
 const resultInput = load(`${root}simulation-result-input.ts`, { './simulation-input': input });
-const jsx = (type, props) => ({ type, props });
+const jsx = (type, props) => type === listControls.AdminListPageControls ? type(props) : ({ type, props });
 const proxy = new Proxy({}, { get: (_, name) => String(name) });
+const listControls = load('src/components/admin/shared/AdminListControls.tsx', {
+  'react/jsx-runtime': { jsx, jsxs: jsx },
+  '@/components/ui/button': proxy,
+});
 const nodes = value => Array.isArray(value) ? value.flatMap(nodes)
   : value && typeof value === 'object' ? [value, ...nodes(value.props?.children)] : [];
 const text = value => Array.isArray(value) ? value.map(text).join('')
@@ -76,6 +80,7 @@ function fixture(component, initialProps = {}) {
     } }));
   };
   const deps = { react: rt.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'next/link': { default: 'Link' }, 'lucide-react': proxy,
+    '@/components/admin/shared/AdminListControls': listControls,
     '@/components/admin/shared/AdminRelationshipBadge': proxy,
     '@/components/admin/layout/AdminWorkspaceHeader': proxy, '@/components/ui/button': proxy,
     '@/components/ui/input': proxy, '@/components/ui/table': proxy, '../models/ModelFieldHelp': proxy,
@@ -115,6 +120,10 @@ async function checkComponents() {
   assert(list.text().includes('Captured run 2')); assert(!list.text().includes('Captured run 1'), 'Late response cannot leak another Project');
   assert(list.text().includes('Definition deleted; snapshot retained'));
   assert.equal(list.field('View Result #2').props.href, `/admin/threed/simulation-results/${uuid(2)}`);
+  assert.equal(list.button('Clear filters').props.className, listControls.adminListButtonClass);
+  assert.equal(list.button('Refresh').props.className, listControls.adminListButtonClass);
+  assert.equal(list.button('First').props.disabled, true);
+  assert.equal(list.button('Next').props.disabled, false);
   list.button('Next').props.onClick(); list.rt.render(); list.timers();
   assert.equal(new URL(list.results().at(-1).url, 'https://fixture.invalid').searchParams.get('offset'), '25');
   await list.respond(list.results().at(-1), listed([row(3, 17)], 26));

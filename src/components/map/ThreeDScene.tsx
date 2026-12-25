@@ -20,7 +20,9 @@ import { SceneContextMenu, SceneContextPointer, type SceneContextAction, type Sc
 import type { RuntimeMarker, ThreeDCharacterFocusRequest } from '@/libraries/types/map';
 import { entityLevelId, previewInteriorPaint } from '@/libraries/services/threed/design/document';
 import { SceneResourceFeedback } from './presentation/SceneResourceFeedback';
-import { HighResolutionEnvironmentBackground, ProceduralDaylightBackground, ShadowLight, InteractiveGround } from './presentation/SceneEnvironment';
+import { InteractiveGround, SceneBackdrop, SceneLighting } from './presentation/SceneEnvironment';
+import { SceneCamera } from './presentation/SceneCamera';
+import { SceneAppearanceControls } from './panels/SceneAppearanceControls';
 import { BallContactShadow } from './presentation/BallContactShadow';
 import { buildTerrainGeometry, ProjectTerrainGround } from './presentation/ProjectTerrainGround';
 import { getProjectTourFrame, type ProjectTourFrameRequest, type ProjectTourSceneReadiness } from '@/libraries/services/project/project-tour-core';
@@ -64,7 +66,6 @@ import {
   useState,
   useEffect,
   useLayoutEffect,
-  useId,
   useMemo,
   useCallback,
   memo,
@@ -73,8 +74,7 @@ import {
 import { createPortal } from 'react-dom';
 import { useFrame, useThree } from '@react-three/fiber';
 import { SceneCanvas as Canvas, StoppedViewport, useRenderFailure } from '@/components/threed/shared/SafeCanvas';
-import { Environment } from '@react-three/fiber';
-import { OrbitControls, Html, GizmoHelper, GizmoViewcube, GizmoViewport, Sphere, Cylinder, Cone, Ring } from '@react-three/drei';
+import { Html, GizmoHelper, GizmoViewcube, GizmoViewport, Sphere, Cylinder, Cone, Ring } from '@react-three/drei';
 import { Grid } from '@react-three/drei/webgpu';
 import {
   CuboidCollider,
@@ -147,9 +147,10 @@ import { createThreeDEnvironmentColliderActivationPlan } from '@/libraries/servi
 import {
   DEFAULT_THREE_D_ENVIRONMENT_PRESET_KEY,
   resolveThreeDEnvironmentPreset,
-  THREE_D_ENVIRONMENT_PRESETS,
 } from '@/libraries/services/threed/environment-presets';
 import {
+  DEFAULT_SCENE_CAMERA_FOV,
+  DEFAULT_SCENE_SUNLIGHT,
   resolveProjectSimulationVisibility,
   resolveRestoredThreeDActiveLayers,
   sceneVisualControls,
@@ -181,7 +182,7 @@ import {
 import { useFarmBotLiveState } from './hooks/useFarmBotLiveState';
 import { createThreeDRuntimeMarkerKey, normalizeThreeDRuntimeMarkerModuleType, type ThreeDRuntimeMarkerIdentity } from '@/libraries/services/threed/markers/runtime-marker-core';
 
-import { groundPhotoColor } from './presentation/ground-photo-color';
+import { groundPhotoColor, sceneExposure } from './presentation/ground-photo-color';
 
 interface ProjectGroundMapAsset {
   id: number; name: string; fileName: string; filePath: string;
@@ -438,18 +439,6 @@ function isSavedCameraCompatibleWithScene(view: ProjectThreeDViewState): boolean
   const camera = view.cameraPosition, target = view.cameraTarget;
   return [...Object.values(camera), ...Object.values(target)].every(Number.isFinite)
     && Math.hypot(camera.x-target.x, camera.y-target.y, camera.z-target.z) > .001;
-}
-
-// ✅ Detects when OrbitControls ref is ready
-function ControlsReadyNotifier({ controlsRef, onReady }: { controlsRef: any; onReady: () => void }) {
-  const called = useRef(false);
-  useFrame(() => {
-    if (controlsRef.current && !called.current) {
-      called.current = true;
-      onReady();
-    }
-  });
-  return null;
 }
 
 function SceneFrameReadyNotifier({ onReady }: { onReady: () => void }) {
@@ -2480,7 +2469,6 @@ export function ThreeDScene({
     }
   });
   const [showGraphicsUsage, setShowGraphicsUsage] = useState(false);
-  const graphicsBackendSwitchId = useId();
   const [showGraphicsBackend, setShowGraphicsBackend] = useState(initialViewState?.showGraphicsBackend ?? false);
   useEffect(() => {
     setShowGraphicsBackend(initialViewState?.showGraphicsBackend ?? false);
@@ -2861,13 +2849,18 @@ export function ThreeDScene({
   const [showPresetDialog, setShowPresetDialog] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
-  const [envPreset, setEnvPreset] = useState<string>(DEFAULT_THREE_D_ENVIRONMENT_PRESET_KEY);
+  const projectEnvironment = initialViewState?.environment ?? projectAppearance?.environment ?? DEFAULT_THREE_D_ENVIRONMENT_PRESET_KEY;
+  const [envPreset, setEnvPreset] = useState(projectEnvironment);
   const [showIncidents, setShowIncidents] = useState(false);
-  const [visualSettings, setVisualSettings] = useState<SceneVisualSettings>({});
+  const [visualSettings, setVisualSettings] = useState<SceneVisualSettings>(initialViewState?.visualSettings ?? {});
   useEffect(() => setVisualSettings(initialViewState?.visualSettings ?? {}), [projectId, initialViewState?.visualSettings]);
+  const [terrainLighting, setTerrainLighting] = useState(initialViewState?.terrainLighting ?? 'scene');
+  useEffect(() => {
+    setTerrainLighting(initialViewState?.terrainLighting ?? 'scene');
+  }, [projectId, initialViewState?.terrainLighting]);
   const visualValue = (key: keyof SceneVisualSettings) => visualSettings[key] ?? sceneVisualControls[key].initial;
-  const [cameraAngle, setCameraAngle] = useState(45);
-  const [sunlight, setSunlight] = useState({ azimuth: 0, elevation: 45 });
+  const [cameraAngle, setCameraAngle] = useState(initialViewState?.cameraFov ?? DEFAULT_SCENE_CAMERA_FOV);
+  const [sunlight, setSunlight] = useState(initialViewState?.sunlight ?? projectAppearance?.sunlight ?? DEFAULT_SCENE_SUNLIGHT);
   const [groundSizeError, setGroundSizeError] = useState('');
   const [extraGround, setExtraGround] = useState({ enabled: false, size: 200, height: -0.1 });
   const [groundMap, setGroundMap] = useState<ProjectGroundMapTransform>(DEFAULT_PROJECT_GROUND_MAP_TRANSFORM);
@@ -2879,7 +2872,7 @@ export function ThreeDScene({
   const appliedStarterGroundMap = useRef<StarterGroundMapRequest | undefined>(undefined);
   const previousTerrainRef = useRef({ projectId, present: Boolean(terrain) });
   useEffect(() => {
-    setSunlight(initialViewState?.sunlight ?? projectAppearance?.sunlight ?? { azimuth: 0, elevation: 45 });
+    setSunlight(initialViewState?.sunlight ?? projectAppearance?.sunlight ?? DEFAULT_SCENE_SUNLIGHT);
     setExtraGround(initialViewState?.ground ?? projectAppearance?.ground ?? { enabled: false, size: 200, height: -0.1 });
     setGroundMap(initialViewState?.groundMap ?? DEFAULT_PROJECT_GROUND_MAP_TRANSFORM);
   }, [projectId, initialViewState?.sunlight, initialViewState?.ground, initialViewState?.groundMap, projectAppearance]);
@@ -2957,7 +2950,7 @@ export function ThreeDScene({
   }, [groundMapAsset, projectId]);
   const environmentPreset = resolveThreeDEnvironmentPreset(envPreset);
 
-  // Fallback: if ControlsReadyNotifier doesn't fire within 1s, check manually
+  // Fallback if SceneCamera hasn't reported a frame within one second.
   useEffect(() => {
     const timeout = setTimeout(() => {
       if (controlsRef.current && !controlsReady) {
@@ -2976,10 +2969,8 @@ export function ThreeDScene({
   // Environment selection is Project-scoped. A Project without saved view
   // state must not inherit another Project's browser-wide environment choice.
   useEffect(() => {
-    setEnvPreset(
-      initialViewState?.environment ?? projectAppearance?.environment ?? DEFAULT_THREE_D_ENVIRONMENT_PRESET_KEY,
-    );
-  }, [initialViewState?.environment, projectAppearance?.environment, projectId]);
+    setEnvPreset(projectEnvironment);
+  }, [projectEnvironment, projectId]);
 
   // Scene visibility controls operate on the marker types that are actually
   // present. Database ThreeD Layer records do not currently assign individual
@@ -3220,6 +3211,8 @@ export function ThreeDScene({
     architecture,
     architectureLevelId,
     architectureShowRoofs,
+    interiorView,
+    terrain,
     architectureFade,
     metersPerSceneUnit,
     activeLayers,
@@ -3230,6 +3223,8 @@ export function ThreeDScene({
     architecture,
     architectureLevelId,
     architectureShowRoofs,
+    interiorView,
+    terrain,
     architectureFade,
     metersPerSceneUnit,
     activeLayers,
@@ -3360,7 +3355,7 @@ export function ThreeDScene({
       const controls = controlsRef.current;
       return {
         cameraZoom: Number(controls?.object?.zoom ?? 1),
-        cameraFov: Number(controls?.object?.fov ?? 50),
+        cameraFov: Number(controls?.object?.fov ?? cameraAngle),
         cameraPosition: {
           x: Number(controls?.object?.position?.x ?? 0),
           y: Number(controls?.object?.position?.y ?? 0),
@@ -3376,6 +3371,7 @@ export function ThreeDScene({
         environment: envPreset,
         sunlight,
         visualSettings,
+        terrainLighting,
         ground: extraGround,
         groundMap,
         interiorView,
@@ -3409,25 +3405,32 @@ export function ThreeDScene({
       };
     });
     return () => onViewStateProviderChange(null);
-  }, [visualSettings, sunlight, extraGround, groundMap, interiorView, activeLayers, activeScenario, autoRotate, availableLayers, controlsReady, envPreset, onViewStateProviderChange, physicsDebug, projectId, scenarioInstructionVisible, showControls, showGizmoCube, showGraphicsBackend, showGrid, showSensors, showSimulations, designTransparency, designTransparencyValue, viewPresets]);
+  }, [visualSettings, terrainLighting, sunlight, extraGround, groundMap, interiorView, activeLayers, activeScenario, autoRotate, availableLayers, cameraAngle, controlsReady, envPreset, onViewStateProviderChange, physicsDebug, projectId, scenarioInstructionVisible, showControls, showGizmoCube, showGraphicsBackend, showGrid, showSensors, showSimulations, designTransparency, designTransparencyValue, viewPresets]);
 
   useEffect(() => {
     if (!controlsReady || !controlsRef.current) return;
-    if (!initialViewState) {
-      if (!projectAppearance) return;
-      const key = JSON.stringify([projectId, projectAppearance]);
-      if (restoredProjectViewKeyRef.current === key) return;
-      restoredProjectViewKeyRef.current = key;
-      setActiveLayers(new Set(projectAppearance.activeLayers));
-      setShowGrid(projectAppearance.showGrid);
-      setShowGizmoCube(projectAppearance.showGizmo);
-      setShowControls(projectAppearance.showControls);
-      if (Boolean(autoRotate) !== projectAppearance.autoRotate) onAutoRotateToggle?.();
-      return;
-    }
-    const key = JSON.stringify([projectId, initialViewState]);
+    const appearance = initialViewState ?? projectAppearance;
+    const key = JSON.stringify([projectId, appearance]);
     if (restoredProjectViewKeyRef.current === key) return;
     restoredProjectViewKeyRef.current = key;
+
+    // The same Canvas may display another Project or a legacy view without a lens.
+    const camera = controlsRef.current.object;
+    if (camera.isPerspectiveCamera) {
+      camera.fov = initialViewState?.cameraFov ?? DEFAULT_SCENE_CAMERA_FOV;
+      camera.zoom = initialViewState?.cameraZoom ?? 1;
+      camera.updateProjectionMatrix();
+    }
+    setShowGizmoCube(appearance?.showGizmo ?? false);
+    if (autoRotate !== (appearance?.autoRotate ?? false)) onAutoRotateToggle?.();
+    if (!initialViewState) {
+      updateGeographicCompass();
+      if (!projectAppearance) return;
+      setActiveLayers(new Set(projectAppearance.activeLayers));
+      setShowGrid(projectAppearance.showGrid);
+      setShowControls(projectAppearance.showControls);
+      return;
+    }
     if (isSavedCameraCompatibleWithScene(initialViewState)) {
       controlsRef.current.object.position.set(
         initialViewState.cameraPosition.x,
@@ -3439,9 +3442,6 @@ export function ThreeDScene({
         initialViewState.cameraTarget.y,
         initialViewState.cameraTarget.z,
       );
-      if (initialViewState.cameraZoom !== undefined) controlsRef.current.object.zoom = initialViewState.cameraZoom;
-      if (initialViewState.cameraFov !== undefined && controlsRef.current.object.isPerspectiveCamera) controlsRef.current.object.fov = initialViewState.cameraFov;
-      controlsRef.current.object.updateProjectionMatrix();
       controlsRef.current.update();
     } else {
       zoomToPosition(centerX, centerZ);
@@ -3453,7 +3453,6 @@ export function ThreeDScene({
     )));
     setEnvPreset(initialViewState.environment);
     setShowGrid(initialViewState.showGrid);
-    setShowGizmoCube(initialViewState.showGizmo);
     setShowControls(initialViewState.showControls ?? false);
     setPhysicsDebug(initialViewState.physicsDebug ?? false);
     const savedScenario = initialViewState.scenarioRuntime?.projectId === projectId
@@ -3462,7 +3461,6 @@ export function ThreeDScene({
     setActiveScenario(restoredActive ? { ...restoredActive, sequence: 0 } : null);
     setScenarioInstructionVisible(Boolean(restoredActive && savedScenario?.instructionVisible));
     setShowSensors(savedScenario?.sensorsVisible ?? false);
-    if (Boolean(autoRotate) !== initialViewState.autoRotate) onAutoRotateToggle?.();
     updateGeographicCompass();
   }, [autoRotate, availableLayers, bounds, maxOrbitDistance, centerX, centerZ, controlsReady, initialViewState, projectAppearance, onAutoRotateToggle, projectId, updateGeographicCompass]);
 
@@ -3809,37 +3807,75 @@ export function ThreeDScene({
   };
 
   const groundMapControls = (
-    <div className="mt-2 space-y-1.5">
-                <label className="block">Project Ground Map
-                  <select value={groundMap.visualMode} onChange={event => setGroundMap(value => ({ ...value, visualMode: event.target.value as ProjectGroundMapTransform['visualMode'] }))} className="mt-1 w-full rounded border border-white/10 bg-background px-1 py-1">
-                    <option value="procedural">Procedural ground plane</option>
-                    <option value="image" disabled={!groundMapAsset}>Uploaded Image</option>
-                    <option value="hidden">Hidden</option>
-                  </select>
-                </label>
-                <input ref={groundMapInputRef} className="hidden" type="file" accept="image/png,image/jpeg,image/webp" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void uploadGroundMap(file); }} />
-                <input value={groundMapSourceProvider} maxLength={120} onChange={event => setGroundMapSourceProvider(event.target.value)} placeholder="Source (optional)" aria-label="Ground Map source" className="w-full rounded border border-white/10 bg-background px-2 py-1 text-[10px]" />
-                <input value={groundMapAttribution} maxLength={1000} onChange={event => setGroundMapAttribution(event.target.value)} placeholder="Attribution (optional)" aria-label="Ground Map attribution" className="w-full rounded border border-white/10 bg-black/40 px-2 py-1 text-[10px]" />
-                <button type="button" disabled={groundMapBusy || !projectId} onClick={() => groundMapInputRef.current?.click()} className="w-full rounded border border-white/15 bg-white/5 px-2 py-1 text-left hover:bg-white/10 disabled:opacity-40">
-                  {groundMapBusy ? 'Uploading…' : groundMapAsset ? 'Replace Ground Map Image' : 'Upload Ground Map Image'}
-                </button>
-                {groundMapAsset && <button type="button" disabled={groundMapBusy} onClick={() => void deleteGroundMap()} className="w-full rounded border border-red-300/20 px-2 py-1 text-left text-red-200/80 hover:bg-red-500/10 disabled:opacity-40">Remove Ground Map Image</button>}
-                {groundMapAsset && <div className="text-[10px] text-muted-foreground">{groundMapAsset.fileName} · {groundMapAsset.width} × {groundMapAsset.height}px</div>}
-                {groundMap.visualMode === 'image' && groundMapAsset && <div className="grid grid-cols-2 gap-1">
-                  {([
-                    ['Width (Scene units)', 'width', 1, 20000, 1], ['Length (Scene units)', 'length', 1, 20000, 1],
-                    ['Center X (Scene units)', 'centerX', -1000000, 1000000, 0.1], ['Center Z (Scene units)', 'centerZ', -1000000, 1000000, 0.1],
-                    ['Elevation (Scene units)', 'height', -1000, 1000, 0.05], ['Rotation (degrees)', 'rotationY', -360, 360, 1],
-                  ] as const).map(([label, key, min, max, step]) => <label key={key} className="block text-[10px]">{label}
-                    <input className="mt-0.5 w-full rounded bg-black/40 px-1 py-1" type="number" min={min} max={max} step={step} value={groundMap[key]} onChange={event => { const next = Number(event.target.value); if (Number.isFinite(next) && next >= min && next <= max) setGroundMap(value => ({ ...value, [key]: next })); }} />
-                  </label>)}
-                  <label className="col-span-2 block text-[10px]">Opacity: {Math.round(groundMap.opacity * 100)}%
-                    <input className="w-full" type="range" min="0.05" max="1" step="0.05" value={groundMap.opacity} onChange={event => setGroundMap(value => ({ ...value, opacity: Number(event.target.value) }))} />
-                  </label>
-                  <button type="button" className="col-span-2 rounded border border-white/15 px-2 py-1 hover:bg-white/10" onClick={() => setGroundMap(value => ({ ...value, centerX, centerZ, rotationY: -geographicHeadingDegrees }))}>Align North-Up + Center</button>
-                </div>}
-                <p className="text-[10px]">Save Project to keep alignment settings.</p>
-              </div>
+    <fieldset data-setup-section="map" tabIndex={-1} className="project-setup-panel">
+      <legend className="project-setup-legend">Ground Map</legend>
+      <label className="block">Project Ground Map
+        <select value={groundMap.visualMode} className="project-setup-field mt-1"
+          onChange={event => setGroundMap(value => ({
+            ...value,
+            visualMode: event.target.value as ProjectGroundMapTransform['visualMode'],
+          }))}>
+          <option value="procedural">Procedural ground plane</option>
+          <option value="image" disabled={!groundMapAsset}>Uploaded Image</option>
+          <option value="hidden">Hidden</option>
+        </select>
+      </label>
+      <input ref={groundMapInputRef} className="hidden" type="file" accept="image/png,image/jpeg,image/webp" onChange={event => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (file) void uploadGroundMap(file);
+      }} />
+      <label className="block">Source (optional)
+        <input value={groundMapSourceProvider} maxLength={120} onChange={event => setGroundMapSourceProvider(event.target.value)}
+          aria-label="Ground Map source" className="project-setup-field mt-1" />
+      </label>
+      <label className="block">Attribution (optional)
+        <input value={groundMapAttribution} maxLength={1000} onChange={event => setGroundMapAttribution(event.target.value)}
+          aria-label="Ground Map attribution" className="project-setup-field mt-1" />
+      </label>
+      <div className="grid gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={groundMapBusy || !projectId} onClick={() => groundMapInputRef.current?.click()}>
+          {groundMapBusy ? 'Uploading…' : groundMapAsset ? 'Replace Ground Map Image' : 'Upload Ground Map Image'}
+        </Button>
+        {groundMapAsset && <>
+          <Button type="button" size="sm" variant="outline" disabled={groundMapBusy} onClick={() => void deleteGroundMap()}
+            className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive">Remove Ground Map Image</Button>
+          <p className="text-muted-foreground">{groundMapAsset.fileName} · {groundMapAsset.width} × {groundMapAsset.height}px</p>
+        </>}
+      </div>
+      {groundMap.visualMode === 'image' && groundMapAsset && <div className="grid grid-cols-2 gap-2">
+        {([
+          ['Width (Scene units)', 'width', 1, 20000, 1],
+          ['Length (Scene units)', 'length', 1, 20000, 1],
+          ['Center X (Scene units)', 'centerX', -1000000, 1000000, 0.1],
+          ['Center Z (Scene units)', 'centerZ', -1000000, 1000000, 0.1],
+          ['Elevation (Scene units)', 'height', -1000, 1000, 0.05],
+          ['Rotation (degrees)', 'rotationY', -360, 360, 1],
+        ] as const).map(([label, key, min, max, step]) => <label key={key} className="flex min-w-0 flex-col justify-between gap-1">{label}
+          <input className="project-setup-field px-2 tabular-nums" type="number" min={min} max={max} step={step} value={groundMap[key]} onChange={event => {
+            const next = Number(event.target.value);
+            if (Number.isFinite(next) && next >= min && next <= max) setGroundMap(value => ({
+              ...value,
+              [key]: next,
+            }));
+          }} />
+        </label>)}
+        <label className="col-span-2 mt-1">Opacity: {Math.round(groundMap.opacity * 100)}%
+          <input className="block h-6 w-full accent-cyan-600 dark:accent-cyan-400" type="range" min="0.05" max="1" step="0.05" value={groundMap.opacity}
+            onChange={event => setGroundMap(value => ({
+              ...value,
+              opacity: Number(event.target.value),
+            }))} />
+        </label>
+        <Button type="button" size="sm" variant="outline" className="col-span-2" onClick={() => setGroundMap(value => ({
+          ...value,
+          centerX,
+          centerZ,
+          rotationY: -geographicHeadingDegrees,
+        }))}>Align North-Up + Center</Button>
+      </div>}
+      <p className="text-muted-foreground">Save Project to keep alignment settings.</p>
+    </fieldset>
   );
 
   const unitLabel = measurementUnits === 'metric' ? 'm' : 'ft';
@@ -3850,126 +3886,112 @@ export function ThreeDScene({
     : groundMap.surface ? STARTER_GROUND_MAPS[groundMap.surface].name : 'Procedural ground plane';
   const width = terrain ? terrain.definition.widthM * terrain.placement.scale / metersPerSceneUnit : hasMatchingGroundMapImage ? groundMap.width : side;
   const length = terrain ? terrain.definition.lengthM * terrain.placement.scale / metersPerSceneUnit : hasMatchingGroundMapImage ? groundMap.length : side;
-  const sceneSetupControls = <fieldset disabled={!canEditProject} className="min-w-0 space-y-4">
-    <section data-setup-section="ground" tabIndex={-1} className="space-y-2">
-      <h3 className="font-semibold">Ground</h3>
-      <p>{surface} · {displayLength(width)} × {displayLength(length)}{effectiveGroundVisualMode === 'hidden' && !terrain ? ' (hidden)' : ''}</p>
-      <div className="border-b border-foreground/10 px-2 pb-2"><ProjectMeasurementUnits helpText="Display and input units only. Object sizes, calibration and physics stay unchanged. Retained by Save Project." value={measurementUnits} onChange={units => onMeasurementUnitsChange?.(units)} disabled={!onMeasurementUnitsChange} /></div>
-      {terrain && onOpenTerrainDetails && <Button type="button" variant="outline" size="sm" onClick={onOpenTerrainDetails}>Terrain details and Level Colors</Button>}
-      {!terrain && !hasMatchingGroundMapImage && <>
-        <label className="block">Ground sizing
-          <select className="block w-full rounded border bg-background p-1" value={extraGround.enabled ? 'manual' : 'automatic'} onChange={event => {
-            const enabled = event.currentTarget.value === 'manual';
-            setGroundSizeError('');
-            setExtraGround(previous => ({ ...previous, enabled }));
-          }}>
-            <option value="automatic">Automatic</option>
-            <option value="manual">Manual</option>
-          </select>
-        </label>
-        {extraGround.enabled && ([
-          ['size', 'Side length', 10, 2000],
-          ['height', 'Elevation', -1000, 1000],
-        ] as const).map(([key, label, min, max]) => <label key={key} className="block">{label} ({unitLabel})
-          <input key={[projectId, extraGround[key], unitsPerSceneUnit].join(':')} className="block w-full rounded border bg-background p-1" type="number" step="any"
-            min={min * unitsPerSceneUnit} max={max * unitsPerSceneUnit}
-            defaultValue={Number((extraGround[key] * unitsPerSceneUnit).toFixed(6))}
-            onBlur={event => {
-              const input = event.currentTarget;
-              const value = input.valueAsNumber / unitsPerSceneUnit;
-              if (Number.isFinite(value) && value >= min && value <= max) {
-                setGroundSizeError('');
-                setExtraGround(previous => ({ ...previous, [key]: value }));
-              } else {
-                input.value = String(Number((extraGround[key] * unitsPerSceneUnit).toFixed(6)));
-                setGroundSizeError('Enter a value between ' + displayLength(min) + ' and ' + displayLength(max) + '.');
-              }
-            }} />
-        </label>)}
-        {groundSizeError && <p role="alert">{groundSizeError}</p>}
-      </>}
-    </section>
-    {architecture && <section className="space-y-2">
-      <label className="block font-semibold">Interior view
-        <select className="mt-1 block w-full rounded border border-input bg-background p-1 font-normal"
-          aria-label="Interior view" value={interiorView} onChange={event => setInteriorView(event.target.value as typeof interiorView)}>
-          <option value="off">Normal view</option>
-          <option value="cutaway">Hide roofs</option>
-          <option value="paint">Hide roofs + sample paint</option>
-        </select>
-      </label>
-      <p className="text-xs text-muted-foreground">Save Project to keep this view. Edit permanent finishes in Design under Appearance.</p>
-    </section>}
-    {architecture && <details className="px-2 py-1 text-xs">
-      <summary className="cursor-pointer">Exterior finishes</summary>
+  const planeAvailable = !terrain && !hasMatchingGroundMapImage;
+  const sceneSetupControls = <fieldset disabled={!canEditProject} className="min-w-0 space-y-3">
+    <SceneAppearanceControls
+      key={projectId}
+      disabled={!canEditProject}
+      saved={initialViewState}
+      value={{
+        environment: environmentPreset.key,
+        azimuth: sunlight.azimuth,
+        elevation: sunlight.elevation,
+        cameraMode: cameraMode ?? 'stationary',
+        autoRotate,
+        showGizmo: showGizmoCube,
+        showGrid,
+        showSimulations,
+        designTransparency,
+        activeLayers: Array.from(activeLayers),
+        interiorView: architecture ? interiorView : undefined,
+      }}
+      onCameraMode={onCameraModeChange}
+      toggles={{
+        autoRotate: onAutoRotateToggle && (enabled => {
+          if (enabled !== autoRotate) onAutoRotateToggle();
+        }),
+        showGizmo: setShowGizmoCube,
+        showGrid: setShowGrid,
+        showSimulations: canRunSimulations && onSimulationParticipantsChange ? setShowSimulations : undefined,
+        designTransparency: setDesignTransparency,
+      }}
+      availableLayers={availableLayers}
+      onLayer={(id, enabled) => setActiveLayers(current => {
+        const next = new Set(current);
+        if (enabled) next.add(id);
+        else next.delete(id);
+        return next;
+      })}
+      ground={{
+        ...extraGround,
+        available: planeAvailable,
+        unitLabel,
+        unitsPerSceneUnit,
+        onCommit: (key, value) => {
+          setGroundSizeError('');
+          setExtraGround(previous => ({
+            ...previous,
+            [key]: value,
+          }));
+        },
+        onInvalid: (min, max) => setGroundSizeError('Enter a value between ' + displayLength(min) + ' and ' + displayLength(max) + '.'),
+        onEnabled: enabled => {
+          setGroundSizeError('');
+          setExtraGround(previous => ({
+            ...previous,
+            enabled,
+          }));
+        },
+        details: <>
+          {planeAvailable && groundSizeError && <p role="alert" className="project-setup-error">{groundSizeError}</p>}
+          <p className="text-xs text-muted-foreground">{surface} · {displayLength(width)} × {displayLength(length)}{effectiveGroundVisualMode === 'hidden' && !terrain ? ' (hidden)' : ''}</p>
+        </>,
+      }}
+      onInteriorView={setInteriorView}
+      terrain={terrain}
+      terrainLighting={terrainLighting}
+      onTerrainLighting={setTerrainLighting}
+      onTerrainDetails={onOpenTerrainDetails}
+      onEnvironment={setEnvPreset}
+      showGraphicsBackend={showGraphicsBackend}
+      onShowGraphicsBackend={setShowGraphicsBackend}
+      cameraFov={cameraAngle}
+      onCameraFov={value => {
+        const camera = controlsRef.current?.object;
+        if (!camera?.isPerspectiveCamera) return;
+        camera.fov = value;
+        camera.updateProjectionMatrix();
+        setCameraAngle(camera.fov);
+      }}
+      onSunlight={setSunlight}
+      settings={visualSettings}
+      setSettings={setVisualSettings}
+      reducedGraphics={reducedGraphics}
+      proceduralGrass={!terrain && effectiveGroundVisualMode === 'procedural' && groundMap.surface !== 'soil'}
+    />
+    <fieldset className="project-setup-panel">
+      <legend className="project-setup-legend">Measurements</legend>
+      <ProjectMeasurementUnits helpText="Display and input units only. Object sizes, calibration and physics stay unchanged. Retained by Save Project." value={measurementUnits} onChange={units => onMeasurementUnitsChange?.(units)} disabled={!onMeasurementUnitsChange} />
+    </fieldset>
+    {architecture && <details className="project-setup-panel pt-3">
+      <summary className="cursor-pointer font-semibold">Exterior finishes</summary>
       <label className="mt-2 block">Masonry level
-        <select className="mt-1 w-full rounded border border-foreground/10 bg-background p-1" value={masonryLevelId} onChange={event => setMasonryLevelId(event.target.value)}>
+        <select className="project-setup-field mt-1" value={masonryLevelId} onChange={event => setMasonryLevelId(event.target.value)}>
           <option value="">Off</option>
           {architecture.levels.filter(level => architecture.walls.some(wall => wall.levelId === level.id && !wall.railing)).map(level =>
             <option key={level.id} value={level.id}>{level.name}</option>)}
         </select>
       </label>
-      <p className="text-foreground/65">Visual only for this session. Uploaded textures take priority.</p>
+      <p className="text-muted-foreground">Visual only for this session. Uploaded textures take priority.</p>
     </details>}
-    <section data-setup-section="map" tabIndex={-1}><h3 className="font-semibold">Ground Map</h3>{groundMapControls}</section>
-    <section className="space-y-2"><h3 className="font-semibold">Lighting</h3>
-      <label className="block">Environment preset<select
-              value={envPreset}
-              onChange={(e) => setEnvPreset(e.target.value)}
-              className="w-full bg-foreground/5 border border-foreground/10 rounded px-2 py-1 text-xs text-foreground/80 focus:outline-none focus:border-foreground/30 appearance-none"
-              style={{ scrollbarWidth: 'thin' }}
-            >
-              {THREE_D_ENVIRONMENT_PRESETS.map((preset) => (
-                <option key={preset.key} value={preset.key} className="bg-background text-foreground">
-                  {preset.label}
-                </option>
-              ))}
-            </select></label>
-      <label className="block mt-2">Sun Direction: {sunlight.azimuth}°
-                <input className="w-full" type="range" min="0" max="360" value={sunlight.azimuth} title="Adjust sun direction. An overhead sun lowers to 45° so direction is visible." onChange={e => setSunlight(v => ({...v, azimuth: Number(e.target.value), elevation: v.elevation === 90 ? 45 : v.elevation}))} />
-              </label>
-              <label className="block">Sun Elevation: {sunlight.elevation}°
-                <input className="w-full" type="range" min="5" max="90" value={sunlight.elevation} onChange={e => setSunlight(v => ({...v, elevation: Number(e.target.value)}))} />
-              </label>
-    </section>
-    <section className="space-y-2"><h3 className="font-semibold">Scene appearance</h3>
-      <div className="flex items-center gap-2">
-        <Switch
-          id={graphicsBackendSwitchId}
-          checked={showGraphicsBackend}
-          onCheckedChange={setShowGraphicsBackend}
-          disabled={!canEditProject}
-        />
-        <label htmlFor={graphicsBackendSwitchId}>Show Graphics Backend Label</label>
-      </div>
-      {(Object.keys(sceneVisualControls) as (keyof SceneVisualSettings)[]).map(key => {
-        const control = sceneVisualControls[key];
-        return <label key={key} className="block">{control.label} {visualValue(key)}
-          <input type="range" className="w-full" min={control.min} max={control.max} step={0.05}
-            value={visualValue(key)} onChange={event => {
-              const amount = event.currentTarget.valueAsNumber;
-              setVisualSettings(current => ({ ...current, [key]: amount }));
-            }} />
-        </label>;
-      })}
-      <Button type="button" size="sm" variant="outline" onClick={() => setVisualSettings({})}>Reset appearance</Button>
-    </section>
-    <section><label className="block">Camera field of view ? {Math.round(cameraAngle)}?
-      <input type="range" className="w-full" min={1} max={179} value={cameraAngle}
-        onChange={event => {
-          const camera = controlsRef.current?.object;
-          if (!camera?.isPerspectiveCamera) return;
-          camera.fov = event.currentTarget.valueAsNumber;
-          camera.updateProjectionMatrix();
-          setCameraAngle(camera.fov);
-        }} />
-    </label></section>
-    <section className="space-y-2"><h3 className="font-semibold">Environment Model</h3>
+    {groundMapControls}
+    <fieldset className="project-setup-panel">
+      <legend className="project-setup-legend">Environment Model</legend>
       {environmentModelName && <p>{environmentModelName}</p>}
       <Button type="button" size="sm" variant="outline" disabled={!onOpenEnvironmentDetails} onClick={() => onOpenEnvironmentDetails?.()}>
         {hasProjectEnvironment ? 'Open DetailsCard' : 'Choose Environment Model'}
       </Button>
-    </section>
+    </fieldset>
   </fieldset>;
 
   const [sceneContext, setSceneContext] = useState<SceneContextRequest | null>(null);
@@ -3994,7 +4016,7 @@ export function ThreeDScene({
 
   const openSceneSetup = () => {
     if (!canEditProject || !groundMapInspector) return;
-    groundMapInspector.openSection('ground');
+    groundMapInspector.openSection('appearance');
     setShowControls(false);
     onEnvironmentControlsOpenChange?.(false);
   };
@@ -4302,10 +4324,16 @@ export function ThreeDScene({
         }}
         camera={{
           position: initialCamera.position,
-          fov: 45,
+          fov: DEFAULT_SCENE_CAMERA_FOV,
           far: maxOrbitDistance * 4,
         }}
-        renderer={{ antialias: true, alpha: false, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.35, shadows: { type: THREE.PCFShadowMap } }}
+        renderer={{
+          antialias: true,
+          alpha: false,
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: sceneExposure,
+          shadows: { type: THREE.PCFShadowMap },
+        }}
       >
         <SceneContextPointer enabled={sceneContextEnabled}
           keyboardTarget={keyboardMarker ? { kind: 'marker', id: String(keyboardMarker.id) } : null}
@@ -4316,48 +4344,35 @@ export function ThreeDScene({
         {projectId && renderedArchitecture && <DesignSceneObjects masonryLevelId={masonryLevelId || undefined} transparencyValue={designTransparencyValue} transparent={designTransparency} document={renderedArchitecture} projectId={projectId} metersPerSceneUnit={metersPerSceneUnit} selected={selectedArchitectureId} onSelect={onArchitectureSelect} visibleLevelId={architectureLevelId} showRoofs={architectureShowRoofs && interiorView === 'off'} visible={activeLayers.has('designs')} />}
         <SceneGrassRoughness.Provider value={visualValue('roughness')}>
         <SceneHoverTitlePosition markerId={hoveredSceneMarker ? String(hoveredSceneMarker.id) : undefined} point={hoveredSceneMarkerIdentity?.point} labelRef={hoverTitleRef} />
-        <SceneFrameReadyNotifier
-          key={presentationKey}
-          onReady={() => setPaintedPresentationKey(presentationKey)}
+        <Suspense fallback={null}>
+          <SceneBackdrop preset={environmentPreset} intensity={visualValue('reflections')} />
+          <SceneFrameReadyNotifier
+            key={presentationKey}
+            onReady={() => setPaintedPresentationKey(presentationKey)}
+          />
+        </Suspense>
+        <SceneLighting
+          preset={environmentPreset}
+          sunlight={sunlight}
+          ambient={visualValue('ambient')}
+          sun={visualValue('sun')}
+          shadows={reducedGraphics ? 0 : visualValue('shadow')}
+          layout={shadowLayout}
+          centerX={centerX}
+          centerZ={centerZ}
         />
-        <Environment
-          preset={environmentPreset.lightingPreset as any}
-          background={!environmentPreset.backgroundUrl && !environmentPreset.proceduralSky}
-          environmentIntensity={visualValue('reflections')}
-          backgroundBlurriness={0}
-        />
-        {environmentPreset.proceduralSky && (
-          <ProceduralDaylightBackground />
-        )}
-        {environmentPreset.backgroundUrl && (
-          <HighResolutionEnvironmentBackground url={environmentPreset.backgroundUrl} />
-        )}
-
-        <ambientLight intensity={visualValue('ambient')} />
-        <ShadowLight intensity={visualValue('sun')} strength={reducedGraphics ? 0 : visualValue('shadow')} layout={shadowLayout} centerX={centerX} centerZ={centerZ} azimuth={sunlight.azimuth} elevation={sunlight.elevation} />
-        <directionalLight position={[-5, 5, -5]} intensity={0.22} />
-        <hemisphereLight args={['#87CEEB', '#c1bba7', 0.4]} />
-
-        <OrbitControls
-          ref={controlsRef}
-          makeDefault
-          enableDamping={false}
-          minDistance={2}
+        <SceneCamera
+          controlsRef={controlsRef}
           maxDistance={maxOrbitDistance}
-          maxPolarAngle={Math.PI / 2}
           autoRotate={autoRotate && !transforming}
-          autoRotateSpeed={0.8}
           target={initialCamera.target}
           onChange={updateGeographicCompass}
-        />
-        {transforming && <SceneTransformGizmo key={transform!.session!.objectKey} />}
-        <ControlsReadyNotifier
-          controlsRef={controlsRef}
           onReady={() => {
             setControlsReady(true);
             updateGeographicCompass();
           }}
         />
+        {transforming && <SceneTransformGizmo key={transform!.session!.objectKey} />}
 
         {/* v0.16.2-alpha: Camera controller — follows controlled ecctrl character
             Uses user-selected cameraMode from DetailsCard, falls back to DB movementPattern */}
@@ -4447,6 +4462,7 @@ export function ThreeDScene({
           <SensorOccupancySync stateRef={sensorCounterStateRef} onSeparated={clearSeparatedSensorOccupancy} />
           {terrain && <ProjectTerrainGround
             surface={terrain}
+            lighting={terrainLighting}
             metersPerSceneUnit={metersPerSceneUnit}
             groundSize={groundSize}
             centerX={groundCenterX}

@@ -51,6 +51,11 @@ export type ThreeDRuntimeMarkerPositionResolver = (
   assetId: number,
 ) => { x: number; y: number; z: number } | null;
 
+const defaultGpsCenter = {
+  lat: 39.514719,
+  lng: -123.760382,
+};
+
 // ✅ Dynamically import ThreeD Scene (3D) to avoid SSR issues
 const ThreeDScene = dynamic(
   () => import('@/components/map/ThreeDScene').then((mod) => mod.ThreeDScene),
@@ -256,7 +261,7 @@ export function UnifiedMapView({
   selectedIncident,
   selectedMarker,
   height = '100%',
-  gpsCenter = { lat: 39.514719, lng: -123.760382 },
+  gpsCenter = defaultGpsCenter,
   geographicOrigin = null,
   visibleAssetTypes,
   controlledCharacterId,
@@ -687,30 +692,36 @@ export function UnifiedMapView({
     ) ?? Promise.resolve(false);
   }, [filteredMarkers, geographicOrigin, gpsCenter, onModelMove]);
 
+  const mapPoint = useCallback((point: PlanPoint): [number, number] => {
+    const local = {
+      x: point.x / metersPerSceneUnit,
+      y: 0,
+      z: point.z / metersPerSceneUnit,
+    };
+    if (geographicOrigin) {
+      const geo = projectLocalPositionToGeographicPosition(local, geographicOrigin);
+      return [geo.latitude, geo.longitude];
+    }
+    const geo = projectPlanPositionToMapPosition(local, gpsCenter);
+    return [geo.lat, geo.lng];
+  }, [metersPerSceneUnit, geographicOrigin, gpsCenter]);
   const architectureLines = useMemo<ArchitectureMapLine[]>(() => {
     if (!architecture) return [];
     const nodes = new Map(architecture.nodes.map(node => [node.id, node]));
-    const mapPoint = (node: PlanPoint): [number, number] => {
-      const local = { x: node.x / metersPerSceneUnit, y: 0, z: node.z / metersPerSceneUnit };
-      if (geographicOrigin) { const geo = projectLocalPositionToGeographicPosition(local, geographicOrigin); return [geo.latitude, geo.longitude]; }
-      const geo = projectPlanPositionToMapPosition(local, gpsCenter); return [geo.lat, geo.lng];
-    };
     const point = (id: string) => mapPoint(nodes.get(id)!);
     return [...architecture.walls.map(wall => ({ id: wall.id, positions: [point(wall.start), point(wall.end)], closed: false })),
       ...[...architecture.floors, ...architecture.roofs].map(entity => ({ id: entity.id, positions: entity.vertices.map(point), closed: true })),
       ...(architecture.stairs ?? []).map(stair => ({ id: stair.id, positions: stairFootprint(architecture, stair).map(mapPoint), closed: true }))];
-  }, [architecture, metersPerSceneUnit, geographicOrigin, gpsCenter]);
+  }, [architecture, mapPoint]);
   const architectureFocus = useMemo(() => {
     if (!architecture || !architectureFrameRequest) return null;
-    const positions = entityPoints(architecture, architectureFrameRequest.id).map(point => {
-      const local = { x: point.x / metersPerSceneUnit, y: 0, z: point.z / metersPerSceneUnit };
-      if (geographicOrigin) { const geo = projectLocalPositionToGeographicPosition(local, geographicOrigin); return [geo.latitude, geo.longitude] as [number, number]; }
-      const geo = projectPlanPositionToMapPosition(local, gpsCenter); return [geo.lat, geo.lng] as [number, number];
-    });
+    const positions = entityPoints(architecture, architectureFrameRequest.id).map(mapPoint);
     return { sequence: architectureFrameRequest.sequence, positions };
-  }, [architectureFrameRequest, architecture, metersPerSceneUnit, geographicOrigin, gpsCenter]);
+  }, [architectureFrameRequest, architecture, mapPoint]);
   const render2DView = () => (
     <LeafletMap
+      terrain={terrain}
+      mapPoint={mapPoint}
       architectureFocus={architectureFocus}
       architectureLines={architectureLines}
       selectedArchitectureId={selectedArchitectureId}

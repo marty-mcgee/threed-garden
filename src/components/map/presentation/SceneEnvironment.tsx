@@ -1,9 +1,52 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef } from 'react';
-import { useThree } from '@react-three/fiber';
+import { useLayoutEffect, useRef } from 'react';
+import { Environment, useThree } from '@react-three/fiber';
 import { Plane, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
+import type { ThreeDEnvironmentPreset } from '@/libraries/services/threed/environment-presets';
+import type { ProjectThreeDViewState } from '@/libraries/services/threed/markers/project-view-state-core';
+
+export function SceneBackdrop({ preset, intensity }: {
+  preset: ThreeDEnvironmentPreset;
+  intensity: number;
+}) {
+  // Fiber's color-only branch sets a solid background without an environment
+  // map. An empty Environment would load its default cube textures.
+  if (preset.lightingPreset === null) return <Environment color="#41464c" />;
+
+  return <>
+    <Environment
+      preset={preset.lightingPreset}
+      background={!preset.backgroundUrl && !preset.proceduralSky}
+      environmentIntensity={intensity}
+      backgroundBlurriness={0}
+    />
+    {preset.proceduralSky && <ProceduralDaylightBackground />}
+    {preset.backgroundUrl && <HighResolutionEnvironmentBackground url={preset.backgroundUrl} />}
+  </>;
+}
+
+export function SceneLighting({ preset, sunlight, ambient, sun, shadows, layout, centerX, centerZ }: {
+  preset: ThreeDEnvironmentPreset;
+  sunlight: NonNullable<ProjectThreeDViewState['sunlight']>;
+  ambient: number;
+  sun: number;
+  shadows: number;
+  layout: object;
+  centerX: number;
+  centerZ: number;
+}) {
+  return <>
+    <ambientLight intensity={ambient} />
+    <ShadowLight intensity={sun} strength={shadows} layout={layout}
+      centerX={centerX} centerZ={centerZ} azimuth={sunlight.azimuth} elevation={sunlight.elevation} />
+    {preset.lightingPreset !== null && <>
+      <directionalLight position={[-5, 5, -5]} intensity={0.22 * ambient} />
+      <hemisphereLight args={['#87CEEB', '#c1bba7']} intensity={0.4 * ambient} />
+    </>}
+  </>;
+}
 
 // Neutral diffuse tint compensates for the Project light rig on ground textures.
 export const groundTextureTint = '#c6c6c6';
@@ -80,7 +123,8 @@ export function HighResolutionEnvironmentBackground({ url }: { url: string }) {
   const scene = useThree((state) => state.scene);
   const texture = useTexture(url);
 
-  useEffect(() => {
+  // Restore before the next preset captures the outgoing background.
+  useLayoutEffect(() => {
     const previousBackground = scene.background;
     texture.mapping = THREE.EquirectangularReflectionMapping;
     texture.colorSpace = THREE.SRGBColorSpace;

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ClipboardList, Eye, FlaskConical, RotateCw } from 'lucide-react';
 import { AdminWorkspaceHeader, AdminWorkspaceLink } from '@/components/admin/layout/AdminWorkspaceHeader';
+import { AdminListPageControls, adminListButtonClass } from '@/components/admin/shared/AdminListControls';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -55,7 +56,7 @@ export function SimulationResultsList({ projectId: initialProjectId, simulationI
   const pages = Math.max(1, Math.ceil(total / limit));
   const listHref = `/admin/threed/simulations${projectId ? `?projectId=${projectId}` : ''}`;
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 text-xs">
-    <AdminWorkspaceHeader icon={ClipboardList} title="Simulation Results" description="Browse captured Simulation run history.">
+    <AdminWorkspaceHeader showModuleAlbums={false} icon={ClipboardList} title="Simulation Results" description="Browse captured Simulation run history.">
       <ModelFieldHelp label="Simulation Results">Results are browser-reported run history. Finalized reports are immutable. A running record means no final report has been received; it does not prove a browser is still running. Sensor observations do not certify a goal.</ModelFieldHelp>
       <span className="rounded border px-1.5 py-0.5">{loading ? 'Loading...' : total}</span>
       <select aria-label="Filter Results by Project" className="h-7 max-w-56 rounded-md border bg-background px-2" value={projectId} onChange={event => { setProjectId(event.target.value); setSimulationId(''); setPage(0); }}>
@@ -67,8 +68,8 @@ export function SimulationResultsList({ projectId: initialProjectId, simulationI
       <select aria-label="Filter Results by status" className="h-7 rounded-md border bg-background px-2" value={status} onChange={event => { setStatus(event.target.value); setPage(0); }}>
         <option value="">All statuses</option>{statuses.map(value => <option key={value} value={value}>{value === 'running' ? 'Awaiting final report' : value}</option>)}
       </select>
-      <Button variant="outline" size="sm" className="h-7" onClick={() => { setProjectId(''); setSimulationId(''); setStatus(''); setPage(0); }}>Clear filters</Button>
-      <Button variant="outline" size="sm" className="h-7" disabled={loading} onClick={() => setRefresh(value => value + 1)}><RotateCw className="h-3.5 w-3.5" /> Refresh</Button>
+      <Button variant="outline" size="sm" className={adminListButtonClass} onClick={() => { setProjectId(''); setSimulationId(''); setStatus(''); setPage(0); }}>Clear filters</Button>
+      <Button variant="outline" size="sm" className={adminListButtonClass} disabled={loading} onClick={() => setRefresh(value => value + 1)}><RotateCw aria-hidden="true" className="mr-1 size-3" />Refresh</Button>
       <AdminWorkspaceLink href={listHref} icon={FlaskConical}>Simulations</AdminWorkspaceLink>
     </AdminWorkspaceHeader>
     <p className="text-muted-foreground">Saved run history, newest first. Records awaiting a final report may belong to an interrupted browser session.</p>
@@ -76,14 +77,15 @@ export function SimulationResultsList({ projectId: initialProjectId, simulationI
     {invalidId && <p role="alert" className="text-destructive">Enter a positive Simulation ID, or clear the filter.</p>}
     <nav aria-label="Simulation Results pagination" className="flex flex-wrap items-center justify-between gap-2">
       <span role="status">{loading ? 'Loading Results...' : error || invalidId ? 'Results unavailable' : `${total ? page * limit + 1 : 0}-${Math.min((page + 1) * limit, total)} of ${total} Results`}</span>
-      <div className="flex flex-wrap items-center gap-1">
-        <select aria-label="Results per page" className="h-7 rounded-md border bg-background px-2" value={limit} onChange={event => { setLimit(Number(event.target.value)); setPage(0); }}>{[25, 50, 100].map(size => <option key={size} value={size}>{size} per page</option>)}</select>
-        <Button variant="outline" size="sm" disabled={loading || !page || invalidId} onClick={() => setPage(0)}>First</Button>
-        <Button variant="outline" size="sm" disabled={loading || !page || invalidId} onClick={() => setPage(value => value - 1)}>Previous</Button>
-        <span>Page {page + 1} of {pages}</span>
-        <Button variant="outline" size="sm" disabled={loading || page + 1 >= pages || invalidId} onClick={() => setPage(value => value + 1)}>Next</Button>
-        <Button variant="outline" size="sm" disabled={loading || page + 1 >= pages || invalidId} onClick={() => setPage(pages - 1)}>Last</Button>
-      </div>
+      <AdminListPageControls
+        pageSizeLabel="Results per page"
+        pageSize={limit}
+        onPageSizeChange={size => { setLimit(size); setPage(0); }}
+        pageIndex={page}
+        pages={pages}
+        setPage={setPage}
+        navigationDisabled={loading || invalidId}
+      />
     </nav>
     <div className="min-h-0 flex-1 overflow-auto rounded-md border"><Table className="min-w-[800px] [&_td]:py-2 [&_td]:text-xs [&_th]:text-xs">
       <TableHeader className="sticky top-0 z-10 bg-background"><TableRow>{['Result', 'Simulation snapshot', 'Project', 'Revision', 'Status', 'Recorded', 'Details'].map(label => <TableHead key={label}>{label}</TableHead>)}</TableRow></TableHeader>

@@ -151,6 +151,8 @@ const capture = vm.runInNewContext(ts.transpileModule(`const capture = ${provide
   extraGround: undefined,
   groundMap: undefined,
   interiorView: 'cutaway',
+  terrainLighting: 'palette',
+  cameraAngle: 62,
   autoRotate: false,
   showGrid: false, showSimulations: false, designTransparency: true, designTransparencyValue: 37, showGizmoCube: true, showGraphicsBackend: false, showControls: false, physicsDebug: false,
   projectId: 15, sensorCounterStateRef: sensorRef, activeScenario: null,
@@ -161,6 +163,8 @@ assert.equal(capture().designTransparencyValue, 37, 'Project Save captures the s
 const view = { version: 1, savedAt: '2026-09-29T12:00:00Z', viewMode: '3d', panelHeight: 50, cameraMode: 'stationary', threeD: capture() };
 assert.equal(parseThreeDProjectViewState(JSON.parse(JSON.stringify(view))).threeD?.designTransparency, true);
 assert.equal(parseThreeDProjectViewState(JSON.parse(JSON.stringify(view))).threeD?.interiorView, 'cutaway');
+assert.equal(parseThreeDProjectViewState(JSON.parse(JSON.stringify(view))).threeD?.terrainLighting, 'palette');
+assert.equal(parseThreeDProjectViewState(JSON.parse(JSON.stringify(view))).threeD?.cameraFov, 62);
 assert.deepEqual(parseThreeDProjectViewState(JSON.parse(JSON.stringify(view))).threeD?.sensorState, savedSensors);
 sensorRef.current = resetSensorCounts(goalState);
 assert.deepEqual(JSON.parse(JSON.stringify(capture().sensorState.counts)), {}, 'Save provider reads current counts instead of a stale closure');

@@ -4,8 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CopyPlus, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { ProjectNameField } from '@/components/project/ProjectIdentityFields';
 import { workspaceFingerprint } from '@/components/map/hooks/useWorkspaceSaveFeedback';
 import type { ProjectArchitectureDraft } from '@/libraries/services/threed/design/project-architecture';
 import type { ThreeDProjectViewState } from '@/libraries/services/threed/markers/project-view-state-core';
@@ -139,25 +138,23 @@ export function ProjectDuplicateDialog({ sourceProjectId, sourceName, attempts, 
 
   return (
     <Dialog open onOpenChange={open => { if (!open) close(); }}>
-      <DialogContent showCloseButton={!pending}>
-        <DialogHeader>
-          <DialogTitle>Save As: New Version</DialogTitle>
+      <DialogContent showCloseButton={!pending} className="project-setup-dialog max-h-[90dvh] overflow-y-auto overscroll-contain p-4 sm:p-6">
+        <DialogHeader className="pr-7 text-left">
+          <DialogTitle className="leading-tight">Save As: New Version</DialogTitle>
           <DialogDescription>{attempt?.createdId
             ? `Created “${attempt.name}” (Project #${attempt.createdId}). “${sourceName}” is still open.`
             : `Save the current Scene and Design edits from “${sourceName}” in a new private Project.`}</DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="min-w-0 space-y-4">
           {!attempt?.createdId && (
-            <div className="space-y-2">
-              <Label htmlFor="duplicate-project-name">New Project name</Label>
-              <Input id="duplicate-project-name" autoFocus required maxLength={120} value={name} disabled={pending || !!attempt} onChange={event => setName(event.target.value)} />
-            </div>
+            <ProjectNameField id="duplicate-project-name" label="New Project name" value={name}
+              autoFocus maxLength={120} disabled={pending || !!attempt} onChange={setName} />
           )}
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {error && <p role="alert" className="project-setup-error">{error}</p>}
           {attempt && !attempt.createdId && !pending && <p className="text-sm text-muted-foreground">Retry with the original edits to confirm this copy.</p>}
-          <DialogFooter>
+          <DialogFooter className="border-t pt-4">
             <Button type="button" variant="outline" disabled={pending} onClick={close}>{attempt?.createdId ? 'Stay here' : attempt ? 'Close' : 'Cancel'}</Button>
-            <Button type="submit" disabled={pending || !name.trim()}>
+            <Button type="submit" variant="success" disabled={pending || !name.trim()}>
               {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CopyPlus className="h-4 w-4" />}
               {attempt?.createdId ? 'Open created Project' : pending ? 'Creating Project' : attempt ? 'Retry same copy' : 'Create and open copy'}
             </Button>

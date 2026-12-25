@@ -2,6 +2,10 @@
 
 In **Admin → Projects**, search by name, description or ID and filter by activity or visibility. Each row shows active ThreeD, Multimedia and Traffic assignments. Use its actions to edit, duplicate the saved Project, open its Scene or confirm deletion. To include unsaved Scene edits in a copy, use **Save As: New Version** in the Scene.
 
+**Project Details and Access** uses the same Project Name, multiline Description and Public Project switch as Dashboard creation from a template. Admin also lets you edit Featured Image, Project Modules and Active. The Public Project switch controls visibility. A copy created with Save As starts private.
+
+For an existing Project, **Weather Settings → Current Weather Location** shows the same source and coordinates as Dashboard Weather. The summary shows four decimal places. The editable fields keep the full values. After saving a location override, reload Weather in the Dashboard to see the change. **Update Weather** requests an observation separately.
+
 In **Admin > ThreeD > Terrains**, select a color swatch for Preview background, Surface color, Water or any elevation band. The ThreeD Color Picker offers a spectrum, hex entry, saved colors and **Colors in this Terrain**. Sea Level, Shore width and band thresholds display up to four decimal places. Color edits preserve the full precision of existing elevations. **Apply color** updates the draft and supports Undo and Redo. **Cancel** discards the pending choice. **Save Changes** creates a revision.
 
 Under **Colors and thresholds**, **Sea Level (m)** appears above **Water** and sets the reference height for all six bands. Add a threshold to Sea Level to find where that band begins. If Snow starts below the lowest point, the entire Terrain can appear white.
@@ -43,6 +47,8 @@ To import a map, open the Terrain assigned to your Project. In **Placement**, en
 Review **Colors and thresholds**. A Terrain without Level Colors starts with six bands based on its elevations. Choose **Placement > Save Current Terrain As…** to open **New Terrain name**. Enter a different name and select **Save copy** to create a separate Terrain at revision 1. **Cancel** closes the dialog without saving. The original Terrain and Project assignments stay unchanged.
 
 In the Scene, choose the saved Terrain and revision, select **Use in Project**, then **Save Project**. Projects with an explicit legacy map fit retain that footprint until they switch to a Terrain with Admin placement. Ground Map changes do not move an Admin-aligned Terrain. To use another alignment, import it in Admin and assign the new copy. **Interior view** remains in Scene Setup and Admin Project Setup.
+
+To compare the Project’s lighting preference with the colors in Admin Terrains, see [Review Scene Appearance](#review-scene-appearance).
 
 New Projects start with **Simulations Panel** off in **Scene Appearance**. Enable it in Setup to open the overlay automatically, or open it in the Scene from **Tools → Simulations**.
 
@@ -143,9 +149,30 @@ For shared learning content, open **Learn > All Guides**. **Import Starter Guide
 4. Use **Manage Assigned Assets** to choose the specific assets for that Module. An asset being Active does not assign it to your Project.
 5. Use **Open Project Scene** to work in the Dashboard. Choose **Save ThreeD Project** in the Project menu, or the toolbar Save icon, to retain its content and workspace, then reopen it to check your work.
 
-Existing Project **Setup** changes use **Save Changes**; **Reset changes** restores the loaded values. **Reload configuration** reads the saved configuration and asks before discarding a changed draft. Module/asset controls have their own explicit operations; review their results before leaving.
+For an existing Project, use **Save Changes** to keep your Setup edits or **Reset Changes** to restore the loaded values. **Reload Configuration** reads the saved configuration and asks before discarding a changed draft. Module and asset controls have their own save actions.
 
 **ThreeD > Designs** at `/admin/threed/designs` summarizes architecture in your Projects. Drawing walls, floors, roofs and openings takes place in the Project Scene's Design workspace and uses Project Save. It does not create a separate reusable Model. Continue with the [Dashboard guide](DASHBOARD_GUIDE.md) for Scene editing.
+
+### Review Scene Appearance
+
+In **Projects → Add Project** or **Edit Project**, open **Setup → Scene Appearance**. The Dashboard opens the same form from **Scene → Scene Setup**. A lock marks settings you can change only in the Dashboard. In either editor, drag the sun sliders or enter exact angles in the number fields.
+
+| Section | Shared settings | Dashboard options |
+| --- | --- | --- |
+| Canvas | Environment preset | Show or hide the graphics backend label |
+| Lighting | Sun Direction and Sun Elevation | Adjust light levels, Sun shadows and Terrain lighting |
+| Camera | Camera Mode, Auto-Rotate and Orientation Gizmo | Adjust Field of view and frame the Scene |
+| Ground | Ground Size and Ground Height in Scene units, Extra Ground Plane | Enter the same dimensions in feet or metres when the manual plane is active |
+| Interior view | Choose a view after saving a 3D Scene | Preview the building with roofs visible or hidden |
+| Scene Visibility | Grid, Simulations Panel, Transparent Design Objects and available layers | Preview visibility changes in the Scene |
+
+Badges on **Canvas**, **Lighting** and **Camera** show where the values came from. **Default** uses the App’s starting value. **Project Setup** applies before a 3D view is saved. **Saved view** comes from the Project’s saved workspace. **Unsaved** marks a change in the form. Check individual fields for exceptions.
+
+To compare a change across both editors, choose **Save Project** in the Dashboard and reopen **Edit Project → Setup** in Admin. For changes made in Admin, choose **Save Changes** and reopen the Project Scene. Unsaved edits stay in the editor where you made them.
+
+**ThreeD Default** uses a plain background with sun and ambient light. Switching from an image preset keeps your light levels. If both lights are off, save the preset change, choose **Open Project Scene** and use [Scene Setup → Lighting](THREED_CONTROLS.md#environment-lighting-and-camera) to raise either light or **Reset lighting**. Choose **Save Project** to keep the result. **Inactive** means a value is retained but currently has no effect.
+
+**Camera Mode** applies when controlling a Character. Expand **Saved position and target** for X, Y and Z in Scene units. **Terrain lighting** applies when a Terrain is assigned. Admin Terrains owns its Level Colors. Save pending work before using **Reload Configuration** to see changes from another tab.
 
 ### Accept Project invitations
 
@@ -180,7 +207,7 @@ Open **Users > All Users** at `/admin/users`. Search by name/email or filter by 
 
 **Email Verification** shows whether the current email address has a saved verification timestamp. **Signup Authentication** uses that timestamp as evidence of Turnstile because the current verified signup flow requires the challenge before sending a code. A **No** in either column means the corresponding evidence is missing. Earlier Turnstile-only signups and Super Admin-created accounts have no such evidence. An email change clears the timestamp. The app keeps temporary rate-limit and replay counters, and saves no permanent history of signup attempts.
 
-**Add User** becomes available for account creation when registration reopens. You can continue to edit existing accounts during the pause.
+When registration is open, **Add User** appears at the far right of the Users toolbar. During a registration pause, you can still edit existing accounts.
 
 1. Choose **Add User** to open `/admin/users/new`.
 2. Enter **Name**, **Email** and **Initial password**. The password needs at least eight characters and at most 72 UTF-8 bytes.
@@ -263,6 +290,8 @@ Use **Place Goal Sensors in Scene** to open the Project in another tab. Add one 
 Under **Simulation Goal Observations**, open a Character’s **Edit Simulation** link. In **Target Sensors**, add an observation for the Scenario’s Sensor Group. Use **Select both goal counters** when the group has exactly two eligible counters. For a larger group, clear **All Sensors in this group** and select exactly two Goal Sensors. Save the Simulation and select **Refresh Goal Setup** in Admin. Newly added Simulations appear in the check after you save the Scenario. In the Scene, use **Watch Live Counts** to monitor the group while testing.
 
 ### Run Simulations together in a Scenario
+
+In **Admin → ThreeD → Scenarios**, focus or select the **?** beside the title for a reminder about the order in which saved Simulations run. Scenarios and Simulation Results both let you show 25, 50 or 100 records per page.
 
 In the Scenario editor, select **Run with previous Simulation** on a row to join the group above it. Each group runs in order, and the next group starts after all its members finish. Simultaneous execution in the 3D Scene supports Run to target and Kick ball with a different Character per Simulation. Multiple Characters can target the same ball, whose live position changes as kicks land.
 

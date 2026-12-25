@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Archive, ArchiveRestore, ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight, Layers, Pencil, Plus, Search, SlidersHorizontal, Star, type LucideIcon } from 'lucide-react';
 import { BillingWorkspaceHeader } from './BillingWorkspaceHeader';
+import { adminListButtonClass } from '@/components/admin/shared/AdminListControls';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
@@ -154,10 +155,13 @@ export function PlansWorkspace({ rows, scope, archived, after }: Props) {
       </div>
       <Select value={archived ? 'archived' : 'active'} disabled={refreshing || busy}
         onValueChange={status => startTransition(() => router.push(status === 'archived' ? base + '?status=archived' : base))}>
-        <SelectTrigger aria-label="Filter Plans by status" className="h-7 w-auto min-w-48 text-[11px]">
+        <SelectTrigger aria-label="Filter Plans by status" size="sm" className="w-28 px-2 py-1 text-xs data-[size=sm]:h-7 [@media(pointer:coarse)]:min-h-11">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent><SelectItem value="active">Active</SelectItem><SelectItem value="archived">Archived</SelectItem></SelectContent>
+        <SelectContent>
+          <SelectItem value="active" className="text-xs">Active</SelectItem>
+          <SelectItem value="archived" className="text-xs">Archived</SelectItem>
+        </SelectContent>
       </Select>
       <Button asChild size="sm" variant="outline" className="h-7 text-xs">
         <Link href="/admin/billing"><SlidersHorizontal />Stripe Environment: <strong className={scope.liveMode
@@ -207,9 +211,9 @@ export function PlansWorkspace({ rows, scope, archived, after }: Props) {
                 <TableCell className="font-mono text-muted-foreground">{plan.id}</TableCell>
                 <TableCell className="tabular-nums">{rate ? priceLabel(rate) : '—'}</TableCell>
                 <TableCell className="tabular-nums">
-                  <Button type="button" variant="outline" size="sm" aria-expanded={showing}
+                  <Button type="button" variant="outline" size="sm" className={adminListButtonClass} aria-expanded={showing}
                     onClick={() => setExpanded(showing ? null : plan.id)}>
-                    {showing ? 'Hide prices' : 'Manage prices'} ({plan.prices.length})
+                    {showing ? 'Hide Prices' : 'Manage Prices'} ({plan.prices.length})
                   </Button>
                 </TableCell>
                 <TableCell><div className="flex justify-end gap-0.5">

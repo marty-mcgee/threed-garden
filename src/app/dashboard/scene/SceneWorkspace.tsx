@@ -4409,6 +4409,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
               <ScenePanelDivider hidden={sceneViewMode !== 'combined'} containerRef={containerRef} value={panelHeight} onChange={setPanelHeight} axis="vertical" label="Resize 3D and 2D panels" />
               <div hidden={sceneViewMode !== '2d' && sceneViewMode !== 'combined'} className="relative isolate min-h-0 flex-1">
               <UnifiedMapView canEditProject={canEditProject} architectureFrameRequest={viewMode === '2d' && architectureFrame?.projectId === selectedProjectId ? architectureFrame : null} architecture={architecturePreview ?? architectureDraft.history.present}
+                terrain={displayTerrain}
                 metersPerSceneUnit={metersPerSceneUnit}
                 selectedArchitectureId={architectureDraft.selected}
                 onArchitectureSelect={selectArchitecture}

@@ -2,16 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { CloudSun } from 'lucide-react';
+import { ProjectWeatherLocationPanel } from '@/components/project/ProjectWeatherLocationPanel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { projectWeatherLocation, type ProjectWeatherLocation, type ProjectWeatherLocationSetting } from '@/libraries/services/threed/project-weather-core';
+import { projectWeatherLocation, type ProjectWeatherLocationSetting, type ProjectWeatherSnapshot } from '@/libraries/services/threed/project-weather-core';
 
-interface Settings {
-  projectId: number;
+interface Settings extends Pick<ProjectWeatherSnapshot, 'projectId' | 'location' | 'providerConfigured'> {
   setting: ProjectWeatherLocationSetting | null;
-  location: ProjectWeatherLocation | null;
-  providerConfigured: boolean;
-  locationSource: 'weather' | 'project' | 'module';
+  locationSource: NonNullable<ProjectWeatherSnapshot['locationSource']>;
 }
 const fields = (settings: Settings) => ({ latitude: settings.location ? String(settings.location.latitude) : '', longitude: settings.location ? String(settings.location.longitude) : '' });
 
@@ -77,7 +75,10 @@ export function ProjectWeatherSettings({ projectId, disabled = false, compact = 
     {busy && <p role="status" className="text-xs">{saved ? 'Saving Weather Settings…' : 'Loading Weather Settings…'}</p>}
     {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
     {saved && <>
-      <p className="text-xs">OpenWeatherMap: {saved.providerConfigured ? 'Configured' : 'Not configured'}. {saved.location ? `Current Weather location: ${saved.location.latitude}, ${saved.location.longitude}.` : 'No Weather location configured.'}</p>
+      <ProjectWeatherLocationPanel location={saved.location} locationSource={saved.locationSource}>
+        <span className="text-muted-foreground">OpenWeatherMap</span>
+        <span className="font-medium">{saved.providerConfigured ? 'Configured' : 'Not configured'}</span>
+      </ProjectWeatherLocationPanel>
       {!compact && saved.locationSource === 'module' && <p className="text-xs text-muted-foreground">Using the existing ThreeD Weather module location. Save only if you want a Project-specific override.</p>}
       {WeatherCoordinateFields({ draft, disabled: disabled || busy, onChange: value => { setDraft(value); setMessage(''); } })}
       {!empty && !location && <p role="alert" className="text-xs text-destructive">Enter both coordinates: latitude −90 to 90, longitude −180 to 180.</p>}

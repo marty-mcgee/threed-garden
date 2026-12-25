@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { Users, Pencil, RefreshCw, ShieldCheck, Plus, Trash2 } from 'lucide-react';
+import { Users, Pencil, ShieldCheck, Plus, Trash2 } from 'lucide-react';
 import { AdminWorkspaceHeader } from '@/components/admin/layout/AdminWorkspaceHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -119,8 +119,7 @@ export function UsersWorkspace({userId,createNew=false}:{userId?:string;createNe
     <Input aria-label="Search Users" className="h-7 w-full text-xs sm:w-60" placeholder="Search name or email..." value={search} maxLength={100} onChange={event=>{setSearch(event.target.value);setPage(1);}} />
     <select aria-label="Filter by role" className={selectStyle} value={filter} onChange={event=>{setFilter(event.target.value);setPage(1);}}><option value="all">All roles</option><option value="admin">Admin</option><option value="super_admin">Super Admin</option><option value="user">User</option></select>
     <select aria-label="Filter by account" className={selectStyle} value={accountFilter} onChange={event=>{setAccountFilter(event.target.value);setPage(1);}}><option value="current">Current Users</option><option value="deleted">Deleted Users</option><option value="all">All Users</option></select>
-    {registrationEnabled&&!loading&&!error&&<Button asChild className={actionStyle} variant="success"><Link href="/admin/users/new"><Plus aria-hidden="true" className="h-3 w-3" />Add User</Link></Button>}
-    <Button className={actionStyle+' ml-auto'} variant="outline" disabled={loading} onClick={()=>setRefresh(value=>value+1)}><RefreshCw aria-hidden="true" className="h-3 w-3" />Refresh</Button>
+    {registrationEnabled&&!loading&&!error&&<Button asChild className={actionStyle+' ml-auto'} variant="success"><Link href="/admin/users/new"><Plus aria-hidden="true" className="h-3 w-3" />Add User</Link></Button>}
    </>}
    {record&&!record.isDeleted&&record.id!==owner&&<Button className={actionStyle} variant="outline" asChild><Link prefetch={false} href={`/admin/users/${encodeURIComponent(record.id)}/projects`}>Projects</Link></Button>}
    {record&&!record.isDeleted&&<Button className={actionStyle} variant="outline" asChild><Link href={`/admin/users/${encodeURIComponent(record.id)}/project-access`}>Project access</Link></Button>}

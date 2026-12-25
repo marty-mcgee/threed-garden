@@ -1,6 +1,6 @@
 'use client';
 
-import { TerrainLevelMaterial } from './TerrainLevelMaterial';
+import { TerrainLevelMaterial, TerrainSurfaceMaterial, type TerrainLighting } from './TerrainLevelMaterial';
 import { TerrainDisplay } from '@/components/threed/terrains/TerrainDisplay';
 
 import { useEffect, useMemo } from 'react';
@@ -11,6 +11,7 @@ import type { ProjectTerrainSurface } from '@/libraries/services/threed/terrains
 
 interface Props {
   surface: ProjectTerrainSurface;
+  lighting: TerrainLighting;
 
   metersPerSceneUnit: number;
   groundSize: number;
@@ -187,7 +188,7 @@ export function closeTerrainBoundary(
   };
 }
 
-export function ProjectTerrainGround({ surface, metersPerSceneUnit, groundSize, centerX, centerZ, onHover, onLeave, onClick }: Props) {
+export function ProjectTerrainGround({ surface, lighting, metersPerSceneUnit, groundSize, centerX, centerZ, onHover, onLeave, onClick }: Props) {
   const definition = surface.definition;
   const geometry = useMemo(() => buildTerrainGeometry(surface, metersPerSceneUnit), [surface, metersPerSceneUnit]);
 
@@ -250,7 +251,10 @@ export function ProjectTerrainGround({ surface, metersPerSceneUnit, groundSize, 
 
   return <>
     <group position={[surface.placement.centerXM / metersPerSceneUnit, 0, surface.placement.centerZM / metersPerSceneUnit]} rotation={[0, surface.placement.rotationYDeg * Math.PI / 180, 0]} scale={surface.placement.scale / metersPerSceneUnit}>
-      <TerrainDisplay definition={definition} />
+      <TerrainDisplay definition={definition}
+        blockMaterial={<TerrainSurfaceMaterial lighting={lighting} />}
+        waterMaterial={<TerrainSurfaceMaterial lighting={lighting} color={definition.appearance.elevationColors?.waterColor} roughness={0.5} />}
+      />
     </group>
     <RigidBody type="fixed" colliders={false}>
       <TrimeshCollider args={[outside.vertices, outside.indices]} />
@@ -264,7 +268,7 @@ export function ProjectTerrainGround({ surface, metersPerSceneUnit, groundSize, 
         event.stopPropagation();
         onClick({ x: event.point.x, y: event.point.y, z: event.point.z });
       }}>
-      <TerrainLevelMaterial appearance={definition.appearance} />
+      <TerrainLevelMaterial appearance={definition.appearance} lighting={lighting} />
     </mesh>
   </>;
 }

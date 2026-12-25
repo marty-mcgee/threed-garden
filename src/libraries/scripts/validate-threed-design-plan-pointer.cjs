@@ -18,6 +18,9 @@ const sceneUnits = load('src/libraries/services/threed/scene-units.ts');
 const document = load(service + 'document.ts', { '../scene-units': sceneUnits });
 const navigation = load(service + 'plan-navigation.ts', { './document': document });
 const terrain = load('src/libraries/services/threed/terrains/terrain-core.ts');
+const terrainPlan = load('src/components/threed/design/terrain-plan.ts', {
+  '@/libraries/services/threed/terrains/terrain-core': terrain,
+});
 const properties = load(service + 'object-properties.ts', { './document': document });
 // Use the real footprint function without initializing unrelated Three/WebGL geometry owners.
 const geometryAst = ts.createSourceFile('geometry.ts', fs.readFileSync(service + 'geometry.ts', 'utf8'), ts.ScriptTarget.Latest, true);
@@ -101,6 +104,7 @@ function fixture(overrides = {}) {
     '@/libraries/services/threed/design/object-properties': properties,
     '@/libraries/services/threed/design/geometry': { wallFootprint },
     '@/libraries/services/threed/terrains/terrain-core': terrain,
+    './terrain-plan': terrainPlan,
   }, {
     Event,
     window: { prompt:()=> 'Room', addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true },
@@ -271,9 +275,87 @@ function fixture(overrides = {}) {
   const nodes = flatten(f.tree);
   const imageIndex = nodes.findIndex(node => node.type === 'image');
   const outlineIndex = nodes.findIndex(node => node.props?.['data-plan-terrain-outline'] === 2);
+  const fillIndex = nodes.findIndex(node => node.props?.['data-plan-terrain'] === 2);
+  assert.ok(fillIndex >= 0 && fillIndex < imageIndex, 'Terrain contours remain below the Model image');
+  assert.equal(nodes[fillIndex].props.pointerEvents, 'none');
+  assert.deepEqual(new Set(flatten(nodes[fillIndex]).filter(node => node.type === 'path').map(node => node.props.fill)),
+    new Set(['#091423', '#f8fafc']), 'Without Level Colors the Plan retains signed relief');
   assert.ok(outlineIndex > imageIndex, 'Terrain footprint remains visible above an opaque Ground Map Model image');
   assert.equal(nodes[outlineIndex].props.pointerEvents, 'none', 'Terrain outline cannot block Model selection');
 }
+
+// A grade crossing the entire rotated perimeter, including a right-angle cut
+// exactly on source stations. Compare SVG fills at both rims and between bands.
+for (const rotationYDeg of [73, 90]) {
+  const radians = rotationYDeg * Math.PI / 180;
+  const palette = terrain.defaultTerrainElevationColors();
+  palette.seaLevelM = -.425;
+  palette.bands[2].enabled = false;
+  palette.waterEnabled = rotationYDeg === 73;
+  const source = terrain.generateStarterTerrain('garden', 1);
+  source.appearance.elevationColors = palette;
+  const definition = terrain.updateTerrainAuthoring(source, [{
+    type: 'path',
+    drawing: {
+      id: 'a4ad70ab-14c5-42b0-b574-97b54e59874b',
+      mode: 'straight',
+      squareEnds: true,
+      followPerimeter: true,
+      points: [-48, 48].map(x => ({
+        xM: x * Math.cos(radians),
+        zM: -x * Math.sin(radians),
+      })),
+      startHeightM: -3,
+      endHeightM: 3,
+      radiusM: 80,
+      feather: 0,
+      hidden: false,
+    },
+  }]);
+  const placement = {
+    terrainId: 9,
+    centerXM: 2,
+    centerZM: -3,
+    rotationYDeg: 0,
+    scale: .5,
+  };
+  const surface = terrain.extendTerrainToMap({ definition, placement }, {
+    centerX: 4,
+    centerZ: -6,
+    rotationY: rotationYDeg,
+    width: 64,
+    length: 60,
+  }, .5);
+  const plan = fixture({ terrain: surface });
+  const group = flatten(plan.tree).find(node => node.props?.['data-plan-terrain'] === 9);
+  assert.equal(group.props.transform, `translate(2 -3) rotate(${-rotationYDeg}) scale(0.5)`);
+  const elements = flatten(group);
+  const base = elements.find(node => node.type === 'rect').props.fill;
+  const layers = elements.filter(node => node.type === 'path').map(({ props }) => {
+    assert.equal(props.fillRule, 'evenodd');
+    const rings = props.d.split('Z').filter(Boolean).map(ring => ring.slice(1).split(' ').map(pair => {
+      const [x, z] = pair.split(',').map(Number);
+      return { x, z };
+    }));
+    return {
+      fill: props.fill,
+      rings,
+    };
+  });
+  assert.ok(layers.length <= palette.bands.length);
+  const paint = terrainPlan.terrainPlanPaint(surface.definition);
+  assert.equal(terrainPlan.terrainPlanPaint(surface.definition), paint);
+  for (const x of [-31.9, -10, -6.75, -6.4, -5, 0, 2.75, 2.85, 12, 20, 31.9]) {
+    for (const z of [-29.9, 0, 29.9]) {
+      let fill = base;
+      for (const layer of layers) {
+        if (layer.rings.filter(ring => document.insidePolygon({ x, z }, ring)).length % 2) fill = layer.fill;
+      }
+      assert.equal(fill, terrain.terrainElevationColor(palette, x / 16, source.appearance.color), `Contour at ${x},${z} on ${rotationYDeg}° Terrain`);
+    }
+  }
+}
+console.log('PASS: 2D Terrain contours match rotated and clipped grades, negative Sea Level, disabled bands, signed relief and Model stacking.');
 
 // Visible saved objects stay selectable when the active drawing level is different/hidden.
 {

@@ -1,6 +1,7 @@
 'use client';
 import { useAdminListQueryState } from '@/components/admin/shared/use-admin-list-query-state';
 import { AdminWorkspaceHeader } from '@/components/admin/layout/AdminWorkspaceHeader';
+import { adminListButtonClass } from '@/components/admin/shared/AdminListControls';
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -67,13 +68,13 @@ export function DesignStandalone() {
       </div>
       <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => setRetry(value => value + 1)}><RefreshCw aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Refresh</Button>
     </AdminWorkspaceHeader>
-    <fieldset aria-label="Design filters" className="flex shrink-0 flex-wrap items-center gap-2 rounded-lg border p-2 text-xs">
+    <fieldset aria-label="Design filters" className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 text-xs">
       {([
         ['Project status', active, setActive, [['all', 'All statuses'], ['active', 'Active'], ['inactive', 'Inactive']]],
         ['Visibility', visibility, setVisibility, [['all', 'All visibility'], ['public', 'Public'], ['private', 'Private']]],
         ['Architectural content', content, setContent, [['all', 'All content'], ['saved', 'Has architectural objects'], ['empty', 'No architectural objects']]],
       ] as const).map(([label, value, setter, options]) => <label key={label} className="flex flex-wrap items-center gap-1">{label}<select aria-label={label} className="h-7 max-w-64 rounded border bg-background px-2" value={value} onChange={event => { setter(event.target.value); setOffset(0); }}>{options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>)}
-      <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={reset}>Clear filters</Button>
+      <Button variant="ghost" size="sm" className={adminListButtonClass} onClick={reset}>Clear filters</Button>
     </fieldset>
     <nav aria-label="Designs pagination" className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs">
       <span aria-live="polite">{current ? current.total ? `${current.offset + 1}–${current.offset + current.projects.length} of ${current.total} Projects` : '0 Projects' : ''}</span>

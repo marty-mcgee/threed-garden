@@ -5,6 +5,7 @@ export type { ProjectDesignWorkspaceState };
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
 import { parseProjectSensorSnapshot, type ProjectSensorSnapshot } from '../physics/sensor-snapshot-core.ts';
 import {
+  DEFAULT_THREE_D_ENVIRONMENT_PRESET_KEY,
   THREE_D_ENVIRONMENT_PRESET_KEYS,
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
 } from '../environment-presets.ts';
@@ -56,6 +57,12 @@ export interface ProjectScenarioRuntimeState {
   sensorsVisible: boolean;
 }
 
+export const DEFAULT_SCENE_CAMERA_FOV = 45;
+export const DEFAULT_SCENE_SUNLIGHT = {
+  azimuth: 0,
+  elevation: 45,
+} as const;
+
 export const sceneVisualControls = {
   sun: { label: 'Sun intensity', min: 0, max: 4, initial: 1.2 },
   ambient: { label: 'Ambient light', min: 0, max: 3, initial: 1 },
@@ -82,6 +89,8 @@ function parseSceneVisualSettings(value: unknown): SceneVisualSettings {
 
 export interface ProjectThreeDViewState {
   visualSettings?: SceneVisualSettings;
+  /** Project presentation only. The assigned Terrain revision owns the palette. */
+  terrainLighting?: 'scene' | 'palette';
   cameraZoom?: number;
   cameraFov?: number;
   cameraPosition: ProjectVector3;
@@ -305,7 +314,7 @@ export function defaultProjectSetup(): ProjectSetup {
     viewMode: '3d',
     cameraMode: 'stationary',
     threeD: {
-      environment: 'default-daylight',
+      environment: DEFAULT_THREE_D_ENVIRONMENT_PRESET_KEY,
       activeLayers: [...SCENE_LAYERS],
       autoRotate: false,
       showGrid: false,
@@ -313,7 +322,7 @@ export function defaultProjectSetup(): ProjectSetup {
       showSimulations: DEFAULT_SHOW_SIMULATIONS,
       showControls: false,
       designTransparency: false,
-      sunlight: { azimuth: 0, elevation: 45 },
+      sunlight: { ...DEFAULT_SCENE_SUNLIGHT },
       ground: { enabled: false, size: 200, height: -0.1 },
     },
   };
@@ -494,6 +503,8 @@ export function parseThreeDProjectViewState(value: unknown): ThreeDProjectViewSt
     }
     const interiorView = threeD.interiorView;
     if (interiorView !== undefined && interiorView !== 'off' && interiorView !== 'cutaway' && interiorView !== 'paint') throw new ProjectViewStateError();
+    const terrainLighting = threeD.terrainLighting;
+    if (terrainLighting !== undefined && terrainLighting !== 'scene' && terrainLighting !== 'palette') throw new ProjectViewStateError();
     const transparency = threeD.designTransparencyValue;
     if (transparency !== undefined && (typeof transparency !== 'number' || !Number.isInteger(transparency))) {
       throw new ProjectViewStateError();
@@ -501,6 +512,7 @@ export function parseThreeDProjectViewState(value: unknown): ThreeDProjectViewSt
     result.threeD = {
       ...(threeD.cameraZoom !== undefined ? { cameraZoom: finite(threeD.cameraZoom, .001, 1000) } : {}),
       ...(threeD.visualSettings === undefined ? {} : { visualSettings: parseSceneVisualSettings(threeD.visualSettings) }),
+      ...(terrainLighting === undefined ? {} : { terrainLighting }),
       ...(threeD.cameraFov !== undefined ? { cameraFov: finite(threeD.cameraFov, 1, 179) } : {}),
       cameraPosition: vector(threeD.cameraPosition),
       cameraTarget: vector(threeD.cameraTarget),

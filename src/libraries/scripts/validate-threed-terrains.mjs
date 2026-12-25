@@ -723,18 +723,37 @@ let pendingColors = false;
 let appliedColors = palette;
 const controlsProps = {
   settings: palette,
+  surfaceColor: '#654321',
+  onSurfaceChange(value) { controlsProps.surfaceColor = value; },
   disabled: false,
   onChange(value) { appliedColors = value; },
   onPendingChange(value) { pendingColors = value; },
 };
 const controls = { exports: {} };
 const jsx = (type, props) => ({ type, props });
+const sharedPalette = {};
+runInNewContext(ts.transpileModule(readFileSync(new URL('../../components/threed/terrains/TerrainLevelColors.tsx', import.meta.url), 'utf8'), {
+  compilerOptions: {
+    module: ts.ModuleKind.CommonJS,
+    jsx: ts.JsxEmit.ReactJSX,
+    target: ts.ScriptTarget.ES2022,
+  },
+}).outputText, {
+  exports: sharedPalette,
+  require(name) {
+    if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+    if (name.endsWith('/terrains/terrain-core')) return { terrainBandNames };
+    throw new Error(name);
+  },
+});
+const renderPalette = (type, props) => type === sharedPalette.TerrainLevelColors ? type(props) : jsx(type, props);
 runInNewContext(ts.transpileModule(readFileSync(new URL('../../components/admin/threed/terrains/TerrainColors.tsx', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
 }).outputText, {
   exports: controls.exports,
   require(name) {
-    if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+    if (name === 'react/jsx-runtime') return { jsx: renderPalette, jsxs: renderPalette };
+    if (name.endsWith('/terrains/TerrainLevelColors')) return sharedPalette;
     if (name.endsWith('/TerrainHelp')) return { TerrainHelp: 'TerrainHelp' };
     if (name.endsWith('/ThreeDColorPicker')) return { ThreeDColorPicker: 'Picker' };
     if (name.endsWith('/models/ModelFieldHelp')) return { ModelFieldHelp: 'Help' };
@@ -777,6 +796,27 @@ function nodes(tree) {
 renderColors();
 let controlNodes = nodes(renderColors());
 const numberInputs = () => controlNodes.filter(node => node.type === 'Input' && node.props.type === 'number');
+const levelNames = entries => entries.filter(node => node.props?.['data-terrain-level']).map(node => node.props['data-terrain-level']);
+const savedPalette = (settings, display = 'color') => nodes(sharedPalette.TerrainLevelColors({
+  surfaceColor: controlsProps.surfaceColor,
+  palette: settings,
+  display,
+}));
+const allLevels = ['Surface', 'Water', ...terrainBandNames];
+assert.deepEqual(levelNames(controlNodes), allLevels);
+assert.deepEqual(levelNames(savedPalette(palette)), allLevels);
+assert.deepEqual(levelNames(savedPalette(undefined)), ['Surface']);
+assert.deepEqual(levelNames(savedPalette(palette, 'height')), []);
+assert.ok(savedPalette(palette, 'height').some(node => node.props?.children === 'Height map is active in Admin Terrains.'));
+assert(!savedPalette(palette).some(node => ['input', 'Input', 'Picker', 'button'].includes(node.type)));
+assert.deepEqual(savedPalette(palette).filter(node => node.props?.role === 'listitem').map(node => node.props.title),
+  controlNodes.filter(node => node.type === 'Picker').map(node => node.props.color));
+const surfacePicker = () => controlNodes.find(node => node.type === 'Picker' && node.props.label === 'Surface color');
+assert.equal(surfacePicker().props.color, controlsProps.surfaceColor);
+surfacePicker().props.onApply('#112233');
+assert.equal(controlsProps.surfaceColor, '#112233');
+assert.equal(appliedColors, palette, 'Surface changes leave all elevation colors and thresholds intact.');
+console.log('Admin and Dashboard Terrain Level Colors share swatches and order. Height map suppresses the read-only palette.');
 const waterSwitch = controlNodes.find(node => node.props?.['aria-label'] === 'Water enabled');
 assert.ok(controlNodes.indexOf(numberInputs()[0]) < controlNodes.indexOf(waterSwitch), 'Sea Level precedes Water');
 assert.ok(!controlNodes.some(node => node.props?.children === 'Sea Level and thresholds'));
@@ -802,7 +842,8 @@ controlsProps.settings = undefined;
 renderColors();
 controlNodes = nodes(renderColors());
 assert.equal(numberInputs().length, 7, 'Inactive palette retains Sea Level and all six threshold fields');
-const colorPickers = () => controlNodes.filter(node => node.type === 'Picker');
+const colorPickers = () => controlNodes.filter(node => node.type === 'Picker' && node.props.label !== 'Surface color');
+assert.equal(surfacePicker().props.disabled, false, 'Surface stays editable with Elevation colors off.');
 assert.equal(colorPickers().length, 7);
 assert(colorPickers().every(node => node.props.disabled));
 assert.ok(controlNodes.some(node => node.type === 'fieldset' && node.props.disabled === true));
@@ -826,6 +867,15 @@ const disabledBands = parseTerrainElevationColors({
   bands: palette.bands.map(band => ({ ...band, enabled: false })),
 });
 for (const height of [-1, 0, 0.1, 1, 10]) assert.equal(terrainElevationColor(disabledBands, height, '#123456'), '#123456');
+assert.deepEqual(levelNames(savedPalette(disabledBands)), ['Surface']);
+assert.deepEqual(levelNames(savedPalette({
+  ...palette,
+  waterEnabled: false,
+  bands: palette.bands.map((band, index) => ({
+    ...band,
+    enabled: index === 1 || index === 5,
+  })),
+})), ['Surface', 'Beach', 'Snow']);
 assert.equal(terrainElevationColor({ ...palette, bands: palette.bands.map((band, index) => ({ ...band, enabled: index !== 5 })) }, 10), palette.bands[4].color);
 assert.deepEqual(parseTerrainElevationColors(JSON.parse(JSON.stringify(disabledBands))), disabledBands);
 assert.throws(() => parseTerrainElevationColors({ ...palette, waterEnabled: 'false' }));

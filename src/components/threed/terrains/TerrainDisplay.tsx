@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { defaultTerrainStyle, terrainElevationColor, terrainHeightAt, type TerrainDefinition } from '@/libraries/services/threed/terrains/terrain-core';
 
@@ -15,7 +15,11 @@ const origin = {
   scale: 1,
 };
 
-export function TerrainDisplay({ definition }: { definition: TerrainDefinition }) {
+export function TerrainDisplay({ definition, blockMaterial, waterMaterial }: {
+  definition: TerrainDefinition;
+  blockMaterial?: ReactNode;
+  waterMaterial?: ReactNode;
+}) {
   const style = definition.appearance.style ?? defaultTerrainStyle();
   const palette = definition.appearance.elevationColors;
   const ref = useRef<THREE.InstancedMesh>(null);
@@ -58,11 +62,11 @@ export function TerrainDisplay({ definition }: { definition: TerrainDefinition }
   return <>
     {style.surface === 'blocks' && <instancedMesh key={count} ref={ref} args={[undefined, undefined, count]} castShadow receiveShadow raycast={() => null}>
       <boxGeometry />
-      <meshPhongMaterial />
+      {blockMaterial ?? <meshPhongMaterial />}
     </instancedMesh>}
     {style.surface === 'mesh' && style.flatWater && style.display === 'color' && palette && palette.waterEnabled !== false && <mesh position={[0, palette.seaLevelM, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
       <planeGeometry args={[definition.widthM, definition.lengthM]} />
-      <meshStandardMaterial color={palette.waterColor} side={THREE.DoubleSide} roughness={0.5} />
+      {waterMaterial ?? <meshStandardMaterial color={palette.waterColor} side={THREE.DoubleSide} roughness={0.5} />}
     </mesh>}
   </>;
 }

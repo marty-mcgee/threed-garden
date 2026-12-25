@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowDown, ArrowUp, ArrowUpDown, BookOpen, Check, Eye, CircleDot, FlaskConical, Map as MapIcon, Pencil, Plus, Radar, RefreshCw, Sprout, Trash2, X } from 'lucide-react';
 import { AdminWorkspaceHeader, AdminWorkspaceLink } from '@/components/admin/layout/AdminWorkspaceHeader';
+import { AdminListPageControls, adminListButtonClass } from '@/components/admin/shared/AdminListControls';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -34,7 +35,6 @@ type AssignedAsset = { assetType: string; assetId: number; moduleId: number };
 type ModelChoice = { id: string; name: string };
 type Form = { kickHandoff?: SoccerKickHandoff; projectId: string; threedId: string; name: string; slug: string; description: string; isActive: boolean; setupKind: '' | 'soccer' | 'farming'; environmentMarkerId: string; sensorGroupId: string; simulationIds: number[]; parallelWithPrevious: number[] };
 const emptyForm: Form = { projectId: '', threedId: '', name: '', slug: '', description: '', isActive: true, setupKind: '', environmentMarkerId: '', sensorGroupId: '', simulationIds: [], parallelWithPrevious: [] };
-const pageSizes = [25, 50, 100];
 const sortKeys = ['name', 'slug', 'project', 'active', 'createdAt'] as const;
 type SortKey = typeof sortKeys[number];
 const purposePrompts = [
@@ -357,7 +357,7 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
     return <button type="button" onClick={() => changeSort(key)} aria-label={`Sort by ${label}`} className="flex items-center gap-1 text-xs font-semibold">{label}<Icon aria-hidden="true" className="h-3 w-3" /></button>;
   };
   if (view === 'detail') return <div className="flex min-h-0 flex-1 flex-col gap-2">{recordLoading ? <p role="status">Loading Scenario…</p> : recordError ? <div role="alert"><p className="text-destructive">{recordError}</p><Button variant="outline" size="sm" onClick={() => setRevision(value => value + 1)}>Retry</Button><Button variant="outline" size="sm" onClick={() => router.push(listHref)}>Scenarios</Button></div> : <ScenarioContinuationDialog standalone scenario={editing} onClose={() => router.push(listHref)} />}</div>;
-  return <div className={compact ? 'mt-3 space-y-2.5 rounded-lg border border-foreground/15 bg-foreground/[0.03] p-3' : 'flex min-h-0 flex-1 flex-col gap-3'}>
+  return <div className={compact ? 'mt-3 space-y-2.5 rounded-lg border border-foreground/15 bg-foreground/[0.03] p-3' : view === 'list' ? 'flex min-h-0 flex-1 flex-col gap-2' : 'flex min-h-0 flex-1 flex-col gap-3'}>
     {ToastComponent}
     {view === 'list' && <fieldset disabled={busy} className="contents">
     {compact ? <section aria-label="Saved Scenario outlines" className="space-y-2">
@@ -380,7 +380,7 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
       {total > pageSize && <nav aria-label="Saved Scenarios pages" className="flex items-center justify-between gap-2 text-xs"><span>Page {page + 1} of {pages}</span><div className="flex gap-1"><Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button><Button variant="outline" size="sm" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</Button></div></nav>}
     </section> : <>
     <AdminWorkspaceHeader showModuleAlbums={false} icon={BookOpen} title="ThreeD Scenarios" description="Manage Project-scoped ThreeD Scenario definitions.">
-      <ModelFieldHelp label="Scenarios">Choose a Project setup and order its Simulations for replay in the Scene.</ModelFieldHelp>
+      <ModelFieldHelp label="Scenarios">Choose a Project setup and arrange the Simulations. A Scenario can run its saved Simulations in order in the Project Scene.</ModelFieldHelp>
       <span className="rounded border px-2 py-0.5 text-xs">{total} total</span>
       <Input aria-label="Search Scenarios" placeholder="Search Scenarios" className="h-7 min-w-48 flex-1 text-xs" maxLength={120} value={search} onChange={event => { setSearch(event.target.value); resetList(); }} />
       <select aria-label="Filter by Project" className="h-7 max-w-48 rounded border bg-background px-2 text-xs" value={projectFilter} onChange={event => { setProjectFilter(event.target.value); resetList(); }}>
@@ -389,11 +389,10 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
       <select aria-label="Filter by availability" className="h-7 rounded border bg-background px-2 text-xs" value={activeFilter} onChange={event => { setActiveFilter(event.target.value); resetList(); }}><option value="">Active and inactive</option><option value="true">Active</option><option value="false">Inactive</option></select>
       <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" disabled={loading} onClick={() => { setSelected(new Set()); setRevision(value => value + 1); }}><RefreshCw aria-hidden="true" className="h-3.5 w-3.5" /> Refresh</Button>
       <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={!search && !projectFilter && !activeFilter} onClick={resetFilters}>Reset filters</Button>
-      <Button size="sm" variant="success" className="h-8 gap-1 text-xs" onClick={openCreate}><Plus aria-hidden="true" className="h-3.5 w-3.5" /> New Scenario</Button>
+      <Button size="sm" variant="success" className={adminListButtonClass} onClick={openCreate}><Plus aria-hidden="true" className="mr-1 size-3" />New Scenario</Button>
       <AdminWorkspaceLink icon={FlaskConical} href={`/admin/threed/simulations${projectFilter ? `?projectId=${projectFilter}` : ''}`}>Simulations</AdminWorkspaceLink>
       {projectFilter && <AdminWorkspaceLink icon={MapIcon} href={`/dashboard/scene?projectId=${projectFilter}`}>Project Scene</AdminWorkspaceLink>}
     </AdminWorkspaceHeader>
-    <p className="text-xs text-muted-foreground">A Scenario can run its saved Simulations in order in the Project Scene.</p>
     {visibleProjectError && <p role="alert" className="text-xs text-destructive">{visibleProjectError}</p>}
 
     <nav aria-label="Scenarios pagination" className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -405,8 +404,17 @@ export function ThreeDScenariosCRUD({ projectId, compact = false, view = 'list',
           scope={{ projectId: projectFilter ? Number(projectFilter) : undefined }}
           onSaved={() => { setSelected(new Set()); setRevision(value => value + 1); }}
         />
-        <Button variant="outline" size="sm" disabled={!selected.size || busy} onClick={() => void remove([...selected])}>Delete selected</Button><Button variant="ghost" size="sm" disabled={!selected.size} onClick={() => setSelected(new Set())}>Clear selection</Button></div>
-      <div className="flex flex-wrap items-center gap-1"><select aria-label="Scenarios per page" className="h-8 rounded border bg-background px-2" value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); resetList(); }}>{pageSizes.map(size => <option key={size} value={size}>{size} per page</option>)}</select><Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(0)}>First</Button><Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button><span className="px-2">Page {page + 1} of {pages}</span><Button variant="outline" size="sm" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</Button><Button variant="outline" size="sm" disabled={page + 1 >= pages} onClick={() => setPage(pages - 1)}>Last</Button></div>
+        <Button variant="outline" size="sm" className={adminListButtonClass} disabled={!selected.size || busy} onClick={() => void remove([...selected])}>Delete selected</Button>
+        <Button variant="ghost" size="sm" className={adminListButtonClass} disabled={!selected.size} onClick={() => setSelected(new Set())}>Clear selection</Button>
+      </div>
+      <AdminListPageControls
+        pageSizeLabel="Scenarios per page"
+        pageSize={pageSize}
+        onPageSizeChange={size => { setPageSize(size); resetList(); }}
+        pageIndex={page}
+        pages={pages}
+        setPage={setPage}
+      />
     </nav>
     <div className="min-h-0 flex-1 overflow-auto rounded-md border">
       <Table className="min-w-[800px] [&_th]:text-xs [&_td]:py-1 [&_td]:text-xs">

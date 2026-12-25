@@ -154,16 +154,19 @@ function TerrainPicker({ projectId, modules, surface, onChange, onClose }: Props
   }
 
   return <div className="fixed inset-0 z-[2200] flex items-center justify-center bg-black/70 p-3" role="dialog" aria-modal="true" aria-label="Project Terrain">
-    <div className="threed-workspace-panel w-full max-w-2xl space-y-3 rounded-lg border bg-background p-4 shadow-xl">
-      <div className="flex items-center justify-between">
-        <h2 className="font-semibold">Project Terrain</h2>
-        <button type="button" onClick={onClose} aria-label="Close Terrain" className="rounded border px-2 py-1">Close</button>
-      </div>
-      <p className="text-xs text-muted-foreground">Choose a saved Terrain revision. Use in Project adds it to the Scene. Save Project keeps its placement.</p>
-      <div className="grid gap-3 sm:grid-cols-[1fr_160px]">
-        <div className="space-y-2">
-          <label className="block text-xs">Saved Terrain
-            <select className="mt-1 w-full rounded border bg-background p-2" value={selectedId ?? ''} disabled={busy} onChange={event => {
+    <div className="threed-workspace-panel project-setup-dialog flex max-h-full w-full max-w-2xl flex-col overflow-y-auto overscroll-contain border bg-background shadow-xl">
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2">
+        <h2 className="text-lg font-semibold">Project Terrain</h2>
+        <button type="button" onClick={onClose} aria-label="Close Terrain" className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-muted">Close</button>
+      </header>
+      <div className="project-setup-body min-h-24 space-y-3 overflow-y-auto overscroll-contain p-4 text-sm">
+        <p className="leading-relaxed text-muted-foreground">Choose a saved Terrain revision. Use in Project adds it to the Scene. Save Project keeps its placement.</p>
+        <fieldset className="project-setup-panel">
+          <legend className="project-setup-legend">
+            <label htmlFor="project-saved-terrain">Saved Terrain</label>
+          </legend>
+          <div className="grid items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <select id="project-saved-terrain" className="project-setup-field" value={selectedId ?? ''} disabled={busy} onChange={event => {
               const id = Number(event.target.value);
               if (id) void selectSaved(id);
               else { setSelectedId(null); setSelectedRevision(null); setSelectedDefinition(null); }
@@ -171,28 +174,30 @@ function TerrainPicker({ projectId, modules, surface, onChange, onClose }: Props
               <option value="">Choose Terrain</option>
               {items.map(item => <option key={item.id} value={item.id}>{item.name} · revision {item.id === selectedId ? selectedRevision ?? item.revision : item.revision}</option>)}
             </select>
-          </label>
-          {selectedId && <label className="block text-xs">Revision
-            <select disabled={busy} className="ml-2 rounded border bg-background p-1" value={selectedRevision ?? ''}
-              onChange={event => void selectSaved(selectedId, Number(event.target.value))}>
-              {(revisions.length ? revisions : [selectedRevision]).map(value => <option key={value} value={value ?? ''}>{value}</option>)}
-            </select>
-          </label>}
-          <a className="underline" href={'/admin/threed/terrains/' + (selectedId ?? 'new')} target="_blank" rel="noopener noreferrer">Manage in Admin Terrains</a>
-          {modules.length > 1 && <label className="block text-xs">ThreeD Module
-            <select className="mt-1 w-full rounded border bg-background p-2" value={moduleId} onChange={event => setModuleId(Number(event.target.value))}>
+            {selectedId && <label className="flex min-w-0 items-center gap-2 font-medium">Revision
+              <select disabled={busy} className="project-setup-field flex-1 sm:w-24 sm:flex-none" value={selectedRevision ?? ''}
+                onChange={event => void selectSaved(selectedId, Number(event.target.value))}>
+                {(revisions.length ? revisions : [selectedRevision]).map(value => <option key={value} value={value ?? ''}>{value}</option>)}
+              </select>
+            </label>}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <a className="inline-flex items-center font-medium text-violet-700 underline underline-offset-2 dark:text-violet-300" href={'/admin/threed/terrains/' + (selectedId ?? 'new')} target="_blank" rel="noopener noreferrer">Manage in Admin Terrains</a>
+            {selectedDefinition && <p className="text-xs text-muted-foreground tabular-nums">Saved grid {selectedDefinition.widthM} by {selectedDefinition.lengthM} m
+              {selectedDefinition.appearance.site?.perimeter && ' with aligned perimeter'}</p>}
+          </div>
+          {modules.length > 1 && <label className="block min-w-0 border-t pt-2 font-medium">ThreeD Module
+            <select className="project-setup-field mt-1" value={moduleId} onChange={event => setModuleId(Number(event.target.value))}>
               {modules.map(module => <option key={module.id} value={module.id}>{module.name}</option>)}
             </select>
           </label>}
-        </div>
-        {selectedDefinition && <p className="text-xs">Saved grid {selectedDefinition.widthM} by {selectedDefinition.lengthM} m
-          {selectedDefinition.appearance.site?.perimeter && ' with aligned perimeter'}</p>}
+        </fieldset>
+        {error && <p role="alert" className="project-setup-error">{error}</p>}
       </div>
-      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className="rounded bg-green-700 px-3 py-2 text-sm text-white disabled:opacity-50" disabled={busy || !moduleId || !selectedItem || !selectedId || !selectedRevision || !selectedDefinition} onClick={() => void attach()}>{busy ? 'Working…' : 'Use in Project'}</button>
-        {surface && <button type="button" className="rounded border px-3 py-2 text-sm" disabled={busy} onClick={() => { onChange(null); onClose(); }}>Remove active Terrain</button>}
-      </div>
+      <footer className="project-setup-actions flex flex-wrap gap-2 px-4 py-3">
+        <button type="button" className="min-h-9 w-full rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:bg-muted disabled:text-muted-foreground sm:w-auto" disabled={busy || !moduleId || !selectedItem || !selectedId || !selectedRevision || !selectedDefinition} onClick={() => void attach()}>{busy ? 'Working…' : 'Use in Project'}</button>
+        {surface && <button type="button" className="min-h-9 w-full rounded-md border border-destructive/30 bg-background px-4 py-2 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50 sm:w-auto" disabled={busy} onClick={() => { onChange(null); onClose(); }}>Remove active Terrain</button>}
+      </footer>
     </div>
   </div>;
 }

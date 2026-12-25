@@ -17,6 +17,68 @@
   gap: 0.5rem;
 }
 
+/* Project Setup uses the same form surfaces in Admin and the Dashboard.
+   Panel opacity, drag positioning and field backgrounds stay with each host. */
+@layer components {
+  .project-setup-panel {
+    @apply min-w-0 space-y-2.5 rounded-xl border bg-transparent p-3 pt-1 sm:px-4;
+  }
+  .project-setup-legend {
+    @apply max-w-full px-1 text-sm font-semibold;
+  }
+  .project-setup-field {
+    @apply h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50;
+  }
+  .project-setup-toggle {
+    @apply flex min-h-10 min-w-0 items-center gap-2 rounded-lg border bg-background/50 px-3 py-2 text-sm;
+  }
+  .project-setup-actions {
+    @apply shrink-0 border-t border-emerald-500/20 bg-emerald-500/5 px-3 py-2;
+  }
+  .project-setup-warning {
+    @apply rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-200;
+  }
+  .project-setup-error {
+    @apply rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive;
+  }
+
+  /* A docked or floating editor can be narrow even on a desktop. */
+  .project-setup-body,
+  .project-scene-appearance {
+    container: project-setup / inline-size;
+  }
+  .project-scene-appearance {
+    @apply text-sm;
+  }
+  .project-setup-pair {
+    @apply grid min-w-0 gap-2;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  }
+  .project-setup-adjustment {
+    @apply grid items-center gap-x-2 gap-y-1;
+    grid-template-columns: minmax(0, 1fr) 4.5rem;
+  }
+  .project-setup-adjustment > label {
+    grid-column: 1 / -1;
+  }
+  @container project-setup (min-width: 20rem) {
+    .project-setup-adjustment {
+      grid-template-columns: minmax(0, 1fr) minmax(4rem, 1fr) 4.5rem;
+    }
+    .project-setup-adjustment > label {
+      grid-column: auto;
+    }
+  }
+  @media (any-pointer: coarse) {
+    :is(.project-setup-dialog, .project-appearance-card) :is(.project-setup-field, .project-setup-toggle, [data-slot="button"], input:not([type="hidden"], [type="checkbox"])) {
+      min-height: 2.75rem;
+    }
+    .project-setup-dialog [data-slot="dialog-close"] {
+      @apply right-2 top-2 grid size-11 place-items-center;
+    }
+  }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -295,6 +357,11 @@
   border-color: rgba(148, 163, 184, 0.3);
   color: var(--foreground);
 }
+/* Both the floating Scene panels and shadcn dialogs use this Project frame. */
+.project-setup-dialog {
+  @apply min-w-0 rounded-xl border-t-2 border-t-violet-500/60;
+  overflow-wrap: anywhere;
+}
 .threed-workspace-panel :is(summary, button, a, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid #67e8f9;
   outline-offset: 3px;
@@ -351,6 +418,16 @@
   }
   .threed-workspace-panel :is(button, a, input, select) {
     min-width: 44px;
+  }
+  /* Extend the touch target without stretching the switch track into a circle. */
+  .project-setup-dialog .project-setup-toggle [role="switch"] {
+    position: relative;
+    min-height: 0;
+  }
+  .project-setup-dialog .project-setup-toggle [role="switch"]::before {
+    content: "";
+    position: absolute;
+    inset: -12px -2px;
   }
   .threed-workspace-panel .threed-animation-actions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -648,8 +725,33 @@
   background-color: var(--threed-field-background);
 }
 
-/* Use the compact type scale for Scene panels and their controls. */
-:is(.threed-scene-panel-surface, .threed-toolbar-dropdown-surface, .threed-details-surface, :where([data-testid="project-scene-workspace"]) .threed-workspace-panel, .threed-asset-category-menu) {
+/* Keep shared Project cards on the Admin scale in both hosts. Respect
+   the user's panel colors and opacity when floating over the Canvas. */
+.threed-workspace-panel.project-appearance-card {
+  --threed-surface-color: var(--threed-light-surface, var(--card));
+  --threed-field-background: var(--background);
+  text-shadow: none;
+}
+.dark .threed-workspace-panel.project-appearance-card {
+  --threed-surface-color: var(--threed-dark-surface, var(--card));
+}
+.project-appearance-card .project-setup-field:disabled {
+  opacity: 1;
+  color: var(--muted-foreground);
+  background-color: var(--muted);
+}
+@media (any-pointer: coarse) {
+  .project-appearance-card .project-scene-appearance input[type="checkbox"] {
+    min-width: 1rem;
+    min-height: 1rem;
+  }
+  .project-appearance-card .project-scene-appearance label:has(input[type="checkbox"]) {
+    min-height: 2.75rem;
+  }
+}
+
+/* Use the compact type scale for other Scene panels and their controls. */
+:is(.threed-scene-panel-surface, .threed-toolbar-dropdown-surface, .threed-details-surface, :where([data-testid="project-scene-workspace"]) .threed-workspace-panel, .threed-asset-category-menu):not(:where(.project-appearance-card)) {
   --text-sm: var(--text-xs);
   --text-sm--line-height: var(--text-xs--line-height);
 

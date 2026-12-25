@@ -17,7 +17,7 @@ import { TerrainShapeDialog } from './TerrainShapeDialog';
 import { StraightGradeControls } from './StraightGradeControls';
 import { gradeTouchesSite, planEndpoints, straightGradeDraft, straightGradeRun, straightGradeSection, type StraightGradeDraft } from './straight-grade';
 import { formatTerrainMeasurement, previewImportedBandColors, terrainPreviewSurface } from './terrain-preview';
-import { ThreeDColorPicker, type ColorCollection } from '@/components/threed/shared/ThreeDColorPicker';
+import type { ColorCollection } from '@/components/threed/shared/ThreeDColorPicker';
 import { Input } from '@/components/ui/input';
 import { parseProjectGroundMapTransform } from '@/libraries/services/threed/ground-maps/project-ground-map-core';
 import { useSession } from 'next-auth/react';
@@ -983,18 +983,16 @@ export function TerrainEditor({ recordId }: Props) {
           <TerrainStyleControls collection={collection} onPendingChange={setStylePending} definition={definition} disabled={busy || loading} onChange={commitDefinition} />
         </TerrainEditorPanel>
         <TerrainEditorPanel open={editorPanels.colors} onOpenChange={open => setEditorPanels(current => ({ ...current, colors: open }))} disabled={busy} label="Terrain colors and thresholds" title="Colors and thresholds" help="Optional elevation bands are saved with this Terrain revision. Existing Project placements keep their selected revision until explicitly updated.">
-            <div className="flex items-center justify-between"><TerrainHelp content={definition.appearance.style?.display === 'height' ? 'Surface color: Height map overrides palette colors. Switch Display to Terrain colors.' : definition.appearance.elevationColors ? 'Surface color: only visible where no enabled elevation band or Water supplies a color.' : 'Surface color previews immediately. Save Changes retains it.'}><span tabIndex={0} className="cursor-help rounded-sm focus-visible:outline focus-visible:outline-1">Surface color</span></TerrainHelp>
-              <ThreeDColorPicker compact collection={collection} label="Surface color" color={definition.appearance.color}
-                disabled={busy || loading} onApply={color => commitDefinition({
-                  ...definition,
-                  appearance: {
-                    ...definition.appearance,
-                    color,
-                  },
-                })} />
-            </div>
           <TerrainColors
             collection={collection}
+            surfaceColor={definition.appearance.color}
+            onSurfaceChange={color => commitDefinition({
+              ...definition,
+              appearance: {
+                ...definition.appearance,
+                color,
+              },
+            })}
             minimum={preview.minimum}
             maximum={preview.maximum}
             display={definition.appearance.style?.display}

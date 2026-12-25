@@ -1081,7 +1081,23 @@ const projection={position:{set(...values){this.values=values}},isPerspectiveCam
 const cameraContext={controlsReady:false,controlsRef:{current:{object:projection,target,update(){}}},initialViewState:{cameraPosition:{x:10000,y:10,z:10000},cameraTarget:{x:9990,y:0,z:9990},cameraZoom:1.5,cameraFov:60,activeLayers:['models'],environment:'sunset',autoRotate:false,showGrid:false,showGizmo:true},projectId:15,restoredProjectViewKeyRef:{current:null},isSavedCameraCompatibleWithScene:compatible,availableLayers:['models'],autoRotate:false,resolveRestoredThreeDActiveLayers:value=>value,updateGeographicCompass(){},zoomToPosition(){throw Error('Saved camera must not auto-fit to Model bounds')}};
 for(const name of new Set(cameraEffect.match(/\bset[A-Z]\w+/g)))cameraContext[name]=()=>{};
 const restoreCamera=vm.runInNewContext(compile('('+cameraEffect+')'),cameraContext);restoreCamera();assert.equal(projection.updated,undefined);cameraContext.controlsReady=true;restoreCamera();assert.deepEqual(projection.position.values,[10000,10,10000]);assert.deepEqual(target.values,[9990,0,9990]);assert.equal(projection.zoom,1.5);assert.equal(projection.fov,60);assert(projection.updated);projection.position.values=[12,13,14];restoreCamera();assert.deepEqual(projection.position.values,[12,13,14],'Later renders must not reapply saved camera over user navigation.');
-console.log('PASS: actual camera restoration waits for controls, restores position/target/zoom/FOV beyond Model bounds, and does not reapply on later renders.');
+cameraContext.DEFAULT_SCENE_CAMERA_FOV = viewStateCore.DEFAULT_SCENE_CAMERA_FOV;
+cameraContext.projectId = 16;
+delete cameraContext.initialViewState.cameraFov;
+delete cameraContext.initialViewState.cameraZoom;
+restoreCamera();
+assert.equal(projection.fov, 45, 'An older snapshot must not inherit the previous Project field of view.');
+assert.equal(projection.zoom, 1);
+projection.fov = 73;
+cameraContext.projectId = 17;
+cameraContext.initialViewState = undefined;
+cameraContext.projectAppearance = viewStateCore.defaultProjectSetup().threeD;
+restoreCamera();
+assert.equal(projection.fov, 45, 'Project Setup starts with the Canvas lens.');
+projection.fov = 53;
+restoreCamera();
+assert.equal(projection.fov, 53, 'Scene Setup adjustments survive rerenders.');
+console.log('PASS: camera restoration waits for controls, preserves navigation and isolates the lens across saved, legacy and new Projects.');
 
 const { defaultProjectSetup, resolveProjectSimulationVisibility } = viewStateCore;
 assert.equal(defaultProjectSetup().threeD.showSimulations, false);

@@ -3,8 +3,12 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
 const nodes = value => Array.isArray(value) ? value.flatMap(nodes) : value && typeof value === 'object' ? [value, ...nodes(value.props?.children)] : [];
-const jsx = (type, props) => ({ type, props });
+const jsx = (type, props) => type === listControls.AdminListPageControls ? type(props) : ({ type, props });
 const proxy = new Proxy({}, { get: (_, key) => String(key) });
+const listControls = load('src/components/admin/shared/AdminListControls.tsx', {
+  'react/jsx-runtime': { jsx, jsxs: jsx },
+  '@/components/ui/button': proxy,
+});
 function load(file, mocks, globals = {}) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
@@ -48,6 +52,7 @@ function fixture(props, initialProjectFailure = false) {
   const mocks = {
     '@/libraries/services/threed/physics/soccer-kick-handoff': load('src/libraries/services/threed/physics/soccer-kick-handoff.ts', {}),
     '@/components/admin/threed/CatalogBulkEditButton': proxy,
+    '@/components/admin/shared/AdminListControls': listControls,
     '@/components/admin/shared/AdminRelationshipBadge': proxy,
     react: rt.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'next/navigation': { useRouter: () => router }, 'next/link': { default: 'Link' }, 'lucide-react': proxy,
     '@/components/admin/layout/AdminWorkspaceHeader': proxy, '@/components/ui/button': proxy, '@/components/ui/input': proxy, '@/components/ui/label': proxy, '@/components/ui/textarea': proxy,
@@ -208,6 +213,13 @@ function inventoryFixture() {
   assert([inventoryLoading, partialInventory, populatedInventory, failedInventory].every(f => f.requests.length === 1 && !f.requests[0].method), 'Scenario inventory only reads Project assets; no Simulation request or mutation');
   assert(!fs.readFileSync('src/components/admin/threed/scenarios/ThreeDScenariosCRUD.tsx', 'utf8').includes('Use in another Project'));
   const list = fixture({ view: 'list' }); await new Promise(resolve => setTimeout(resolve, 5)); await list.rt.flush();
+  const help = list.find(node => node.type === 'ModelFieldHelp' && node.props.label === 'Scenarios');
+  assert.match(help.props.children, /saved Simulations in order in the Project Scene/);
+  assert(!list.find(node => node.type === 'p' && String(node.props.children).includes('saved Simulations in order')));
+  const newScenario = list.find(node => node.type === 'Button' && node.props.children?.includes?.('New Scenario'));
+  assert.equal(newScenario.props.className, listControls.adminListButtonClass);
+  assert.equal(button(list, 'Next').props.disabled, true, 'The final Scenario page has no next page');
+  assert(list.find(node => node.props?.['aria-label'] === 'Scenarios per page'));
   const viewAction = list.find(node => node.props?.['aria-label'] === 'View Soccer');
   assert.equal(viewAction.props.size, 'icon'); viewAction.props.onClick();
   assert(list.navigation.includes('/admin/threed/scenarios/9/view'), 'View icon routes to its dedicated page');

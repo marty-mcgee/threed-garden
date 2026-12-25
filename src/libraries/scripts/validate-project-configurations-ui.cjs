@@ -1,4 +1,4 @@
-// Actual Admin component callbacks with React/HTTP doubles; no browser/server/database.
+// Actual Admin and Dashboard fields with React/HTTP doubles; no browser/server/database.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 const cache=new Map();
 function load(file,overrides={}){
@@ -8,9 +8,56 @@ function load(file,overrides={}){
  if(!Object.keys(overrides).length)cache.set(file,exports);return exports;
 }
 let states=[],refs=[],cursor=0,refCursor=0,transport=()=>{throw Error('No mocked request expected');};
-const jsx=(type,props)=>({type,props:props??{}});
+// Render the shared Project fields themselves. Only the UI primitives and
+// external dependencies become inert nodes for these callback checks.
+const jsx = (type, props) => typeof type === 'function' ? type(props) : {
+  type,
+  props: props ?? {},
+};
 const reactDouble={useState(initial){const i=cursor++;if(!(i in states))states[i]=typeof initial==='function'?initial():initial;return[states[i],next=>{states[i]=typeof next==='function'?next(states[i]):next;}];},useRef(initial){return refs[refCursor++]??(refs[refCursor-1]={current:initial});},useEffect(){}};
+let idCursor = 0;
+const appearance = load('src/components/project/SceneAppearanceFields.tsx', {
+  react: {
+    ...reactDouble,
+    useId: () => 'appearance-' + idCursor++,
+  },
+  'react/jsx-runtime': {
+    jsx,
+    jsxs: jsx,
+    Fragment: 'fragment',
+  },
+  'lucide-react': {
+    Camera: 'Camera',
+    LockKeyhole: 'LockKeyhole',
+    Globe: 'Globe',
+    Layers: 'Layers',
+    RotateCcw: 'RotateCcw',
+    Sun: 'Sun',
+  },
+  '@/components/admin/threed/models/ModelFieldHelp': { ModelFieldHelp: 'help' },
+  '@/components/ui/button': { Button: 'button' },
+  '@/components/ui/slider': { Slider: 'slider' },
+});
+const dashboard = load('src/components/map/panels/SceneAppearanceControls.tsx', {
+  '@/components/project/SceneAppearanceFields': appearance,
+  '@/components/admin/threed/models/ModelFieldHelp': { ModelFieldHelp: 'help' },
+  '@/components/ui/button': { Button: 'button' },
+  '@/components/threed/terrains/TerrainLevelColors': { TerrainLevelColors: 'TerrainLevelColors' },
+  'lucide-react': { Palette: 'Palette' },
+  'react/jsx-runtime': {
+    jsx,
+    jsxs: jsx,
+    Fragment: 'fragment',
+  },
+});
+let adminFields;
 const components=load('src/components/admin/projects/ProjectConfigurations.tsx',{
+ '@/components/project/SceneAppearanceFields': {
+   SceneAppearanceFields(props) {
+     adminFields = props;
+     return appearance.SceneAppearanceFields(props);
+   },
+ },
  '@/components/admin/threed/models/ModelFieldHelp':{ModelFieldHelp:'help'},
  './ProjectMetaTagsFields': { ProjectMetaTagsFields: 'project-meta-tags' },
  react:reactDouble,
@@ -19,6 +66,19 @@ const components=load('src/components/admin/projects/ProjectConfigurations.tsx',
 });
 const configCore=load('src/libraries/services/project/configuration.ts');
 const view={version:1,savedAt:'2026-10-15T12:00:00.000Z',viewMode:'design',panelHeight:45,cameraMode:'stationary',threeD:{cameraPosition:{x:5,y:5,z:5},cameraTarget:{x:0,y:0,z:0},activeLayers:['models','designs'],availableLayers:['models','designs'],environment:'park',autoRotate:false,showGrid:false,showGizmo:false}};
+// Admin can change the preset without replacing the Scene's lighting or camera.
+view.threeD.visualSettings = {
+  sun: 0,
+  ambient: 0,
+  reflections: 0.95,
+  shadow: 0.2,
+  grassScale: 6.2,
+  roughness: 0.85,
+};
+view.threeD.terrainLighting = 'palette';
+view.threeD.showGraphicsBackend = true;
+view.threeD.cameraFov = 63;
+view.threeD.cameraZoom = 1.2;
 view.threeD.groundMap = {
   groundMapId: 6,
   visualMode: 'image',
@@ -40,16 +100,142 @@ parent.projectFeaturedImage = vm.runInNewContext(ts.transpileModule('('+pageAst.
 const saveProject=vm.runInNewContext(ts.transpileModule('('+saveSource+')',{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,parent);
 let resets=0;
 let props={project:{id:16,config:original,metersPerSceneUnit:'.3048',headingDegrees:'0',originLatitude:null,originLongitude:null},disabled:false,onSaved(){},onCalibrate(){},details:null,detailsDirty:false,onReset(){resets++;},onSave:saveProject};
-function render(){cursor=refCursor=0;return components.ProjectConfigurations(props);}
+function render(){cursor=refCursor=idCursor=0;return components.ProjectConfigurations(props);}
 function all(node,predicate){if(Array.isArray(node))return node.flatMap(n=>all(n,predicate));if(!node||typeof node!=='object')return[];return [...(predicate(node)?[node]:[]),...all(node.props?.children,predicate)];}
 function one(tree,predicate){const matches=all(tree,predicate);assert.equal(matches.length,1);return matches[0];}
-const text=node=>typeof node==='string'?node:Array.isArray(node)?node.map(text).join(' '):node&&typeof node==='object'?text(node.props?.children):'';
+const text=node=>typeof node==='string'||typeof node==='number'?String(node):Array.isArray(node)?node.map(text).join(' '):node&&typeof node==='object'?text(node.props?.children):'';
 const flush=async()=>{for(let i=0;i<24;i++)await Promise.resolve();};
+function readout(tree, label) {
+  const row = one(tree, node => node.props?.['data-appearance-field'] === label);
+  const controls = all(row, node => node.type === 'input' || node.type === 'slider' ||
+    (node.type === 'button' && node.props['aria-pressed'] !== undefined));
+  for (const control of controls) {
+    assert.equal(control.props.disabled, true, label + ' is read-only in Admin.');
+  }
+  let value;
+  if (label === 'Terrain lighting') {
+    assert.equal(controls.length, 2);
+    value = text(one(row, node => node.type === 'button' && node.props['aria-pressed'])).trim();
+  } else if (label === 'Zoom') {
+    value = text(one(row, node => node.type === 'span' && text(node).endsWith('×')));
+  } else {
+    const input = one(row, node => node.type === 'input');
+    if (input.props.type === 'number') {
+      const slider = one(row, node => node.type === 'slider');
+      assert.equal(slider.props.value[0], Number(input.props.value), label + ' matches its slider.');
+    }
+    value = input.props.type === 'checkbox' ? (input.props.checked ? 'On' : 'Off') : String(input.props.value);
+  }
+  return {
+    value,
+    origin: row.props['data-origin'],
+    inactive: row.props['data-inactive'],
+  };
+}
+function legend(tree, name) {
+ return text(one(tree, node => node.type === 'legend' && text(node).trim().startsWith(name)));
+}
+function checkSharedFields(admin, sections) {
+  const scene = adminFields.saved;
+  const hookCount = states.length;
+  const live = dashboard.SceneAppearanceControls({
+    value: adminFields.value,
+    saved: scene,
+    disabled: false,
+    toggles: adminFields.toggles,
+    settings: scene.visualSettings,
+    cameraFov: scene.cameraFov,
+    showGraphicsBackend: scene.showGraphicsBackend,
+    terrainLighting: scene.terrainLighting,
+    ground: {
+      enabled: false,
+      available: true,
+      size: 200,
+      height: -0.1,
+      unitLabel: 'ft',
+      unitsPerSceneUnit: 1,
+      onEnabled() {},
+    },
+    onCameraFov() {},
+    onShowGraphicsBackend() {},
+    terrain: null,
+  });
+  states.length = hookCount;
+  function layout(tree) {
+    const form = one(tree, node => node.props?.className?.split(' ').includes('project-scene-appearance'));
+    return all(form, node => node.type === 'fieldset').map(panel => {
+      const heading = text(one(panel, node => node.type === 'legend')).trim();
+      const fields = all(panel, node => node.props?.['data-appearance-field'] ||
+        ['slider', 'input', 'select'].includes(node.type) || node.props?.['aria-pressed'] !== undefined);
+      return {
+        section: sections.find(name => heading.startsWith(name)),
+        controls: fields.map(node => node.props['data-appearance-field'] ?? node.props['aria-label'] ??
+          (node.type === 'button' ? text(node) : node.props.type)),
+      };
+    });
+  }
+  assert.deepEqual(layout(live), layout(admin), 'Dashboard and Admin must keep the same sections and controls in order.');
+  assert.equal(all(live, n => n.type === 'LockKeyhole').length, 0);
+  assert.equal(all(admin, n => n.type === 'LockKeyhole').length, 7);
+}
 (async()=>{
  let tree=render();assert(one(tree,n=>n.type==='link').props.href==='/dashboard/scene?projectId=16');
  assert(!text(tree).includes('Extend Terrain to map edges'));
- const interior = one(tree, n => n.type === 'label' && text(n).includes('Interior view'));
- one(interior, n => n.type === 'select').props.onChange({ target: { value: 'cutaway' } });
+ const environment = one(tree, n => n.props?.['aria-label'] === 'Scene Environment');
+ assert.equal(environment.props.value, 'park');
+ const sections = [
+   'Canvas',
+   'Lighting',
+   'Camera',
+   'Ground',
+   'Interior view',
+   'Scene Visibility',
+ ];
+ assert.deepEqual(all(tree, n => n.type === 'legend')
+   .map(node => sections.find(name => text(node).trim().startsWith(name)))
+   .filter(Boolean), sections);
+ checkSharedFields(tree, sections);
+ const sectionFields = name => all(one(tree, node => node.type === 'fieldset' && node.props['aria-label'] === name),
+   node => node.props?.['data-appearance-field']).map(node => node.props['data-appearance-field']);
+ assert.deepEqual(sectionFields('Canvas'), ['Graphics backend label']);
+ assert.deepEqual(sectionFields('Lighting'), [
+   'Sun Direction',
+   'Sun Elevation',
+   'Sun intensity',
+   'Ambient light',
+   'Environment light',
+   'Sun shadows',
+   'Terrain lighting',
+ ]);
+ assert.deepEqual(sectionFields('Camera'), [
+   'Auto-Rotate',
+   'Orientation Gizmo',
+   'Field of view',
+   'Zoom',
+ ]);
+ assert.match(legend(tree, 'Canvas'), /Saved view/);
+ assert.match(legend(tree, 'Lighting'), /Default/);
+ assert.match(legend(tree, 'Camera'), /Saved view/);
+ assert.equal(readout(tree, 'Graphics backend label').value, 'On');
+ assert.equal(readout(tree, 'Sun intensity').value, '0');
+ assert.match(readout(tree, 'Ambient light').origin, /Saved view/);
+ assert.equal(readout(tree, 'Sun shadows').value, '0.2');
+ assert.equal(readout(tree, 'Sun shadows').inactive, true);
+ assert.equal(readout(tree, 'Terrain lighting').value, 'Saved colors');
+ assert.equal(readout(tree, 'Field of view').value, '63');
+ assert.equal(readout(tree, 'Zoom').value, '1.2×');
+ assert.match(text(tree), /X 5 · Y 5 · Z 5/);
+ assert(!text(tree).includes('Both lights are off.'));
+ assert(!text(tree).includes('Unsaved Project changes'));
+ environment.props.onChange({ target: { value: 'threed-default' } });
+ tree = render();
+ assert.match(legend(tree, 'Canvas'), /Unsaved/);
+ assert.match(text(tree), /Both lights are off\./);
+ assert.equal(readout(tree, 'Environment light').inactive, true);
+ assert.equal(readout(tree, 'Environment light').value, '0.95');
+ assert.match(text(tree), /Inactive/);
+ const interior = one(tree, n => n.type === 'select' && n.props['aria-label'] === 'Interior view');
+ interior.props.onChange({ target: { value: 'cutaway' } });
  one(tree,n=>n.type==='units').props.onChange('metric');tree=render();
  parent.formData={...parent.formData,name:'Renamed Project'};props.detailsDirty=true;tree=render();
  let finish,submitted;
@@ -58,6 +244,7 @@ const flush=async()=>{for(let i=0;i<24;i++)await Promise.resolve();};
  assert.equal(all(tree,n=>n.type==='button'&&n.props.type==='submit').length,1,'One save control for Project details and configuration.');
  const gridLabel=one(tree,n=>n.type==='label'&&text(n).trim()==='Grid');
  all(gridLabel,n=>n.type==='input')[0].props.onChange({target:{checked:true}});
+ const previousScene = structuredClone(view.threeD);
  const accepted={...original,...configCore.projectConfigurationPatch(original,submitted.configuration)};
  parent.formData={...parent.formData,name:'Edited during Save'};
  finish({ok:true,json:async()=>({success:true,data:{id:16,name:'Renamed Project',description:'Description',isPublic:false,isActive:true,config:accepted}})});await flush();tree=render();
@@ -69,15 +256,16 @@ const flush=async()=>{for(let i=0;i<24;i++)await Promise.resolve();};
  assert.deepEqual(submitted.configuration.changes, {
    measurementUnits: 'metric',
    threeD: {
-
+     environment: 'threed-default',
      interiorView: 'cutaway',
    },
  });
- assert.deepEqual(JSON.parse(JSON.stringify(accepted.threeDViewState.threeD.groundMap)), {
-   ...view.threeD.groundMap,
-
+ const reopened = load('src/libraries/services/threed/markers/project-view-state-core.ts').readThreeDProjectViewStateFromConfig(accepted);
+ assert.deepEqual(JSON.parse(JSON.stringify(reopened.threeD)), {
+   ...previousScene,
+   environment: 'threed-default',
+   interiorView: 'cutaway',
  });
- assert.equal(accepted.threeDViewState.threeD.interiorView, 'cutaway');
  for (const threeD of [{ fitTerrainToMap: 1 }, { interiorView: 'invalid' }, { groundMap: {} }]) {
    assert.throws(() => configCore.projectConfigurationPatch(original, {
      expected: submitted.configuration.expected,
@@ -130,11 +318,16 @@ const flush=async()=>{for(let i=0;i<24;i++)await Promise.resolve();};
  assert.equal(one(tree,n=>n.type==='button'&&n.props.type==='submit').props.children.at(-1),'Create Project');
  assert.equal(all(tree,n=>n.props?.['aria-label']==='Saved View Mode'||n.props?.id==='project-configurations'||n.type==='project-meta-tags').length,3);
  assert.equal(one(tree,n=>n.type==='project-meta-tags').props.disabled,false);
+ assert.equal(one(tree, n => n.props?.['aria-label'] === 'Scene Environment').props.value, 'threed-default');
+ assert.match(legend(tree, 'Canvas'), /Default/);
+ assert.equal(readout(tree, 'Field of view').value, '45');
+ assert(!text(tree).includes('Saved position and target'));
 
  const simulations = one(tree,n=>n.type==='label' && text(n).trim()==='Simulations Panel');
  assert.equal(one(simulations,n=>n.type==='input').props.checked,false);
  let submittedDefault;
  props.detailsDirty=true;props.onSave=async request=>{
+   assert(!('environment' in request.changes.threeD), 'An untouched default needs no explicit environment override.');
    submittedDefault=request.changes.threeD.showSimulations;
    return configCore.projectConfigurationPatch({measurementUnits:'imperial'},request);
  };
@@ -159,50 +352,334 @@ const flush=async()=>{for(let i=0;i<24;i++)await Promise.resolve();};
  states=[];refs=[];props={...props, detailsDirty:false, project:{...props.project, id:23, config:configured}};tree=render();
  assert.equal(one(tree,n=>n.props?.['aria-label']==='Saved View Mode').props.value,'combined');
  assert.equal(one(tree,n=>n.props?.['aria-label']==='Saved Camera Mode').props.value,'follow');
+ assert.match(legend(tree, 'Lighting'), /Project Setup/);
+ assert.equal(readout(tree, 'Sun intensity').value, '1.2');
+ assert.match(readout(tree, 'Sun intensity').origin, /Default/);
  assert.equal(one(tree,n=>n.props?.['aria-label']==='Scene Environment').props.value,'park');
  assert.equal(one(tree,n=>n.type==='units').props.value,'metric');
  assert.equal(one(tree,n=>n.type==='project-meta-tags').props.value.tags[0].content,'Project owner');
  assert.equal(all(tree,n=>n.type==='fieldset' && n.props.disabled).length,0);
  assert(!text(tree).includes('Unsaved Project changes'));
 
- const navigation=[];
- const newPage=load('src/app/admin/projects/new/page.tsx',{
-  react:reactDouble,'react/jsx-runtime':{jsx,jsxs:jsx},'next/link':{default:'link'},'next/navigation':{useRouter:()=>({push:href=>navigation.push(href)})},'lucide-react':{MapPin:'map-pin',FolderOpen:'folder'},
-  '@/libraries/services/project/project-templates': load('src/libraries/services/project/project-templates.ts', {}),
-  '@/components/ui/input':{Input:'input'},'@/components/ui/label':{Label:'label'},
-  '@/components/admin/projects/ProjectWeatherSettings':{NewProjectWeatherSettings:'weather-settings'},
-  '@/components/admin/projects/ProjectConfigurations':{ProjectConfigurations:'configuration'},'@/components/admin/projects/ProjectDetailsFields':{ProjectDetailsCard:'details-card',ProjectDetailsFields:'fields',ProjectModuleFields:'module-fields'},
-  '@/components/admin/threed/models/ModelFieldHelp':{ModelFieldHelp:'help'},
-  '@/components/ui/card':{Card:'card',CardContent:'content',CardHeader:'header'},'@/components/ui/button':{Button:'button'},'@/components/ui/tabs':{Tabs:'tabs',TabsContent:'tab-content',TabsList:'tab-list',TabsTrigger:'tab'},'@/components/ui/toast':{useToast:()=>({showToast(){},ToastComponent:null})},
+ const inspectView = snapshot => {
+   states = [];
+   refs = [];
+   props = {
+     ...props,
+     project: {
+       ...props.project,
+       config: {
+         ...configured,
+         threeDViewState: snapshot,
+       },
+     },
+   };
+   return render();
+ };
+ tree = inspectView({
+   ...view,
+   threeD: {
+     ...view.threeD,
+     showGraphicsBackend: false,
+     cameraFov: undefined,
+     cameraZoom: undefined,
+     visualSettings: undefined,
+     terrainLighting: undefined,
+   },
+ });
+ assert.match(legend(tree, 'Lighting'), /Default/);
+ assert.equal(readout(tree, 'Field of view').value, '45');
+ assert.equal(readout(tree, 'Zoom').value, '1×');
+ assert.equal(readout(tree, 'Terrain lighting').value, 'Scene lighting');
+ assert.equal(readout(tree, 'Graphics backend label').value, 'Off');
+ assert.match(readout(tree, 'Graphics backend label').origin, /Saved view/);
+ assert.equal(one(tree, node => node.type === 'input' && node.props['aria-label'] === 'Sun Direction (°)').props.value, '0');
+ assert(!text(tree).includes('Unsaved Project changes'));
+ tree = inspectView({ ...view, threeD: undefined });
+ assert.match(text(tree), /Save a 3D Scene view/);
+ assert(!text(tree).includes('Field of view'));
+ const disabledFor = label => all(tree, node => node.type === 'fieldset' && node.props.disabled &&
+   all(node.props.children, child => child.props?.['aria-label'] === label).length > 0).length > 0;
+ assert(disabledFor('Scene Environment'));
+ assert(!disabledFor('Saved Camera Mode'));
+ tree = inspectView({ ...view, version: 99 });
+ assert(disabledFor('Scene Environment'));
+ assert(disabledFor('Saved Camera Mode'));
+ assert.match(text(tree), /saved workspace could not be read/);
+ assert(!text(tree).includes('Field of view'));
+ console.log('PASS: Project Scene Appearance sources, inactive lighting, zero intensities, legacy defaults and missing or invalid 3D views.');
+
+ // The shared controls keep raw Admin number drafts until the browser validates
+ // the form. A slider change must preserve the other angle's precision.
+ let angleRequest;
+ props.onSave = async request => {
+   angleRequest = JSON.parse(JSON.stringify(request));
+   return configCore.projectConfigurationPatch(props.project.config, request);
+ };
+ tree = inspectView(view);
+ const angle = label => one(tree, node => node.type === 'input' && node.props['aria-label'] === label);
+ const direction = () => angle('Sun Direction (°)').props;
+ assert.equal(direction().required, true);
+ assert.equal(direction().step, 'any');
+ assert.match(text(one(tree, node => node.type === 'label' && node.props.htmlFor === direction().id)), /Sun Direction/);
+ function editDirection(value) {
+   const input = {
+     value,
+     valueAsNumber: value === '' ? NaN : Number(value),
+   };
+   direction().onChange({
+     currentTarget: input,
+     target: input,
+   });
+   tree = render();
+ }
+ editDirection('');
+ assert.equal(direction().value, '');
+ editDirection('294.25');
+ const elevation = one(tree, node => node.type === 'slider' && node.props.thumbProps?.['aria-label'] === 'Sun Elevation (°) slider');
+ assert(!elevation.props.disabled);
+ elevation.props.onValueChange([74]);
+ tree = render();
+ assert.equal(direction().value, '294.25');
+ assert.equal(angle('Sun Elevation (°)').props.value, '74');
+ assert.match(legend(tree, 'Lighting'), /Unsaved/);
+ assert.equal(angleRequest, undefined);
+ tree.props.onSubmit({ preventDefault() {} });
+ await flush();
+ const sunlight = {
+   azimuth: 294.25,
+   elevation: 74,
+ };
+ assert.deepEqual(angleRequest.changes, { threeD: { sunlight } });
+ tree = render();
+ assert.match(legend(tree, 'Lighting'), /Saved view/);
+ assert(!text(tree).includes('Unsaved Project changes'));
+ assert.equal(readout(tree, 'Environment light').value, '0.95');
+ assert.equal(readout(tree, 'Field of view').value, '63');
+ console.log('PASS: shared Scene Appearance sections, locked Admin rows and explicit sunlight-only Save from number and slider edits.');
+
+ const fieldUI = {
+   react: reactDouble,
+   'react/jsx-runtime': {
+     jsx,
+     jsxs: jsx,
+     Fragment: 'fragment',
+   },
+   'lucide-react': new Proxy({}, { get: (_, key) => String(key) }),
+   '@/components/admin/threed/models/ModelFieldHelp': { ModelFieldHelp: 'help' },
+   '@/components/ui/card': {
+     Card: 'card',
+     CardContent: 'content',
+     CardHeader: 'header',
+   },
+   '@/components/ui/input': { Input: 'input' },
+   '@/components/ui/label': { Label: 'label' },
+   '@/components/ui/switch': { Switch: 'switch' },
+   '@/components/ui/textarea': { Textarea: 'textarea' },
+ };
+ const identity = load('src/components/project/ProjectIdentityFields.tsx', fieldUI);
+ const hosts = {
+   ...fieldUI,
+   '@/components/project/ProjectIdentityFields': identity,
+   '@/libraries/services/project/project-templates': load('src/libraries/services/project/project-templates.ts'),
+ };
+ const details = load('src/components/admin/projects/ProjectDetailsFields.tsx', hosts);
+ const byId = (node, id) => one(node, item => item.props?.id === id).props;
+ const editText = (input, value) => input.onChange({ target: { value } });
+ function checkIdentity(node, prefix) {
+   const fields = [
+     ['name', 'Project Name', 'input'],
+     ['description', 'Description', 'textarea'],
+     ['public', 'Public Project', 'switch'],
+   ];
+   for (const [key, label, type] of fields) {
+     const id = prefix + '-' + key;
+     assert.equal(text(one(node, item => item.props?.htmlFor === id)), label);
+     assert.equal(one(node, item => item.props?.id === id).type, type);
+   }
+   assert.match(text(one(node, item => item.props?.id === byId(node, prefix + '-public')['aria-describedby'])), /discover/);
+ }
+ const savedDetails = {
+   name: 'Existing Project',
+   description: 'A'.repeat(2100),
+   featured_image: '/home/showcase/garden-project.png',
+   isPublic: true,
+   isActive: false,
+ };
+ let edited;
+ const editDetails = disabled => details.ProjectDetailsFields({
+   idPrefix: 'edit',
+   value: savedDetails,
+   disabled,
+   onChange: next => { edited = next; },
+ });
+ const editor = editDetails(false);
+ checkIdentity(editor, 'edit');
+ assert.equal(byId(editor, 'edit-description').maxLength, undefined);
+ assert.equal(byId(editor, 'edit-description').value, savedDetails.description);
+ editText(byId(editor, 'edit-name'), 'Renamed');
+ assert.deepEqual({ ...edited }, {
+   ...savedDetails,
+   name: 'Renamed',
+ });
+ const locked = editDetails(true);
+ for (const key of ['name', 'description', 'featured-image', 'public', 'active']) {
+   assert.equal(byId(locked, 'edit-' + key).disabled, true);
+ }
+ const navigation = [];
+ const newPage = load('src/app/admin/projects/new/page.tsx', {
+   ...hosts,
+   'next/link': { default: 'link' },
+   'next/navigation': { useRouter: () => ({ push: href => navigation.push(href) }) },
+   '@/components/admin/projects/ProjectWeatherSettings': { NewProjectWeatherSettings: 'weather-settings' },
+   '@/components/admin/projects/ProjectConfigurations': { ProjectConfigurations: 'configuration' },
+   '@/components/admin/projects/ProjectDetailsFields': details,
+   '@/components/ui/button': { Button: 'button' },
+   '@/components/ui/tabs': {
+     Tabs: 'tabs',
+     TabsContent: 'tab-content',
+     TabsList: 'tab-list',
+     TabsTrigger: 'tab',
+   },
+   '@/components/ui/toast': {
+     useToast: () => ({
+       showToast() {},
+       ToastComponent: null,
+     }),
+   },
  });
  states=[];refs=[];
  const renderNew=()=>{cursor=refCursor=0;return newPage.default();};
  tree=renderNew();assert.equal(one(tree,n=>n.type==='link').props.href,'/admin/projects');
  let setup=one(tree,n=>n.type==='configuration').props;
- let fields=one(setup.details,n=>n.type==='fields').props;
- assert.equal(fields.value.isActive,true);assert.equal(fields.value.isPublic,false);assert.equal(setup.project.id,null);
- fields.onChange({name:'New Scene Project',description:'Shared Setup',isPublic:true,isActive:false});tree=renderNew();setup=one(tree,n=>n.type==='configuration').props;
- const moduleSwitch = (setup, type) => {
-   const fields = one(setup.details, n=>n.type==='module-fields').props;
-   return {checked: fields.isEnabled(type), onCheckedChange: enabled => fields.onChange(type, enabled)};
- };
- assert.equal(moduleSwitch(setup,'threed').checked,true);
- moduleSwitch(setup,'threed').onCheckedChange(false); setup=one(renderNew(),n=>n.type==='configuration').props;
- assert.equal(moduleSwitch(setup,'threed').checked,false);
- moduleSwitch(setup,'threed').onCheckedChange(true); setup=one(renderNew(),n=>n.type==='configuration').props;
- moduleSwitch(setup,'traffic').onCheckedChange(true); setup=one(renderNew(),n=>n.type==='configuration').props;
- moduleSwitch(setup,'traffic').onCheckedChange(false); setup=one(renderNew(),n=>n.type==='configuration').props;
+ checkIdentity(setup.details, 'new-project');
+ const newField = key => byId(one(renderNew(), node => node.type === 'configuration').props.details, 'new-project-' + key);
+ assert.equal(newField('active').checked, true);
+ assert.equal(newField('public').checked, false);
+ assert.equal(setup.project.id, null);
+ editText(newField('featured-image'), savedDetails.featured_image);
+ editText(newField('name'), 'New Scene Project');
+ editText(newField('description'), 'Shared Setup');
+ newField('public').onCheckedChange(true);
+ newField('active').onCheckedChange(false);
+ assert.equal(newField('module-threed').checked, true);
+ newField('module-threed').onCheckedChange(false);
+ assert.equal(newField('module-threed').checked, false);
+ newField('module-threed').onCheckedChange(true);
+ newField('module-traffic').onCheckedChange(true);
+ newField('module-traffic').onCheckedChange(false);
+ setup = one(renderNew(), node => node.type === 'configuration').props;
  let attempts=0;
  transport=async(url,options)=>{attempts++;assert.equal(url,'/api/project');assert.equal(options.method,'POST');submitted=JSON.parse(options.body);return{ok:true,json:async()=>({success:true,data:{id:23,...submitted,config:{measurementUnits:submitted.configuration.changes.measurementUnits}}})};};
  const created=await setup.onSave({expected:{savedAt:null,measurementUnits:'imperial'},changes:{measurementUnits:'metric'}},new AbortController().signal);
- assert.deepEqual(submitted,{name:'New Scene Project',description:'Shared Setup',isPublic:true,isActive:false,modules:['threed'],configuration:{expected:{savedAt:null,measurementUnits:'imperial'},changes:{measurementUnits:'metric'}}});
+ assert.deepEqual(submitted, {
+   name: 'New Scene Project',
+   description: 'Shared Setup',
+   featured_image: savedDetails.featured_image,
+   isPublic: true,
+   isActive: false,
+   modules: ['threed'],
+   configuration: {
+     expected: {
+       savedAt: null,
+       measurementUnits: 'imperial',
+     },
+     changes: { measurementUnits: 'metric' },
+   },
+ });
  assert.equal(created.measurementUnits,'metric');assert.equal(navigation.at(-1),'/admin/projects/23');assert(!('threeDViewState' in submitted));assert(!('threeDArchitecture' in submitted));
  navigation.length=0;transport=async()=>({ok:false,json:async()=>({success:false,error:'Mock create failure'})});
  await assert.rejects(setup.onSave(undefined,new AbortController().signal),/Mock create failure/);
- tree=renderNew();setup=one(tree,n=>n.type==='configuration').props;fields=one(setup.details,n=>n.type==='fields').props;
- assert.equal(fields.value.name,'New Scene Project');assert.equal(fields.value.isActive,false);assert.equal(navigation.length,0);assert.equal(moduleSwitch(setup,'threed').checked,true);
- setup.onReset();tree=renderNew();setup=one(tree,n=>n.type==='configuration').props;fields=one(setup.details,n=>n.type==='fields').props;assert.equal(fields.value.name,'');assert.equal(moduleSwitch(setup,'threed').checked,true);assert.equal(fields.value.isActive,true);
- fields.onChange({...fields.value,name:'   '});tree=renderNew();setup=one(tree,n=>n.type==='configuration').props;
+ assert.equal(newField('name').value, 'New Scene Project');
+ assert.equal(newField('description').value, 'Shared Setup');
+ assert.equal(newField('featured-image').value, savedDetails.featured_image);
+ assert.equal(newField('active').checked, false);
+ assert.equal(newField('public').checked, true);
+ assert.equal(navigation.length, 0);
+ assert.equal(newField('module-threed').checked, true);
+ setup.onReset();
+ assert.equal(newField('name').value, '');
+ assert.equal(newField('active').checked, true);
+ assert.equal(newField('module-threed').checked, true);
+ editText(newField('name'), '   ');
+ setup = one(renderNew(), node => node.type === 'configuration').props;
  await assert.rejects(setup.onSave(undefined,new AbortController().signal),/name is required/);assert.equal(attempts,1);
  console.log('PASS: shared New Setup fields/actions, create-only POST payload/redirect, no fabricated Scene state, reset, validation and failed-create draft retention.');
+
+ // Exercise the same fields in Create from Template with its own limits and request.
+ const { ProjectTemplateDialog } = load('src/components/map/panels/ProjectTemplateDialog.tsx', {
+   ...hosts,
+   '@/components/ui/button': { Button: 'button' },
+   '@/components/ui/dialog': {
+     Dialog: 'dialog',
+     DialogContent: 'content',
+     DialogHeader: 'header',
+     DialogTitle: 'title',
+   },
+ });
+ states = [];
+ const renderTemplate = () => {
+   cursor = 0;
+   return ProjectTemplateDialog({
+     open: true,
+     onOpenChange: open => navigation.push(open),
+     onCreated: id => navigation.push(id),
+   });
+ };
+ const templateField = key => byId(renderTemplate(), 'template-project-' + key);
+ const create = () => one(renderTemplate(), node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+ const template = renderTemplate();
+ checkIdentity(template, 'template-project');
+ assert.equal(templateField('public').checked, false);
+ assert.equal(templateField('name').autoFocus, true);
+ assert.equal(templateField('name').maxLength, 120);
+ assert.equal(templateField('description').maxLength, 2000);
+ assert.deepEqual(all(template, node => ['input', 'textarea', 'switch'].includes(node.type)).map(node => node.props.id), [
+   'template-project-name',
+   'template-project-description',
+   'template-project-public',
+ ]);
+ editText(templateField('name'), ' My garden ');
+ editText(templateField('description'), ' Line one\nLine two ');
+ templateField('public').onCheckedChange(true);
+ one(renderTemplate(), node => node.type === 'button' && text(node).includes('Blank Project')).props.onClick();
+ const templateRequests = [];
+ transport = (url, options) => new Promise(resolve => templateRequests.push({
+   url,
+   method: options.method,
+   body: JSON.parse(options.body),
+   resolve,
+ }));
+ const pending = create();
+ for (const key of ['name', 'description', 'public']) assert.equal(templateField(key).disabled, true);
+ one(renderTemplate(), node => node.type === 'dialog').props.onOpenChange(false);
+ assert.equal(navigation.length, 0);
+ const request = templateRequests[0];
+ assert.equal(request.url, '/api/project/templates');
+ assert.equal(request.method, 'POST');
+ assert.deepEqual(request.body, {
+   name: 'My garden',
+   description: 'Line one\nLine two',
+   isPublic: true,
+   templateKey: 'blank',
+ });
+ request.resolve(Response.json({ error: 'Try again' }, { status: 409 }));
+ await pending;
+ assert.match(text(renderTemplate()), /Try again/);
+ assert.equal(templateField('name').value, ' My garden ');
+ assert.equal(templateField('description').value, ' Line one\nLine two ');
+ assert.equal(templateField('public').checked, true);
+ assert.equal(templateField('name').disabled, false);
+ const retry = create();
+ assert.deepEqual(templateRequests[1].body, request.body);
+ templateRequests[1].resolve(Response.json({
+   success: true,
+   data: { project: { id: 24 } },
+ }));
+ await retry;
+ assert.deepEqual(navigation, [false, '24']);
+ assert.equal(templateField('name').value, '');
+ assert.equal(templateField('description').value, '');
+ assert.equal(templateField('public').checked, false);
+ console.log('PASS: Admin and template Project identity fields, visibility, editing limits, pending guards, failed drafts and distinct Save payloads.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

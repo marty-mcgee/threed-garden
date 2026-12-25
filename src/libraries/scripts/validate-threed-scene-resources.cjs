@@ -9,7 +9,15 @@ const THREE = require('three');
 
 const file = 'src/components/map/presentation/SceneEnvironment.tsx';
 const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const names = ['createGrassTexture', 'ProceduralDaylightBackground', 'InteractiveGround', 'ShadowLight'];
+const names = [
+  'createGrassTexture',
+  'ProceduralDaylightBackground',
+  'HighResolutionEnvironmentBackground',
+  'SceneBackdrop',
+  'SceneLighting',
+  'InteractiveGround',
+  'ShadowLight',
+];
 const declarations = names.map(name => {
   const node = source.statements.find(value => ts.isFunctionDeclaration(value) && value.name?.text === name);
   assert(node, `Actual Scene component/helper ${name} must exist`);
@@ -56,6 +64,7 @@ const context = vm.createContext({
   document: { createElement(type) { assert.equal(type, 'canvas'); return canvas(); } },
   React: { createElement(type, props, ...children) { return { type, props: { ...props, children } }; } },
   Plane: 'Plane',
+  Environment: 'Environment',
   useThree(selector = state => state) { return selector({ scene: active.scene }); },
   useRef(initial) {
     const index = active.cursor++;
@@ -159,6 +168,32 @@ shared.removeEventListener = (type, listener) => {
   return removeSharedListener(type, listener);
 };
 
+// A blank Environment without a color would silently start a cube texture load.
+const neutral = { lightingPreset: null };
+const backdrop = context.SceneBackdrop({
+  preset: neutral,
+  intensity: 1,
+});
+assert.equal(backdrop.type, 'Environment');
+assert.match(backdrop.props.color, /^#[\da-f]{6}$/i);
+assert(!backdrop.props.preset && !backdrop.props.files && !backdrop.props.map);
+const lights = context.SceneLighting({
+  preset: neutral,
+  sunlight: {
+    azimuth: 24,
+    elevation: 52,
+  },
+  ambient: 0,
+  sun: 1.5,
+  shadows: 0.3,
+}).props.children.filter(Boolean);
+assert.deepEqual(Array.from(lights, light => light.type), ['ambientLight', context.ShadowLight]);
+assert.equal(lights[0].props.intensity, 0);
+assert.equal(lights[1].props.intensity, 1.5);
+assert.equal(lights[1].props.strength, 0.3);
+assert.equal(lights[1].props.azimuth, 24);
+assert.equal(lights[1].props.elevation, 52);
+
 const shadowScene = new THREE.Scene();
 const caster = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2));
 caster.castShadow = true;
@@ -252,6 +287,21 @@ for (let index = 0; index < 4; index += 1) {
 }
 releaseEnvironment();
 assert.equal(presetDisposals, 0, 'The procedural owner must not dispose the Fiber environment texture');
+
+// Switching HD → image preset → ThreeD Default must release both textures
+// in the layout phase, before the next background reads the previous value.
+const hdTexture = new THREE.Texture();
+context.useTexture = () => hdTexture;
+const hd = harness('HighResolutionEnvironmentBackground', environmentScene);
+hd.render({ url: 'offline.jpg' });
+assert.equal(environmentScene.background, hdTexture);
+hd.cleanupEffects('layout');
+const releaseImage = setEnvironment(true, undefined, environmentScene, presetTexture);
+hd.unmount();
+releaseImage();
+assert.equal(environmentScene.background, shared);
+assert.equal(environmentScene.environment, null);
+hdTexture.dispose();
 
 // Cleanup must not overwrite/dispose a newer owner, or later restore an old
 // procedural background that was disposed while its successor was active.
