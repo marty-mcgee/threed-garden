@@ -6,6 +6,19 @@
 
 [v0.46.0 - ThreeD Shared Components](v0.46.0.md) covers the first group of shared controls and their verification. Use [Scene Appearance](v0.46.0.md#reference-implementation) as the reference for future pairs.
 
+### Six-stage roadmap
+
+Marty selected [v0.46.6 - ThreeD Responsive Shared Components](v0.46.6.md) for the combined release. The six version numbers below identify the roadmap stages. The latest confirmed production release is v0.46.0.
+
+| Stage | Patch | What to compare |
+| --- | --- | --- |
+| 1 | [v0.46.1 - ThreeD Terrain and Project Synchronization](v0.46.1.md) | Check height, dimensions and Level Colors in all four views, then preview a newer revision. |
+| 2 | [v0.46.2 - ThreeD Shared Asset Library](v0.46.2.md) | Search Models, Plants, Characters and FarmBots in both surfaces. Compare Module assignments with Scene placement. |
+| 3 | [v0.46.3 - ThreeD Plant and Planting Components](v0.46.3.md) | Inspect a linked Model, preview maturity, and compare Bed, spacing and quantity behavior. |
+| 4 | [v0.46.4 - ThreeD Simulation and Scenario Components](v0.46.4.md) | Compare Actions, progress, Sensor readings, Results and Plant Growth timelines. |
+| 5 | [v0.46.5 - ThreeD Architectural Appearance Components](v0.46.5.md) | Compare saved finishes with the editable sides and material samples in Design. |
+| 6 | [v0.46.6 - ThreeD Responsive Shared Components](v0.46.6.md#threed-unified-forms-and-data-tables) | Exercise search, filters, paging, help, confirmations, errors, Save or Discard and compact Scene Setup. |
+
 ### Acceptance for each pair
 
 - Trace both callers to their existing schema and service. Share the controls for equivalent fields. Keep validation limits, unit conversions and request payloads consistent with each existing operation.

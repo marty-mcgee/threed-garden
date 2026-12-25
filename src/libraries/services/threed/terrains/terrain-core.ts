@@ -1,3 +1,5 @@
+import type { ProjectGroundMapTransform } from '../ground-maps/project-ground-map-core';
+
 export const terrainBandNames = [
   'Shore',
   'Beach',
@@ -293,6 +295,34 @@ export interface TerrainSite {
     widthM: number;
     lengthM: number;
     rotationYDeg: number;
+  };
+}
+
+/** Only an explicit legacy Project fit can supply a missing Admin site. Never write it into a revision. */
+export function legacyTerrainSite(
+  placement: Pick<TerrainPlacementDraft, 'terrainId' | 'centerXM' | 'centerZM' | 'rotationYDeg' | 'scale'> | undefined,
+  appearance: unknown,
+  map: ProjectGroundMapTransform | undefined,
+  unit: number,
+): TerrainSite | undefined {
+  if (!placement || !map?.groundMapId || !(map.fitTerrain ?? (map.extendTerrainId === placement.terrainId))
+    || !appearance || typeof appearance !== 'object' || 'site' in appearance
+    || !Number.isFinite(unit) || unit <= 0
+    || !(Math.abs(map.centerX * unit) <= 100000 && Math.abs(map.centerZ * unit) <= 100000
+      && map.width * unit >= .01 && map.width * unit <= 10000
+      && map.length * unit >= .01 && map.length * unit <= 10000)) return undefined;
+  return {
+    centerXM: placement.centerXM,
+    centerZM: placement.centerZM,
+    rotationYDeg: placement.rotationYDeg,
+    scale: placement.scale,
+    perimeter: {
+      centerXM: map.centerX * unit,
+      centerZM: map.centerZ * unit,
+      rotationYDeg: map.rotationY,
+      widthM: map.width * unit,
+      lengthM: map.length * unit,
+    },
   };
 }
 

@@ -59,6 +59,7 @@ const api = load('src/app/api/map/threed/route.ts', {
   '@/libraries/db/connection-diagnostics': { databaseConnectionDiagnostic: () => ({}) },
   '@/libraries/services/threed/models/model-snapshot-assets': snapshot,
   '@/libraries/services/threed/models/model-primary-file': { modelSelection: () => ({}) },
+  '@/libraries/services/threed/terrains/terrain-core': require('../services/threed/terrains/terrain-core.ts'),
   '@/libraries/services/threed/models/model-material-override-core': require('../services/threed/models/model-material-override-core.ts'),
   '@/libraries/services/threed/models/read-model-categories': { readModelCategories: async (modelIds, includeAncestors) => {
     assert.equal(includeAncestors, true);

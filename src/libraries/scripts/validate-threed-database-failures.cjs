@@ -63,7 +63,7 @@ vm.runInNewContext(code('src/app/api/map/threed/route.ts'), {
     if (name === '@/libraries/services/project/measurement-units') return measurementUnits;
     if (name === '@/libraries/services/project/configuration') return { projectConfigurationStamp: () => ({ savedAt: null, measurementUnits: 'metric' }) };
     if (name === '@/libraries/services/threed/tasks/read-scope') return { readThreeDTasks: () => { throw new Error('Fixture supplies no Tasks'); } };
-    if (name === '@/libraries/services/threed/terrains/terrain-core') return { parseProjectTerrainSurface: value => value ?? null };
+    if (name === '@/libraries/services/threed/terrains/terrain-core') return require('../services/threed/terrains/terrain-core.ts');
     if (name === '@/libraries/services/threed/design/project-architecture') return { readProjectArchitecture: config => config?.threeDArchitecture };
     if (name === '@/libraries/services/project/scene-texture-resources') return { sceneTextureResources: async () => [] };
     if (name === '@/libraries/services/project/scene-character-animations') return { sceneCharacterAnimations: async () => new Map() };

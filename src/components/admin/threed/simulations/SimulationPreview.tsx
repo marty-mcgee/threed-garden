@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Box, Play, RotateCcw, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ActionSequence } from '@/components/threed/simulations/SimulationResults';
 import { ModelFieldHelp } from '../models/ModelFieldHelp';
 import { simulationActionLabel, type SimulationDefinition } from '@/libraries/services/threed/simulations/simulation-input';
 import type { CharacterPreviewAction, CharacterPreviewClip } from '@/libraries/utils/character-preview-action';
@@ -147,12 +148,42 @@ export function SimulationPreview({ definition, choices, context, loading, error
       </div>
       <label className="flex items-center gap-2 text-xs">Animation Set<select aria-label="Animation Set" className="h-7 rounded border bg-background px-2" value={animationSet} onChange={event => setAnimationSet(event.target.value as 'strict' | 'broad')}><option value="strict">Strict: playable mappings</option><option value="broad">Broad: defaults and mappings</option></select></label>
       <p className="text-xs text-muted-foreground">Header animations can preview; head contact does not move the ball.</p>
-      <ol className="flex max-h-36 gap-2 overflow-auto pb-1" aria-label="Ordered Simulation Actions">
-        {definition.steps.map((item, index) => <li key={item.id} className="min-w-44 flex-1"><Button type="button" variant={currentIndex === index ? 'secondary' : 'outline'}
-          className="h-auto w-full items-start justify-start whitespace-normal px-2 py-2 text-left text-xs" aria-pressed={currentIndex === index} disabled={playing} onClick={() => setSelected(index)}>
-          <span className="text-emerald-600 dark:text-emerald-300">{index + 1}</span><span>{simulationActionLabel(item.action)}<span className="block text-[10px] font-normal text-muted-foreground">{choices.markers.find(marker => marker.markerId === item.actorMarkerId)?.name ?? 'Choose Character'} → {choices.markers.find(marker => marker.markerId === item.targetMarkerId)?.name ?? 'Choose target'}</span>
-            <span className="block text-[10px] font-normal text-muted-foreground">Timeout {item.timeoutMs / 1000}s</span></span></Button><label className="mt-1 block text-[10px]">Preview clip<select aria-label={`Timeline preview clip for Action ${index + 1}`} className="mt-1 h-7 w-full rounded border bg-background px-1 text-xs" disabled={busy || playing} value={timelineClips[item.id] ?? ''} onChange={event => setTimelineClips(value => ({ ...value, [item.id]: event.target.value }))}><option value="">Use saved Action mapping</option>{simulationPreviewStepChoices(item, clips[item.actorMarkerId] ?? [], assets.find(asset => asset.marker.markerId === item.actorMarkerId)?.mapping, animationSet).map(choice => <option key={choice.action} value={choice.action} disabled={!choice.clip} title={!choice.clip ? choice.reason : undefined}>{choice.label}{!choice.clip ? " (unavailable)" : ""}</option>)}</select></label><p className="mt-1 text-[10px] text-muted-foreground">{stepProblem(item) || `Resolved: ${timelineClip(item)?.clipName}`}</p></li>)}
-      </ol>
+      <ActionSequence steps={definition.steps} currentIndex={currentIndex} renderPreview={(item, index, label) => (
+        <>
+          <Button type="button" variant={currentIndex === index ? 'secondary' : 'outline'}
+            className="h-auto w-full items-start justify-start whitespace-normal px-2 py-2 text-left text-xs"
+            aria-pressed={currentIndex === index} disabled={playing} onClick={() => setSelected(index)}>
+            <span className="text-emerald-600 dark:text-emerald-300">{index + 1}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {label}
+              <span className="block text-[11px] font-normal text-muted-foreground">
+                {choices.markers.find(marker => marker.markerId === item.actorMarkerId)?.name ?? 'Choose Character'}
+                {' → '}
+                {choices.markers.find(marker => marker.markerId === item.targetMarkerId)?.name ?? 'Choose target'}
+              </span>
+              <span className="block text-[11px] font-normal text-muted-foreground">Timeout {item.timeoutMs / 1000}s</span>
+            </span>
+          </Button>
+          <label className="mt-1 block text-xs">
+            Preview clip
+            <select aria-label={`Timeline preview clip for Action ${index + 1}`}
+              className="mt-1 h-7 w-full rounded border bg-background px-1 text-xs" disabled={busy || playing}
+              value={timelineClips[item.id] ?? ''} onChange={event => setTimelineClips(value => ({
+                ...value,
+                [item.id]: event.target.value,
+              }))}>
+              <option value="">Use saved Action mapping</option>
+              {simulationPreviewStepChoices(item, clips[item.actorMarkerId] ?? [],
+                assets.find(asset => asset.marker.markerId === item.actorMarkerId)?.mapping, animationSet).map(choice => (
+                <option key={choice.action} value={choice.action} disabled={!choice.clip} title={!choice.clip ? choice.reason : undefined}>
+                  {choice.label}{!choice.clip ? ' (unavailable)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="mt-1 text-[11px] text-muted-foreground">{stepProblem(item) || `Resolved: ${timelineClip(item)?.clipName}`}</p>
+        </>
+      )} />
       <p role="status" aria-live="polite" className={`text-xs ${playback.phase === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>{manual ? `Previewing ${manual.action}.` : playback.message || readiness || (definition.steps.length ? 'Ready to preview the Action timeline.' : 'No Actions yet.')}</p>
       {assets.some(asset => asset.error || states[asset.marker.markerId]) && <div className="space-y-1 text-xs text-destructive">{assets.filter(asset => asset.error || states[asset.marker.markerId]).map(asset => <p key={asset.marker.markerId}>{asset.marker.name}: {asset.error || states[asset.marker.markerId]}</p>)}
         <Button type="button" variant="outline" size="xs" disabled={busy || fetching || playing} onClick={() => setRetry(value => value + 1)}>Retry preview</Button></div>}

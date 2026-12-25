@@ -14,7 +14,7 @@ import {
   type SceneVisualSettings,
 } from '@/libraries/services/threed/markers/project-view-state-core';
 import type { ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
-import { TerrainLevelColors } from '@/components/threed/terrains/TerrainLevelColors';
+import { TerrainSummary } from '@/components/threed/terrains/TerrainSummary';
 
 type TerrainLighting = NonNullable<ProjectThreeDViewState['terrainLighting']>;
 type Sunlight = NonNullable<ProjectThreeDViewState['sunlight']>;
@@ -24,6 +24,7 @@ interface Props extends Omit<SceneAppearanceProps, 'live' | 'source' | 'onAngle'
   terrainLighting: TerrainLighting;
   onTerrainLighting: (value: TerrainLighting) => void;
   onTerrainDetails?: () => void;
+  savedTerrainPlacement?: ProjectTerrainSurface['placement'] | null;
   showGraphicsBackend: boolean;
   onShowGraphicsBackend: (enabled: boolean) => void;
   cameraFov: number;
@@ -35,9 +36,9 @@ interface Props extends Omit<SceneAppearanceProps, 'live' | 'source' | 'onAngle'
   proceduralGrass: boolean;
 }
 
-function TerrainColors({ terrain, terrainLighting, onTerrainDetails }: Pick<Props, 'terrain' | 'terrainLighting' | 'onTerrainDetails'>) {
+function TerrainColors({ terrain, savedTerrainPlacement, terrainLighting, onTerrainDetails, disabled }: Pick<Props,
+  'terrain' | 'savedTerrainPlacement' | 'terrainLighting' | 'onTerrainDetails' | 'disabled'>) {
   if (!terrain) return null;
-  const { color, elevationColors: palette, style } = terrain.definition.appearance;
   return <fieldset className="project-setup-panel" aria-label="Colors">
     <legend className="project-setup-legend flex flex-wrap items-center gap-1.5">
       <Palette aria-hidden="true" className="size-4 text-cyan-600 dark:text-cyan-400" />
@@ -45,8 +46,7 @@ function TerrainColors({ terrain, terrainLighting, onTerrainDetails }: Pick<Prop
       <ModelFieldHelp label="Terrain colors">Admin Terrains owns the colors and thresholds. Save Project keeps the 3D lighting choice for this Project. Plan and Map use the saved palette.</ModelFieldHelp>
       {onTerrainDetails && <Button type="button" size="xs" variant="outline" className="ml-1 text-xs" onClick={onTerrainDetails}>Terrain details</Button>}
     </legend>
-    <p className="text-muted-foreground">{terrain.name} · Revision {terrain.placement.terrainRevision}</p>
-    <TerrainLevelColors surfaceColor={color} palette={palette} display={style?.display} />
+    <TerrainSummary surface={terrain} savedPlacement={savedTerrainPlacement} checkLatest={!disabled} />
     <p className="text-muted-foreground">{terrainLighting === 'palette'
       ? 'Terrain ignores 3D light and shadows. Other objects stay lit.'
       : 'The Terrain responds to Scene lights and shadows.'}</p>
@@ -56,7 +56,7 @@ function TerrainColors({ terrain, terrainLighting, onTerrainDetails }: Pick<Prop
 export function SceneAppearanceControls(props: Props) {
   const {
     settings, setSettings, reducedGraphics, proceduralGrass, terrain, terrainLighting, onTerrainLighting,
-    onTerrainDetails, showGraphicsBackend, onShowGraphicsBackend, cameraFov, onCameraFov, onSunlight,
+    onTerrainDetails, savedTerrainPlacement, showGraphicsBackend, onShowGraphicsBackend, cameraFov, onCameraFov, onSunlight,
     ...fields
   } = props;
   function update(key: keyof SceneVisualSettings, amount: number) {
@@ -112,7 +112,8 @@ export function SceneAppearanceControls(props: Props) {
         },
       }}
     />
-    <TerrainColors terrain={terrain} terrainLighting={terrainLighting} onTerrainDetails={onTerrainDetails} />
+    <TerrainColors terrain={terrain} terrainLighting={terrainLighting} onTerrainDetails={onTerrainDetails}
+      savedTerrainPlacement={savedTerrainPlacement} disabled={props.disabled} />
     <details className="project-setup-panel pt-3">
       <summary className="cursor-pointer font-semibold">Grass materials</summary>
       {proceduralGrass && grass('grassScale', 'Grass tile size (m)')}

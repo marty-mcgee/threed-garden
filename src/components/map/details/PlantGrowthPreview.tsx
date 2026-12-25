@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { GrowthTimeline } from '@/components/threed/simulations/GrowthTimeline';
 import {
   exampleGrowthTiming,
   growthInputError,
@@ -145,7 +146,6 @@ export function PlantGrowthPreview({ markerId, projectId, modelId, plant, stage,
               {growthSimulations.map(name => <option key={name}>{name}</option>)}
             </select>
           </label>
-          <p>Seed ends at germination. Growth reaches the vegetative stage. Planting simulates one transplant day in place. Plant continues through the remaining days.</p>
           <p>Enter days from sowing. The run starts at the first day of the selected stage. Intermediate stages use equal intervals. Dormancy stays paused.</p>
           <div className="grid grid-cols-2 gap-2">
             {fields.map(([field, label]) => (
@@ -173,9 +173,7 @@ export function PlantGrowthPreview({ markerId, projectId, modelId, plant, stage,
           })}>Use example timing</Button>
           {error && <p role="status">{error}</p>}
           <p className="font-semibold">Scenario sequence</p>
-          <ol className="list-decimal pl-5">{scenarioStages(input).map(stage => (
-            <li key={stage} className="capitalize">{stage} Simulation</li>
-          ))}</ol>
+          <GrowthTimeline plan={input} />
           <p>Run the first Simulation alone, or continue through the sequence up to the duration limit.</p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" disabled={!!error} onClick={() => launch(true)}>Run Simulation</Button>
@@ -213,21 +211,10 @@ export function PlantGrowthPreview({ markerId, projectId, modelId, plant, stage,
             </div>
           )}
           <p>{run.single ? 'Simulation' : 'Scenario'} Actions / preview only</p>
-          <ol>{branch.simulations.map(simulation => (
-            <li key={simulation.name}>
-              {simulation.name} Simulation / days {simulation.startDay} to {simulation.outcome.day}
-              {simulation.actions.map(action => (
-                <button type="button" className="block text-left underline" key={action.action + action.day}
-                  onClick={() => {
-                    setPlaying(false);
-                    setDay(action.day);
-                  }}>
-                  Day {action.day} / {action.action === 'previewStage' ? action.stage : action.action}
-                  {action.modelId && ' / Model #' + action.modelId}
-                </button>
-              ))}
-            </li>
-          ))}</ol>
+          <GrowthTimeline branch={branch} day={day} onSeek={value => {
+            setPlaying(false);
+            setDay(value);
+          }} />
           <input aria-label="Simulated day" type="range" className="w-full" min={0} max={dayLimit} value={day}
             onChange={event => {
               setPlaying(false);

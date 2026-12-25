@@ -12,7 +12,7 @@ const parser = load('src/libraries/services/threed/plants/plant-list-query.ts', 
 const schema = Object.fromEntries(['threedPlants', 'threedModels'].map(name => [name, new Proxy({}, { get: (_, column) => `${name}.${column}` })]));
 schema.plantTypeEnum = { enumValues: ['Vegetable', 'Fruit', 'Herb', 'Flower', 'Tree', 'Shrub', 'CoverCrop'] };
 schema.plantStatusEnum = { enumValues: ['active', 'inactive', 'archived'] };
-const orm = Object.fromEntries(['eq', 'and', 'asc', 'desc', 'inArray'].map(name => [name, (...args) => ({ name, args })]));
+const orm = Object.fromEntries(['eq', 'and', 'or', 'asc', 'desc', 'inArray'].map(name => [name, (...args) => ({ name, args })]));
 orm.sql = (strings, ...args) => ({ strings: [...strings], args });
 let queries = [], queue = [], signedIn = true;
 const db = { select(selection) { const query = { selection }; const chain = {};
@@ -22,13 +22,34 @@ const db = { select(selection) { const query = { selection }; const chain = {};
 const api = load('src/app/api/threed/plants/route.ts', {
   '@/libraries/services/threed/plants/plant-list-query': parser,
   '@/libraries/services/threed/models/model-primary-file': { modelSelection: () => ({ id: 'model.id' }) },
+  '@/libraries/services/threed/models/model-library-public': { publicModelLibraryConditions: () => 'eligible-public-model' },
   'next/server': { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } },
   '@/libraries/auth': { auth: async () => signedIn ? { user: { id: 'owner' } } : null }, '@/libraries/db/client': { db }, '@/libraries/schema/threed': schema, 'drizzle-orm': orm, '@/libraries/db/sequence': {},
 });
 async function run(query, responses = []) { queries = []; queue = responses; const result = await api.GET({ url: `http://localhost/api/threed/plants?${query}` }); assert.equal(queue.length, 0); return result; }
+function checkModelAccess(query) {
+  const scope = query.where[0].args[1];
+  assert.equal(scope.name, 'or');
+  assert.deepEqual(scope.args[0], orm.eq('threedModels.userId', 'owner'));
+  assert.equal(scope.args[1], 'eligible-public-model');
+}
 (async () => {
   for (const query of ['limit=0', 'limit=201', 'offset=-1', 'sort=sql', 'direction=sideways', 'isActive=yes', 'type=wrong', 'status=wrong', `search=${'a'.repeat(201)}`]) assert.equal((await run(query)).status, 400);
   signedIn = false; assert.equal((await run('')).status, 401); signedIn = true;
+  const publicModel = {
+    id: 7,
+    userId: 'another-owner',
+    modelName: 'Tomato',
+    thumbnailUrl: '/tomato.png',
+    metadata: { private: true },
+  };
+  const detail = await run('id=42', [[{ id: 42, modelId: 7 }], [publicModel]]);
+  checkModelAccess(queries[1]);
+  assert.equal(detail.body.data.model.thumbnailUrl, '/tomato.png');
+  assert.equal('metadata' in detail.body.data.model, false);
+  assert.equal('userId' in detail.body.data.model, false);
+  const denied = await run('id=42', [[{ id: 42, modelId: 7 }], []]);
+  assert.equal(denied.body.data.model, null);
   for (const size of [1, 50, 200]) {
     const rows = Array.from({ length: size }, (_, id) => ({ id, modelId: 7 }));
     const result = await run(`limit=${size}&offset=200&search=Rose&type=Flower&status=active&isActive=true&sort=name&direction=asc`, [[{ count: '452' }], rows, [{ id: 7 }]]);
@@ -39,6 +60,7 @@ async function run(query, responses = []) { queries = []; queue = responses; con
     const search = where.args.at(-1); assert.ok(search.strings[0].startsWith('(')); assert.ok(search.strings.at(-1).endsWith(')'));
     assert.equal(queries[1].orderBy[1].args[0], 'threedPlants.id');
     assert.equal(result.body.data[0].model.id, 7);
+    checkModelAccess(queries[2]);
   }
   for (const sort of parser.PLANT_LIST_SORTS) for (const direction of ['asc', 'desc']) {
     await run(`sort=${sort}&direction=${direction}`, [[{ count: 0 }], []]);

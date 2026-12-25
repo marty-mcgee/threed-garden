@@ -1,5 +1,9 @@
 # Admin Guide
 
+In **Projects → Modules and Assets → Manage Assigned Assets**, choose a ThreeD asset type and use grid or list view. Filter by category, source or assignment where available. Add and Remove change the Module assignment immediately. Removing a link keeps the original record. Pending Setup edits stay in the form.
+
+In **Projects → Setup**, expand Architectural appearance to inspect saved finishes by Level and object. Open Design to edit them in Dashboard. For Plants and Plantings, expand the linked Model image or preview maturity. Admin saves quantity on a single Planting. In Simulation Results, the Action order and Sensor readings come from the captured run. A missing report means the outcome is unknown.
+
 In **Admin → Projects**, search by name, description or ID and filter by activity or visibility. Each row shows active ThreeD, Multimedia and Traffic assignments. Use its actions to edit, duplicate the saved Project, open its Scene or confirm deletion. To include unsaved Scene edits in a copy, use **Save As: New Version** in the Scene.
 
 **Project Details and Access** uses the same Project Name, multiline Description and Public Project switch as Dashboard creation from a template. Admin also lets you edit Featured Image, Project Modules and Active. The Public Project switch controls visibility. A copy created with Save As starts private.
@@ -46,7 +50,11 @@ To import a map, open the Terrain assigned to your Project. In **Placement**, en
 
 Review **Colors and thresholds**. A Terrain without Level Colors starts with six bands based on its elevations. Choose **Placement > Save Current Terrain As…** to open **New Terrain name**. Enter a different name and select **Save copy** to create a separate Terrain at revision 1. **Cancel** closes the dialog without saving. The original Terrain and Project assignments stay unchanged.
 
-In the Scene, choose the saved Terrain and revision, select **Use in Project**, then **Save Project**. Projects with an explicit legacy map fit retain that footprint until they switch to a Terrain with Admin placement. Ground Map changes do not move an Admin-aligned Terrain. To use another alignment, import it in Admin and assign the new copy. **Interior view** remains in Scene Setup and Admin Project Setup.
+Open **2D height map** to inspect a Terrain draft. **Footprint** includes placement scale and the saved perimeter. **Base grid** shows the original dimensions before scaling. The center and rotation describe the footprint. Hover, tap or use the arrow keys to read elevations in metres. Hold **Shift** for larger steps or press **Home** to return to the center. The map uses height shading. The swatches below it show the Terrain palette.
+
+As the Project owner, open **Admin → Projects → Setup → Scene Appearance** and expand **Assigned Terrain** under **Ground**. If the saved Scene view is unavailable, look below the Scene fields. **Reload Terrain** reads the saved assignment without resetting other Setup edits. Saving changes to the Terrain creates a revision and leaves each Project on its selected revision.
+
+In the [Project Terrain comparison](THREED_CONTROLS.md#compare-terrain-revisions), review the saved and proposed revisions, select **Use in Project**, then **Save Project**. Projects with an explicit legacy map fit retain that footprint until they switch to a Terrain with Admin placement. Ground Map changes do not move an Admin-aligned Terrain. To use another alignment, import it in Admin and assign the new copy. **Interior view** remains in Scene Setup and Admin Project Setup.
 
 To compare the Project’s lighting preference with the colors in Admin Terrains, see [Review Scene Appearance](#review-scene-appearance).
 

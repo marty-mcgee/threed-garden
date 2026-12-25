@@ -1,12 +1,15 @@
 'use client';
 
 import { createPortal } from 'react-dom';
+import { AssetLibrary } from '@/components/threed/shared/AssetLibrary';
 
 import { Sprout, Loader2, X } from 'lucide-react';
 
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PlantSummary } from '@/components/threed/plants/PlantSummary';
+import { PlantingBedField, PlantSpacingField } from '@/components/threed/plants/PlantingFields';
 
 import type { ThreeDPlantingOption } from '@/libraries/services/threed/plantings/plant-options';
 export type { ThreeDPlantingOption };
@@ -49,12 +52,6 @@ interface ThreeDPlantingPlacementPanelProps {
   onClose: () => void;
 }
 
-const PLACEMENT_FIELDS = [
-  ['quantity', 'Quantity', '1'],
-  ['spacingInches', 'Spacing (in)', '1'],
-  ['modelScale', 'Model scale', '0.01'],
-] as const;
-
 export function ThreeDPlantingPlacementPanel({
   isOpen,
   dockHost,
@@ -77,6 +74,7 @@ export function ThreeDPlantingPlacementPanel({
   if (!isOpen) return null;
 
   const inputsDisabled = placementActive || placing;
+  const selectedPlant = !loadingPlants && !loadFailed ? plants.find(plant => String(plant.id) === draft.plantId) : undefined;
 
   const panel = (
     <div className="threed-workspace-panel threed-scene-panel-surface absolute bottom-0 left-0 top-[38px] z-40 flex threed-scene-sidebar-size flex-col overflow-y-auto overscroll-contain [&>*]:shrink-0 rounded-md border p-3 shadow-xl backdrop-blur-md" role="region" aria-label="ThreeD Planting Placement" style={dockHost ? { position: 'relative', top: 0, left: 0, width: '100%', maxWidth: '100%', height: '100%' } : undefined}>
@@ -126,36 +124,57 @@ export function ThreeDPlantingPlacementPanel({
             ))}
           </select>
         </label>
+        {!loadingPlants && !loadFailed && plants.length > 0 && (
+          <details className="col-span-2 min-w-0 rounded-md border p-2">
+            <summary className="cursor-pointer font-medium">Browse Plants</summary>
+            <div className="mt-2 max-h-72 overflow-y-auto overscroll-contain">
+              <AssetLibrary label="Plants" icon={Sprout} busy={inputsDisabled}
+                entries={plants.map(plant => {
+                  const selected = String(plant.id) === draft.plantId;
+                  return {
+                    id: plant.id,
+                    name: plant.commonName,
+                    thumbnail: plant.thumbnailUrl || plant.imageUrl || plant.model?.thumbnailUrl,
+                    personal: true,
+                    detail: [plant.variety, plant.scientificName, plant.model?.modelName].filter(Boolean).join(' · '),
+                    categories: plant.type ? [plant.type] : [],
+                    selected,
+                    action: selected ? 'Selected' : 'Select',
+                    disabled: selected,
+                    onAction: () => onDraftChange('plantId', String(plant.id)),
+                  };
+                })} />
+            </div>
+          </details>
+        )}
         {sourceModelName && !loadingPlants && !loadFailed && !plants.length && (
           <p role="status" className="col-span-2 text-xs">No active Plant in your account uses this Model. Assign it to a Plant in Admin, then reopen placement.</p>
         )}
-        <label className="col-span-2">
-          <span className="mb-1 block text-muted-foreground">Project Bed (optional)</span>
-          <select
-            className="h-8 w-full min-w-0 max-w-full rounded-md border bg-background px-2 text-xs"
-            value={draft.bedId}
-            disabled={inputsDisabled}
-            onChange={(event) => onDraftChange('bedId', event.target.value)}
-          >
-            <option value="">No Bed</option>
-            {beds.map((bed) => (
-              <option key={bed.id} value={bed.id}>{bed.name || `Bed #${bed.id}`}</option>
-            ))}
-          </select>
+        {selectedPlant && <PlantSummary key={selectedPlant.id} plant={selectedPlant} />}
+        <div className="col-span-2 min-w-0">
+          <PlantingBedField label="Project Bed (optional)" emptyLabel="No Bed"
+            beds={beds} value={draft.bedId} disabled={inputsDisabled}
+            onChange={value => onDraftChange('bedId', value)} />
+        </div>
+        <label>
+          <span className="mb-1 block text-muted-foreground">Quantity</span>
+          <Input type="number" min="1" step="1" value={draft.quantity} disabled={inputsDisabled}
+            className="h-8 min-w-0 text-xs" onChange={event => onDraftChange('quantity', event.target.value)} />
         </label>
-        {PLACEMENT_FIELDS.map(([field, label, step]) => (
-          <label key={field}>
-            <span className="mb-1 block text-muted-foreground">{label}</span>
-            <Input
-              type="number"
-              step={step}
-              value={draft[field]}
-              disabled={inputsDisabled}
-              className="h-8 min-w-0 text-xs"
-              onChange={(event) => onDraftChange(field, event.target.value)}
-            />
-          </label>
-        ))}
+        <PlantSpacingField value={draft.spacingInches} recommended={selectedPlant?.spacingInches}
+          disabled={inputsDisabled} onChange={value => onDraftChange('spacingInches', value)} />
+        <label>
+          <span className="mb-1 block text-muted-foreground">Model scale</span>
+          <Input type="number" step="0.01" value={draft.modelScale} disabled={inputsDisabled}
+            className="h-8 min-w-0 text-xs" onChange={event => onDraftChange('modelScale', event.target.value)} />
+        </label>
+        {Number(draft.quantity) > 1 && (
+          <p className="col-span-2 text-xs text-muted-foreground">
+            Each plant gets its own Planting at placement.
+            {draft.bedId && !draft.spacingInches && ' The Bed uses 12 in spacing by default.'}
+            {draft.bedId && draft.spacingInches && Number(draft.spacingInches) === 0 && ' Set positive spacing for a Bed.'}
+          </p>
+        )}
       </div>
 
       <div className="mt-3 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t pt-2">
@@ -169,7 +188,7 @@ export function ThreeDPlantingPlacementPanel({
           type="button"
           size="sm"
           className="h-7 text-xs"
-          disabled={!selectedModuleId || loadingPlants || !plants.some(plant => String(plant.id) === draft.plantId) || placementActive || placing}
+          disabled={!selectedModuleId || !selectedPlant || placementActive || placing}
           onClick={onBeginPlacement}
         >
           {placing ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}

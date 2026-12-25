@@ -12,7 +12,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { TerrainGenerationDialog } from './TerrainGenerationDialog';
 import { TerrainHelp } from './TerrainHelp';
-import { TerrainHeightMap } from './TerrainHeightMap';
+import { TerrainSummary } from '@/components/threed/terrains/TerrainSummary';
 import { TerrainShapeDialog } from './TerrainShapeDialog';
 import { StraightGradeControls } from './StraightGradeControls';
 import { gradeTouchesSite, planEndpoints, straightGradeDraft, straightGradeRun, straightGradeSection, type StraightGradeDraft } from './straight-grade';
@@ -118,6 +118,12 @@ export function TerrainEditor({ recordId }: Props) {
   }));
   const { definition } = history.present;
   const preview = useMemo(() => terrainPreviewSurface(definition), [definition]);
+  // The editor draws in grid-local coordinates. Report the revision's world placement.
+  const summarySurface = useMemo(() => ({
+    name,
+    definition,
+    placement: preview.placement,
+  }), [name, definition, preview]);
   const [revision, setRevision] = useState<number | null>(null);
   const [savedDefinition, setSavedDefinition] = useState<TerrainDefinition | null>(null);
   const [cameraDraft, setCameraDraft] = useState<TerrainPreviewCamera>();
@@ -925,8 +931,19 @@ export function TerrainEditor({ recordId }: Props) {
         <section aria-label="Terrain details" className="admin-editor-panel rounded-lg border px-2 py-1">
           <label className="block"><TerrainHelp content="Terrain name changes the saved label, not the Canvas geometry. Save Changes retains it."><span tabIndex={0} className="cursor-help rounded-sm focus-visible:outline focus-visible:outline-1">Terrain name</span></TerrainHelp><Input value={name} maxLength={255} onChange={event => setName(event.target.value)} /></label>
         </section>
-        <TerrainEditorPanel open={editorPanels.heightMap} onOpenChange={open => setEditorPanels(current => ({ ...current, heightMap: open }))} disabled={busy} label="2D height map" title="2D height map" help={<>Terrain elevations range from {preview.minimum.toFixed(2)} to {preview.maximum.toFixed(2)} m. Colors emphasize relative heights across the full editable footprint.</>}>
-          <TerrainHeightMap definition={previewBase.definition} straightGrade={gradePreview} />
+        <TerrainEditorPanel open={editorPanels.heightMap} onOpenChange={open => setEditorPanels(current => ({ ...current, heightMap: open }))} disabled={busy} label="2D height map" title="2D height map" help="Inspect elevations across the footprint. The map shows relative heights. Level Colors below use the current Terrain settings.">
+          {editorPanels.heightMap && <TerrainSummary
+            surface={summarySurface}
+            label={hasChanges ? 'Draft' : 'Saved'}
+            editor={{
+              id: recordId ?? null,
+              revision,
+              map: {
+                definition: previewBase.definition,
+                straightGrade: gradePreview,
+              },
+            }}
+          />}
         </TerrainEditorPanel>
         {straight && <fieldset disabled={busy} aria-label="Straight grade" className="admin-editor-panel min-w-0 space-y-1.5 rounded-lg border px-2 py-2">
           <StraightGradeControls

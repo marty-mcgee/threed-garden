@@ -76,10 +76,12 @@ async function run(query, responses = []) { queries = []; queue = responses; con
   const rows = [1, 2, 3].map(id => ({ ...base, id, userId: id === 2 ? 'other' : 'owner', modelId: id, isMovable: id === 2 }));
   const models = [
     { ...base, id: 1, userId: 'owner', usedByCharacters: true, filePath: '/one.fbx' },
-    { ...base, id: 2, userId: 'other', isPublic: true, isLibraryItem: true, usedByCharacters: true, filePath: '/two.fbx' },
+    { ...base, id: 2, userId: 'other', isPublic: true, isLibraryItem: true, usedByCharacters: true, filePath: '/two.fbx', thumbnailUrl: '/two.png' },
     { ...base, id: 3, userId: 'other', isPublic: false, isLibraryItem: true, usedByCharacters: true, filePath: '/private.fbx' },
   ];
   const library = await run('scope=library', [[{ count: 2 }], rows.slice(0, 2), models.slice(0, 2)]);
+  assert.equal(library.body.data[1].thumbnailUrl, '/two.png');
+  for (const key of ['userId', 'metadata', 'model', 'filePath']) assert.equal(key in library.body.data[1], false);
   assert.equal(library.body.data.length, 2); assert.equal(library.body.data[0].libraryAccess.runtime, 'garden'); assert.equal(library.body.data[1].libraryAccess.runtime, 'ecctrl');
   const admin = await run('', [[{ count: 3 }], rows, models]); assert.equal(admin.body.data[2].model, null);
   assert.equal(queries[1].orderBy[0].name, 'desc'); assert.equal(queries[1].orderBy[0].args[0], 'threedCharacters.createdAt');

@@ -1,10 +1,6 @@
 import { defaultTerrainElevationColors, extendTerrainToMap, terrainElevationRange, type ProjectTerrainSurface, type TerrainDefinition } from '@/libraries/services/threed/terrains/terrain-core';
 
-export const formatTerrainMeasurement = new Intl.NumberFormat('en-US', {
-  maximumFractionDigits: 4,
-  roundingMode: 'trunc',
-  useGrouping: false,
-}).format;
+export { formatTerrainMeasurement } from '@/components/threed/terrains/terrain-measurement';
 
 // Earlier map imports generated this exact six-color ramp. Only offer the
 // corrected draft for a complete match, leaving hand-edited palettes alone.

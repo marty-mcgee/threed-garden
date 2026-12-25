@@ -35,8 +35,10 @@ for (const viewMode of ['design', 'combined', '3d', '2d']) {
  assert.equal(vm.runInNewContext(attribute('dockHost'), context), host);
 }
 const exportsMock = {};
-const jsx = (type, props) => ({ type, props });
+const libraryFixture = require('./asset-library-fixture.cjs')();
+const jsx = (type, props) => type === libraryFixture.AssetLibrary ? type(props) : ({ type, props });
 const dependencies = {
+ '@/components/threed/shared/AssetLibrary': libraryFixture,
  'react/jsx-runtime': { jsx, jsxs: jsx },
  'react-dom': { createPortal: (child, host) => ({ child, host }) },
  'lucide-react': { UserRound: 'UserRound', Loader2: 'Loader2', X: 'X' },
@@ -58,7 +60,7 @@ const publicPanel = exportsMock.ThreeDCharacterLibraryPanel({
 });
 function findButton(node, text) {
  if (Array.isArray(node)) return node.map(child => findButton(child, text)).find(Boolean);
- if (node?.type === 'Button' && node.props.children === text) return node;
+ if (node?.type === 'Button' && (node.props.children === text || node.props.children?.[0] === text)) return node;
  return node?.props ? findButton(node.props.children, text) : undefined;
 }
 findButton(publicPanel, 'Duplicate').props.onClick();

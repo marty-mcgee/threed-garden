@@ -8,6 +8,7 @@ import {
   SUNLIGHT_OPTIONS,
   WATER_NEEDS_OPTIONS,
   plantFormData,
+  plantFormPreview,
   plantFormPayload,
   usePlantModels,
   type Plant,
@@ -48,6 +49,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast';
 import { ModelFileList } from '@/components/admin/threed/models/ModelFileList';
+import { PlantSummary } from '@/components/threed/plants/PlantSummary';
 
 import { AdminWorkspaceHeader, AdminWorkspaceLink } from '@/components/admin/layout/AdminWorkspaceHeader';
 
@@ -400,6 +402,7 @@ export function ThreeDPlantsCRUD({ onModuleUpdate, scrollRecords = false }: { on
                 </div>
               </div>
 
+              {(formData.commonName || selectedModel) && <PlantSummary plant={plantFormPreview(formData, selectedModel)} />}
               {/* Selected model files */}
               {selectedModel && (
                 <ModelFileList

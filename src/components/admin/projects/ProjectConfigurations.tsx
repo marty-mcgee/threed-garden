@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Monitor, Ruler, Box, Settings2, Save, RotateCcw, Loader2 } from 'lucide-react';
+import { Monitor, Ruler, Box, Settings2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { FormNotice, SaveDiscardActions } from '@/components/threed/shared/FormControls';
 import { SceneAppearanceFields } from '@/components/project/SceneAppearanceFields';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { ProjectMeasurementUnits } from '@/components/project/ProjectMeasurementUnits';
@@ -56,10 +57,12 @@ function changes(before: Settings, after: Settings): ProjectConfigurationChanges
   return result;
 }
 
-export function ProjectConfigurations({ project, disabled, onSaved, details, detailsDirty, onReset, onSave, rightColumnFooter, calibrationFields }: {
+export function ProjectConfigurations({ project, disabled, onSaved, details, detailsDirty, onReset, onSave, rightColumnFooter, calibrationFields, terrainSummary, architectureSummary }: {
   project: { id: number | null; config?: unknown; metersPerSceneUnit: string; headingDegrees: string; originLatitude: string | null; originLongitude: string | null };
   disabled: boolean; onSaved: (config: unknown) => void;
   calibrationFields?: ReactNode;
+  terrainSummary?: ReactNode;
+  architectureSummary?: ReactNode;
   rightColumnFooter?: ReactNode;
   details: ReactNode; detailsDirty: boolean; onReset: () => void;
   onSave: (configuration: ProjectConfigurationRequest | undefined, signal: AbortSignal) => Promise<unknown>;
@@ -200,9 +203,15 @@ export function ProjectConfigurations({ project, disabled, onSaved, details, det
             height: draft.groundHeight,
             onDraft: (key, value) => set(key === 'size' ? 'groundSize' : 'groundHeight', value),
             onEnabled: value => set('groundEnabled', value),
-            details: scene && <p className="text-xs text-muted-foreground">Manage placement and Level Colors in <a className="underline" href="/admin/threed/terrains">Admin Terrains</a>.</p>,
+            details: <>
+              {!sceneUnavailable && terrainSummary}
+              {scene && <p className="text-xs text-muted-foreground">Manage placement and Level Colors in <a className="underline" href="/admin/threed/terrains">Admin Terrains</a>.</p>}
+            </>,
           }}
         />
+        {/* Keep the read-only assignment reachable when the saved view disables Ground controls. */}
+        {sceneUnavailable && terrainSummary}
+        {architectureSummary}
       </fieldset>
     </CardContent>
   </Card>
@@ -210,28 +219,21 @@ export function ProjectConfigurations({ project, disabled, onSaved, details, det
   <ProjectMetaTagsFields value={draft.metaTags} onChange={value => set('metaTags', value)} disabled={disabled || busy} />
   </div>
   <div className="project-setup-actions min-w-0 space-y-3 rounded-xl border p-5 xl:col-span-2">
-      {error && <p role="alert" className="project-setup-error">{error}</p>}
-      <p role="status" aria-live="polite" className="text-sm text-muted-foreground">{projectDirty ? 'Unsaved Project changes' : message || (creating ? 'Enter Project details to create your Project.' : 'Project unchanged')}</p>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="success" disabled={busy || disabled || !projectDirty}>
-          {busy ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <Save aria-hidden="true" className="size-4" />}
-          {creating ? 'Create Project' : 'Save Changes'}
-        </Button>
-        <Button type="button" variant="outline" disabled={busy || disabled || !projectDirty} onClick={() => {
+      <FormNotice error={error} status={projectDirty ? 'Unsaved Project changes' : message || (creating ? 'Enter Project details to create your Project.' : 'Project unchanged')} />
+      <SaveDiscardActions busy={busy} disabled={disabled || !projectDirty}
+        saveLabel={creating ? 'Create Project' : 'Save Changes'} discardLabel="Reset Changes" onDiscard={() => {
           setDraft(settings(baseline));
           onReset();
           setError('');
           setMessage('');
         }}>
-          <RotateCcw aria-hidden="true" className="size-4" />Reset Changes
-        </Button>
         {!creating && <>
           <Button type="button" variant="outline" disabled={busy || disabled} onClick={() => void reload()}>Reload Configuration</Button>
           <Button variant="outline" asChild>
             <Link href={`/dashboard/scene?projectId=${project.id}`}><Box aria-hidden="true" className="size-4" />Open Project Scene</Link>
           </Button>
         </>}
-      </div>
+      </SaveDiscardActions>
   </div>
   </form>;
 }

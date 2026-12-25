@@ -41,20 +41,20 @@ export function GroundMapInspector({ available, onSave, saving }: {
   const visible = workspace?.open && available;
   return <section ref={overlay.ref} hidden={!visible} aria-labelledby="scene-setup-title"
     style={{ ...overlay.style, display: visible ? undefined : 'none' }}
-    className="threed-workspace-panel threed-toolbar-dropdown-surface project-setup-dialog project-appearance-card absolute left-1/2 top-10 z-40 flex max-h-[calc(100%_-_4rem)] w-[min(36rem,calc(100%_-_2rem))] -translate-x-1/2 flex-col overflow-hidden border shadow-2xl backdrop-blur-md">
-    <header className="flex shrink-0 items-center gap-2 border-b px-4 py-2">
+    className="threed-workspace-panel threed-toolbar-dropdown-surface project-setup-dialog project-appearance-card absolute left-1/2 top-10 z-40 flex max-h-[calc(100%_-_4rem)] w-[min(26rem,calc(100%_-_1rem))] -translate-x-1/2 flex-col overflow-hidden border shadow-2xl backdrop-blur-md">
+    <header className="flex shrink-0 items-center gap-2 border-b px-2 py-1">
       <div {...overlay.handle} aria-label="Move Scene Setup panel" className={overlay.handle.className + ' flex min-w-0 flex-1 items-center gap-2'}>
-        <Settings2 aria-hidden="true" className="size-5 shrink-0 text-violet-600 dark:text-violet-400" />
-        <h2 id="scene-setup-title" className="text-lg font-semibold">Scene Appearance</h2>
+        <Settings2 aria-hidden="true" className="size-4 shrink-0 text-violet-600 dark:text-violet-400" />
+        <h2 id="scene-setup-title" className="text-sm font-semibold">Scene Appearance</h2>
         <ModelFieldHelp label="Scene Appearance">Preview changes here. Choose Save Project to keep your settings, then reopen Admin Project Setup to review them.</ModelFieldHelp>
       </div>
       <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label="Close Scene Setup" onClick={() => workspace?.setOpen(false)}>
         <X aria-hidden="true" className="h-3.5 w-3.5" />
       </Button>
     </header>
-    <div ref={workspace?.setHost} className="project-setup-body min-h-0 overflow-y-auto overscroll-contain px-4 py-3 text-sm" />
-    <footer className="project-setup-actions">
-      <Button type="button" variant="success" className="h-9 w-full" disabled={saving} onClick={onSave}>
+    <div ref={workspace?.setHost} className="project-setup-body threed-compact-sidebar min-h-0 overflow-y-auto overscroll-contain text-xs" />
+    <footer className="project-setup-actions px-2 py-1.5">
+      <Button type="button" variant="success" size="sm" className="w-full text-xs" disabled={saving} onClick={onSave}>
         <Save aria-hidden="true" className="size-4" />{saving ? 'Saving\u2026' : 'Save Project'}
       </Button>
     </footer>

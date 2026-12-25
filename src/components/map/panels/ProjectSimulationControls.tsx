@@ -18,7 +18,7 @@ import { captureSoccerSimulation, SoccerSimulationRunner, type SoccerSimulation,
 import { soccerSimulationReadiness, soccerSimulationKickReady, simulationSensorSnapshot, type SoccerSceneContext,
   simulationObservesSensor, type SimulationSensorObservation, type SoccerKickMapping } from '@/libraries/services/threed/simulations/soccer-simulation-scene';
 import { findSceneSoccerGoal } from '@/libraries/services/threed/physics/soccer-goal-target';
-import { simulationActionLabel } from '@/libraries/services/threed/simulations/simulation-input';
+import { SimulationResults } from '@/components/threed/simulations/SimulationResults';
 import { simulationResultJournal, type SimulationRunStart } from '@/libraries/services/threed/simulations/simulation-result-journal';
 import type { SimulationResultReport } from '@/libraries/services/threed/simulations/simulation-result-input';
 import type { SimulationLaunch } from '@/libraries/services/threed/simulations/simulation-launch';
@@ -340,18 +340,16 @@ export function SoccerProjectSimulationControls({ context, subscribeSensors, lau
       {!launch && !rows.length && !loading && !error && <p className="text-muted-foreground">No active Simulations in this Project. <Link className="underline" href={`/admin/threed/simulations/new?${draftParams}`}>Prepare Simulation</Link></p>}
 
       {simulation && <><p className="text-[11px] text-muted-foreground">Character: {selectedActor?.name ?? 'Unavailable'} · Ball: {context.markers.find(marker => marker.id === simulation.definition.steps[0].targetMarkerId)?.name ?? 'Unavailable'} · Revision {simulation.revision}</p>
-        <ol className="list-inside list-decimal text-xs">{simulation.definition.steps.map((step, index) => <li key={step.id} className={running && state.stepIndex === index ? 'text-cyan-500' : ''}>{simulationActionLabel(step.action)}{step.goalSensor && (
-          <> {'\u00b7'} {step.goalDirection === 'away' ? 'Away From' : 'Towards'} {findSceneSoccerGoal(step.goalSensor, context.markers, context.layers, context.visibleMarkerIds)?.name ?? 'unavailable Goal Sensor'}</>
-        )}</li>)}</ol>
+        <SimulationResults source="scene" simulation={simulation} state={state} observations={observations}
+          statusInLauncher={!!launch} renderContext={step => step.goalSensor && (
+            <> · {step.goalDirection === 'away' ? 'Away From' : 'Towards'} {findSceneSoccerGoal(step.goalSensor, context.markers, context.layers, context.visibleMarkerIds)?.name ?? 'unavailable Goal Sensor'}</>
+          )} />
         {readiness && !running && <p role="status" className="text-xs text-amber-600 dark:text-amber-300">{readiness}</p>}
       </>}
       {!launch && <div className="flex items-center gap-2"><Button className="h-7 bg-emerald-600 text-xs text-white hover:bg-emerald-500" disabled={!simulation || !!readiness || running || checking || loading} onClick={run}><Play className="h-3 w-3" />{checking ? 'Checking…' : 'Run'}</Button>
         <Button variant="outline" className="h-7 text-xs" disabled={!running && !checking} onClick={stop}><Square className="h-3 w-3" /> Stop</Button></div>}
-      {state && <div role="status" className="space-y-1 text-xs">{!launch && <p className="font-medium">{state.phase === 'running' ? `Running Action ${state.stepIndex + 1}` : `Simulation ${state.phase}`}</p>}
-        {!launch && state.reason && <p>{state.reason}</p>}<p className="font-medium">Action outcomes</p><ul>{state.outcomes.map(item => <li key={item.requestId}>{simulationActionLabel(item.action)}: {item.status}{item.reason ? ` · ${item.reason}` : ''}</li>)}</ul></div>}
       {resultEntry && <p role="status" aria-label="Simulation result save status" className="border-t border-foreground/15 pt-2 text-[11px] text-muted-foreground">{resultEntry.status === 'saved' ? <Link className="underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" href={`/admin/threed/simulation-results/${resultEntry.start.runId}`}>Result #{resultEntry.resultId} saved. View report</Link> : resultEntry.status === 'error' ? `Result not saved: ${resultEntry.error}` : resultEntry.status === 'saving' ? 'Saving result…' : 'Run record captured.'}</p>}
       {!saveResults && <p className="text-[11px] text-muted-foreground">Local run · database results are saved only for the Project owner.</p>}
-      {!!observations.length && <details><summary className="cursor-pointer text-xs">Sensor observations during run</summary><p className="mt-1 text-[11px] text-muted-foreground">Run-window activity; a completed kick does not certify a goal. Counts remain shared.</p><ul className="text-[11px]">{observations.map(item => <li key={item.groupId}>{item.name}: {item.baseline} → {item.final} ({item.countersReset ? 'counter reset observed' : `+${item.delta}`}); {item.events} events{item.truncated ? ' (report limit reached)' : ''}</li>)}</ul></details>}
     </>
     {!!pendingResults.length && <div role="alert" className="space-y-1 text-xs text-destructive"><p>{pendingResults.length} result{pendingResults.length === 1 ? '' : 's'} awaiting save. Retrying does not run Actions.</p><Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => void simulationResultJournal.retry(context.projectId!)}>Retry result save</Button></div>}
     {!launch && error && <p role="alert" className="text-xs text-destructive">{error}</p>}{ToastComponent}

@@ -1,10 +1,11 @@
 'use client';
 
+import { AssetLibrary } from '@/components/threed/shared/AssetLibrary';
 import { ProjectAssetCategorySelect, modelAssetCategoryChoices } from './ProjectAssetCategorySelect';
 
 import { createPortal } from 'react-dom';
 
-import { AlertTriangle, Box, CheckCircle2, ExternalLink, Loader2, Search, X } from 'lucide-react';
+import { AlertTriangle, Box, CheckCircle2, ExternalLink, Loader2, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
@@ -34,8 +35,8 @@ function ModelReadinessBadge({ model }: { model: ThreeDModelLibraryItem }) {
   return (
     <span className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-medium ${
       ready
-        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-        : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
+        : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
     }`}>
       {ready ? <CheckCircle2 className="h-2.5 w-2.5" /> : <AlertTriangle className="h-2.5 w-2.5" />}
       {READINESS_LABELS[model.libraryReadiness.status]}
@@ -330,103 +331,48 @@ export function ThreeDModelLibraryPanel({
         </div>
       )}
 
-      <label className="mb-2 block text-xs">
-        <span className="mb-1 block text-muted-foreground">Search by name</span>
-        <span className="relative block">
-          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            value={search}
-            placeholder="Find a Model…"
-            className="h-8 pl-7 pr-8 text-xs"
-            onChange={(event) => onSearchChange(event.target.value)}
-          />
-          {search && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="absolute right-0.5 top-1/2 h-7 w-7 -translate-y-1/2"
-              aria-label="Clear Model search"
-              onClick={() => onSearchChange('')}
-            >
-              <X className="h-3 w-3" />
-            </Button>
-          )}
-        </span>
-      </label>
-
-      <div className="shrink-0 pr-1">
-        {loading ? (
-          <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading models…
-          </div>
-        ) : visibleModels.length === 0 ? (
-          <p className="py-6 text-center text-xs text-muted-foreground">
-            {selectedCategorySlug === STARTER_OBJECTS_CATEGORY_SLUG
-              && categories.find(category => category.slug === selectedCategorySlug)?.modelCount === 0
-              ? 'No Models are available in Starter Objects. Choose All Models to browse the Library.'
-              : allModelCount === 0 ? 'No active public Library models are available.' : 'No Library models match these filters.'}
-          </p>
-        ) : (
-          <div className="grid grid-cols-2 gap-2">
-            {visibleModels.map((model) => {
-              const readyToPlace = model.libraryReadiness.status === 'ready';
-              return (
-              <div
-                key={model.id}
-                draggable={Boolean(selectedModuleId) && !placing && readyToPlace}
-                onDragStart={(event) => {
-                  onBeginPlacement(model);
-                  event.dataTransfer.effectAllowed = 'copy';
-                  event.dataTransfer.setData(THREED_MODEL_LIBRARY_DRAG_MIME, createThreeDModelLibraryDragPayload(model.id));
-                  event.dataTransfer.setData('text/plain', model.modelName);
-                }}
-                role="button"
-                tabIndex={0}
-                aria-label={`Inspect ${model.modelName}`}
-                onClick={() => onInspectModel(model.id)}
-                onKeyDown={(event) => {
-                  if (event.target !== event.currentTarget) return;
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    onInspectModel(model.id);
-                  }
-                }}
-                className={`group overflow-hidden rounded border bg-card text-left ${readyToPlace ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${inspectedModelId === model.id ? 'border-cyan-500 ring-1 ring-cyan-500/40' : ''}`}
-              >
-                <div className="flex aspect-square w-full items-center justify-center overflow-hidden bg-muted/40">
-                  {model.thumbnailUrl ? (
-                    <img src={model.thumbnailUrl} loading="lazy" decoding="async" alt={`${model.modelName} top-view preview`} className="h-full w-full object-contain transition-transform group-hover:scale-105" />
-                  ) : (
-                    <span className="flex flex-col items-center gap-1 text-muted-foreground"><Box aria-hidden="true" className="h-8 w-8 text-cyan-600/60" /><span className="text-[9px]">No thumbnail</span></span>
-                  )}
-                </div>
-                <div className="min-w-0 p-2">
-                  <div className="break-words text-xs font-medium [overflow-wrap:anywhere]">{model.modelName}</div>
-                  <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1">
-                    <div className="text-[10px] uppercase text-muted-foreground">{model.modelType}</div>
-                    <ModelReadinessBadge model={model} />
-                  </div>
-                  <div className="mt-1 flex min-h-4 flex-wrap gap-1" aria-label={`${model.modelName} categories`}>
-                    {model.categories.length > 0 ? model.categories.map((category) => (
-                      <span key={category.id} className="max-w-full truncate rounded bg-muted px-1 py-0.5 text-[9px] text-muted-foreground">
-                        {category.name}
-                      </span>
-                    )) : (
-                      <span className="text-[9px] text-muted-foreground">No Category</span>
-                    )}
-                  </div>
-                  <Button type="button" size="sm" variant={readyToPlace ? 'default' : 'outline'} className="mt-1.5 h-6 w-full text-[10px]" disabled={placing || (readyToPlace && !selectedModuleId)} draggable={false} onClick={(event) => { event.stopPropagation(); if (readyToPlace) onBeginPlacement(model); else onInspectModel(model.id); }}>
-                    {readyToPlace ? 'Place' : 'Inspect'}
-                  </Button>
-                </div>
-              </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      {loading ? (
+        <div role="status" className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" /> Loading models…
+        </div>
+      ) : (
+        <AssetLibrary label="Models" icon={Box} initialView="grid" busy={placing}
+          collection={{
+            search,
+            onSearchChange,
+            category: selectedCategorySlug,
+            hasPublicItems: true,
+          }}
+          empty={selectedCategorySlug === STARTER_OBJECTS_CATEGORY_SLUG
+            && categories.find(category => category.slug === selectedCategorySlug)?.modelCount === 0
+            ? 'No Models are available in Starter Objects. Choose All Models to browse the Library.'
+            : allModelCount === 0 ? 'No active Library models are available.' : 'No Library models match these filters.'}
+          entries={visibleModels.map(model => {
+            const ready = model.libraryReadiness.status === 'ready';
+            return {
+              id: model.id,
+              name: model.modelName,
+              thumbnail: model.thumbnailUrl,
+              personal: model.canManage,
+              publicLibrary: model.isLibraryItem && model.isPublic,
+              detail: model.modelType.toUpperCase(),
+              categories: model.categories.map(category => category.name),
+              badge: <ModelReadinessBadge model={model} />,
+              selected: inspectedModelId === model.id,
+              disabled: ready && !selectedModuleId,
+              action: ready ? 'Place' : 'Inspect',
+              onAction: () => ready ? onBeginPlacement(model) : onInspectModel(model.id),
+              onInspect: () => onInspectModel(model.id),
+              onDragStart: ready && selectedModuleId ? event => {
+                onBeginPlacement(model);
+                event.dataTransfer.effectAllowed = 'copy';
+                event.dataTransfer.setData(THREED_MODEL_LIBRARY_DRAG_MIME, createThreeDModelLibraryDragPayload(model.id));
+                event.dataTransfer.setData('text/plain', model.modelName);
+              } : undefined,
+            };
+          })}
+        />
+      )}
     </div>
   );
   return (

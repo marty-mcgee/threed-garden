@@ -40,12 +40,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast';
 import { ModelFileList, ModelFileRow } from '@/components/admin/threed/models/ModelFileList';
+import { PlantSummary } from '@/components/threed/plants/PlantSummary';
+import { PlantingBedField, PlantSpacingField } from '@/components/threed/plants/PlantingFields';
+import type { PlantModelPreview, ThreeDPlantingOption } from '@/libraries/services/threed/plantings/plant-options';
 
 // ✅ Types
-interface Plant {
-  id: number;
+interface Plant extends ThreeDPlantingOption {
   plantId: string;
-  commonName: string;
   scientificName: string | null;
 }
 
@@ -55,8 +56,7 @@ interface Bed {
   name: string;
 }
 
-interface Model {
-  id: number;
+interface Model extends PlantModelPreview {
   modelName: string;
   modelType: string;
   files?: ModelFileRow[];
@@ -185,7 +185,7 @@ function plantingFormValues(planting: Planting): FormData {
     modelScale: planting.modelScale || '1.0',
     modelOffset: planting.modelOffset ? JSON.stringify(planting.modelOffset) : '{"x":0,"y":0,"z":0}',
     quantity: String(planting.quantity || 1),
-    spacingInches: planting.spacingInches ? String(planting.spacingInches) : '',
+    spacingInches: planting.spacingInches?.toString() ?? '',
     positionX: planting.positionX || '',
     positionY: planting.positionY || '',
     positionZ: planting.positionZ || '',
@@ -423,7 +423,28 @@ export function ThreeDPlantingsCRUD({ onModuleUpdate, scrollRecords = false }: {
   const filteredPlantings = plantings;
 
   // Pre-queried model files for the currently selected custom model.
-  const selectedModel = models.find((m) => String(m.id) === formData.customModelId);
+  const selectedModel = models.find((m) => String(m.id) === formData.customModelId)
+    ?? (editingPlanting?.customModel && String(editingPlanting.customModel.id) === formData.customModelId
+      ? editingPlanting.customModel : undefined);
+  const selectedPlant = plants.find(plant => String(plant.id) === formData.plantId)
+    ?? (editingPlanting?.plant && String(editingPlanting.plant.id) === formData.plantId ? editingPlanting.plant : null);
+  const bedName = beds.find(bed => String(bed.id) === formData.bedId)?.name
+    ?? (editingPlanting?.bed && String(editingPlanting.bed.id) === formData.bedId ? editingPlanting.bed.name : null);
+  const plantSummary = selectedPlant && (
+    <PlantSummary key={selectedPlant.id} plant={selectedPlant} planting={{
+      customModelId: Number(formData.customModelId) || null,
+      model: selectedModel,
+      bedName,
+      growthStage: formData.growthStage,
+      plantedDate: formData.plantedDate,
+      expectedGerminationDate: formData.expectedGerminationDate,
+      expectedHarvestDate: formData.expectedHarvestDate,
+      actualHarvestDate: formData.actualHarvestDate,
+      positionX: formData.positionX,
+      positionY: formData.positionY,
+      positionZ: formData.positionZ,
+    }} />
+  );
 
   const handleCreate = async () => {
     if (!formData.plantingId) {
@@ -686,10 +707,11 @@ export function ThreeDPlantingsCRUD({ onModuleUpdate, scrollRecords = false }: {
               <div>
                 <Label htmlFor="plantId">Plant *</Label>
                 <Select
+                  disabled={isSubmitting}
                   value={formData.plantId}
                   onValueChange={(value) => setFormData({ ...formData, plantId: value })}
                 >
-                  <SelectTrigger className="w-full min-w-0">
+                  <SelectTrigger id="plantId" className="w-full min-w-0">
                     <SelectValue placeholder="Select a plant" />
                   </SelectTrigger>
                   <SelectContent>
@@ -702,33 +724,18 @@ export function ThreeDPlantingsCRUD({ onModuleUpdate, scrollRecords = false }: {
                 </Select>
               </div>
 
-              <div>
-                <Label htmlFor="bedId">Bed</Label>
-                <Select
-                  value={formData.bedId}
-                  onValueChange={(value) => setFormData({ ...formData, bedId: value })}
-                >
-                  <SelectTrigger className="w-full min-w-0">
-                    <SelectValue placeholder="Select a bed (optional)" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">None</SelectItem>
-                    {beds.map((bed) => (
-                      <SelectItem key={bed.id} value={String(bed.id)}>
-                        {bed.name} ({bed.bedId})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <PlantingBedField id="bedId" label="Bed" emptyLabel="None"
+                beds={beds} value={formData.bedId} disabled={isSubmitting}
+                onChange={bedId => setFormData({ ...formData, bedId })} />
 
               <div>
                 <Label htmlFor="customModelId">Custom Model</Label>
                 <Select
+                  disabled={isSubmitting}
                   value={formData.customModelId}
                   onValueChange={(value) => setFormData({ ...formData, customModelId: value })}
                 >
-                  <SelectTrigger className="w-full min-w-0">
+                  <SelectTrigger id="customModelId" className="w-full min-w-0">
                     <SelectValue placeholder="Select a model (optional)" />
                   </SelectTrigger>
                   <SelectContent>
@@ -742,6 +749,7 @@ export function ThreeDPlantingsCRUD({ onModuleUpdate, scrollRecords = false }: {
                 </Select>
               </div>
 
+              {plantSummary}
               {selectedModel && (
                 <ModelFileList
                   files={selectedModel.files ?? []}
@@ -761,18 +769,10 @@ export function ThreeDPlantingsCRUD({ onModuleUpdate, scrollRecords = false }: {
                     disabled={isSubmitting}
                   />
                 </div>
-                <div>
-                  <Label htmlFor="spacingInches">Spacing (inches)</Label>
-                  <Input
-                    id="spacingInches"
-                    type="number"
-                    min="0"
-                    placeholder="e.g., 12"
-                    value={formData.spacingInches}
-                    onChange={(e) => setFormData({ ...formData, spacingInches: e.target.value })}
-                    disabled={isSubmitting}
-                  />
-                </div>
+                <PlantSpacingField id="spacingInches" value={formData.spacingInches}
+                  recommended={selectedPlant?.spacingInches} disabled={isSubmitting}
+                  onChange={spacingInches => setFormData({ ...formData, spacingInches })} />
+                <p className="col-span-full text-xs text-muted-foreground">Quantity is stored on this Planting.</p>
               </div>
 
               {/* 3D Position */}
@@ -1172,13 +1172,19 @@ export function ThreeDPlantingsCRUD({ onModuleUpdate, scrollRecords = false }: {
             <div>
               <Label htmlFor="edit-plantId">Plant *</Label>
               <Select
+                disabled={isSubmitting}
                 value={formData.plantId}
                 onValueChange={(value) => setFormData({ ...formData, plantId: value })}
               >
-                <SelectTrigger className="w-full min-w-0">
+                <SelectTrigger id="edit-plantId" className="w-full min-w-0">
                   <SelectValue placeholder="Select a plant" />
                 </SelectTrigger>
                 <SelectContent>
+                  {editingPlanting?.plantId != null && !plants.some(plant => plant.id === editingPlanting.plantId) && (
+                    <SelectItem value={String(editingPlanting.plantId)}>
+                      {editingPlanting.plant?.commonName ?? `Plant #${editingPlanting.plantId}`}
+                    </SelectItem>
+                  )}
                   {plants.map((plant) => (
                     <SelectItem key={plant.id} value={String(plant.id)}>
                       {plant.commonName} {plant.scientificName ? `(${plant.scientificName})` : ''}
@@ -1188,37 +1194,25 @@ export function ThreeDPlantingsCRUD({ onModuleUpdate, scrollRecords = false }: {
               </Select>
             </div>
 
-            <div>
-              <Label htmlFor="edit-bedId">Bed</Label>
-              <Select
-                value={formData.bedId}
-                onValueChange={(value) => setFormData({ ...formData, bedId: value })}
-              >
-                <SelectTrigger className="w-full min-w-0">
-                  <SelectValue placeholder="Select a bed (optional)" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">None</SelectItem>
-                  {beds.map((bed) => (
-                    <SelectItem key={bed.id} value={String(bed.id)}>
-                      {bed.name} ({bed.bedId})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <PlantingBedField id="edit-bedId" label="Bed" emptyLabel="None"
+              beds={beds} value={formData.bedId} disabled={isSubmitting} savedId={editingPlanting?.bedId}
+              onChange={bedId => setFormData({ ...formData, bedId })} />
 
             <div>
               <Label htmlFor="edit-customModelId">Custom Model</Label>
               <Select
+                disabled={isSubmitting}
                 value={formData.customModelId}
                 onValueChange={(value) => setFormData({ ...formData, customModelId: value })}
               >
-                <SelectTrigger className="w-full min-w-0">
+                <SelectTrigger id="edit-customModelId" className="w-full min-w-0">
                   <SelectValue placeholder="Select a model (optional)" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">None</SelectItem>
+                  {editingPlanting?.customModelId != null && !models.some(model => model.id === editingPlanting.customModelId) && (
+                    <SelectItem value={String(editingPlanting.customModelId)}>Model #{editingPlanting.customModelId}</SelectItem>
+                  )}
                   {models.map((model) => (
                     <SelectItem key={model.id} value={String(model.id)}>
                       {model.modelName} ({model.modelType})
@@ -1228,6 +1222,7 @@ export function ThreeDPlantingsCRUD({ onModuleUpdate, scrollRecords = false }: {
               </Select>
             </div>
 
+            {plantSummary}
             {selectedModel && (
               <ModelFileList
                 files={selectedModel.files ?? []}
@@ -1247,17 +1242,10 @@ export function ThreeDPlantingsCRUD({ onModuleUpdate, scrollRecords = false }: {
                   disabled={isSubmitting}
                 />
               </div>
-              <div>
-                <Label htmlFor="edit-spacingInches">Spacing (inches)</Label>
-                <Input
-                  id="edit-spacingInches"
-                  type="number"
-                  min="0"
-                  value={formData.spacingInches}
-                  onChange={(e) => setFormData({ ...formData, spacingInches: e.target.value })}
-                  disabled={isSubmitting}
-                />
-              </div>
+              <PlantSpacingField id="edit-spacingInches" value={formData.spacingInches}
+                recommended={selectedPlant?.spacingInches} disabled={isSubmitting}
+                onChange={spacingInches => setFormData({ ...formData, spacingInches })} />
+              <p className="col-span-full text-xs text-muted-foreground">Quantity is stored on this Planting.</p>
             </div>
 
             {/* 3D Position */}

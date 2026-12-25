@@ -264,7 +264,7 @@ export function SceneAppearanceFields(props: SceneAppearanceProps) {
     <fieldset className={panel} disabled={unavailable} aria-label="Canvas" data-setup-section="appearance" tabIndex={-1}>
       {section('canvas', 'Canvas', <Globe aria-hidden="true" className="size-4 text-cyan-600 dark:text-cyan-400" />,
         'ThreeD Default uses a plain background. Image presets also supply environment lighting. Reset canvas restores ThreeD Default and hides the graphics label.')}
-      <label className="flex flex-wrap items-center gap-x-3 gap-y-1">Environment preset
+      <label className="project-setup-choice flex flex-wrap items-center gap-x-3 gap-y-1">Environment preset
         <select aria-label="Scene Environment" className="project-setup-field flex-1 basis-40" disabled={disabled || unavailable}
           value={value.environment} onChange={event => props.onEnvironment(event.target.value)}>
           {THREE_D_ENVIRONMENT_PRESETS.map(preset => <option key={preset.key} value={preset.key}>{preset.label}</option>)}
@@ -283,7 +283,7 @@ export function SceneAppearanceFields(props: SceneAppearanceProps) {
         {light('ambient', 'Ambient light')}
         {(imageLighting || visual?.reflections !== undefined) && light('reflections', 'Environment light', !imageLighting)}
         {light('shadow', 'Sun shadows', sun === 0 || live?.reducedGraphics)}
-        <div className="flex flex-wrap items-center gap-2" data-appearance-field="Terrain lighting" data-origin={origin(saved?.terrainLighting)}>
+        <div className="project-setup-choice flex flex-wrap items-center gap-2" data-appearance-field="Terrain lighting" data-origin={origin(saved?.terrainLighting)}>
           <span>Terrain lighting</span>
           <Origin name={origin(saved?.terrainLighting)} section={source?.lighting} sceneOnly={!live} />
           <div role="group" aria-label="Terrain lighting" className="grid flex-1 basis-56 grid-cols-2 gap-1 rounded-lg bg-muted/70 p-1">
@@ -307,7 +307,7 @@ export function SceneAppearanceFields(props: SceneAppearanceProps) {
     <fieldset className={panel} disabled={props.invalidWorkspace} aria-label="Camera">
       {section('camera', 'Camera', <Camera aria-hidden="true" className="size-4 text-cyan-600 dark:text-cyan-400" />,
         'Camera Mode applies when controlling a Character. Reset camera restores a 45° field of view and turns off Auto-Rotate and Orientation Gizmo. It keeps the camera mode, position and target.')}
-      <label className="flex flex-wrap items-center gap-x-3 gap-y-1">Camera Mode
+      <label className="project-setup-choice flex flex-wrap items-center gap-x-3 gap-y-1">Camera Mode
         <select className="project-setup-field flex-1 basis-40" aria-label="Saved Camera Mode" value={value.cameraMode}
           disabled={disabled || props.invalidWorkspace || !props.onCameraMode} onChange={event => props.onCameraMode?.(event.target.value as ProjectCameraMode)}>
           <option value="stationary">Stationary</option>
@@ -345,7 +345,7 @@ export function SceneAppearanceFields(props: SceneAppearanceProps) {
     </fieldset>
     {value.interiorView !== undefined && !unavailable && <fieldset className={panel}>
       <legend className="project-setup-legend">Interior view</legend>
-      <label className="flex flex-wrap items-center gap-x-3 gap-y-1">Interior view
+      <label className="project-setup-choice flex flex-wrap items-center gap-x-3 gap-y-1">Interior view
         <select aria-label="Interior view" className="project-setup-field flex-1 basis-40" value={value.interiorView} disabled={disabled}
           onChange={event => props.onInteriorView(event.target.value as NonNullable<Appearance['interiorView']>)}>
           <option value="off">Normal view</option>
@@ -364,7 +364,7 @@ export function SceneAppearanceFields(props: SceneAppearanceProps) {
         {toggle('showSimulations', 'Simulations Panel')}
         {toggle('designTransparency', 'Transparent Design Objects')}
       </div>
-      <div className="flex flex-wrap gap-x-5 gap-y-2 border-t pt-2">
+      <div className="project-setup-layers flex flex-wrap gap-x-5 gap-y-2 border-t pt-2">
         {layers.map(([id, label]) => {
           const available = !props.availableLayers || props.availableLayers.includes(id);
           return <label key={id} className="flex min-h-9 items-center gap-2">

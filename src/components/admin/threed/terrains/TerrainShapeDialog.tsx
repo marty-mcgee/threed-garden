@@ -5,7 +5,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Maximize, RotateCcw, Trash2,
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { terrainOutlineError, type TerrainDefinition, type TerrainDrawing } from '@/libraries/services/threed/terrains/terrain-core';
-import { heightCells } from './TerrainHeightMap';
+import { heightCells } from '@/components/threed/terrains/TerrainHeightMap';
 import { clampCorner, gradeOverlapsSite, gradePlanBounds, gradeShape, planAxis, planCorners, planEndpoints, type GradeDirection, type GradeShape, type PlanPoint } from './straight-grade';
 import { formatTerrainMeasurement } from './terrain-preview';
 

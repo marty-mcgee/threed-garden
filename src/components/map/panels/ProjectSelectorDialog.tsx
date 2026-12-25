@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { FolderOpen, Loader2, Plus, Search } from 'lucide-react';
+import { FolderOpen, Loader2, Plus } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import { ListFilter, ListToolbar } from '@/components/threed/shared/ListToolbar';
+import { FormNotice } from '@/components/threed/shared/FormControls';
+import { AdminListPageControls as PageControls } from '@/components/admin/shared/AdminListControls';
 
 interface ProjectSelectorItem {
   id: number | string;
@@ -38,35 +40,55 @@ export function ProjectSelectorDialog({
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
 
+  const [filter, setFilter] = useState('');
+  const [page, setPage] = useState(0);
+  const [size, setSize] = useState(25);
+  const [failure, setFailure] = useState('');
+  const [retry, setRetry] = useState(0);
+
   useEffect(() => {
     if (!open) return;
-
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoading(true);
+    setFailure('');
     const loadProjects = async () => {
       try {
-        const response = await fetch('/api/map/projects');
+        const response = await fetch('/api/map/projects', {
+          signal,
+          cache: 'no-store',
+        });
         const data = await response.json();
-        setProjects(data.projects || []);
-      } catch (error) {
-        console.error('Failed to load projects:', error);
-        setProjects([]);
+        if (!response.ok || !Array.isArray(data?.projects)) throw new Error();
+        if (!signal.aborted) setProjects(data.projects);
+      } catch {
+        if (!signal.aborted) {
+          setProjects([]);
+          setFailure('Could not load Projects.');
+        }
       } finally {
-        setLoading(false);
+        if (!signal.aborted) setLoading(false);
       }
     };
-
     void loadProjects();
-  }, [open]);
+    return () => controller.abort();
+  }, [open, retry]);
 
-  const normalizedSearchQuery = searchQuery.toLowerCase();
-  const filteredProjects = projects.filter((project) =>
-    project.name.toLowerCase().includes(normalizedSearchQuery)
-    || project.slug?.toLowerCase().includes(normalizedSearchQuery)
+  const normalizedSearchQuery = searchQuery.trim().toLowerCase();
+  const filteredProjects = projects.filter(project =>
+    (!filter || ((project.assetCount ?? 0) > 0) === (filter === 'assets'))
+    && (project.name.toLowerCase().includes(normalizedSearchQuery)
+      || project.slug?.toLowerCase().includes(normalizedSearchQuery))
   );
+  const pages = Math.max(1, Math.ceil(filteredProjects.length / size));
+  const index = Math.min(page, pages - 1);
 
   const handleSelect = (projectId: string) => {
     onSelect(projectId);
     onOpenChange(false);
     setSearchQuery('');
+    setFilter('');
+    setPage(0);
   };
 
   return (
@@ -75,30 +97,38 @@ export function ProjectSelectorDialog({
         <DialogHeader className="shrink-0 pr-7 text-left">
           <DialogTitle className="leading-tight">Select a Project</DialogTitle>
         </DialogHeader>
-        <div className="relative shrink-0">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            aria-label="Search projects"
-            placeholder="Search projects..."
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            className="pl-8"
-          />
+        <div className="shrink-0 space-y-2">
+          <ListToolbar label="Search projects" placeholder="Search projects..." value={searchQuery}
+            onChange={value => { setSearchQuery(value); setPage(0); }}>
+            <ListFilter label="Project assets" value={filter} onChange={value => { setFilter(value); setPage(0); }} options={[
+              { value: '', label: 'All Projects' },
+              { value: 'assets', label: 'With assets' },
+              { value: 'empty', label: 'Without assets' },
+            ]} />
+          </ListToolbar>
+          {!loading && filteredProjects.length > 25 && <PageControls pageSizeLabel="Projects per page"
+            pageSize={size} pageIndex={index} pages={pages} onPageSizeChange={value => { setSize(value); setPage(0); }}
+            setPage={change => setPage(typeof change === 'function' ? change(index) : change)} />}
         </div>
-        <div className="project-setup-panel min-h-20 space-y-1 overflow-y-auto overscroll-contain p-1 sm:px-1">
+        <div key={JSON.stringify([index, size, searchQuery, filter])} className="project-setup-panel min-h-20 space-y-1 overflow-y-auto overscroll-contain p-1 sm:px-1">
           {loading ? (
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : failure ? (
+            <div className="space-y-2 p-2">
+              <FormNotice error={failure} />
+              <Button type="button" variant="outline" size="sm" onClick={() => setRetry(value => value + 1)}>Try again</Button>
             </div>
           ) : filteredProjects.length === 0 ? (
             <div className="py-8 text-center text-muted-foreground">
               <FolderOpen className="mx-auto mb-3 h-12 w-12 opacity-50" />
               <p className="text-sm font-medium">
-                {searchQuery ? 'No matching projects' : 'No projects found'}
+                {searchQuery || filter ? 'No matching projects' : 'No projects found'}
               </p>
             </div>
           ) : (
-            filteredProjects.map((project) => (
+            filteredProjects.slice(index * size, (index + 1) * size).map((project) => (
               <Button
                 key={project.id}
                 variant="ghost"

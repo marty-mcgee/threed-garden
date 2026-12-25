@@ -301,6 +301,23 @@ function checkNameColumn(source) {
   assert.equal(form.plantingPayload(initial).name, null);
   const changes = form.plantingPayload({ ...initial, name: ' South row ' }, initial);
   assert.deepEqual({ ...changes }, { name: 'South row' });
+  const grouped = form.plantingFormValues({
+    ...rows[1],
+    quantity: 4,
+    spacingInches: 0,
+    bedId: 5,
+  });
+  assert.equal(grouped.spacingInches, '0');
+  assert.equal(form.plantingPayload(grouped).quantity, 4);
+  const changed = form.plantingPayload({
+    ...grouped,
+    bedId: '',
+    spacingInches: '18',
+  }, grouped);
+  assert.deepEqual({ ...changed }, {
+    bedId: null,
+    spacingInches: 18,
+  });
 }
 
 (async () => {

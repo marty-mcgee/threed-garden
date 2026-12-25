@@ -3,6 +3,7 @@
 import { createPortal } from 'react-dom';
 import { UserRound, Loader2, X } from 'lucide-react';
 
+import { AssetLibrary } from '@/components/threed/shared/AssetLibrary';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { Button } from '@/components/ui/button';
 import type { ThreeDCharacterLibraryItem } from '@/libraries/types/threed';
@@ -111,33 +112,23 @@ export function ThreeDCharacterLibraryPanel({
           <p className="py-6 text-center text-xs text-muted-foreground">
             No eligible Character Library items are available. Character models must be active and classified for Character use.
           </p>
-        ) : characters.map((character) => {
-          const isPlaced = placedCharacterIds.has(Number(character.id));
-          return (
-            <div key={character.id} className="flex items-center gap-2 rounded border p-2">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-violet-500/10 text-violet-600">
-                {character.libraryAccess.runtime === 'ecctrl' ? '🎮' : '🧚'}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="break-words text-xs font-medium [overflow-wrap:anywhere]">{character.name}</div>
-                <div className="text-[10px] uppercase text-muted-foreground">
-                  {fromProjectTour
-                    ? character.libraryAccess.runtime === 'ecctrl' ? 'Playable' : 'Autonomous'
-                    : character.canManage ? character.libraryAccess.runtime : 'Public'} · {character.type ?? 'character'}
-                </div>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                className="h-7 text-xs"
-                disabled={!selectedModuleId || placing || isPlaced}
-                onClick={() => character.canManage ? onSelectCharacter(character) : onDuplicateCharacter(character)}
-              >
-                {isPlaced ? 'Placed' : character.canManage ? 'Place' : 'Duplicate'}
-              </Button>
-            </div>
-          );
-        })}
+        ) : <AssetLibrary label="Characters" icon={UserRound} busy={placing}
+          entries={characters.map(character => {
+            const isPlaced = placedCharacterIds.has(Number(character.id));
+            return {
+              id: character.id,
+              name: character.name,
+              thumbnail: character.thumbnailUrl,
+              personal: character.canManage,
+              publicLibrary: !character.canManage,
+              detail: character.type ?? 'Character',
+              categories: [character.libraryAccess.runtime === 'ecctrl' ? 'Playable' : 'Autonomous'],
+              selected: placementCharacter?.id === character.id,
+              action: isPlaced ? 'Placed' : character.canManage ? 'Place' : 'Duplicate',
+              disabled: !selectedModuleId || isPlaced,
+              onAction: () => character.canManage ? onSelectCharacter(character) : onDuplicateCharacter(character),
+            };
+          })} />}
       </div>
     </div>
   );

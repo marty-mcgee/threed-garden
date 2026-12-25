@@ -2,6 +2,12 @@
 
 Open `/dashboard/scene`, choose a Project, and select a ThreeD marker to open its **DetailsCard**. Sign in and own the Project to edit and save its content. For a first session, start with [Getting Started](GETTING_STARTED.md).
 
+**Select a Project** supports search, asset filters and paging. Under **Add**, switch between grid and list in the asset libraries. Personal identifies your records. Public Library identifies shared records. A public Character from another account needs a copy before placement. For Plants, expand **Browse Plants**, compare the linked Model and preview maturity. Placement uses spacing in inches and creates a separate Planting at each position.
+
+Select a Planting to review its Bed, position, harvest dates and local Plant Growth Scenario in the DetailsCard. Preview days run from sowing. Other Simulation panels show the ordered Actions, progress and reported Sensor readings. Admin retains the saved Results. Growth previews stay local.
+
+For Walls, Roofs and indoor Floors, use **Appearance → Side finishes** to compare sides. Select paint, a built-in material or an available texture and inspect the sample. The Scene shows the lighting and shadows. Undo restores a draft edit. Save Project keeps the changes.
+
 In the Design toolbar, choose **Show Dimensions** beside the object Labels toggle to display measurements in Project units. The top and left dimension lines mark spans between visible Wall endpoints and Floor corners. An outer line gives the total when there are intermediate points. Zoom in to read closely spaced dimensions. Canvas dimensions round to whole inches or metres, with centimetres for metric spans under one metre. Design Properties retains editing precision.
 
 To match one Design object's finish to another, select the object and click the **Color** swatch under **Appearance** in Design Properties or its DetailsCard. Choose a swatch under **Colors in this Design**, or create a shade with the spectrum, sliders, or six-digit hex field. **Current** and **New** preview the change. **Apply color** updates the selected object in one Undo step. **Save Project** keeps the finish.
@@ -48,7 +54,16 @@ Select a placed Model and click the **Duplicate Model** icon in its DetailsCard.
 
 On a placed Character's **DetailsCard**, use the small **Duplicate Character** icon and name the copy. **Create copy** saves a separate Character using the original's catalog settings. **Place Copy** also brings across the saved Project placement settings, including scale, facing, tint, visibility, and Character Physics. Click an available spawn location in the Scene.
 
-In **Project Terrain**, choose a **Saved Terrain** and **Revision**, then choose **Use in Project**. Select **Save Project** to retain that revision. **Manage in Admin Terrains** opens the editor for placement, Level Colors and elevation thresholds.
+## Compare Terrain revisions
+
+In **Scene Setup → Colors**, choose **Terrain details** to open the Terrain **DetailsCard**. Project owners can check the latest revision and choose **Compare or change Terrain**. A newer revision in Admin leaves your saved Project on its current revision.
+
+1. In **Project Terrain**, choose a **Saved Terrain** and **Revision**, or select **Preview latest**. Compare **Saved in Project** with **Preview**. On a narrow screen, scroll between the two summaries. **Close** or **Esc** leaves the Scene unchanged.
+2. Compare the placed **Footprint** with the original **Base grid**. Hover over the map, tap it or focus it and use the arrow keys to read elevations. Hold **Shift** for larger steps or press **Home** to return to the center. Map shading shows relative height. **Terrain Level Colors** shows the actual palette.
+3. Choose **Use in Project** to add the Terrain asset to the selected ThreeD Module if needed and preview the placement in the Scene. **Project draft** identifies the proposed revision and shows which revision is still saved.
+4. Choose **Save Project** to keep the placement and revision. To keep a different revision, select it explicitly before saving.
+
+**Manage in Admin Terrains** opens the editor for placement, Level Colors and thresholds. When you return, the picker checks for new revisions and keeps your selection.
 
 ## Terrain colors and lighting
 
@@ -63,7 +78,7 @@ The Design Plan traces the saved elevation bands. The 2D Map and the Map in Comb
 
 ### Environment, Lighting and Camera
 
-In **Scene Appearance**, preview changes as you edit. In a narrow panel, the sliders and number fields move below their labels. **Save Project** stays visible while you scroll. Save and reopen **Setup** in Admin to review your changes there.
+Open **Scene Setup** to preview changes in **Scene Appearance**. The panel uses the compact spacing of Design Properties. On narrow screens, controls stack below their labels. Drag the header or focus it and use the arrow keys to move the panel. **Save Project** stays visible while you scroll. Save and reopen **Setup** in Admin to review your changes there.
 
 Under **Canvas**, choose an **Environment preset** and check **Graphics backend label** to show the active renderer. **Reset canvas** selects **ThreeD Default** and hides the label. New Projects start with this plain charcoal background, sun and ambient light. Changing the preset keeps your camera position and light settings.
 

@@ -1,5 +1,6 @@
 import { parsePlantListQuery } from '@/libraries/services/threed/plants/plant-list-query';
-import { modelSelection } from '@/libraries/services/threed/models/model-primary-file';
+import { modelSelection, type ResolvedModel } from '@/libraries/services/threed/models/model-primary-file';
+import { publicModelLibraryConditions } from '@/libraries/services/threed/models/model-library-public';
 // app/api/threed/plants/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/libraries/auth';
@@ -8,8 +9,22 @@ import {
   threedPlants, plantTypeEnum, plantStatusEnum,
   threedModels,
 } from '@/libraries/schema/threed';
-import { eq, and, asc, desc, inArray, sql, type SQL } from 'drizzle-orm';
+import { eq, and, or, asc, desc, inArray, sql, type SQL } from 'drizzle-orm';
 import { ensureTableSequence } from '@/libraries/db/sequence';
+
+// A Plant can reference a Library Model. Other owners' rendering metadata
+// and internal fields are unnecessary for the Plant preview.
+function plantModel(model: ResolvedModel, userId: string) {
+  if (model.userId === userId) return model;
+  return {
+    id: model.id,
+    modelName: model.modelName,
+    modelType: model.modelType,
+    isActive: model.isActive,
+    thumbnailUrl: model.thumbnailUrl,
+    imageTopViewUrl: model.imageTopViewUrl,
+  };
+}
 
 // ============================================
 // GET /api/threed/plants - List ThreeD Plants
@@ -61,14 +76,17 @@ export async function GET(request: NextRequest) {
       const [model] = plant.modelId ? await db
         .select(modelSelection())
         .from(threedModels)
-        .where(eq(threedModels.id, plant.modelId))
+        .where(and(
+          eq(threedModels.id, plant.modelId),
+          or(eq(threedModels.userId, userId), publicModelLibraryConditions()),
+        ))
         .limit(1) : [];
 
       return NextResponse.json({
         success: true,
         data: {
           ...plant,
-          model: model || null,
+          model: model ? plantModel(model, userId) : null,
         },
       });
     }
@@ -128,8 +146,11 @@ export async function GET(request: NextRequest) {
       .offset(offset);
 
     const modelIds = [...new Set(results.flatMap(plant => plant.modelId === null ? [] : [plant.modelId]))];
-    const models = modelIds.length ? await db.select(modelSelection()).from(threedModels).where(inArray(threedModels.id, modelIds)) : [];
-    const byId = new Map(models.map(model => [model.id, model]));
+    const models = modelIds.length ? await db.select(modelSelection()).from(threedModels).where(and(
+      inArray(threedModels.id, modelIds),
+      or(eq(threedModels.userId, userId), publicModelLibraryConditions()),
+    )) : [];
+    const byId = new Map(models.map(model => [model.id, plantModel(model, userId)]));
     const plantsWithModels = results.map(plant => ({ ...plant, model: plant.modelId === null ? null : byId.get(plant.modelId) ?? null }));
 
     return NextResponse.json({

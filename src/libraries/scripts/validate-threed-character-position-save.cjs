@@ -91,7 +91,7 @@ const savePosition = (ok) => callback('src/app/dashboard/scene/SceneWorkspace.ts
   const projectSaveContext = {
     projectTerrain: null,
     confirmsTerrainPlacement: (requested, saved) => requested === null && saved == null,
-    setSavedTerrainPlacement() {},
+    setSavedProjectTerrain() {},
     multimediaProjectId: null,
     multimediaWorkspaceProviderRef: { current: () => ({ albumId: null, trackId: null }) },
     projectConfigurationRef: { current: { projectId: '5', stamp: { savedAt: null, measurementUnits: 'imperial' } } },

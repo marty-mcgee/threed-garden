@@ -3,6 +3,7 @@
 
 import { EntityAlbumsSection } from '@/components/admin/threed/multimedia/EntityAlbumsSection';
 import { PlantEditDialog } from '@/components/admin/threed/plants/PlantEditDialog';
+import { PlantSummary } from '@/components/threed/plants/PlantSummary';
 import type { Plant } from '@/components/admin/threed/plants/plant-form';
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -157,31 +158,10 @@ function PlantDetail({ plantId }: { plantId: number }) {
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-sm text-muted-foreground">Common Name</p>
-                <p className="font-medium">{plant.commonName}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Scientific Name</p>
-                <p className="font-medium italic">{plant.scientificName || '—'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Variety</p>
-                <p className="font-medium">{plant.variety || '—'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Plant Type</p>
-                <p className="font-medium capitalize">{plant.type ?? '—'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Growth Habit</p>
-                <Badge variant="outline">{plant.growthHabit || '—'}</Badge>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Status</p>
-                <Badge variant={getStatusVariant(plant.status)}>{plant.status ?? '—'}</Badge>
-              </div>
+            <PlantSummary plant={plant} />
+            <div className="flex items-center gap-2">
+              <p className="text-sm text-muted-foreground">Status</p>
+              <Badge variant={getStatusVariant(plant.status)}>{plant.status ?? '—'}</Badge>
             </div>
 
             {plant.description && (

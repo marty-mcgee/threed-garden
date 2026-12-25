@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript'), THREE = require('three');
-const jsx = (type, props) => ({ type, props }), proxy = new Proxy({}, { get: (_, name) => String(name) });
+const jsx = (type, props) => type?.name === 'ActionSequence' ? type(props) : ({ type, props });
+const proxy = new Proxy({}, { get: (_, name) => String(name) });
 function load(file, deps = {}, globals = {}) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText,
@@ -13,7 +14,7 @@ function load(file, deps = {}, globals = {}) {
       if (name in deps) return deps[name]; if (name === 'three') return THREE;
       const target = name.startsWith('@/') ? path.resolve('src', name.slice(2)) : path.resolve(path.dirname(file), name);
       assert(name.startsWith('.') || name.startsWith('@/'), name);
-      return load(fs.existsSync(target) ? target : target + '.ts', deps, globals);
+      return load(fs.existsSync(target) ? target : fs.existsSync(target + '.tsx') ? target + '.tsx' : target + '.ts', deps, globals);
     } }); return exports;
 }
 const root = 'src/components/admin/threed/simulations/';
@@ -211,7 +212,10 @@ const nodes = value => Array.isArray(value) ? value.flatMap(nodes) : value && ty
   const canvas = () => nodes(rt.value).find(n => n.type === 'PreviewCanvas');
   canvas().props.onClips('kate', clips); canvas().props.onState('kate', null); canvas().props.onState('ball', null); rt.render();
   const play = () => nodes(rt.value).find(n => n.type === 'Button' && nodes(n.props.children).some(child => child.type === 'Play'));
+  const previewClips = () => nodes(rt.value).filter(n => n.props?.['aria-label']?.startsWith('Timeline preview clip for Action'));
+  assert.equal(previewClips().length, steps.length);
   assert.equal(play().props.disabled, false); play().props.onClick(); rt.render();
+  assert(previewClips().every(n => n.props.disabled), 'Local clip choices stay locked during playback');
   assert.equal(canvas().props.request.action, 'run'); const requestId = canvas().props.request.id;
   canvas().props.onFinished('stale'); rt.render(); assert.equal(canvas().props.request.id, requestId);
   canvas().props.onFinished(requestId); rt.render(); assert.equal(canvas().props.request.action, 'custom_kick');

@@ -521,26 +521,17 @@ runInNewContext(terrainSceneSource, {
     throw new Error(`Unexpected geometry dependency: ${name}`);
   },
 });
-const mapRoute = readFileSync(new URL('../../app/api/map/threed/route.ts', import.meta.url), 'utf8');
-const projection = mapRoute.slice(mapRoute.indexOf('    const map = viewState?.threeD?.groundMap;'), mapRoute.indexOf('    return NextResponse.json({', mapRoute.indexOf('    const legacySite =')));
 function legacyProjection(fitTerrain, appearance = {}, extendTerrainId) {
-  return runInNewContext(projection + '\nlegacySite;', {
-    projectData: { metersPerSceneUnit: .3048 },
-    terrainRow: {
-      placement,
-      definition: { appearance },
-    },
-    viewState: { threeD: { groundMap: {
-      groundMapId: 6,
-      centerX: -26,
-      centerZ: 74,
-      width: 540,
-      length: 228,
-      rotationY: 73,
-      fitTerrain,
-      extendTerrainId,
-    } } },
-  });
+  return terrainCore.legacyTerrainSite(placement, appearance, {
+    groundMapId: 6,
+    centerX: -26,
+    centerZ: 74,
+    width: 540,
+    length: 228,
+    rotationY: 73,
+    fitTerrain,
+    extendTerrainId,
+  }, .3048);
 }
 assert.equal(legacyProjection(true).perimeter.widthM, 540 * .3048);
 assert.equal(legacyProjection(undefined, {}, placement.terrainId).perimeter.rotationYDeg, 73);
@@ -1341,11 +1332,13 @@ assert.deepEqual(resolved.definition.heightsM, smallTerrain.heightsM);
 {
   const preview = {};
   const heightMap = {};
+  const measurements = {};
   const grade = {};
   for (const [file, exports] of [
+    ['../../../threed/terrains/terrain-measurement.ts', measurements],
     ['terrain-preview.ts', preview],
     ['straight-grade.ts', grade],
-    ['TerrainHeightMap.tsx', heightMap],
+    ['../../../threed/terrains/TerrainHeightMap.tsx', heightMap],
   ]) {
     const source = readFileSync(new URL('../../components/admin/threed/terrains/' + file, import.meta.url), 'utf8');
     runInNewContext(ts.transpileModule(source, {
@@ -1361,9 +1354,11 @@ assert.deepEqual(resolved.definition.heightsM, smallTerrain.heightsM);
           memo: component => component,
           useId: () => 'terrain-grade-clip',
           useMemo: build => build(),
+          useState: initial => [initial, () => {}],
         };
         if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
         if (name === './terrain-preview') return preview;
+        if (name.endsWith('/terrain-measurement')) return measurements;
         if (name.endsWith('/terrain-core')) return terrainCore;
         throw new Error(name);
       },
@@ -2207,12 +2202,20 @@ console.log('Sculpt brush settings validate, round-trip in Terrain revisions and
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
   }).outputText, {
     exports: picker.exports,
+    requestAnimationFrame: callback => callback(),
+    document: { activeElement: null },
+    window: {
+      addEventListener() {},
+      removeEventListener() {},
+    },
     require(name) {
       if (name === 'react') return mockReact;
       if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
       if (name === 'lucide-react') return { Copy: 'Copy' };
       if (name.endsWith('/terrain-core')) return terrainCore;
       if (name.endsWith('/ProjectAssetCopyDialog')) return { ProjectAssetCopyDialog: 'CopyDialog' };
+      if (name.endsWith('/TerrainRemovalAction')) return { TerrainRemovalAction: 'TerrainRemovalAction' };
+      if (name.endsWith('/TerrainSummary')) return { TerrainSummary: 'TerrainSummary' };
       throw new Error(name);
     },
     async fetch(url, options) {
@@ -2238,9 +2241,35 @@ console.log('Sculpt brush settings validate, round-trip in Terrain revisions and
   const selects = () => render().filter(node => node.type === 'select');
   assert.equal(selects()[1].props.value, 2);
   assert.equal(button('Duplicate Terrain'), undefined);
+  const summaries = () => render().filter(node => node.type === 'TerrainSummary').map(node => node.props);
+  assert.equal(summaries()[0].latestRevision, 4);
+  button('Preview latest · Revision ').props.onClick();
+  await settle();
+  assert.deepEqual(summaries().map(summary => summary.label), ['Saved in Project', 'Preview']);
+  assert.deepEqual(summaries().map(summary => summary.surface.placement.terrainRevision), [2, 4]);
+  assert.equal(applied.length, 0);
+  assert.ok(requests.every(([, method]) => method === 'GET'));
+  selects()[1].props.onChange({ target: { value: '2' } });
+  await settle();
+  assert.equal(summaries().length, 1);
+  assert.equal(summaries()[0].surface.definition, definition);
+  props.metersPerSceneUnit = .3048;
+  props.groundMap = {
+    groundMapId: 6,
+    centerX: -26,
+    centerZ: 74,
+    width: 540,
+    length: 228,
+    rotationY: 73,
+    extendTerrainId: pinned.terrainId,
+  };
   selects()[1].props.onChange({ target: { value: '4' } });
   await settle();
   assert.equal(selects()[1].props.value, 4);
+  const preview = summaries()[1].surface;
+  assert.equal(preview.definition.appearance.site.perimeter.widthM, 540 * .3048);
+  assert.equal(terrainCore.savedTerrainSurface(preview).placement.rotationYDeg, 73);
+  assert.equal(definition.appearance.site, undefined, 'Legacy preview never mutates the saved revision');
   selects()[0].props.onChange({ target: { value: '11' } });
   await settle();
   assert.equal(selects()[0].props.value, 10, 'Failed read preserves selected revision');

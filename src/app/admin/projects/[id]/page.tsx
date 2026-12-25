@@ -5,6 +5,8 @@
 import { readProjectFeaturedImage } from '@/libraries/services/project/featured-image';
 import { PROJECT_CAPTURES } from '@/libraries/config/project-showcase';
 import { ProjectWeatherSettings } from '@/components/admin/projects/ProjectWeatherSettings';
+import { ProjectTerrainSummary } from '@/components/admin/projects/ProjectTerrainSummary';
+import { ProjectArchitectureSummary } from '@/components/admin/projects/ProjectArchitectureSummary';
 import { ProjectConfigurations } from '@/components/admin/projects/ProjectConfigurations';
 import { ProjectDetailsCard, ProjectDetailsFields, ProjectModuleFields } from '@/components/admin/projects/ProjectDetailsFields';
 import type { ProjectTemplateModuleType } from '@/libraries/services/project/project-templates';
@@ -803,6 +805,8 @@ export default function ProjectDetailPage() {
         <TabsContent value="setup" forceMount className="space-y-4 data-[state=inactive]:hidden">
       {/* Project details are always available on the Setup tab. */}
       <ProjectConfigurations key={project.id} project={project} disabled={isSubmitting}
+        terrainSummary={session?.user?.id === project.userId && <ProjectTerrainSummary projectId={project.id} />}
+        architectureSummary={session?.user?.id === project.userId && <ProjectArchitectureSummary projectId={project.id} config={project.config} />}
         detailsDirty={(loadedModulesProjectId === projectId && Object.keys(moduleDraft).length > 0) || formData.featured_image !== projectFeaturedImage(project) || formData.name !== project.name || formData.description !== (project.description || '') || formData.isPublic !== (project.isPublic === true) || formData.isActive !== (project.isActive !== false)}
         onSave={updateProject} onReset={() => { restoreProjectDetails(project); setModuleDraft({}); }}
         onSaved={config => setProject(current => current?.id === project.id ? { ...current, config } : current)}
@@ -1066,7 +1070,8 @@ export default function ProjectDetailPage() {
                           userId={session?.user?.id || ''}
                           moduleType={type}
                           moduleId={module.id}
-                          onUpdate={fetchProject}
+                          // ThreeD refreshes its own assignment list. Reloading Setup would erase its pending drafts.
+                          onUpdate={type === 'threed' ? undefined : fetchProject}
                         />
                       </TabsContent>
 

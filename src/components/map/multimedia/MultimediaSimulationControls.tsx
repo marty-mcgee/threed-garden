@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { SoccerSimulationRunner, type SimulationRunState } from '@/libraries/services/threed/simulations/soccer-simulation-runner';
 import { captureMultimediaSimulation, multimediaSimulationReadiness } from '@/libraries/services/threed/simulations/multimedia-simulation';
-import { simulationActionLabel } from '@/libraries/services/threed/simulations/simulation-input';
+import { SimulationResults } from '@/components/threed/simulations/SimulationResults';
 import { simulationSensorSnapshot, simulationObservesSensor, type SoccerSceneContext } from '@/libraries/services/threed/simulations/soccer-simulation-scene';
 import { simulationResultJournal, type SimulationRunStart } from '@/libraries/services/threed/simulations/simulation-result-journal';
 import type { SimulationLaunch } from '@/libraries/services/threed/simulations/simulation-launch';
@@ -31,6 +31,7 @@ export type MultimediaSimulationProps = {
 export function MultimediaSimulationControls({ context, subscribeSensors, launch }: MultimediaSimulationProps) {
   const multimedia = useSceneMultimedia();
   const [state, setState] = useState<SimulationRunState | null>(null);
+  const [readings, setReadings] = useState<SimulationResultReport['observations']>([]);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState('');
@@ -280,6 +281,7 @@ export function MultimediaSimulationControls({ context, subscribeSensors, launch
               })),
             };
           });
+          setReadings(observations);
           finish(next.phase, next.outcomes, next.reason);
         },
       });
@@ -302,7 +304,7 @@ export function MultimediaSimulationControls({ context, subscribeSensors, launch
     <p>Multimedia commands execute on the saved target's Project Albums. Play completes when playback starts.</p>
     {readiness && !running && <p role="status">{readiness}</p>}
     {error && <p role="alert">{error}</p>}
-    {state && <ol className="space-y-1">{state.outcomes.map(outcome => <li key={outcome.requestId}>{simulationActionLabel(outcome.action)}: {outcome.status}{outcome.reason ? ` · ${outcome.reason}` : ''}</li>)}</ol>}
+    <SimulationResults source="scene" simulation={launch.simulation} state={state} observations={readings} statusInLauncher />
     {result && <p role="status">{result}</p>}
     {launch.saveResults && simulationResultJournal.list().some(entry => entry.projectId === context.projectId && entry.status === 'error' && entry.report) && <Button size="xs" variant="outline" onClick={() => void simulationResultJournal.retry(context.projectId!).then(() => setResult('Result save retried.')).catch(cause => setResult(cause.message))}>Retry saving results</Button>}
     {launch.saveResults && state && simulationResultJournal.list().some(entry => entry.start.runId === state.runId && entry.status === 'saved') && <Link className="underline" href={`/admin/threed/simulation-results/${state.runId}`}>View saved Result</Link>}

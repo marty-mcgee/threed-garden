@@ -1,6 +1,8 @@
 # ThreeD Garden release history
 
-The local release candidate is [v0.46.0 - ThreeD Shared Components](v0.46.0.md).
+[v0.46.6 - ThreeD Responsive Shared Components](v0.46.6.md) is the local production candidate. It combines all six roadmap stages in one handoff. The intervening version numbers identify stages of work.
+
+Marty and GitHub confirmed [v0.46.0 - ThreeD Shared Components](v0.46.0.md#production-status) in Production on December 25, 2026.
 
 Marty and GitHub confirmed [v0.45.5 - ThreeD Architectural Finishes and Terrain Editing](v0.45.5.md#production-status) in Production on December 24, 2026.
 
@@ -14,12 +16,18 @@ Version-specific scope, checks, acceptance and production confirmations live in 
 
 [Preserved entry-point history](history/2026-10-17/README.md) retains former README, AGENTS, CONTEXT and documentation-hub narration, including superseded statuses and unique acceptance evidence. [Repository maintenance record](../plans/repository-maintenance-2026-10-17.md).
 
-## Upcoming work
+## Shared Components roadmap
 
-[ThreeD App v0.46.x — Shared Components](unreleased.md#threed-app-v046x) focuses on unifying Dashboard and Admin.
+[ThreeD App v0.46.x — Shared Components](unreleased.md#six-stage-roadmap) covers Terrain synchronization through unified forms and data tables.
 
 ## Release records
 
+- [v0.46.6 - ThreeD Responsive Shared Components](v0.46.6.md)
+- [v0.46.5 — ThreeD Architectural Appearance Components](v0.46.5.md)
+- [v0.46.4 — ThreeD Simulation and Scenario Components](v0.46.4.md)
+- [v0.46.3 — ThreeD Plant and Planting Components](v0.46.3.md)
+- [v0.46.2 - ThreeD Shared Asset Library](v0.46.2.md)
+- [v0.46.1 - ThreeD Terrain and Project Synchronization](v0.46.1.md)
 - [v0.46.0 - ThreeD Shared Components](v0.46.0.md)
 - [v0.45.5 - ThreeD Architectural Finishes and Terrain Editing](v0.45.5.md)
 - [v0.45.4 - ThreeD Plant Growth Scenarios and Simulations](v0.45.4.md)

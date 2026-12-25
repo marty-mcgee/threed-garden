@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, X } from 'lucide-react';
+import { ScenarioStep } from '@/components/threed/simulations/ScenarioStep';
 import { useScenarioRunSlot } from './ScenarioRunSlot';
 import { isSoccerKickHandoff, soccerKickHandoffLabels, scenarioTargetHandoffHelp, type SoccerKickHandoff } from '@/libraries/services/threed/physics/soccer-kick-handoff';
 import { scenarioGroups } from '@/libraries/services/threed/scenarios/scenario-input';
@@ -431,34 +431,29 @@ export function ProjectScenarioRuns({ projectId, disabled, disabledReason, saveR
       </div>}
       {(!editingDraft || (!catalogLoading && !catalogError && catalog.length > 0)) && unavailableReason(selected) && <p role="status" className="text-amber-700 dark:text-amber-300">{unavailableReason(selected)}</p>}
       {disabled && disabledReason && !active && <p role="status">{disabledReason}</p>}
-      <ol aria-label="Ordered Simulations" className="list-decimal space-y-1 pl-5">
+      <ol aria-label="Ordered Simulations" className="list-decimal space-y-1 pl-6">
         {selected.members.map((member, index) => {
           const result = showRun ? results.find(item => item.index === index) : undefined;
           const current = showRun && active && currentIndices.includes(index);
-          return <li key={index} aria-current={current ? 'step' : undefined} className="pl-1">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <span className={current ? 'font-semibold' : undefined}>{result?.name ?? member.name ?? `Unavailable Simulation #${member.id}`}</span>
-              {editingDraft && <div className="flex shrink-0 gap-1">
-                <Button type="button" size="icon" variant="outline" className="h-6 w-6" aria-label={`Move step ${index + 1} up`} disabled={active || index === 0} onClick={() => moveDraftMember(index, -1)}><ArrowUp className="size-3.5" /></Button>
-                <Button type="button" size="icon" variant="outline" className="h-6 w-6" aria-label={`Move step ${index + 1} down`} disabled={active || index === selected.members.length - 1} onClick={() => moveDraftMember(index, 1)}><ArrowDown className="size-3.5" /></Button>
-                <Button type="button" size="icon" variant="ghost" className="h-6 w-6" aria-label={`Remove step ${index + 1}`} disabled={active} onClick={() => {
-                  if (controller.current) return;
-                  setDraftIds(previous => previous.filter((_, position) => position !== index));
-                  setParallel(previous => previous.filter(value => value !== index).map(value => value > index ? value - 1 : value).filter(value => value > 0));
-                }}><X className="size-3.5" /></Button>
-              </div>}
-              {result ? <span className="text-muted-foreground">{result.state.phase}{result.state.reason ? ` · ${result.state.reason}` : ''} {result.saveStatus ?? resultLink(result)}</span>
-                : current ? <span className="font-medium text-emerald-700 dark:text-emerald-300">Running…</span>
-                : showRun && <span className="text-muted-foreground">{active ? 'Queued' : currentIndices.includes(index) ? 'Stopped' : 'Not run'}</span>}
-            </div>
-            {editingDraft && index > 0 ? <label className="flex items-center gap-2">
-              <input type="checkbox" checked={parallel.includes(index)} disabled={active || savingDraft}
-                onChange={event => setParallel(previous => event.target.checked
-                  ? [...previous, index].sort((a, b) => a - b) : previous.filter(value => value !== index))} />
-              Run with previous Simulation
-            </label> : selected.parallelWithPrevious?.includes(index) && <p className="text-muted-foreground">Runs with previous Simulation</p>}
-            {!sharedTarget && member.name && <p className="text-muted-foreground">{member.targetMarkerId && member.targetName ? `Target · ${member.targetName}` : 'Target unavailable'}</p>}
-          </li>;
+          return <ScenarioStep key={index} index={index} count={selected.members.length} current={current}
+            name={result?.name ?? member.name ?? `Unavailable Simulation #${member.id}`}
+            parallel={(editingDraft ? parallel : selected.parallelWithPrevious)?.includes(index)}
+            status={result ? <span className="text-muted-foreground">{result.state.phase}{result.state.reason ? ` · ${result.state.reason}` : ''} {result.saveStatus ?? resultLink(result)}</span>
+              : current ? <span className="font-medium text-emerald-700 dark:text-emerald-300">Running…</span>
+              : showRun && <span className="text-muted-foreground">{active ? 'Queued' : currentIndices.includes(index) ? 'Stopped' : 'Not run'}</span>}
+            target={!sharedTarget && member.name && (member.targetMarkerId && member.targetName ? `Target · ${member.targetName}` : 'Target unavailable')}
+            controls={editingDraft ? {
+              disabled: active || savingDraft,
+              onMove: offset => moveDraftMember(index, offset),
+              onRemove: () => {
+                if (controller.current) return;
+                setDraftIds(previous => previous.filter((_, position) => position !== index));
+                setParallel(previous => previous.filter(value => value !== index).map(value => value > index ? value - 1 : value).filter(value => value > 0));
+              },
+              onGroup: checked => setParallel(previous => checked
+                ? [...previous, index].sort((a, b) => a - b) : previous.filter(value => value !== index)),
+            } : undefined}
+          />;
         })}
       </ol>
       {editingDraft && selected.members.length > 0 ? <label className="block font-medium">

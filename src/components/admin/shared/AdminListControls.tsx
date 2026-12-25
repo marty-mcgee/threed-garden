@@ -13,7 +13,7 @@ const pageSizes = [
 type AdminListPageControlsProps = {
   pageSizeLabel: string;
   pageSize: number;
-  onPageSizeChange: (size: number) => void;
+  onPageSizeChange?: (size: number) => void;
   pageIndex: number;
   pages: number;
   setPage: Dispatch<SetStateAction<number>>;
@@ -32,14 +32,14 @@ export function AdminListPageControls({
   const atStart = navigationDisabled || pageIndex === 0;
   const atEnd = navigationDisabled || pageIndex + 1 >= pages;
   return <div className="flex flex-wrap items-center gap-2 text-xs">
-    <select aria-label={pageSizeLabel} className="h-7 rounded-md border bg-background px-2 [@media(pointer:coarse)]:min-h-11"
-      value={pageSize} onChange={event => onPageSizeChange(Number(event.target.value))}>
+    {onPageSizeChange && <select aria-label={pageSizeLabel} className="h-7 rounded-md border bg-background px-2 [@media(pointer:coarse)]:min-h-11"
+      value={pageSize} disabled={navigationDisabled} onChange={event => onPageSizeChange(Number(event.target.value))}>
       {pageSizes.map(size => <option key={size} value={size}>{size} per page</option>)}
-    </select>
-    <Button variant="outline" size="sm" className={adminListButtonClass} disabled={atStart} onClick={() => setPage(0)}>First</Button>
-    <Button variant="outline" size="sm" className={adminListButtonClass} disabled={atStart} onClick={() => setPage(value => value - 1)}>Previous</Button>
+    </select>}
+    <Button type="button" variant="outline" size="sm" className={adminListButtonClass} disabled={atStart} onClick={() => setPage(0)}>First</Button>
+    <Button type="button" variant="outline" size="sm" className={adminListButtonClass} disabled={atStart} onClick={() => setPage(value => value - 1)}>Previous</Button>
     <span>Page {pageIndex + 1} of {pages}</span>
-    <Button variant="outline" size="sm" className={adminListButtonClass} disabled={atEnd} onClick={() => setPage(value => value + 1)}>Next</Button>
-    <Button variant="outline" size="sm" className={adminListButtonClass} disabled={atEnd} onClick={() => setPage(pages - 1)}>Last</Button>
+    <Button type="button" variant="outline" size="sm" className={adminListButtonClass} disabled={atEnd} onClick={() => setPage(value => value + 1)}>Next</Button>
+    <Button type="button" variant="outline" size="sm" className={adminListButtonClass} disabled={atEnd} onClick={() => setPage(pages - 1)}>Last</Button>
   </div>;
 }

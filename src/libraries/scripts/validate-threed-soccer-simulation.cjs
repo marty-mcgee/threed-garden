@@ -1,6 +1,7 @@
 // Execute the actual runner and Scene controls with offline adapters. Physics contact is covered by the Rapier kick/placement tasks.
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript');
-const jsx = (type, props) => ({ type, props }), proxy = new Proxy({}, { get: (_, key) => String(key) });
+const jsx = (type, props) => ['SimulationResults', 'ActionSequence', 'SensorObservations'].includes(type?.name) ? type(props) : ({ type, props });
+const proxy = new Proxy({}, { get: (_, key) => String(key) });
 const nodes = value => Array.isArray(value) ? value.flatMap(nodes) : value && typeof value === 'object' ? [value, ...nodes(value.props?.children)] : [];
 function load(file, deps = {}, globals = {}, cache = new Map()) {
   file = path.resolve(file); if (cache.has(file)) return cache.get(file);
@@ -15,7 +16,7 @@ function load(file, deps = {}, globals = {}, cache = new Map()) {
 
       if (name in deps) return deps[name];
       const target = name.startsWith('@/') ? path.resolve('src', name.slice(2)) : name.startsWith('.') ? path.resolve(path.dirname(file), name) : null;
-      assert(target, `Unexpected dependency: ${name}`); return load(target.endsWith('.ts') ? target : target + '.ts', deps, globals, cache);
+      assert(target, `Unexpected dependency: ${name}`); return load(target.endsWith('.ts') ? target : fs.existsSync(target + '.tsx') ? target + '.tsx' : target + '.ts', deps, globals, cache);
     } }); return exports;
 }
 const root = 'src/libraries/services/threed/';

@@ -4,6 +4,7 @@ import { DetailsCardActions } from './DetailsCardActions';
 import { useEffect, useState } from 'react';
 import { Crosshair, Loader2, Save, Sprout, Trash2 } from 'lucide-react';
 import { DetailsCardSection } from './DetailsCardSection';
+import { PlantingBedField } from '@/components/threed/plants/PlantingFields';
 
 export function PlantingInstanceEditor({
   markerId,
@@ -100,15 +101,8 @@ export function PlantingInstanceEditor({
           {editStatus}
         </span>}
       >
-      <label className="block space-y-1">
-        <span className="text-[9px] text-foreground/50">Assigned Bed</span>
-        <select value={bedId} onChange={event=>setBedId(event.target.value)} disabled={updating || deleting}
-          className="h-7 w-full rounded border border-foreground/10 bg-zinc-900 px-1.5 text-[11px] text-foreground focus:border-foreground/30 disabled:opacity-50">
-          <option value="">Unassigned</option>
-          {initialBedId !== null && !beds.some(bed=>bed.id===initialBedId) && <option value={initialBedId}>Unavailable Bed #{initialBedId}</option>}
-          {beds.map(bed=><option key={bed.id} value={bed.id}>{bed.name}</option>)}
-        </select>
-      </label>
+      <PlantingBedField label="Assigned Bed" emptyLabel="Unassigned" beds={beds} savedId={initialBedId}
+        value={bedId} onChange={setBedId} disabled={updating || deleting} />
       <label className="block space-y-1">
         <span className="text-[9px] text-foreground/50">Model scale (multiplier)</span>
         <input type="number" min="0.01" max="1000" step="0.01" value={modelScale}

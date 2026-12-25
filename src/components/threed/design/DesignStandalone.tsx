@@ -1,15 +1,16 @@
 'use client';
 import { useAdminListQueryState } from '@/components/admin/shared/use-admin-list-query-state';
 import { AdminWorkspaceHeader } from '@/components/admin/layout/AdminWorkspaceHeader';
-import { adminListButtonClass } from '@/components/admin/shared/AdminListControls';
+import { adminListButtonClass, AdminListPageControls } from '@/components/admin/shared/AdminListControls';
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
-import { ArrowUpDown, Building2, Search, RefreshCw, SquarePen, PencilRuler } from 'lucide-react';
+import { ArrowUpDown, Building2, RefreshCw, SquarePen, PencilRuler } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
+import { ListFilter, ListToolbar } from '@/components/threed/shared/ListToolbar';
+import { FormNotice } from '@/components/threed/shared/FormControls';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DesignFieldHelp } from './DesignFieldHelp';
 
@@ -63,8 +64,8 @@ export function DesignStandalone() {
       <DesignFieldHelp label="ThreeD Designs">Each row is a Project. Open Design edits its architectural content in the existing Scene. Use Project Save to retain changes. Counts describe saved walls, floors, roofs and openings; Updated is the Project update date.</DesignFieldHelp>
       {current && <Badge variant="secondary" className="text-xs">{current.total}</Badge>}
       <div className="relative min-w-48 flex-1">
-        <Search aria-hidden="true" className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input aria-label="Search Projects" placeholder="Search Projects…" className="h-7 pl-7 text-xs" maxLength={200} value={search} onChange={event => { setSearch(event.target.value); setOffset(0); }} />
+        <ListToolbar label="Search Projects" placeholder="Search Projects…" maxLength={200} value={search}
+          onChange={value => { setSearch(value); setOffset(0); }} />
       </div>
       <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => setRetry(value => value + 1)}><RefreshCw aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Refresh</Button>
     </AdminWorkspaceHeader>
@@ -73,14 +74,25 @@ export function DesignStandalone() {
         ['Project status', active, setActive, [['all', 'All statuses'], ['active', 'Active'], ['inactive', 'Inactive']]],
         ['Visibility', visibility, setVisibility, [['all', 'All visibility'], ['public', 'Public'], ['private', 'Private']]],
         ['Architectural content', content, setContent, [['all', 'All content'], ['saved', 'Has architectural objects'], ['empty', 'No architectural objects']]],
-      ] as const).map(([label, value, setter, options]) => <label key={label} className="flex flex-wrap items-center gap-1">{label}<select aria-label={label} className="h-7 max-w-64 rounded border bg-background px-2" value={value} onChange={event => { setter(event.target.value); setOffset(0); }}>{options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>)}
+      ] as const).map(([label, value, setter, options]) => <label key={label} className="flex flex-wrap items-center gap-1">{label}
+        <ListFilter label={label} value={value} options={options.map(([id, name]) => ({
+          value: id,
+          label: name,
+        }))} onChange={next => { setter(next); setOffset(0); }} />
+      </label>)}
       <Button variant="ghost" size="sm" className={adminListButtonClass} onClick={reset}>Clear filters</Button>
     </fieldset>
     <nav aria-label="Designs pagination" className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs">
       <span aria-live="polite">{current ? current.total ? `${current.offset + 1}–${current.offset + current.projects.length} of ${current.total} Projects` : '0 Projects' : ''}</span>
-      <div className="flex gap-2"><Button variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={!current || current.offset === 0} onClick={() => setOffset(Math.max(0, (current?.offset ?? 0) - 50))}>Previous</Button><Button variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={!current || current.offset + 50 >= current.total} onClick={() => setOffset((current?.offset ?? 0) + 50)}>Next</Button></div>
+      <AdminListPageControls pageSizeLabel="Projects per page" pageSize={50} pageIndex={Math.floor((current?.offset ?? offset) / 50)}
+        pages={Math.max(1, Math.ceil((current?.total ?? 0) / 50))} navigationDisabled={!current}
+        setPage={change => {
+          if (!current) return;
+          const page = typeof change === 'function' ? change(Math.floor(current.offset / 50)) : change;
+          setOffset(page * 50);
+        }} />
     </nav>
-    {error ? <div role="alert" className="text-sm text-destructive"><p>{error}</p><Button variant="outline" size="sm" className="mt-2 h-7 text-xs" onClick={() => setRetry(value => value + 1)}>Try again</Button></div> : <div className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-lg border [&>[data-slot=table-container]]:overflow-visible" aria-busy={loading}>
+    {error ? <div><FormNotice error={error} /><Button variant="outline" size="sm" className="mt-2 h-7 text-xs" onClick={() => setRetry(value => value + 1)}>Try again</Button></div> : <div className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-lg border [&>[data-slot=table-container]]:overflow-visible" aria-busy={loading}>
       <Table className="min-w-[900px] [&_td]:py-1 [&_th]:py-1 [&_th]:text-xs [&_th_button]:h-7 [&_th_button]:px-0 [&_th_button]:text-xs"><TableHeader className="sticky top-0 z-10 bg-background"><TableRow className="hover:bg-transparent">
         <TableHead aria-sort={sort.key === 'name' ? sort.direction === 'asc' ? 'ascending' : 'descending' : 'none'}><Button variant="ghost" size="sm" onClick={() => changeSort('name')}>Project <ArrowUpDown className="ml-1 h-3 w-3" /></Button></TableHead>
         <TableHead>Saved architecture</TableHead><TableHead>Status</TableHead><TableHead>Visibility</TableHead>

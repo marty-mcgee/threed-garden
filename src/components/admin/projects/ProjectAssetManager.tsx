@@ -2,7 +2,10 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { AssetLibrary } from '@/components/threed/shared/AssetLibrary';
+import { ConfirmAction, FormNotice } from '@/components/threed/shared/FormControls';
+import { readModuleLibrary, type ModuleAsset } from '@/libraries/project-assets/module-library';
 import { 
   Plus, 
   X, 
@@ -398,6 +401,10 @@ export function ProjectAssetManager({
   const [searchQuery, setSearchQuery] = useState('');
   const [assigning, setAssigning] = useState<number | null>(null);
 
+  const [library, setLibrary] = useState<ModuleAsset[]>([]);
+  const [libraryError, setLibraryError] = useState('');
+  const [remove, setRemove] = useState<ModuleAsset | null>(null);
+  const request = useRef<AbortController | null>(null);
   const moduleConfig = ASSET_TYPES[moduleType];
   const ModuleIcon = moduleConfig.icon;
 
@@ -430,14 +437,36 @@ export function ProjectAssetManager({
 
   useEffect(() => {
     if (currentAssetConfig) {
-      fetchAssets();
+      setLibrary([]);
+      setRemove(null);
+      void fetchAssets();
     }
-  }, [projectId, moduleId, moduleType, selectedAssetType]);
+    return () => request.current?.abort();
+  }, [projectId, moduleId, moduleType, selectedAssetType, userId]);
 
   const fetchAssets = async () => {
     if (!currentAssetConfig) return;
     
     setLoading(true);
+    if (moduleType === 'threed') {
+      request.current?.abort();
+      const controller = new AbortController();
+      request.current = controller;
+      const { signal } = controller;
+      setLibraryError('');
+      try {
+        const next = await readModuleLibrary(projectId, moduleId, currentAssetConfig, signal, userId);
+        if (!signal.aborted) setLibrary(next);
+      } catch {
+        if (!signal.aborted) {
+          setLibrary([]);
+          setLibraryError(`Could not load ${currentAssetConfig.label} and their assignments.`);
+        }
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+      return;
+    }
     try {
       const config = currentAssetConfig;
       const response = await fetch(config.fetchEndpoint);
@@ -561,7 +590,7 @@ export function ProjectAssetManager({
   const unassignedAssets = filteredAssets.filter(a => !a.assigned);
 
   // ✅ Loading state
-  if (loading) {
+  if (loading && moduleType !== 'threed') {
     return (
       <div className="flex items-center justify-center py-4">
         <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
@@ -584,12 +613,13 @@ export function ProjectAssetManager({
 
       {/* ✅ Asset Type Selector - Sub-tabs for different asset types */}
       <Tabs value={selectedAssetType} onValueChange={setSelectedAssetType} className="w-full">
-        <TabsList className="mb-2 flex flex-wrap gap-1">
+        <TabsList className="mb-2 flex max-w-full flex-wrap gap-1 group-data-[orientation=horizontal]/tabs:h-auto">
           {moduleConfig.assetConfigs.map((config) => {
             const Icon = config.icon;
             return (
               <TabsTrigger
                 key={config.id}
+                disabled={assigning !== null}
                 value={config.id}
                 className="px-2 py-1 text-xs"
               >
@@ -601,7 +631,33 @@ export function ProjectAssetManager({
         </TabsList>
       </Tabs>
 
-      {currentAssetConfig && (
+      {currentAssetConfig && moduleType === 'threed' && (
+        <div aria-busy={loading} className="min-w-0 space-y-2">
+          {loading && <p className="text-xs" role="status">Loading {currentAssetConfig.label}…</p>}
+          {libraryError && <div className="flex flex-wrap items-center gap-2">
+            <FormNotice error={libraryError} />
+            <Button type="button" variant="outline" size="sm" onClick={() => void fetchAssets()}>Retry</Button>
+          </div>}
+          {!libraryError && <AssetLibrary key={`${projectId}:${moduleId}:${selectedAssetType}`} icon={currentAssetConfig.icon}
+            label={currentAssetConfig.label} busy={loading || assigning !== null}
+            empty={loading ? 'Checking assignments…' : 'No matching assets.'}
+            entries={library.filter(item => item.type === currentAssetConfig.assetType).map(item => ({
+              ...item,
+              personal: true,
+              action: item.assigned ? 'Remove' : 'Add',
+              onAction: () => item.assigned ? setRemove(item) : void handleAssign(item.id),
+            }))} />}
+          {remove && remove.type === selectedAssetType && <ConfirmAction title="Remove assigned asset?"
+            confirmLabel="Remove" onCancel={() => setRemove(null)}
+            onConfirm={() => {
+              setRemove(null);
+              void handleUnassign(remove.id);
+            }}>
+            Remove “{remove.name}” from this ThreeD Module? The original asset stays in your account.
+          </ConfirmAction>}
+        </div>
+      )}
+      {currentAssetConfig && moduleType !== 'threed' && (
         <>
           {/* Search */}
           <div className="relative">

@@ -202,6 +202,7 @@ interface UnifiedMapViewProps {
   hasProjectEnvironment?: boolean;
   environmentModelName?: string;
   onOpenTerrainDetails?: () => void;
+  savedTerrainPlacement?: ProjectTerrainSurface['placement'] | null;
 }
 
 function isTrafficIncident(m: RuntimeMarker | TrafficIncident): m is TrafficIncident {
@@ -320,6 +321,7 @@ export function UnifiedMapView({
   hasProjectEnvironment,
   environmentModelName,
   onOpenTerrainDetails,
+  savedTerrainPlacement,
 }: UnifiedMapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const selectedMarkerRef = useRef<RuntimeMarker | null | undefined>(selectedMarker);
@@ -838,6 +840,7 @@ export function UnifiedMapView({
         onEnvironmentControlsOpenChange={onEnvironmentControlsOpenChange}
         onOpenEnvironmentDetails={onOpenEnvironmentDetails}
         onOpenTerrainDetails={onOpenTerrainDetails}
+        savedTerrainPlacement={savedTerrainPlacement}
         environmentModelName={environmentModelName}
         hasProjectEnvironment={hasProjectEnvironment}
       />

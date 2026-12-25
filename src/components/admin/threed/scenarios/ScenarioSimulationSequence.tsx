@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { ScenarioStep } from '@/components/threed/simulations/ScenarioStep';
 import { Label } from '@/components/ui/label';
 
 type SimulationChoice = { id: number; name: string };
@@ -51,24 +50,21 @@ export function ScenarioSimulationSequence({ projectId, threedId, ids, parallelW
   }
   return <section aria-labelledby="scenario-sequence-heading" className="admin-editor-panel space-y-2 rounded-md border p-3">
     <h2 id="scenario-sequence-heading" className="text-xs font-semibold">Simulation sequence</h2>
-    <ol className="list-decimal space-y-1 pl-6" aria-label="Ordered Simulations">
+    <ol aria-label="Ordered Simulations" className="list-decimal space-y-1 pl-6">
       {ids.map((id, index) => {
         const choice = choices.find(item => item.id === id);
-        const name = choice?.name ?? `Simulation #${id}`;
-        return <li key={`${index}-${id}`}>
-          <div className="flex flex-wrap items-center gap-1">
-            <span className="mr-auto">{name}{!choice && !loading && !error && ' (unavailable)'}</span>
-            <Button type="button" variant="outline" size="icon" className="size-7" aria-label={`Move step ${index + 1} up`} disabled={index === 0} onClick={() => move(index, index - 1)}><ArrowUp className="size-3.5" /></Button>
-            <Button type="button" variant="outline" size="icon" className="size-7" aria-label={`Move step ${index + 1} down`} disabled={index === ids.length - 1} onClick={() => move(index, index + 1)}><ArrowDown className="size-3.5" /></Button>
-            <Button type="button" variant="ghost" size="icon" className="size-7" aria-label={`Remove step ${index + 1}`} onClick={() => onChange(ids.filter((_, position) => position !== index))}><X className="size-3.5" /></Button>
-          </div>
-          {index > 0 && onGroupingChange && <label className="flex items-center gap-2 py-1 text-xs">
-            <input type="checkbox" checked={parallelWithPrevious.includes(index)} onChange={event =>
-              onGroupingChange(event.target.checked ? [...parallelWithPrevious, index].sort((a, b) => a - b)
-                : parallelWithPrevious.filter(value => value !== index))} />
-            Run with previous Simulation
-          </label>}
-        </li>;
+        const unavailable = !choice && !loading && !error;
+        return <ScenarioStep key={`${index}-${id}`} index={index} count={ids.length}
+          name={choice?.name ?? `Simulation #${id}${unavailable ? ' (unavailable)' : ''}`}
+          parallel={parallelWithPrevious.includes(index)}
+          controls={{
+            onMove: offset => move(index, index + offset),
+            onRemove: () => onChange(ids.filter((_, position) => position !== index)),
+            onGroup: onGroupingChange ? checked => onGroupingChange(checked
+              ? [...parallelWithPrevious, index].sort((a, b) => a - b)
+              : parallelWithPrevious.filter(value => value !== index)) : undefined,
+          }}
+        />;
       })}
     </ol>
     <Label htmlFor="scenario-add-simulation">Add Simulation to sequence</Label>

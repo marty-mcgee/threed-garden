@@ -1,9 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { Box, Boxes, Check, Loader2, Music, TrafficCone } from 'lucide-react';
+import { Box, Boxes, Check, Music, TrafficCone } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
+import { FormNotice, SaveDiscardActions } from '@/components/threed/shared/FormControls';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ProjectDetailsCard, ProjectIdentityFields } from '@/components/project/ProjectIdentityFields';
 import {
@@ -124,14 +124,10 @@ export function ProjectTemplateDialog({
             </ProjectIdentityFields>
           </ProjectDetailsCard>
 
-          {error && <p role="alert" className="project-setup-error">{error}</p>}
-
-          <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
-            <Button type="button" variant="outline" disabled={submitting} onClick={() => handleOpenChange(false)}>Cancel</Button>
-            <Button type="submit" variant="success" disabled={submitting || !name.trim()}>
-              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              Create &amp; Open Project
-            </Button>
+          <FormNotice error={error} />
+          <div className="flex justify-end border-t pt-4">
+            <SaveDiscardActions busy={submitting} disabled={!name.trim()} discardDisabled={false}
+              saveLabel="Create & Open Project" discardLabel="Cancel" onDiscard={() => handleOpenChange(false)} />
           </div>
         </form>
       </DialogContent>

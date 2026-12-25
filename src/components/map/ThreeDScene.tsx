@@ -355,6 +355,7 @@ interface ThreeDSceneProps {
   hasProjectEnvironment?: boolean;
   environmentModelName?: string;
   onOpenTerrainDetails?: () => void;
+  savedTerrainPlacement?: ProjectTerrainSurface['placement'] | null;
 }
 
 function isRapierFrameError(reason: unknown): boolean {
@@ -2350,6 +2351,7 @@ export function ThreeDScene({
   hasProjectEnvironment = false,
   environmentModelName,
   onOpenTerrainDetails,
+  savedTerrainPlacement,
 }: ThreeDSceneProps) {
   const transform = useOptionalSceneTransform();
   const transforming = Boolean(transform?.session);
@@ -3952,6 +3954,7 @@ export function ThreeDScene({
       terrainLighting={terrainLighting}
       onTerrainLighting={setTerrainLighting}
       onTerrainDetails={onOpenTerrainDetails}
+      savedTerrainPlacement={savedTerrainPlacement}
       onEnvironment={setEnvPreset}
       showGraphicsBackend={showGraphicsBackend}
       onShowGraphicsBackend={setShowGraphicsBackend}

@@ -78,6 +78,7 @@ import {
   ThreeDFarmBotLibraryPanel,
   type ThreeDFarmBotLibraryItem,
 } from '@/components/map/panels/ThreeDFarmBotLibraryPanel';
+import { readActiveFarmBots } from '@/libraries/project-assets/module-library';
 import {
   ThreeDBedPlacementPanel,
   type ThreeDBedPlacementDraft,
@@ -306,7 +307,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   const [projectTerrain, setProjectTerrain] = useState<ProjectTerrainSurface | null>(null);
   const [metersPerSceneUnit, setMetersPerSceneUnit] = useState(0.3048);
   const displayTerrain = useMemo(() => projectTerrain && savedTerrainSurface(projectTerrain), [projectTerrain]);
-  const [savedTerrainPlacement, setSavedTerrainPlacement] = useState<string>('null');
+  const [savedProjectTerrain, setSavedProjectTerrain] = useState<ProjectTerrainSurface | null>(null);
   const [isDefaultView, setIsDefaultView] = useState(!projectIdParam);
   const [savingProjectMarkers, setSavingProjectMarkers] = useState(false);
   const [overlayPositions, setOverlayPositions] = useState<ProjectOverlayPositions>({});
@@ -750,7 +751,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   const [groupInspector, setGroupInspector] = useState<string | null>(null);
   const [sensorInspector, setSensorInspector] = useState<{ ownerId: string; sensorId: string; draftOptions?: PhysicsSensorDraftOptions } | null>(null);
   const [sensorPicker, setSensorPicker] = useState<{ projectId: string; groupId: string } | null>(null);
-  useEffect(() => { setSensorInspector(null); setGroupInspector(null); setIsTerrainDetailsOpen(false); groundMapInspector?.setOpen(false); }, [selectedProjectId, groundMapInspector?.setOpen]);
+  useEffect(() => { setSensorInspector(null); setGroupInspector(null); setIsTerrainDetailsOpen(false); setIsTerrainOpen(false); groundMapInspector?.setOpen(false); }, [selectedProjectId, groundMapInspector?.setOpen]);
 
   const [controlledCharacterId, setControlledCharacterId] = useState<number | null>(null);
   const [liveControlledCharacterPosition, setLiveControlledCharacterPosition] =
@@ -1114,12 +1115,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
 
     setLoadingLibraryFarmBots(true);
     try {
-      const response = await fetch('/api/threed/farmbots?isActive=true&limit=100');
-      const result = await response.json().catch(() => null);
-      if (!response.ok || !result?.success) {
-        throw new Error(result?.error || `FarmBot Library failed (${response.status})`);
-      }
-      setLibraryFarmBots(Array.isArray(result.data) ? result.data : []);
+      setLibraryFarmBots(await readActiveFarmBots());
     } catch (error) {
       console.error('Failed to load ThreeD FarmBot Library', {
         errorName: error instanceof Error ? error.name : 'UnknownError',
@@ -1330,19 +1326,15 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
       if (!confirmsTerrainPlacement(projectTerrain?.placement ?? null, result.data?.terrain)) {
         throw new Error('Project Save did not confirm the Terrain placement. Your draft is retained.');
       }
-      if (projectTerrain && result.data?.terrain?.id && projectTerrain.placement.id !== result.data.terrain.id) {
-        setProjectTerrain({ ...projectTerrain, placement: { ...projectTerrain.placement, id: result.data.terrain.id } });
-      }
-      setSavedTerrainPlacement(JSON.stringify(result.data?.terrain ? {
-        id: result.data.terrain.id,
-        threedId: result.data.terrain.threedId,
-        terrainId: result.data.terrain.terrainId,
-        terrainRevision: result.data.terrain.terrainRevision,
-        centerXM: result.data.terrain.centerXM,
-        centerZM: result.data.terrain.centerZM,
-        rotationYDeg: result.data.terrain.rotationYDeg,
-        scale: result.data.terrain.scale,
-      } : null));
+      const confirmed = projectTerrain && !projectTerrain.placement.id ? {
+        ...projectTerrain,
+        placement: {
+          ...projectTerrain.placement,
+          id: result.data.terrain.id,
+        },
+      } : projectTerrain;
+      setSavedProjectTerrain(confirmed);
+      if (confirmed !== projectTerrain) setProjectTerrain(confirmed);
 
       setData(current => applyThreeDProjectClientTransaction(current, {
         markers: {upsert: result.data.markers as ProjectThreeDMarkerRecord[]},
@@ -1776,11 +1768,14 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   const loadData = useCallback(async () => {
     await loadProjectSession(selectedProjectId, (outcome) => {
       setUnavailableProjectId(outcome.status === 'unavailable' ? selectedProjectId : null);
+      if (projectConfigurationRef.current?.projectId !== selectedProjectId) {
+        // Never show the last Project's Terrain when the next session fails to load.
+        setProjectTerrain(null);
+        setSavedProjectTerrain(null);
+      }
       try {
       if (outcome.status === 'default') {
 
-        setProjectTerrain(null);
-        setSavedTerrainPlacement('null');
         projectConfigurationRef.current = null;
         setInitialProjectViewState(null);
         setProjectSetup(undefined);
@@ -1797,7 +1792,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         const { session } = outcome;
         unconfirmedModelCopies.current.delete(String(selectedProjectId));
         setProjectTerrain(session.terrain);
-        setSavedTerrainPlacement(JSON.stringify(session.terrain?.placement ?? null));
+        setSavedProjectTerrain(session.terrain);
         projectConfigurationRef.current = { projectId: String(selectedProjectId), stamp: session.configurationStamp };
         setProjectAccess({ projectId: String(selectedProjectId), canEdit: session.canEdit, canEditModelPlacement: session.canEditModelPlacement, sharedModelOptions: session.sharedModelOptions });
         const cachedArchitecture = architectureDrafts.current.get(String(selectedProjectId));
@@ -3442,7 +3437,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     && !(projectTourLibrary === 'models' && isModelLibraryOpen && !modelLibraryFromAssets)
     && !(projectTourLibrary === 'characters' && isCharacterLibraryOpen);
   const workspaceDirty = architectureIsDirty(architectureDraft) || workspaceFeedback.dirty
-    || JSON.stringify(projectTerrain?.placement ?? null) !== savedTerrainPlacement;
+    || JSON.stringify(projectTerrain?.placement ?? null) !== JSON.stringify(savedProjectTerrain?.placement ?? null);
   const hasSavedWorkspace = Boolean(lastProjectSaveId && lastProjectSaveId === selectedProjectId)
     || Boolean(initialProjectViewState?.savedAt);
   const workspaceSaveMessage = architectureSaveError ? `Save failed: ${architectureSaveError}`
@@ -3698,6 +3693,10 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         projectId={Number(selectedProjectId)}
         modules={projectThreeDModules}
         surface={projectTerrain}
+        savedSurface={savedProjectTerrain}
+        groundMap={initialProjectViewState?.threeD?.groundMap}
+        metersPerSceneUnit={metersPerSceneUnit}
+        saving={savingProjectMarkers}
         onChange={surface => {
           setProjectTerrain(surface);
           setIsTerrainDetailsOpen(Boolean(surface));
@@ -4349,6 +4348,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
                   }
                 } : undefined}
                 onOpenTerrainDetails={openTerrainDetails}
+                savedTerrainPlacement={savedProjectTerrain?.placement ?? null}
                 environmentModelName={projectEnvironmentMarkers[0]?.name}
                 hasProjectEnvironment={projectEnvironmentMarkers.length > 0}
                 runtimeMarkerRegistry={projectRuntimeMarkerRegistryRef.current}
@@ -4458,6 +4458,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         canEdit={canEditProject}
         leftOffsetRem={isLeftSceneWorkspaceOpen ? 18 : 0}
         fitted={displayTerrain ?? undefined}
+        savedPlacement={savedProjectTerrain?.placement ?? null}
         onChange={setProjectTerrain}
         onChoose={() => setIsTerrainOpen(true)}
         onClose={() => setIsTerrainDetailsOpen(false)}
@@ -4546,8 +4547,8 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         onMoveModuleToggle={handleMoveModuleToggle}
         movingPlantingMarkerId={movingModelInstance?.planting ? movingModelInstance.id : null}
         onMovePlantingToggle={handleMovePlantingToggle}
-        growthPlant={selectedMarker?.type === 'plantings'
-          ? data.threed.raw?.plantings?.find(item => item.id === selectedMarker.data?.id)?.plant
+        plantingSource={selectedMarker?.type === 'plantings'
+          ? data.threed.raw?.plantings?.find(item => item.id === selectedMarker.data?.id)
           : undefined}
         onGrowthPreview={setGrowthPreview}
         growthScenarioName={scenarioPanelState.selected?.setup?.kind === 'farming'

@@ -76,6 +76,64 @@ for (const type of ['models', 'characters', 'beds', 'plantings', 'farmbots']) {
 }
 console.log('PASS: shared Models, Characters, Beds, Plantings and FarmBots render inspection details without owner controls.');
 
+function inspectPlanting(readOnly: boolean, unavailable = false) {
+  return renderToStaticMarkup(React.createElement(SceneTransformWorkspace, null, React.createElement(SessionProvider, {
+    session: null,
+    children: React.createElement(DetailsCard, {
+      ...assetCardProps,
+      readOnly,
+      plantingSource: {
+        plant: unavailable ? null : {
+          commonName: 'Tomato',
+          modelId: 7,
+          harvestInstructions: 'Pick ripe fruit',
+          daysToMaturity: 80,
+          daysToGermination: 8,
+        },
+        model: {
+          id: 7,
+          modelName: 'Tomato plant',
+          thumbnailUrl: '/current.png',
+        },
+        plantedDate: '2026-03-02',
+        actualHarvestDate: '2026-05-23',
+        growthStage: 'mature',
+      },
+      selected: {
+        id: 'plantings-11',
+        type: 'plantings',
+        name: 'South row',
+        position: {
+          x: 3,
+          y: 0,
+          z: 5,
+        },
+        data: {
+          id: 11,
+          projectMarkerId: 11,
+          bedId: 93,
+          plantedDate: '2022-02-02',
+          plant: {
+            commonName: 'Old snapshot',
+            harvestInstructions: 'Stale advice',
+          },
+        },
+        metadata: { source: 'project-marker' },
+      },
+    }),
+  })));
+}
+const ownerPlanting = inspectPlanting(false);
+assert.match(ownerPlanting, /Pick ripe fruit/);
+assert.match(ownerPlanting, /current\.png/);
+assert.match(ownerPlanting, /2026-05-23/);
+assert.match(ownerPlanting, /XYZ · 3, 0, 5/);
+assert.match(ownerPlanting, /Unavailable Bed #93/);
+assert.doesNotMatch(ownerPlanting, /2022-02-02|Stale advice|Old snapshot|Quantity|Spacing \(in\)/);
+assert.doesNotMatch(inspectPlanting(true), /Pick ripe fruit|current\.png|<input|<select|<textarea|\/admin\//);
+assert.doesNotMatch(inspectPlanting(false, true), /Old snapshot|Stale advice|aria-label="Plant summary"/);
+console.log('PASS: the owner sees current Plant and harvest information alongside the Project marker position and Bed. Missing links and read-only views keep the existing limits.');
+
 // Exercise the actual page handlers with state-setter spies: menu operations
 // must not clear selection or dismiss the independent Assets workspace.
 const { readFileSync } = await import('node:fs');

@@ -28,11 +28,16 @@ function load(file, deps = {}, globals = {}) {
 const root = 'src/libraries/services/threed/simulations/';
 const input = load(`${root}simulation-input.ts`);
 const resultInput = load(`${root}simulation-result-input.ts`, { './simulation-input': input });
-const jsx = (type, props) => type === listControls.AdminListPageControls ? type(props) : ({ type, props });
+const jsx = (type, props) => type === listControls.AdminListPageControls
+  || ['SimulationResults', 'ActionSequence', 'SensorObservations'].includes(type?.name) ? type(props) : ({ type, props });
 const proxy = new Proxy({}, { get: (_, name) => String(name) });
 const listControls = load('src/components/admin/shared/AdminListControls.tsx', {
   'react/jsx-runtime': { jsx, jsxs: jsx },
   '@/components/ui/button': proxy,
+});
+const resultComponents = load('src/components/threed/simulations/SimulationResults.tsx', {
+  'react/jsx-runtime': { jsx, jsxs: jsx },
+  '@/libraries/services/threed/simulations/simulation-input': input,
 });
 const nodes = value => Array.isArray(value) ? value.flatMap(nodes)
   : value && typeof value === 'object' ? [value, ...nodes(value.props?.children)] : [];
@@ -81,6 +86,7 @@ function fixture(component, initialProps = {}) {
   };
   const deps = { react: rt.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'next/link': { default: 'Link' }, 'lucide-react': proxy,
     '@/components/admin/shared/AdminListControls': listControls,
+    '@/components/threed/simulations/SimulationResults': resultComponents,
     '@/components/admin/shared/AdminRelationshipBadge': proxy,
     '@/components/admin/layout/AdminWorkspaceHeader': proxy, '@/components/ui/button': proxy,
     '@/components/ui/input': proxy, '@/components/ui/table': proxy, '../models/ModelFieldHelp': proxy,
@@ -163,7 +169,7 @@ async function checkComponents() {
   assert(detail.text().includes('Result not found')); assert(detail.button('Export report').props.disabled);
   detail.button('Refresh').props.onClick(); detail.rt.render();
   await detail.respond(detail.results().at(-1), { success: true, data: { ...record(3), status: 'running', report: null, clientEndedAt: null } });
-  assert(detail.text().includes('this is not a live activity indicator')); assert(detail.text().includes('Awaiting report'));
+  assert(detail.text().includes('This is not a live activity indicator')); assert(detail.text().includes('Awaiting report'));
   assert(!nodes(detail.rt.value).some(node => ['input', 'textarea', 'Input', 'Textarea'].includes(node.type)), 'Run reports have no editable fields');
   detail.rt.unmount();
 }

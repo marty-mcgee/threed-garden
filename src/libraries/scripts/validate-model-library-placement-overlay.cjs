@@ -33,7 +33,8 @@ assert.equal(calibratedScale(null), null);
 assert.equal(combinedScale('0.02', 1), 0.02, 'The separate Scare Crow keeps its authored scale');
 
 const exportsObject = {};
-const jsx = (type, props) => ({ type, props: props || {} });
+const libraryFixture = require('./asset-library-fixture.cjs')();
+const jsx = (type, props) => type === libraryFixture.AssetLibrary ? type(props) : ({ type, props: props || {} });
 const sharedSelector = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/map/panels/ProjectAssetCategorySelect.tsx', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
@@ -48,6 +49,7 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/map/panels
 }).outputText, { exports: exportsObject, require(name) {
   if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'fragment' };
   if (name === 'react-dom') return { createPortal: (content, host) => jsx('portal', { content, host }) };
+  if (name === '@/components/threed/shared/AssetLibrary') return libraryFixture;
   if (name.endsWith('/model-library-collections-core')) return require('../services/threed/models/model-library-collections-core.ts');
   if (name.endsWith('/ProjectAssetCategorySelect')) return { ...sharedSelector, ProjectAssetCategorySelect: 'ProjectAssetCategorySelect' };
   return new Proxy({}, { get: (_, key) => key });

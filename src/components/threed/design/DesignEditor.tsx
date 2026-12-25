@@ -5,8 +5,7 @@ import type { ModelPlanImage } from '@/libraries/services/threed/models/model-pl
 import type { ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 import { ProjectMeasurementUnits } from '@/components/project/ProjectMeasurementUnits';
 import { DesignNameInput } from './DesignNameInput';
-import { DesignFaceFinishes } from './DesignFaceFinishes';
-import { DesignColorPicker } from './DesignColorPicker';
+import { DesignAppearanceFields, designObjectType } from './DesignAppearanceFields';
 
 import { DEFAULT_DECK_POST_HEIGHT } from '@/libraries/services/threed/design/document';
 import { Fragment, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
@@ -34,7 +33,7 @@ import { DesignPlan, type DesignTool } from './DesignPlan';
 import { commitDesign, redoDesign, undoDesign, type DesignHistory } from '@/libraries/services/threed/design/history';
 import { architectureIsDirty, duplicateDesignLevel, importProjectArchitecture, projectArchitectureDraft, reconcileArchitectureSelection, type ProjectArchitectureDraft } from '@/libraries/services/threed/design/project-architecture';
 import { designOpeningMoveOptions, editObject, moveDesignOpeningToLevel, moveDesignSelectionToLevel, objectProperties, setStairOutline, setStairPosition, type DesignOpeningPlacement, type ObjectEdit } from '@/libraries/services/threed/design/object-properties';
-import { wallFaceLabels, changesLockedLevels, stairLayout, defaultSurfaceFinish, designSurfaceFinishes, floorSurfaceLabel, planObjectColor, doorIsHinged, doorIsOpen, doorOperations, type DoorHingeSide, type DoorOperation, distance, entityLevelId, formatLength, INCH, moveLevel, moveNodes, parseDesign, removeEntity, removeLevel, signedArea, validateDesign, type DesignAppearance, type DesignDocument, type DesignLevel, type DesignRoof, type DesignRoofOpening } from '@/libraries/services/threed/design/document';
+import { changesLockedLevels, stairLayout, doorIsHinged, doorIsOpen, doorOperations, type DoorHingeSide, type DoorOperation, distance, entityLevelId, formatLength, INCH, moveLevel, moveNodes, parseDesign, removeEntity, removeLevel, signedArea, validateDesign, type DesignAppearance, type DesignDocument, type DesignLevel, type DesignRoof, type DesignRoofOpening } from '@/libraries/services/threed/design/document';
 const Preview = dynamic(() => import('./DesignPreview').then(module => module.DesignPreview), { ssr: false, loading: () => <div className="h-full min-h-0 rounded border p-4 text-xs">Loading Live 3D…</div> });
 
 function Dimension({ units, label, value, onChange, positive = true }: { units: 'imperial' | 'metric'; label: string; value: number; onChange: (value: number) => void; positive?: boolean }) {
@@ -506,19 +505,8 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   const stairStart = stair && displayed.nodes.find(node => node.id === stair.anchor);
   const collection = stair ? 'stairs' : wall ? 'walls' : floor ? 'floors' : roof ? 'roofs' : opening ? 'openings' : 'roofOpenings';
   const keys = wall ? [wall.start, wall.end] : floor?.vertices ?? roof?.vertices ?? [];
-  const [textures, setTextures] = useState<{ filePath: string; textureName: string }[]>([]);
-  const [textureMessage, setTextureMessage] = useState('');
-  async function loadTextures() {
-    try {
-      const response = await fetch('/api/threed/model-textures');
-      if (!response.ok) throw new Error();
-      const { data } = await response.json();
-      setTextures(data);
-      setTextureMessage(data.length ? '' : 'No saved Textures.');
-    } catch { setTextureMessage('Textures could not be loaded. Choose again to retry.'); }
-  }
   function changeAppearance(appearance?: DesignAppearance) {
-    if (!namedObject || !canSave || importing) return;
+    if (!namedObject || !canSave || importing || saving) return;
     commit({ ...doc,
       version: appearance?.front || appearance?.back ? 20 : doc.version >= 11 ? doc.version : 11,
       ...(appearance?.front || appearance?.back ? { stairs: doc.stairs ?? [] } : {}),
@@ -529,18 +517,7 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
     }) });
   }
   const namedObject = wall ?? floor ?? roof ?? opening ?? roofOpening ?? stair;
-  const finish = namedObject && defaultSurfaceFinish(namedObject);
-  const faceLabels = wall && !wall.railing ? wallFaceLabels(doc, wall)
-    : roof ? {
-      front: 'Outside / roof top',
-      back: 'Inside / ceiling',
-    } : floor && !floor.surface ? {
-      front: 'Floor top',
-      back: 'Ceiling below',
-    } : null;
-  const objectType = stair ? 'Stairs' : wall ? (wall.railing ? 'Railing' : 'Wall') : floor ? floorSurfaceLabel(floor) : roof ? 'Roof'
-    : roofOpening ? (roofOpening.kind === 'skylight' ? 'Skylight' : 'Roof Cutout')
-    : opening ? (opening.kind === 'wall-cutout' ? 'Wall Cutout' : opening.kind === 'door' ? 'Door' : 'Window') : undefined;
+  const objectType = namedObject && designObjectType(namedObject);
   const showDetailsCard = detailsCard && namedObject && objectType && !selectedModel;
   function updateStair(field: 'startY' | 'endY' | 'stepHeight', value: number) {
     if (!stair || !canSave || importing) return;
@@ -683,67 +660,9 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
               return name ? { ...geometry, name } : geometry;
             }) });
           }} /></label>}
-          {namedObject && !selectedModel && <fieldset disabled={!canSave || importing} className="min-w-0 space-y-2 rounded-md border border-border bg-muted/30 px-2 pb-2 text-xs">
-            <legend className="px-1 font-semibold">Appearance</legend>
-            {faceLabels && <DesignFaceFinishes key={namedObject.id} doc={doc} labels={faceLabels} request={detailsCard?.faceRequest}
-              appearance={namedObject.appearance} textures={textures} loadTextures={loadTextures} userId={paletteUserId}
-              disabled={!canSave || importing || saving} change={changeAppearance} />}
-            {faceLabels && <p className="font-medium">Object finish</p>}
-            <div className="flex items-center justify-between"><span>Color</span>
-              <DesignColorPicker key={namedObject.id} color={planObjectColor(namedObject)} document={doc} userId={paletteUserId}
-                disabled={!canSave || importing || saving} onApply={color => changeAppearance({ ...namedObject.appearance, color })} />
-            </div>
-            <label className="flex items-center justify-between">Hex color
-              <input key={namedObject.id + planObjectColor(namedObject)} defaultValue={planObjectColor(namedObject)} maxLength={7}
-                className="h-8 w-24 rounded-md border border-input bg-background px-2" pattern="#[0-9a-fA-F]{6}"
-                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
-                onBlur={e => {
-                  const color = e.currentTarget.value.toLowerCase();
-                  if (/^#[0-9a-f]{6}$/.test(color)) {
-                    if (color !== planObjectColor(namedObject)) changeAppearance({ ...namedObject.appearance, color });
-                  } else e.currentTarget.value = planObjectColor(namedObject);
-                }} />
-            </label>
-            <fieldset className="space-y-1">
-              <legend>3D Scene transparency</legend>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={namedObject.appearance?.transparency === undefined} onChange={e => {
-                  const appearance = { ...namedObject.appearance };
-                  if (e.target.checked) delete appearance.transparency;
-                  else appearance.transparency = 0;
-                  changeAppearance(Object.keys(appearance).length ? appearance : undefined);
-                }} />Scene Default
-              </label>
-              <label className="flex items-center justify-between">Transparency (%)
-                <input type="number" min={0} max={100} step={1} required
-                  className="w-24 rounded border bg-background px-2 disabled:opacity-50"
-                  key={namedObject.id + ':' + namedObject.appearance?.transparency}
-                  disabled={namedObject.appearance?.transparency === undefined}
-                  defaultValue={namedObject.appearance?.transparency ?? ''}
-                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
-                  onBlur={e => {
-                    const input = e.currentTarget;
-                    if (!input.validity.valid) {
-                      input.reportValidity();
-                      input.value = String(namedObject.appearance?.transparency ?? '');
-                    } else if (input.valueAsNumber !== namedObject.appearance?.transparency) {
-                      changeAppearance({ ...namedObject.appearance, transparency: input.valueAsNumber });
-                    }
-                  }} />
-              </label>
-            </fieldset>
-            <label className="block">Texture<select className="block h-8 w-full rounded-md border border-input bg-background px-2" value={namedObject.appearance?.texture ?? ''} onFocus={loadTextures} onChange={e => {
-              const { texture, ...other } = namedObject.appearance ?? {};
-              if (e.target.value) changeAppearance({ ...other, texture: e.target.value });
-              else changeAppearance(Object.keys(other).length ? other : undefined);
-            }}>
-              <option value="">{finish ? `Default · ${designSurfaceFinishes[finish]}` : 'None'}</option>
-              {namedObject.appearance?.texture && !textures.some(t => t.filePath === namedObject.appearance?.texture) && <option value={namedObject.appearance.texture}>Applied Texture</option>}
-              {textures.map(t => <option key={t.filePath} value={t.filePath}>{t.textureName}</option>)}
-            </select></label>
-            {textureMessage && <p role="status">{textureMessage}</p>}
-            <button type="button" disabled={!namedObject.appearance} onClick={() => changeAppearance()} className="rounded-md border border-input px-2 py-1 hover:bg-muted disabled:opacity-50">Reset appearance</button>
-          </fieldset>}
+          {namedObject && !selectedModel && <DesignAppearanceFields key={namedObject.id}
+            doc={doc} namedObject={namedObject} request={detailsCard?.faceRequest} userId={paletteUserId}
+            disabled={!canSave || importing || saving} change={changeAppearance} />}
           {selectedModel && onSaveModel && <DesignModelProperties key={selectedModel.id} model={selectedModel} save={onSaveModel} metersPerSceneUnit={metersPerSceneUnit ?? 1} busy={modelBusy} />}
           {(wall || floor || roof || stair) && properties && <fieldset disabled={Boolean(stair && (!canSave || importing))} className="min-w-0 space-y-2">
             <p className="break-all text-xs text-muted-foreground">ID: {selected} / Level: {displayed.levels.find(level => level.id === entityLevelId(displayed, selected!))?.name}</p>

@@ -42,7 +42,7 @@ const dashboard = load('src/components/map/panels/SceneAppearanceControls.tsx', 
   '@/components/project/SceneAppearanceFields': appearance,
   '@/components/admin/threed/models/ModelFieldHelp': { ModelFieldHelp: 'help' },
   '@/components/ui/button': { Button: 'button' },
-  '@/components/threed/terrains/TerrainLevelColors': { TerrainLevelColors: 'TerrainLevelColors' },
+  '@/components/threed/terrains/TerrainSummary': { TerrainSummary: 'TerrainSummary' },
   'lucide-react': { Palette: 'Palette' },
   'react/jsx-runtime': {
     jsx,
@@ -50,8 +50,16 @@ const dashboard = load('src/components/map/panels/SceneAppearanceControls.tsx', 
     Fragment: 'fragment',
   },
 });
+const formControls = load('src/components/threed/shared/FormControls.tsx', {
+  react: reactDouble,
+  'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' },
+  '@/components/ui/dialog': {},
+  '@/components/ui/button': { Button: 'button' },
+  'lucide-react': { Save: 'Save', RotateCcw: 'RotateCcw', Loader2: 'Loader2' },
+});
 let adminFields;
 const components=load('src/components/admin/projects/ProjectConfigurations.tsx',{
+ '@/components/threed/shared/FormControls': formControls,
  '@/components/project/SceneAppearanceFields': {
    SceneAppearanceFields(props) {
      adminFields = props;
@@ -608,6 +616,7 @@ function checkSharedFields(admin, sections) {
 
  // Exercise the same fields in Create from Template with its own limits and request.
  const { ProjectTemplateDialog } = load('src/components/map/panels/ProjectTemplateDialog.tsx', {
+   '@/components/threed/shared/FormControls': formControls,
    ...hosts,
    '@/components/ui/button': { Button: 'button' },
    '@/components/ui/dialog': {

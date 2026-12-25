@@ -35,6 +35,19 @@
   .project-setup-actions {
     @apply shrink-0 border-t border-emerald-500/20 bg-emerald-500/5 px-3 py-2;
   }
+  /* Align each pair of headings, maps, measurements and palettes without stretching the maps. */
+  @media (min-width: 40rem) {
+    .project-terrain-comparison > div,
+    .project-terrain-comparison > div > section {
+      display: grid;
+      grid-row: span 4;
+      grid-template-rows: subgrid;
+      row-gap: 0;
+    }
+    .project-terrain-comparison figure {
+      align-self: center;
+    }
+  }
   .project-setup-warning {
     @apply rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-200;
   }
@@ -725,8 +738,7 @@
   background-color: var(--threed-field-background);
 }
 
-/* Keep shared Project cards on the Admin scale in both hosts. Respect
-   the user's panel colors and opacity when floating over the Canvas. */
+/* Respect the user's panel colors and opacity when floating over the Canvas. */
 .threed-workspace-panel.project-appearance-card {
   --threed-surface-color: var(--threed-light-surface, var(--card));
   --threed-field-background: var(--background);
@@ -750,7 +762,8 @@
   }
 }
 
-/* Use the compact type scale for other Scene panels and their controls. */
+/* Scene Setup uses compact fields inside the shared Project card. */
+.project-setup-body.threed-compact-sidebar,
 :is(.threed-scene-panel-surface, .threed-toolbar-dropdown-surface, .threed-details-surface, :where([data-testid="project-scene-workspace"]) .threed-workspace-panel, .threed-asset-category-menu):not(:where(.project-appearance-card)) {
   --text-sm: var(--text-xs);
   --text-sm--line-height: var(--text-xs--line-height);
@@ -1006,7 +1019,7 @@ button.threed-field-help {
   margin-top: 0.5rem;
 }
 
-/* Compact form spacing for the Project Assets and Design Properties sidebars. */
+/* Compact form spacing for Project Assets, Design Properties and Scene Setup. */
 .threed-compact-sidebar {
   --threed-sidebar-panel-inset: 0.5rem;
   --threed-sidebar-section-inset: 0.375rem;
@@ -1015,6 +1028,68 @@ button.threed-field-help {
   --threed-sidebar-control-size: 2rem;
 
   padding: var(--threed-sidebar-panel-inset);
+
+  &.project-setup-body {
+    > fieldset,
+    .project-scene-appearance {
+      @apply space-y-1.5;
+    }
+
+    .project-setup-panel {
+      @apply space-y-1.5 rounded-lg px-2 pb-2;
+    }
+
+    .project-setup-pair {
+      gap: var(--threed-sidebar-section-gap);
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    }
+
+    .project-setup-pair > :last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+
+    .project-setup-toggle {
+      @apply rounded-md px-2 py-1;
+      min-height: var(--threed-sidebar-control-size);
+    }
+
+    .project-setup-field {
+      @apply px-2;
+    }
+
+    .project-setup-choice {
+      @apply grid grid-cols-1 gap-x-2 gap-y-1;
+
+      > [role="group"] {
+        @apply p-0.5;
+
+        button { @apply px-0.5 py-1; }
+      }
+    }
+
+    /* Align choices and sliders, reserving room for both Terrain lighting options. */
+    @container project-setup (min-width: 20rem) {
+      .project-setup-choice,
+      .project-setup-adjustment {
+        --label-width: min(9.25rem, 100% - 12rem);
+        grid-template-columns: var(--label-width) minmax(0, 1fr);
+      }
+
+      .project-setup-adjustment {
+        grid-template-columns: var(--label-width) minmax(0, 1fr) 4.5rem;
+      }
+    }
+
+    .project-setup-layers {
+      @apply grid gap-x-2 gap-y-1;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+
+      > label {
+        @apply flex-wrap gap-1.5;
+        min-height: var(--threed-sidebar-control-size);
+      }
+    }
+  }
 
   > .threed-sidebar-heading {
     min-height: var(--threed-sidebar-control-size);

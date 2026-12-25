@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 
 import { Bot, Loader2, X } from 'lucide-react';
 
+import { AssetLibrary } from '@/components/threed/shared/AssetLibrary';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -132,23 +133,21 @@ export function ThreeDFarmBotLibraryPanel({
           </div>
         ) : farmBots.length === 0 ? (
           <p className="py-6 text-center text-xs text-muted-foreground">No active owned FarmBots are available.</p>
-        ) : farmBots.map((farmBot) => {
-          const isPlaced = placedFarmBotIds.has(Number(farmBot.id));
-          return (
-            <div key={farmBot.id} className="flex items-center gap-2 rounded border p-2">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-slate-500/10">🤖</div>
-              <div className="min-w-0 flex-1">
-                <div className="break-words text-xs font-medium [overflow-wrap:anywhere]">{farmBot.name}</div>
-                <div className="truncate text-[10px] text-muted-foreground">
-                  {farmBot.assetCode} · {farmBot.status ?? 'offline'}
-                </div>
-              </div>
-              <Button type="button" size="sm" className="h-7 text-xs" disabled={!selectedModuleId || placing || isPlaced} onClick={() => onSelectFarmBot(farmBot)}>
-                {isPlaced ? 'Placed' : 'Place'}
-              </Button>
-            </div>
-          );
-        })}
+        ) : <AssetLibrary label="FarmBots" icon={Bot} busy={placing}
+          entries={farmBots.map(farmBot => {
+            const isPlaced = placedFarmBotIds.has(Number(farmBot.id));
+            return {
+              id: farmBot.id,
+              name: farmBot.name,
+              personal: true,
+              detail: farmBot.assetCode,
+              categories: [farmBot.status ?? 'offline'],
+              selected: placementFarmBot?.id === farmBot.id,
+              action: isPlaced ? 'Placed' : 'Place',
+              disabled: !selectedModuleId || isPlaced,
+              onAction: () => onSelectFarmBot(farmBot),
+            };
+          })} />}
       </div>
     </div>
   );

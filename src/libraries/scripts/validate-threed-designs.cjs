@@ -14,6 +14,7 @@ const measurementUnits = load('src/libraries/services/project/measurement-units.
 const metaTags = load('src/libraries/config/meta-tags.ts', {'@/libraries/utils/input-validation': require('../utils/input-validation.ts')});
 const { confirmsProjectMarkerSnapshot } = require('../services/threed/markers/project-marker-snapshot-core.ts');
 const viewStateCore = require('../services/threed/markers/project-view-state-core.ts');
+const terrainCore = require('../services/threed/terrains/terrain-core.ts');
 const configuration = load('src/libraries/services/project/configuration.ts', {'@/libraries/config/meta-tags':metaTags,'./measurement-units':measurementUnits,'../threed/markers/project-view-state-core':viewStateCore});
 const document = load(root+'document.ts', {'../scene-units':sceneUnits}), history = load(root+'history.ts', {'./document':document});
 const workspace = load(root+'workspace-state.ts');
@@ -121,7 +122,7 @@ for(const bad of [{...source,userId:'other',projectId:99},{...source,walls:[{...
 assert.throws(()=>architecture.parseProjectArchitecture({...captured,userId:'other'}));
 const session=load('src/libraries/services/map/threed-project-session-core.ts',{
  '../threed/design/project-architecture':architecture,
- '@/libraries/services/threed/terrains/terrain-core':{parseProjectTerrainSurface:value=>value ?? null},
+ '@/libraries/services/threed/terrains/terrain-core': terrainCore,
 });
 async function checkStaleLoads(){
  const pending=[];const loader=load('src/components/map/hooks/useThreeDProjectSessionLoader.ts',{
@@ -291,16 +292,23 @@ for(const node of mapAst.statements)if(ts.isImportDeclaration(node)&&node.module
 const mapDb={select(selection){let table;const chain={from(value){table=value;return chain},where(){return chain},innerJoin(){return chain},orderBy(){return chain},limit(){return chain},then(resolve,reject){
  const records=table===tables.project?[{id:15,userId:'owner',name:'Existing Project',config:structuredClone(stored.config),metersPerSceneUnit:'.3048',originLatitude:null,originLongitude:null}]
  :table===tables.projectThreed?[{threedId:7,name:'Garden'}]:table===tables.projectAssets?assignments:table===tables.projectThreedMarkers?stored.markers
+ :table===tables.projectTerrainPlacements && stored.terrain ? [stored.terrain]
  :table===tables.threedGroups?(stored.threedGroups??[]).map(group=>({
    id:group.id,name:group.name,
    entityIds:stored.threedGroupDesignMembers.filter(row=>row.groupId===group.id).map(row=>row.entityId),
    markerIds:stored.threedGroupModelMembers.filter(row=>row.groupId===group.id).map(row=>row.markerId),
  })):table===tables.threedModels?[{id:20,userId:'owner',filePath:'saved.glb',positionX:10,positionY:0,positionZ:5,isActive:true}]:[];
  return Promise.resolve(records).then(resolve,reject);}};return chain;}};
-const get=vm.runInNewContext(compile(functionSource(mapRoute,'readGroups')+'\n'+functionSource(mapRoute,'GET')+'\nGET;'),{...scope,...tables,exports:{},db:mapDb,URL,
+const get=vm.runInNewContext(compile([
+ functionSource(mapRoute, 'readAssignedTerrain'),
+ functionSource(mapRoute, 'readGroups'),
+ functionSource(mapRoute, 'GET'),
+ 'GET;',
+].join('\n')),{...scope,...tables,exports:{},db:mapDb,URL,
  hasProjectGrant:()=>orm.eq(1,0),or:(...args)=>({args}),desc:value=>value,sql:orm.sql,getTableColumns:table=>table,modelSelection:()=>({}),retryDisconnectedRead:fn=>fn(),
  readProjectArchitecture:architecture.readProjectArchitecture,
  readProjectMeasurementUnits:measurementUnits.readProjectMeasurementUnits,
+ legacyTerrainSite: terrainCore.legacyTerrainSite,
  canRenderAssignedModel:()=>true,currentModelAssets:model=>({filePath:model.filePath}),sceneTextureResources:async()=>[],
  sceneCharacterAnimations:async()=>new Map(),
  readModelCategories:async()=>new Map(),
@@ -348,7 +356,9 @@ async function checkClientSave(model,view) {
 const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:null,measurementUnits:'imperial'}}},selectedProjectId:'15',canEditProject:true,loading:false,savingProjectMarkers:false,projectSaveBusy:{current:false},saveRequestRef:{current:0},architectureDrafts:drafts,acknowledgeArchitecture:architecture.acknowledgeArchitecture,parseProjectArchitecture:architecture.parseProjectArchitecture,
  placingModelRef:{current:false},placingCharacterRef:{current:false},confirmsProjectMarkerSnapshot,setLastProjectSaveId:()=>{},unconfirmedModelCopies:{current:new Set()},
  physicsSensorSaveBusy:{current:false},pendingPhysicsSensorSave:{current:null},placingPhysicsSensor:null,
- projectTerrain:null,confirmsTerrainPlacement:(requested,saved)=>requested===null && saved==null,setSavedTerrainPlacement:()=>{},
+ projectTerrain: null,
+ confirmsTerrainPlacement: terrainCore.confirmsTerrainPlacement,
+ setSavedProjectTerrain() {},
  projectMarkerSnapshotProviderRef:{current:()=>[model]},showToastRef:{current:()=>{}},setSavingProjectMarkers:()=>{},setArchitectureSaveError:value=>feedback=value,
  projectThreeDViewStateProviderRef:{current:()=>scene},lastProjectThreeDViewStateRef:{current:null},projectMapViewStateProviderRef:{current:null},lastProjectMapViewStateRef:{current:null},initialProjectViewState:null,
  multimediaProjectId:'15',multimediaWorkspaceProviderRef:{current:()=>({albumId:28,trackId:71,reference:savedFileOverlay})},
@@ -384,7 +394,7 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  assert.equal(body.projectId,15);assert.equal(body.markers[0].data.filePath,model.data.filePath);assert.equal(body.architecture.document.openings[0].id,'door');
  assert.deepEqual(body.viewState.multimedia,{open:true,albumId:28,trackId:71,reference:savedFileOverlay},'Project Save captures the selected Track and the open reference file');
  drafts.current.set('15',newer);
- finish({ok:true,json:async()=>({success:true,data:{projectId:15,markers:[{ markerId:model.markerId, markerType:model.moduleType, sourceAssetId:model.assetId, positionX:10, positionY:0, positionZ:5, data:model.data }],markerCount:1,architecture:captured}})});await pending;
+ finish({ok:true,json:async()=>({success:true,data:{projectId:15,markers:[{ markerId:model.markerId, markerType:model.moduleType, sourceAssetId:model.assetId, positionX:10, positionY:0, positionZ:5, data:model.data }],markerCount:1,architecture:captured,terrain:null}})});await pending;
  assert.equal(feedback,'');assert.equal(drafts.current.get('15').saved,JSON.stringify(source),'Successful Save must acknowledge the captured source.');
  assert(architecture.architectureIsDirty(drafts.current.get('15')));assert.equal(drafts.current.get('15').history.present.name,'Edited during Save');assert.equal(context.projectSaveBusy.current,false);
  context.canEditProject=false;await callback();assert.equal(transportCount,1,'Nonowners cannot dispatch Project Save.');context.canEditProject=true;
@@ -397,6 +407,100 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  assert.match(feedback,/did not confirm/);assert(architecture.architectureIsDirty(drafts.current.get('15')));
  const incomplete=callback();finish({ok:true,json:async()=>({success:true,data:{projectId:15,markers:[],markerCount:0,architecture:body.architecture}})});await incomplete;
  assert.match(feedback,/could not confirm the saved placements/);assert(architecture.architectureIsDirty(drafts.current.get('15')));
+
+ // A successful HTTP response can still acknowledge a different Terrain revision.
+ const selection = {
+   name: 'North Garden',
+   placement: {
+     id: null,
+     threedId: 7,
+     terrainId: 8,
+     terrainRevision: 4,
+     centerXM: 3,
+     centerZM: -5,
+     rotationYDeg: 73,
+     scale: 1.5,
+   },
+   definition: {
+     formatVersion: 1,
+     widthM: 24,
+     lengthM: 12,
+     columns: 2,
+     rows: 2,
+     heightsM: [0, 0, 0, 0],
+     appearance: { color: '#365f3a' },
+   },
+ };
+ const pendingDraft = drafts.current.get('15');
+ const previousStamp = context.projectConfigurationRef.current;
+ const acknowledgedTerrains = [];
+ context.projectTerrain = selection;
+ context.setSavedProjectTerrain = value => acknowledgedTerrains.push(value);
+ context.setProjectTerrain = value => { context.projectTerrain = value; };
+ function respondWithTerrain(terrainRevision) {
+   const placement = {
+     ...body.terrain,
+     id: 'e9011fa3-21fe-4d32-b587-42dfc7a87bcc',
+     terrainRevision,
+   };
+   finish(Response.json({
+     success: true,
+     data: {
+       projectId: body.projectId,
+       architecture: body.architecture,
+       markers: stored.markers,
+       terrain: placement,
+     },
+   }));
+   return placement;
+ }
+ const mismatched = callback();
+ assert.deepEqual(body.terrain, selection.placement, 'Project Save sends only the selected placement.');
+ respondWithTerrain(3);
+ await mismatched;
+ assert.match(feedback, /did not confirm the Terrain placement/);
+ assert.equal(acknowledgedTerrains.length, 0);
+ assert.equal(context.projectTerrain, selection);
+ assert.equal(context.projectTerrain.placement.id, null);
+ assert.equal(context.projectConfigurationRef.current, previousStamp);
+ assert.equal(drafts.current.get('15'), pendingDraft);
+ assert(architecture.architectureIsDirty(pendingDraft));
+
+ const retry = callback();
+ assert.deepEqual(body.terrain, selection.placement);
+ const persisted = {
+   ...selection,
+   placement: respondWithTerrain(4),
+ };
+ await retry;
+ assert.equal(feedback, '');
+ assert.deepEqual(structuredClone(acknowledgedTerrains), [persisted]);
+ assert.equal(context.projectTerrain, acknowledgedTerrains[0], 'The Scene adopts the confirmed placement ID.');
+ assert(!architecture.architectureIsDirty(drafts.current.get('15')));
+
+ // Supply the confirmed row to the real map GET, session parser and Dashboard loader.
+ const previous = stored;
+ stored = {
+   ...stored,
+   terrain: persisted,
+   config: {
+     ...stored.config,
+     threeDArchitecture: body.architecture,
+     threeDViewState: body.viewState,
+   },
+ };
+ const terrainRead = await get({ url: 'http://local/api/map/threed?projectId=15' });
+ stored = previous;
+ assert.equal(terrainRead.status, 200);
+ const reopened = session.buildThreeDProjectSession(terrainRead.body, '15');
+ assert(reopened.success);
+ const terrainState = {};
+ await hydrateDashboard(reopened.session, { current: new Map() }, '15', terrainState);
+ assert.deepEqual(terrainState.setProjectTerrain, persisted);
+ assert.equal(terrainState.setSavedProjectTerrain, terrainState.setProjectTerrain);
+ context.projectTerrain = null;
+ console.log('PASS: Dashboard Save retains the draft after a mismatched Terrain revision. Retry and reload restore the confirmed revision and placement ID. Mocked HTTP and persistence.');
+
  // Latest editor state -> actual client Save -> PUT transaction -> GET -> session -> actual Dashboard hydration.
  const multimediaSection = 'threed:details:v1:assets:15:multimedia';
  drafts.current.set('15',{...draft,workspace:{...workspace.defaultDesignWorkspace(),plan:{x:-321,y:224,scale:73},showMeasurements:true,visibleLevelIds:[],lockedLevelIds:['ground'],selectedEntityId:'door',split:62,sections:{'design:properties':false,[multimediaSection]:false}}});
@@ -962,6 +1066,7 @@ async function run(){
    'three/examples/jsm/utils/BufferGeometryUtils.js': merge,
    './document': document,
    './surface-texture': load(root+'surface-texture.ts', {
+     './surface-pixels': load(root+'surface-pixels.ts', {}),
      three: THREE,
      './document': document,
    }),

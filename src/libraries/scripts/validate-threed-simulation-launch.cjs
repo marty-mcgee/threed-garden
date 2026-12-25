@@ -1,6 +1,7 @@
 // Actual Project read and launch callbacks with offline auth/database/React adapters.
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript');
-const jsx = (type, props) => ({ type, props }), proxy = new Proxy({}, { get: (_, key) => String(key) });
+const jsx = (type, props) => type?.name === 'ScenarioStep' ? type(props) : ({ type, props });
+const proxy = new Proxy({}, { get: (_, key) => String(key) });
 const nodes = value => Array.isArray(value) ? value.flatMap(nodes) : value && typeof value === 'object' ? [value, ...nodes(value.props?.children)] : [];
 function load(file, mocks = {}, globals = {}, cache = new Map()) {
   file = path.resolve(file); if (cache.has(file)) return cache.get(file);

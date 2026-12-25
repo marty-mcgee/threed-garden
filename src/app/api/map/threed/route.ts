@@ -55,6 +55,7 @@ import {
   projectTraffic,
 } from '@/libraries/schema/project';
 import { eq, and, or, desc, sql, inArray } from 'drizzle-orm';
+import { legacyTerrainSite } from '@/libraries/services/threed/terrains/terrain-core';
 import { readProjectSetup, readThreeDProjectViewStateFromConfig } from '@/libraries/services/threed/markers/project-view-state-core';
 import { projectConfigurationStamp } from '@/libraries/services/project/configuration';
 import { readThreeDTasks } from '@/libraries/services/threed/tasks/read-scope';
@@ -70,6 +71,76 @@ const MARKER_ASSET_TYPE_BY_MODULE = {
 // ============================================
 // GET /api/map/threed - Get ThreeD data for project map
 // ============================================
+async function readAssignedTerrain(
+  projectData: typeof project.$inferSelect,
+  viewState: ReturnType<typeof readThreeDProjectViewStateFromConfig>,
+) {
+  const [terrainRow] = await db.select({
+    placement: projectTerrainPlacements,
+    definition: threedTerrainRevisions,
+    name: threedTerrains.name,
+  }).from(projectTerrainPlacements)
+    .innerJoin(threedTerrainRevisions, and(
+      eq(threedTerrainRevisions.terrainId, projectTerrainPlacements.terrainId),
+      eq(threedTerrainRevisions.revision, projectTerrainPlacements.terrainRevision),
+    ))
+    .innerJoin(threedTerrains, and(
+      eq(threedTerrains.id, projectTerrainPlacements.terrainId),
+      eq(threedTerrains.userId, projectData.userId!),
+    ))
+    .innerJoin(projectThreed, and(
+      eq(projectThreed.projectId, projectTerrainPlacements.projectId),
+      eq(projectThreed.threedId, projectTerrainPlacements.threedId),
+      eq(projectThreed.userId, projectTerrainPlacements.userId),
+      eq(projectThreed.isActive, true),
+    ))
+    .innerJoin(projectAssets, and(
+      eq(projectAssets.projectId, projectTerrainPlacements.projectId),
+      eq(projectAssets.moduleId, projectTerrainPlacements.threedId),
+      eq(projectAssets.userId, projectTerrainPlacements.userId),
+      eq(projectAssets.moduleType, 'threed'),
+      eq(projectAssets.assetType, 'threed_terrains'),
+      eq(projectAssets.assetId, projectTerrainPlacements.terrainId),
+      eq(projectAssets.isActive, true),
+    ))
+    .where(and(
+      eq(projectTerrainPlacements.projectId, projectData.id),
+      eq(projectTerrainPlacements.userId, projectData.userId!),
+    )).limit(1);
+
+  const legacySite = legacyTerrainSite(
+    terrainRow?.placement,
+    terrainRow?.definition.appearance,
+    viewState?.threeD?.groundMap,
+    Number(projectData.metersPerSceneUnit),
+  );
+  return terrainRow ? {
+    name: terrainRow.name,
+    placement: {
+      id: terrainRow.placement.id,
+      threedId: terrainRow.placement.threedId,
+      terrainId: terrainRow.placement.terrainId,
+      terrainRevision: terrainRow.placement.terrainRevision,
+      centerXM: terrainRow.placement.centerXM,
+      centerZM: terrainRow.placement.centerZM,
+      rotationYDeg: terrainRow.placement.rotationYDeg,
+      scale: terrainRow.placement.scale,
+    },
+    definition: {
+      formatVersion: terrainRow.definition.formatVersion,
+      widthM: terrainRow.definition.widthM,
+      lengthM: terrainRow.definition.lengthM,
+      columns: terrainRow.definition.columns,
+      rows: terrainRow.definition.rows,
+      heightsM: terrainRow.definition.heightsM,
+      appearance: legacySite ? {
+        ...terrainRow.definition.appearance,
+        site: legacySite,
+      } : terrainRow.definition.appearance,
+    },
+  } : null;
+}
+
 export async function GET(request: NextRequest) {
   try {
     const session = await auth();
@@ -124,6 +195,20 @@ export async function GET(request: NextRequest) {
     }
 
     const canEdit = !support && userId === projectData.userId;
+    const viewState = readThreeDProjectViewStateFromConfig(projectData.config);
+    if (searchParams.get('terrainOnly') === 'true') {
+      if (!canEdit) {
+        return NextResponse.json({ success: false, error: 'Project not found or access denied' }, { status: 404 });
+      }
+      return NextResponse.json({
+        success: true,
+        projectContext: {
+          projectId: projectData.id,
+          canEdit,
+          terrain: await readAssignedTerrain(projectData, viewState),
+        },
+      }, { headers: { 'Cache-Control': 'private, no-store' } });
+    }
     const sharedGrant = !support && !canEdit && userId
       ? await db.select({ editor: hasProjectGrant(userId, true) }).from(project)
         .where(and(eq(project.id, parsedProjectId), hasProjectGrant(userId))).limit(1)
@@ -532,96 +617,12 @@ export async function GET(request: NextRequest) {
       }
     });
 
-    const [terrainRow] = await db.select({
-      placement: projectTerrainPlacements,
-      definition: threedTerrainRevisions,
-      name: threedTerrains.name,
-    }).from(projectTerrainPlacements)
-      .innerJoin(threedTerrainRevisions, and(
-        eq(threedTerrainRevisions.terrainId, projectTerrainPlacements.terrainId),
-        eq(threedTerrainRevisions.revision, projectTerrainPlacements.terrainRevision),
-      ))
-      .innerJoin(threedTerrains, and(
-        eq(threedTerrains.id, projectTerrainPlacements.terrainId),
-        eq(threedTerrains.userId, projectData.userId!),
-      ))
-      .innerJoin(projectThreed, and(
-        eq(projectThreed.projectId, projectTerrainPlacements.projectId),
-        eq(projectThreed.threedId, projectTerrainPlacements.threedId),
-        eq(projectThreed.userId, projectTerrainPlacements.userId),
-        eq(projectThreed.isActive, true),
-      ))
-      .innerJoin(projectAssets, and(
-        eq(projectAssets.projectId, projectTerrainPlacements.projectId),
-        eq(projectAssets.moduleId, projectTerrainPlacements.threedId),
-        eq(projectAssets.userId, projectTerrainPlacements.userId),
-        eq(projectAssets.moduleType, 'threed'),
-        eq(projectAssets.assetType, 'threed_terrains'),
-        eq(projectAssets.assetId, projectTerrainPlacements.terrainId),
-        eq(projectAssets.isActive, true),
-      ))
-      .where(and(
-        eq(projectTerrainPlacements.projectId, parsedProjectId),
-        eq(projectTerrainPlacements.userId, projectData.userId!),
-      )).limit(1);
-
-    const viewState = readThreeDProjectViewStateFromConfig(projectData.config);
-    const map = viewState?.threeD?.groundMap;
-    const unit = Number(projectData.metersPerSceneUnit);
-    const placement = terrainRow?.placement;
-    const appearance = terrainRow?.definition.appearance;
-    // Older Projects saved an explicit fit alongside the map. Project it into
-    // the read response only until an Admin revision supplies its own site.
-    const legacySite = placement && map?.groundMapId && unit > 0 && Number.isFinite(unit)
-      && Math.abs(map.centerX * unit) <= 100000 && Math.abs(map.centerZ * unit) <= 100000
-      && map.width * unit >= .01 && map.width * unit <= 10000
-      && map.length * unit >= .01 && map.length * unit <= 10000
-      && (map.fitTerrain ?? (map.extendTerrainId === placement.terrainId))
-      && appearance && typeof appearance === 'object' && !('site' in appearance)
-      ? {
-          centerXM: placement.centerXM,
-          centerZM: placement.centerZM,
-          rotationYDeg: placement.rotationYDeg,
-          scale: placement.scale,
-          perimeter: {
-            centerXM: map.centerX * unit,
-            centerZM: map.centerZ * unit,
-            rotationYDeg: map.rotationY,
-            widthM: map.width * unit,
-            lengthM: map.length * unit,
-          },
-        }
-      : undefined;
 
     return NextResponse.json({
       success: true,
       data: allData,
       projectContext: {
-        terrain: terrainRow ? {
-          name: terrainRow.name,
-          placement: {
-            id: terrainRow.placement.id,
-            threedId: terrainRow.placement.threedId,
-            terrainId: terrainRow.placement.terrainId,
-            terrainRevision: terrainRow.placement.terrainRevision,
-            centerXM: terrainRow.placement.centerXM,
-            centerZM: terrainRow.placement.centerZM,
-            rotationYDeg: terrainRow.placement.rotationYDeg,
-            scale: terrainRow.placement.scale,
-          },
-          definition: {
-            formatVersion: terrainRow.definition.formatVersion,
-            widthM: terrainRow.definition.widthM,
-            lengthM: terrainRow.definition.lengthM,
-            columns: terrainRow.definition.columns,
-            rows: terrainRow.definition.rows,
-            heightsM: terrainRow.definition.heightsM,
-            appearance: legacySite ? {
-              ...terrainRow.definition.appearance,
-              site: legacySite,
-            } : terrainRow.definition.appearance,
-          },
-        } : null,
+        terrain: await readAssignedTerrain(projectData, viewState),
         groups: canEdit ? await readGroups(parsedProjectId) : undefined,
         architecture: readProjectArchitecture(projectData.config),
         measurementUnits: readProjectMeasurementUnits(projectData.config),

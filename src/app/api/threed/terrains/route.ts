@@ -87,6 +87,21 @@ export async function GET(request: NextRequest) {
         updatedAt: threedTerrains.updatedAt,
       }).from(threedTerrains).where(and(eq(threedTerrains.id, terrainId), eq(threedTerrains.userId, userId))).limit(1);
       if (!terrain) return NextResponse.json({ success: false, error: 'Terrain not found' }, { status: 404 });
+      if (request.nextUrl.searchParams.get('summary') === 'true') {
+        const [latest] = await db.select({ revision: threedTerrainRevisions.revision })
+          .from(threedTerrainRevisions)
+          .where(eq(threedTerrainRevisions.terrainId, terrainId))
+          .orderBy(desc(threedTerrainRevisions.revision)).limit(1);
+        if (!latest) return NextResponse.json({ success: false, error: 'Terrain has no saved revision.' }, { status: 404 });
+        return NextResponse.json({
+          success: true,
+          data: {
+            id: terrain.id,
+            name: terrain.name,
+            revision: latest.revision,
+          },
+        }, { headers: { 'Cache-Control': 'private, no-store' } });
+      }
       const revisions = await db.select().from(threedTerrainRevisions).where(eq(threedTerrainRevisions.terrainId, terrainId)).orderBy(desc(threedTerrainRevisions.revision));
       return NextResponse.json({ success: true, data: { ...terrain, revisions } }, { headers: { 'Cache-Control': 'private, no-store' } });
     }

@@ -86,9 +86,19 @@ export interface GrowthEvent {
 }
 
 /** Even intervals are an explicit planning assumption, not a crop-specific prediction. */
-export function plannedStages({ start, leafy }: GrowthInputs) {
+export function plannedStages({ start, leafy }: Pick<GrowthInputs, 'start' | 'leafy'>) {
   return growthStages.filter(stage => stage !== 'dormant' &&
     (!leafy || (stage !== 'flowering' && stage !== 'fruiting') || stage === start));
+}
+
+/** Biological age before transplant and stress pauses, shared with the catalog preview. */
+export function growthMilestones(input: Pick<GrowthInputs, 'start' | 'leafy' | 'germination' | 'maturity'>) {
+  const { germination, maturity } = input;
+  const stages = plannedStages(input);
+  return stages.map((stage, i) => ({
+    stage,
+    age: i === 0 ? 0 : germination + Math.floor((maturity - germination) * (i - 1) / (stages.length - 2)),
+  }));
 }
 
 export const growthSimulations = [
@@ -99,7 +109,7 @@ export const growthSimulations = [
 ] as const;
 type Simulation = typeof growthSimulations[number];
 
-export function scenarioStages(input: GrowthInputs) {
+export function scenarioStages(input: Pick<GrowthInputs, 'start' | 'transplanted'>) {
   if (input.start === 'seed') return growthSimulations.slice();
   if (input.start === 'seedling') return growthSimulations.slice(1);
   if (input.start === 'vegetative' && !input.transplanted) return growthSimulations.slice(2);
@@ -109,12 +119,8 @@ export function scenarioStages(input: GrowthInputs) {
 function simulateGrowth(input: GrowthInputs, single: boolean, target: GrowthTarget) {
   const error = growthInputError(input);
   if (error) throw new Error(error);
-  const { start, days, germination, maturity, harvest, dryDays, wateringDay, otherStressDays } = input;
-  const stages = plannedStages(input);
-  const milestones = stages.map((stage, i) => ({
-    stage,
-    age: i === 0 ? 0 : germination + Math.floor((maturity - germination) * (i - 1) / (stages.length - 2)),
-  }));
+  const { start, days, harvest, dryDays, wateringDay, otherStressDays } = input;
+  const milestones = growthMilestones(input);
   const initial = milestones.find(item => item.stage === start)?.age ?? 0;
   const drought = wateringDay === null ? dryDays : Math.min(dryDays, wateringDay - 1);
   const dormant = start === 'dormant';

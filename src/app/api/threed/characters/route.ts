@@ -204,7 +204,18 @@ export async function GET(request: NextRequest) {
       ? charactersWithModels.flatMap(({ id, name, type, isMovable, movementType, scale, scaleMultiplier, userId: owner, ...character }) => {
         const libraryAccess = resolveThreeDCharacterLibraryAccess({ ...character, id, isMovable }, character.model);
         if (!libraryAccess.eligible) return [];
-        return [{ id, name, type, isMovable, movementType, scale, scaleMultiplier, canManage: owner === userId, libraryAccess }];
+        return [{
+          id,
+          name,
+          type,
+          isMovable,
+          movementType,
+          scale,
+          scaleMultiplier,
+          thumbnailUrl: character.model?.thumbnailUrl ?? null,
+          canManage: owner === userId,
+          libraryAccess,
+        }];
       })
       : charactersWithModels;
 

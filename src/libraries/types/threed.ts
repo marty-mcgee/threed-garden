@@ -277,6 +277,7 @@ export interface ThreeDModelLibraryItem {
 export interface ThreeDCharacterLibraryItem {
   id: number;
   name: string;
+  thumbnailUrl?: string | null;
   type: string | null;
   isMovable: boolean | null;
   movementType: string | null;

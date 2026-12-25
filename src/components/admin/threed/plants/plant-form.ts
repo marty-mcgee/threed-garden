@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { ModelFileRow } from '@/components/admin/threed/models/ModelFileList';
 import type { threedPlants } from '@/libraries/schema/threed';
+import type { PlantModelPreview, PlantProfile } from '@/libraries/services/threed/plantings/plant-options';
 
-interface PlantModel {
-  id: number;
+interface PlantModel extends PlantModelPreview {
   modelName: string;
   modelType: string;
   files?: ModelFileRow[];
@@ -44,7 +44,10 @@ export const PLANT_TYPE_OPTIONS = [
     value: 'CoverCrop',
     label: 'Cover Crop',
   },
-];
+] satisfies {
+  value: NonNullable<Plant['type']>;
+  label: string;
+}[];
 
 export const PLANT_STATUS_OPTIONS = [
   {
@@ -134,9 +137,8 @@ export function plantFormData(plant?: Plant) {
 
 type PlantFormData = ReturnType<typeof plantFormData>;
 
-export function plantFormPayload(draft: PlantFormData, initial?: PlantFormData) {
-  const payload = {
-    ...draft,
+function plantMeasurements(draft: PlantFormData) {
+  return {
     modelId: draft.modelId && draft.modelId !== 'none' ? Number.parseInt(draft.modelId, 10) : null,
     daysToMaturity: draft.daysToMaturity ? Number.parseInt(draft.daysToMaturity, 10) : null,
     daysToGermination: draft.daysToGermination ? Number.parseInt(draft.daysToGermination, 10) : null,
@@ -144,6 +146,29 @@ export function plantFormPayload(draft: PlantFormData, initial?: PlantFormData) 
     spacingInches: draft.spacingInches ? Number.parseInt(draft.spacingInches, 10) : null,
     rowSpacingInches: draft.rowSpacingInches ? Number.parseInt(draft.rowSpacingInches, 10) : null,
     plantingDepthInches: draft.plantingDepthInches || null,
+  };
+}
+
+/** Preview drafts without parsing unfinished raw JSON or requesting unsaved URLs. */
+export function plantFormPreview(draft: PlantFormData, model?: PlantModel | null): PlantProfile {
+  return {
+    ...plantMeasurements(draft),
+    plantId: draft.plantId,
+    commonName: draft.commonName || 'New Plant',
+    scientificName: draft.scientificName,
+    variety: draft.variety,
+    family: draft.family,
+    type: PLANT_TYPE_OPTIONS.find(option => option.value === draft.type)?.value,
+    growthHabit: draft.growthHabit,
+    harvestInstructions: draft.harvestInstructions,
+    model,
+  };
+}
+
+export function plantFormPayload(draft: PlantFormData, initial?: PlantFormData) {
+  const payload = {
+    ...draft,
+    ...plantMeasurements(draft),
     soilPH: draft.soilPH || null,
     rawData: JSON.parse(draft.rawData),
   };

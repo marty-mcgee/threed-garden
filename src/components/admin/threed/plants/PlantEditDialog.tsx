@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { ModelFileList } from '@/components/admin/threed/models/ModelFileList';
+import { PlantSummary } from '@/components/threed/plants/PlantSummary';
 import { EntityAlbumsSection } from '../multimedia/EntityAlbumsSection';
 import {
   PLANT_STATUS_OPTIONS,
@@ -17,6 +18,7 @@ import {
   SUNLIGHT_OPTIONS,
   WATER_NEEDS_OPTIONS,
   plantFormData,
+  plantFormPreview,
   plantFormPayload,
   usePlantModels,
   type Plant,
@@ -207,6 +209,7 @@ export function PlantEditDialog({ plant, onClose, onSaved }: PlantEditDialogProp
             </div>
           </div>
 
+          <PlantSummary plant={plantFormPreview(formData, selectedModel)} />
           {/* Selected model files */}
           {selectedModel && (
             <ModelFileList

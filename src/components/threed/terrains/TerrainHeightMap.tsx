@@ -1,11 +1,12 @@
 'use client';
 
-import { memo, useId, useMemo } from 'react';
-import { terrainPlanCells, type TerrainDefinition, type TerrainDrawing } from '@/libraries/services/threed/terrains/terrain-core';
-import { formatTerrainMeasurement } from './terrain-preview';
+import { memo, useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { terrainHeightAt, terrainPlanCells, type TerrainDefinition, type TerrainDrawing } from '@/libraries/services/threed/terrains/terrain-core';
+import { formatTerrainMeasurement } from './terrain-measurement';
 
-interface Props {
+export interface TerrainHeightMapProps {
   definition: TerrainDefinition;
+  scale?: number;
   straightGrade?: Pick<TerrainDrawing, 'radiusM' | 'feather' | 'points'> & {
     squareEnds: boolean;
     outline?: TerrainDrawing['outline'];
@@ -45,7 +46,7 @@ export function heightCells(definition: TerrainDefinition, resolution = 128) {
   </g>;
 }
 
-function gradeFootprint(edge: TerrainDefinition['mapEdges'], straightGrade: Props['straightGrade'], clipId: string) {
+function gradeFootprint(edge: TerrainDefinition['mapEdges'], straightGrade: TerrainHeightMapProps['straightGrade'], clipId: string) {
   if (!straightGrade || straightGrade.points.length !== 2) return null;
   const { radiusM, feather, squareEnds, outline, points: [start, end] } = straightGrade;
   const dx = end.xM - start.xM;
@@ -96,24 +97,108 @@ function gradeFootprint(edge: TerrainDefinition['mapEdges'], straightGrade: Prop
   </g>;
 }
 
-export const TerrainHeightMap = memo(function TerrainHeightMap({ definition, straightGrade }: Props) {
+// The viewBox already uses the resolved perimeter's axes. Sample in these
+// local metres and apply placement scale only when displaying measurements.
+const origin = {
+  id: null,
+  threedId: 1,
+  terrainId: 1,
+  terrainRevision: 1,
+  centerXM: 0,
+  centerZM: 0,
+  rotationYDeg: 0,
+  scale: 1,
+};
+
+const center = {
+  across: 50,
+  down: 50,
+  keyboard: true,
+};
+
+// Remove SVG transform roundoff before sampling. A pointer at the exact
+// center should report the same elevation as the Home key.
+function percent(position: number, span: number) {
+  return Number((50 + 100 * position / span).toFixed(10));
+}
+
+export const TerrainHeightMap = memo(function TerrainHeightMap({ definition, straightGrade, scale = 1 }: TerrainHeightMapProps) {
   const { widthM, lengthM } = definition;
-  const scale = definition.appearance.site?.scale ?? 1;
   const cells = useMemo(() => heightCells(definition), [definition]);
   const clipId = useId();
-  const footprint = gradeFootprint(definition.mapEdges, straightGrade, clipId);
+  const footprint = useMemo(() => gradeFootprint(definition.mapEdges, straightGrade, clipId), [definition.mapEdges, straightGrade, clipId]);
   const viewBox = `${-widthM / 2} ${-lengthM / 2} ${widthM} ${lengthM}`;
-  return <figure>
-    <svg role="img" aria-label={footprint ? 'Top view of Terrain heights with Straight grade footprint' : 'Top view of Terrain heights'}
-      viewBox={viewBox} preserveAspectRatio="xMidYMid meet" className="block h-auto max-h-60 w-full">
+  const [point, setPoint] = useState<typeof center | null>(null);
+  const x = ((point?.across ?? 50) - 50) * widthM / 100;
+  const z = ((point?.down ?? 50) - 50) * lengthM / 100;
+  const height = point && terrainHeightAt(definition, origin, x, z);
+
+  function inspect(event: PointerEvent<SVGSVGElement>) {
+    const matrix = event.currentTarget.getScreenCTM();
+    if (!matrix) return;
+    const local = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    // Ignore the margins introduced by the height limit on narrow sites.
+    if (!Number.isFinite(local.x) || !Number.isFinite(local.y)
+      || Math.abs(local.x) > widthM / 2 || Math.abs(local.y) > lengthM / 2) {
+      setPoint(null);
+      return;
+    }
+    setPoint({
+      across: percent(local.x, widthM),
+      down: percent(local.y, lengthM),
+      keyboard: false,
+    });
+  }
+
+  function move(event: KeyboardEvent<SVGSVGElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const step = event.shiftKey ? 10 : 1;
+    let { across, down } = point ?? center;
+    switch (event.key) {
+      case 'ArrowLeft': across -= step; break;
+      case 'ArrowRight': across += step; break;
+      case 'ArrowUp': down -= step; break;
+      case 'ArrowDown': down += step; break;
+      case 'Home': across = down = 50; break;
+      default: return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    setPoint({
+      across: Math.max(0, Math.min(100, across)),
+      down: Math.max(0, Math.min(100, down)),
+      keyboard: true,
+    });
+  }
+
+  return <figure className="relative min-w-0 text-xs">
+    <svg role="application" aria-roledescription="interactive map" tabIndex={0}
+      aria-label={footprint ? 'Top view of Terrain heights with Straight grade footprint' : 'Top view of Terrain heights'}
+      aria-describedby={`${clipId}-help`} aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home"
+      onFocus={event => { if (event.currentTarget.matches(':focus-visible')) setPoint(center); }}
+      onBlur={() => setPoint(null)} onKeyDown={move}
+      onPointerDown={inspect} onPointerMove={inspect} onPointerCancel={() => setPoint(null)}
+      onPointerLeave={event => { if (event.pointerType === 'mouse' && !point?.keyboard) setPoint(null); }}
+      viewBox={viewBox} preserveAspectRatio="xMidYMid meet"
+      className="block h-auto max-h-60 w-full cursor-crosshair select-none rounded-sm bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
       {cells}
       {/* Clip at the Terrain edges even when the viewport has side margins. */}
       {footprint && <svg x={-widthM / 2} y={-lengthM / 2} width={widthM} height={lengthM} viewBox={viewBox} overflow="hidden">
         {footprint}
       </svg>}
+      {height !== null && <circle cx={x} cy={z} r={Math.max(widthM, lengthM) / 60} fill="#0f172a" stroke="white"
+        strokeWidth={2} vectorEffect="non-scaling-stroke" pointerEvents="none" />}
     </svg>
     <figcaption className="mt-1 text-center tabular-nums text-muted-foreground">
-      {formatTerrainMeasurement(widthM * scale)} &times; {formatTerrainMeasurement(lengthM * scale)} m
+      <span id={`${clipId}-help`} className="sr-only">
+        Use arrow keys to inspect elevations. Hold Shift for larger steps. Home returns to the center.
+      </span>
+      <output className="block" aria-live={point?.keyboard ? 'polite' : 'off'} aria-atomic="true">
+        {point && height !== null ? <>
+          Elevation <strong className="font-medium text-foreground">{formatTerrainMeasurement(height * scale)} m</strong>
+          <span className="sr-only"> at {Math.round(point.across)}% across, {Math.round(point.down)}% down</span>
+        </> : 'Hover, tap or use arrow keys'}
+      </output>
     </figcaption>
   </figure>;
 });

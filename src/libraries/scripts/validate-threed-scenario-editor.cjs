@@ -3,10 +3,15 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
 const nodes = value => Array.isArray(value) ? value.flatMap(nodes) : value && typeof value === 'object' ? [value, ...nodes(value.props?.children)] : [];
-const jsx = (type, props) => type === listControls.AdminListPageControls ? type(props) : ({ type, props });
+const jsx = (type, props) => type === listControls.AdminListPageControls || type === scenarioStep.ScenarioStep ? type(props) : ({ type, props });
 const proxy = new Proxy({}, { get: (_, key) => String(key) });
 const listControls = load('src/components/admin/shared/AdminListControls.tsx', {
   'react/jsx-runtime': { jsx, jsxs: jsx },
+  '@/components/ui/button': proxy,
+});
+const scenarioStep = load('src/components/threed/simulations/ScenarioStep.tsx', {
+  'react/jsx-runtime': { jsx, jsxs: jsx },
+  'lucide-react': proxy,
   '@/components/ui/button': proxy,
 });
 function load(file, mocks, globals = {}) {
@@ -127,6 +132,7 @@ function inventoryFixture() {
   let orderedIds = [12, 8, 12];
   const pageReads = [];
   const component = load('src/components/admin/threed/scenarios/ScenarioSimulationSequence.tsx', {
+    '@/components/threed/simulations/ScenarioStep': scenarioStep,
     react: sequenceRuntime.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'lucide-react': proxy,
     '@/components/ui/button': proxy, '@/components/ui/label': proxy,
   }, {
@@ -141,12 +147,25 @@ function inventoryFixture() {
       return Promise.resolve(Response.json({ success: true, data: [row], pagination: { total: 2 } }));
     },
   });
+  let grouped = [];
   sequenceRuntime.mount(() => component.ScenarioSimulationSequence({
-    projectId: '15', threedId: '1', revision: 0, ids: orderedIds, onChange: next => { orderedIds = Array.from(next); },
+    projectId: '15',
+    threedId: '1',
+    revision: 0,
+    ids: orderedIds,
+    parallelWithPrevious: grouped,
+    onGroupingChange: next => { grouped = Array.from(next); },
+    onChange: next => { orderedIds = Array.from(next); },
   }));
   await sequenceRuntime.flush();
   assert.deepEqual(pageReads, [0, 1], 'Module choices are read across pages');
   const sequenceControl = label => nodes(sequenceRuntime.value).find(node => node.props?.['aria-label'] === label);
+  const groups = () => nodes(sequenceRuntime.value).filter(node => node.props?.type === 'checkbox');
+  assert.equal(groups().length, 2, 'The first occurrence cannot join an earlier Simulation');
+  groups()[1].props.onChange({ target: { checked: true } }); sequenceRuntime.render();
+  assert.deepEqual(grouped, [2], 'Grouping uses the selected occurrence of the repeated Simulation');
+  groups()[1].props.onChange({ target: { checked: false } }); sequenceRuntime.render();
+  assert.deepEqual(grouped, []);
   sequenceControl('Move step 2 up').props.onClick(); sequenceRuntime.render();
   assert.deepEqual(orderedIds, [8, 12, 12]);
   sequenceControl('Remove step 2').props.onClick(); sequenceRuntime.render();
