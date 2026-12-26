@@ -1,4 +1,5 @@
 import type { ThreeDGroup } from '../threed/design/groups';
+import { parseEstimate, type ProjectEstimate } from '../threed/design/estimate-contract';
 import { parseProjectArchitecture, type ProjectArchitecture } from '../threed/design/project-architecture';
 import type { ProjectSetup, ThreeDProjectViewState } from '@/libraries/services/threed/markers/project-view-state-core';
 import type { ThreeDGeographicOrigin } from '@/libraries/services/threed/markers/map-coordinate-core';
@@ -25,6 +26,7 @@ export interface ThreeDProjectSessionData {
   configurationStamp: ProjectConfigurationStamp;
   groups?: ThreeDGroup[];
   architecture?: ProjectArchitecture;
+  estimate?: ProjectEstimate;
   metersPerSceneUnit: number;
   measurementUnits?: 'imperial' | 'metric';
   terrain: ProjectTerrainSurface | null;
@@ -85,6 +87,11 @@ export function buildThreeDProjectSession(
   }
 
   let architecture: ProjectArchitecture | undefined;
+  let estimate: ProjectEstimate | undefined;
+  if (result.projectContext?.canEdit === true && result.projectContext.estimate !== undefined) {
+    try { estimate = parseEstimate(result.projectContext.estimate); }
+    catch { return { success: false, error: 'Invalid Project estimate. Loading stopped to protect saved data.' }; }
+  }
   try { if (result.projectContext?.architecture !== undefined) architecture = parseProjectArchitecture(result.projectContext.architecture); }
   catch { return { success: false, error: 'Project architectural content is invalid. Loading stopped to protect the saved content.' }; }
   let terrain: ProjectTerrainSurface | null;
@@ -169,6 +176,7 @@ export function buildThreeDProjectSession(
       threedModules,
       groups: result.projectContext?.groups,
       architecture,
+      estimate,
       terrain,
       metersPerSceneUnit: Number(result.projectContext?.metersPerSceneUnit) > 0 && Number.isFinite(Number(result.projectContext?.metersPerSceneUnit)) ? Number(result.projectContext.metersPerSceneUnit) : 0.3048,
       measurementUnits: result.projectContext?.measurementUnits === 'metric' ? 'metric' : result.projectContext?.measurementUnits === 'imperial' ? 'imperial' : result.projectContext?.viewState?.design?.measurementUnits ?? 'imperial',

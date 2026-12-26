@@ -87,6 +87,22 @@ const respond = (request, body, status = 200) => request.resolve({ ok: status >=
     + '[Guide](/learn/guides/draw-room) [Web](https://example.test/guide) [Mail](mailto:reader@example.test)\n\n'
     + '![Unsafe image](data:image/svg+xml;base64,PHN2Zz4=) ![Preview](/images/preview.png)';
   const html = renderToStaticMarkup(React.createElement(markdown.LearnMarkdown, { content }));
+  const directory = 'docs/users/materials-estimates/';
+  const estimates = JSON.parse(fs.readFileSync(directory + 'guides.json', 'utf8'));
+  assert.equal(new Set(estimates.map(guide => guide.slug)).size, 5);
+  for (const guide of estimates) {
+    const source = fs.readFileSync(directory + guide.slug + '.md', 'utf8');
+    const appContent = source.replaceAll('../../../public/learn/', '/learn/');
+    const imagePath = '/learn/screenshots/' + guide.slug + '.png';
+    const png = fs.readFileSync('public' + imagePath);
+    const rendered = renderToStaticMarkup(React.createElement(markdown.LearnMarkdown, { content: appContent }));
+    assert(rendered.includes('<a href="' + imagePath + '"'));
+    assert(rendered.includes('src="' + imagePath + '"'));
+    assert(rendered.includes('width="' + png.readUInt32BE(16) + '"'));
+    assert(rendered.includes('height="' + png.readUInt32BE(20) + '"'));
+    assert.match(rendered, /<img [^>]*alt="[^"]+"/);
+    assert(rendered.includes('<ol>') && !rendered.includes('<h1>'));
+  }
   assert.match(html, /<strong>strong<\/strong>/); assert.match(html, /<ol>/); assert.match(html, /<table/); assert.match(html, /<input[^>]*type="checkbox"/);
   assert.match(html, /&lt;script&gt;literal code&lt;\/script&gt;/);
   assert.doesNotMatch(html, /<script|onerror=|href="(?:javascript|data|file|\/\/)|src="data:|alert\(&quot;executed/);

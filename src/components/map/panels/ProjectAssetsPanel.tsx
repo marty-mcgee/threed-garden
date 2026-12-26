@@ -2,6 +2,7 @@
 
 import { ArchitectureAssetsSection } from './ArchitectureAssetsSection';
 import { MaterialQuantities } from './MaterialQuantities';
+import { PublicMaterialLibrary } from '@/components/threed/design/MaterialLibrary';
 import { ProjectMultimediaAssets } from './ProjectMultimediaAssets';
 import { formatProjectSceneLength } from '@/libraries/services/project/measurement-units';
 import { architectureAssets } from '@/libraries/services/threed/design/asset-inventory';
@@ -30,6 +31,8 @@ import {
 import type { ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
 
 export function ProjectAssetsPanel({
+  libraryUserId,
+  onOpenEstimate,
   canEditProject = false,
   measurementUnits = 'imperial', metersPerSceneUnit = 0.3048,
   architecture, selectedArchitectureId, onSelectArchitecture, onLocateArchitecture, architectureLocateAvailable = true,
@@ -72,6 +75,8 @@ export function ProjectAssetsPanel({
   measurementUnits?: 'imperial' | 'metric';
   metersPerSceneUnit?: number;
   architecture?: DesignDocument;
+  onOpenEstimate?: () => void;
+  libraryUserId?: string;
   selectedArchitectureId?: string | null;
   onSelectArchitecture?: (id: string) => void;
   onLocateArchitecture?: (id: string) => void;
@@ -388,6 +393,12 @@ export function ProjectAssetsPanel({
                 </PersistentDetails>
               ))}
               {showArchitecture && architecture && <MaterialQuantities key={selectedProjectId} document={architecture} units={measurementUnits} />}
+              {showArchitecture && !canEditProject && <PublicMaterialLibrary key={libraryUserId} signedIn={!!libraryUserId} />}
+              {showArchitecture && architecture && canEditProject && onOpenEstimate && (
+                <Button type="button" variant="outline" size="sm" className="w-full justify-start text-xs" onClick={onOpenEstimate}>
+                  Materials &amp; Estimates
+                </Button>
+              )}
               {showArchitecture && onSelectArchitecture && onLocateArchitecture && <ArchitectureAssetsSection defaultOpen={projectAssetType === 'architecture'} assets={visibleArchitecture} selectedId={selectedArchitectureId} onSelect={onSelectArchitecture} onLocate={onLocateArchitecture} locateAvailable={architectureLocateAvailable} />}
               <DetailsSectionScope.Provider value={assetsSectionScope}>
               {resourceIssues.length > 0 && <PersistentDetails storageId="file-loading-warnings" aria-label="Project file loading warnings" className="rounded-lg border border-amber-400/40 bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">

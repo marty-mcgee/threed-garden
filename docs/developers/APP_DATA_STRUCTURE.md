@@ -2,7 +2,7 @@
 
 [Open the interactive schema explorer](app-data-structure.html) · [Structured schema snapshot](app-data-structure.json) · [Established App architecture](../plans/app-module-architecture.md)
 
-Snapshot: 2026-12-25, App 0.46.7, main / e581ec96 plus working-tree changes. Generated from the actual local Drizzle declarations, without a database connection. This visualizes the existing structure; it does not introduce a new architecture.
+Snapshot: 2026-12-26, App 0.47.5, main / 830c37ec plus working-tree changes. Generated from the actual local Drizzle declarations, without a database connection. This visualizes the existing structure; it does not introduce a new architecture.
 
 ## Explore the structure
 
@@ -12,7 +12,7 @@ Open the HTML file directly in a browser; it needs no server, network or CDN. Se
 
 | Domain | Tables | Columns | Foreign keys |
 | --- | ---: | ---: | ---: |
-| Design | 53 | 723 | 116 |
+| Design | 54 | 732 | 118 |
 | Multimedia | 14 | 138 | 26 |
 | Traffic | 10 | 227 | 10 |
 | Billing | 5 | 26 | 6 |
@@ -20,7 +20,7 @@ Open the HTML file directly in a browser; it needs no server, network or CDN. Se
 | Projects (shared) | 9 | 111 | 19 |
 | Accounts (shared) | 5 | 48 | 2 |
 | Settings (shared) | 5 | 53 | 6 |
-| **Total** | **104** | **1358** | **193** |
+| **Total** | **105** | **1367** | **195** |
 
 Also includes **37 enums**, **161 ORM relation declarations** and **52 reviewed application mappings**. Counts describe source declarations, not verified live database objects. Auth aliases are deduplicated. Composite foreign keys remain single relationships with all participating columns. JSON/JSONB columns are shown without inventing their nested structures.
 
@@ -81,6 +81,7 @@ The interactive explorer expands polymorphic asset/Module links using the actual
 | [`threed_groups`](../../src/libraries/schema/threed/groups.ts) | 3 | 1 |
 | [`threed_harvests`](../../src/libraries/schema/threed/index.ts) | 15 | 3 |
 | [`threed_layers`](../../src/libraries/schema/threed/index.ts) | 16 | 1 |
+| [`threed_material_library`](../../src/libraries/schema/threed/index.ts) | 9 | 2 |
 | [`threed_model_animation_assignments`](../../src/libraries/schema/threed/index.ts) | 8 | 3 |
 | [`threed_model_categories`](../../src/libraries/schema/threed/index.ts) | 10 | 2 |
 | [`threed_model_category_assignments`](../../src/libraries/schema/threed/index.ts) | 6 | 3 |

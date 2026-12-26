@@ -2,6 +2,15 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { LearnMultimediaVideo } from './LearnMultimediaVideo';
 
+// Reserve the native proportions while these linked screenshots load.
+const captureSizes = new Map<string, [number, number]>([
+  ['/learn/screenshots/design-generate-estimate.png', [1024, 606]],
+  ['/learn/screenshots/design-material-library.png', [768, 540]],
+  ['/learn/screenshots/design-cost-dashboard.png', [1024, 882]],
+  ['/learn/screenshots/design-revision-reports.png', [1024, 882]],
+  ['/learn/screenshots/design-landscape-estimates.png', [1024, 882]],
+]);
+
 /** Allow ordinary web/relative links; HTML, executable URLs and embedded data are not guide content. */
 export function safeLearnUrl(url: string, key = 'href'): string | undefined {
   const value = url.trim();
@@ -36,7 +45,12 @@ export function LearnMarkdown({ content }: { content: string }) {
         }
         return href ? <a href={href} title={title} rel="noopener noreferrer">{children}</a> : <span>{children}</span>;
       },
-      img: ({ src, alt, title }) => typeof src === 'string' && src ? <img src={src} alt={alt ?? ''} title={title} loading="lazy" decoding="async" /> : <span>{alt}</span>,
+      img: ({ src, alt, title }) => {
+        if (typeof src !== 'string' || !src) return <span>{alt}</span>;
+        const size = captureSizes.get(src);
+        return <img src={src} alt={alt ?? ''} title={title} loading="lazy" decoding="async"
+          width={size?.[0]} height={size?.[1]} className={size ? 'h-auto w-auto object-contain' : undefined} />;
+      },
     }}>{content}</ReactMarkdown>
   </div>;
 }

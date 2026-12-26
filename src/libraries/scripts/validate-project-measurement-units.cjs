@@ -138,7 +138,10 @@ const request = (body, origin = 'https://offline.invalid')=>({url:'https://offli
   assert.equal((await route.POST(request({name:'Rollback', modules:['threed','traffic']}))).status, 500);
   assert.equal(createdRows.length, createdRowCount, 'A failed link rolls back the Project and all new Modules');
   failInsert = undefined;
+  current.config.threeDEstimate = { private: 'owner only' };
   const saved = await route.PATCH(request({measurementUnits:'imperial'}));
+  assert.equal(current.config.threeDEstimate.private, 'owner only');
+  assert(!('threeDEstimate' in saved.body.data.config));
   assert.equal(saved.status,200); assert.equal(current.config.measurementUnits,'imperial');
   assert.equal(current.config.unrelated.retained,true);
   assert.equal(current.config.threeDViewState.design.measurementUnits,'metric','Historical workspace can remain; canonical preference wins');

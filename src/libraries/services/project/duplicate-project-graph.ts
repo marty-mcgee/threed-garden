@@ -21,6 +21,7 @@ import { copyProjectView, copySimulationDefinition } from './duplicate-project-i
 import { prepareDuplicateMarkers, PROJECT_ASSET_TYPE_BY_MARKER } from './project-snapshot-markers';
 
 export interface ProjectDuplicateDraft {
+  estimate?: import('../threed/design/estimate-contract').ProjectEstimate;
   markers: ProjectThreeDMarkerSnapshotInput[];
   architecture: ProjectArchitecture;
   viewState: ThreeDProjectViewState;
@@ -224,6 +225,7 @@ export async function duplicateProjectGraph(tx: Transaction, owner: string, sour
         ...config,
         ...(copy && { threeDViewState: copy }),
         ...(draft?.architecture && { threeDArchitecture: draft.architecture }),
+        ...(draft?.estimate && { threeDEstimate: draft.estimate }),
         ...(draft?.viewState.design?.measurementUnits && { measurementUnits: draft.viewState.design.measurementUnits }),
       },
     }).where(and(eq(project.id, destination), eq(project.userId, owner)));

@@ -26,6 +26,8 @@ import { ScenePanelDivider } from '@/components/map/panels/ScenePanelDivider';
 import { DesignEditor } from '@/components/threed/design/DesignEditor';
 import { acknowledgeArchitecture, reconcileArchitectureSelection, architectureIsDirty, hydrateArchitectureDraft, parseProjectArchitecture, projectArchitectureDraft, type ProjectArchitectureDraft } from '@/libraries/services/threed/design/project-architecture';
 import { architectureAssets } from '@/libraries/services/threed/design/asset-inventory';
+import { parseEstimate } from '@/libraries/services/threed/design/estimate-contract';
+import { EstimateDialog } from '@/components/threed/design/EstimateDialog';
 import { entityLevelId } from '@/libraries/services/threed/design/document';
 import type { DesignDocument } from '@/libraries/services/threed/design/document';
 import { 
@@ -665,6 +667,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   // Editable client drafts are keyed by Project. They are hydrated from the API's
   // projectContext.architecture, backed by project.config JSONB on the server.
   const architectureDrafts = useRef(new Map<string, ProjectArchitectureDraft>());
+  const [estimateProjectId, setEstimateProjectId] = useState<string | null>(null);
   const [, renderArchitecture] = useState(0);
   const [architectureFrame, setArchitectureFrame] = useState<{ projectId: string; id: string; sequence: number } | null>(null);
   const [architecturePreview, setArchitecturePreview] = useState<DesignDocument | null>(null);
@@ -675,6 +678,28 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   const architectureKey = selectedProjectId ?? '';
   if (!architectureDrafts.current.has(architectureKey)) architectureDrafts.current.set(architectureKey, projectArchitectureDraft());
   const architectureDraft = architectureDrafts.current.get(architectureKey)!;
+  const pendingMaterialFocus = useRef<{
+    projectId: string;
+    id: string;
+  } | null>(null);
+  useEffect(() => {
+    const pending = pendingMaterialFocus.current;
+    if (!pending) return;
+    if (pending.projectId !== selectedProjectId || pending.id !== architectureDraft.selected || viewMode !== '3d') {
+      pendingMaterialFocus.current = null;
+      return;
+    }
+    if (!isThreeDPresentationComplete) return;
+    pendingMaterialFocus.current = null;
+    const asset = architectureAssets(architectureDraft.history.present).find(item => item.id === pending.id);
+    if (!asset) return;
+    setSensorFocusPosition({
+      x: asset.position.x / metersPerSceneUnit,
+      y: asset.position.y / metersPerSceneUnit,
+      z: asset.position.z / metersPerSceneUnit,
+    });
+    setSensorFocusRequest(value => value + 1);
+  }, [architectureDraft.selected, architectureDraft.history.present, selectedProjectId, viewMode, isThreeDPresentationComplete, metersPerSceneUnit]);
   const designWorkspace = architectureDraft.workspace ?? defaultDesignWorkspace();
   const changeArchitecture = useCallback((update: (draft: ProjectArchitectureDraft) => ProjectArchitectureDraft) => {
     if (!canEditProject || !selectedProjectId || loading) return;
@@ -708,7 +733,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     const navigate = (event: MouseEvent) => {
       const link = (event.target as Element)?.closest?.('a[href]');
       if (!(link instanceof HTMLAnchorElement) || link.target === '_blank' || link.hasAttribute('download') || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      if (projectSaveBusy.current || ([...architectureDrafts.current.values()].some(architectureIsDirty) && !window.confirm('Leave with unsaved Project architecture? Save Project or Export JSON to retain it.'))) { event.preventDefault(); event.stopImmediatePropagation(); }
+      if (projectSaveBusy.current || ([...architectureDrafts.current.values()].some(architectureIsDirty) && !window.confirm('Leave with unsaved Project edits? Use Save Project to retain architecture and estimates.'))) { event.preventDefault(); event.stopImmediatePropagation(); }
     };
     window.addEventListener('beforeunload', unload); document.addEventListener('click', navigate, true);
     return () => { window.removeEventListener('beforeunload', unload); document.removeEventListener('click', navigate, true); };
@@ -1249,6 +1274,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     const configuration = projectConfigurationRef.current;
     if (configuration?.projectId !== selectedProjectId) throw new Error('Project settings are still loading. Wait before saving.');
     const capturedDraft = architectureDrafts.current.get(selectedProjectId)!;
+    if (capturedDraft.estimateConflict) throw new Error('Review the newer saved estimate in Project Assets → Materials & Estimates before saving.');
     const document = capturedDraft.history.present;
     const markers = provider().map(marker => {
       const moved = capturedDraft.modelPositions?.[marker.markerId];
@@ -1273,6 +1299,8 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
       snapshot: {
         markers,
         architecture: { version: 1 as const, document },
+        ...(capturedDraft.estimate && (includeDormantMembers || JSON.stringify(capturedDraft.estimate) !== capturedDraft.savedEstimate)
+          ? { estimate: parseEstimate(capturedDraft.estimate) } : {}),
         viewState: captureProjectWorkspace(),
         ...(groupsChanged ? { groups } : {}),
         terrain: projectTerrain?.placement ?? null,
@@ -1323,6 +1351,9 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         throw new Error('Project Save could not confirm the saved placements. Your edits are retained. Try Save Project again.');
       }
       if (snapshot.groups && JSON.stringify(result.data.groups) !== JSON.stringify(groups)) throw new Error('Project Save did not confirm ThreeD Groups.');
+      if (snapshot.estimate && JSON.stringify(parseEstimate(result.data.estimate)) !== JSON.stringify(snapshot.estimate)) {
+        throw new Error('Project Save did not confirm the estimate. Your draft is retained.');
+      }
       if (!confirmsTerrainPlacement(projectTerrain?.placement ?? null, result.data?.terrain)) {
         throw new Error('Project Save did not confirm the Terrain placement. Your draft is retained.');
       }
@@ -1343,6 +1374,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
       const current = architectureDrafts.current.get(selectedProjectId)!;
       architectureDrafts.current.set(selectedProjectId, {
         ...acknowledgeArchitecture(current, result.data.architecture, viewState.design),
+        savedEstimate: JSON.stringify(capturedDraft.estimate),
         modelPositions: current.modelPositions === capturedDraft.modelPositions ? undefined : current.modelPositions,
         groups: current.groups === capturedDraft.groups ? groups : current.groups,
         savedGroups: JSON.stringify(groups),
@@ -1796,7 +1828,10 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         projectConfigurationRef.current = { projectId: String(selectedProjectId), stamp: session.configurationStamp };
         setProjectAccess({ projectId: String(selectedProjectId), canEdit: session.canEdit, canEditModelPlacement: session.canEditModelPlacement, sharedModelOptions: session.sharedModelOptions });
         const cachedArchitecture = architectureDrafts.current.get(String(selectedProjectId));
-        architectureDrafts.current.set(String(selectedProjectId), hydrateArchitectureDraft(cachedArchitecture, session.architecture, { ...(session.savedViewState?.design ?? defaultDesignWorkspace()), measurementUnits: session.measurementUnits ?? 'imperial' }));
+        architectureDrafts.current.set(String(selectedProjectId), hydrateArchitectureDraft(cachedArchitecture, session.architecture, {
+          ...(session.savedViewState?.design ?? defaultDesignWorkspace()),
+          measurementUnits: session.measurementUnits ?? 'imperial',
+        }, session.estimate));
         if (session.groups && !(cachedArchitecture && architectureIsDirty(cachedArchitecture))) {
           const draft = architectureDrafts.current.get(String(selectedProjectId))!;
           draft.groups = session.groups;
@@ -3401,7 +3436,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   }
 
   function handleViewModeChange(mode: MapViewMode) {
-    if (!window.dispatchEvent(new Event('threed:design:transition', { cancelable: true }))) return;
+    if (!window.dispatchEvent(new Event('threed:design:transition', { cancelable: true }))) return false;
     if (mode === 'design') {
       cancelActiveSceneOperation();
       setControlledCharacterId(null);
@@ -3415,6 +3450,37 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     transform.cancel();
     if (mode === '2d') setIsSceneAddMenuOpen(false);
     setViewMode(mode);
+    return true;
+  }
+
+  function locateArchitecture(id: string, requested?: 'design' | '3d') {
+    if (transform.session || !selectedProjectId || (requested && (activeSceneOperation || loading))) return false;
+    const target = requested ?? viewMode;
+    const asset = architectureAssets(architectureDraft.history.present).find(item => item.id === id);
+    if (!asset) return false;
+    const selected = selectArchitecture(id);
+    if (requested && !selected) return false;
+    if (target !== viewMode && !handleViewModeChange(target)) return false;
+    if (requested === '3d' && !isThreeDPresentationComplete) {
+      pendingMaterialFocus.current = {
+        projectId: selectedProjectId,
+        id,
+      };
+    } else if (target === 'design' || target === '2d') {
+      setArchitectureFrame(current => ({
+        projectId: selectedProjectId,
+        id,
+        sequence: (current?.sequence ?? 0) + 1,
+      }));
+    } else {
+      setSensorFocusPosition({
+        x: asset.position.x / metersPerSceneUnit,
+        y: asset.position.y / metersPerSceneUnit,
+        z: asset.position.z / metersPerSceneUnit,
+      });
+      setSensorFocusRequest(value => value + 1);
+    }
+    return true;
   }
 
   // Keep Project data loading visually continuous with the ThreeD Scene
@@ -3923,7 +3989,35 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
       <div>
       {/* Project Assets is independent of toolbar menu visibility. */}
       <div>
+      {selectedProjectId && canEditProject && estimateProjectId === selectedProjectId && <EstimateDialog
+        key={selectedProjectId}
+        projectId={Number(selectedProjectId)}
+        name={projectInfo?.name ?? 'Project ' + selectedProjectId}
+        design={architectureDraft.history.present}
+        units={designWorkspace.measurementUnits ?? 'imperial'}
+        estimate={architectureDraft.estimate}
+        onResolve={architectureDraft.estimateConflict ? keep => changeArchitecture(current => ({
+          ...current,
+          estimate: keep ? current.estimate : current.savedEstimate ? parseEstimate(JSON.parse(current.savedEstimate)) : undefined,
+          estimateConflict: false,
+        })) : undefined}
+        onChange={estimate => changeArchitecture(current => ({
+          ...current,
+          estimate,
+        }))}
+        onClose={() => setEstimateProjectId(null)}
+        onInspect={(id, target) => {
+          if (target && !locateArchitecture(id, target)) {
+            showToastRef.current('Check the level lock and finish any active operation before locating this object.', 'error');
+            return;
+          }
+          setEstimateProjectId(null);
+          if (!target) openDesignDetailsCard(id);
+        }}
+      />}
       <ProjectAssetsPanel
+        libraryUserId={supportView ? undefined : session?.user?.id}
+        onOpenEstimate={canEditProject && !loading ? () => setEstimateProjectId(selectedProjectId) : undefined}
         canEditProject={canEditProject}
         measurementUnits={designWorkspace.measurementUnits ?? 'imperial'}
         metersPerSceneUnit={metersPerSceneUnit}
@@ -3931,14 +4025,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         selectedArchitectureId={architectureDraft.selected}
         onSelectArchitecture={openDesignDetailsCard}
         architectureLocateAvailable={!transform.session}
-        onLocateArchitecture={id => {
-          if (transform.session || !selectedProjectId) return;
-          const asset = architectureAssets(architectureDraft.history.present).find(item => item.id === id);
-          if (!asset) return;
-          selectArchitecture(id);
-          if (viewMode === 'design' || viewMode === '2d') setArchitectureFrame(current => ({ projectId: selectedProjectId, id, sequence: (current?.sequence ?? 0) + 1 }));
-          else { setSensorFocusPosition({ x: asset.position.x / metersPerSceneUnit, y: asset.position.y / metersPerSceneUnit, z: asset.position.z / metersPerSceneUnit }); setSensorFocusRequest(value => value + 1); }
-        }}
+        onLocateArchitecture={id => locateArchitecture(id)}
         dockHost={designAssetsHost}
         resourceIssues={sceneResourceIssues?.projectId === selectedProjectId ? sceneResourceIssues.issues : []}
         selectedProjectId={selectedProjectId}

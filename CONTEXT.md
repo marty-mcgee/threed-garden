@@ -2,9 +2,9 @@
 
 ## Current checkpoint
 
-Project Assets → Architecture includes a read-only Material Quantities report derived from the current Design history. See [ThreeD Controls](docs/users/THREED_CONTROLS.md#material-quantities). No new persistence or pricing.
+[v0.47.5 - Materials & Estimates](docs/releases/v0.47.5.md) combines the six [roadmap milestones](docs/plans/design-materials-estimates.md) for manual release. Project Save keeps quotes and revisions. Library entries save independently. The [five walkthroughs](docs/users/materials-estimates/README.md) accompany private Learn drafts.
 
-[v0.46.7 - ThreeD Responsive Scene Overlays](docs/releases/v0.46.7.md) is the release candidate for the movable Dashboard Compass, shared responsive Scene overlays, architectural lighting in ThreeD Default and Design Material Quantities.
+GitHub confirmed [v0.46.7 - ThreeD Responsive Scene Overlays](docs/releases/v0.46.7.md#production-status) in Production at 830c37ec.
 
 Marty confirmed [v0.46.6 - ThreeD Responsive Shared Components](docs/releases/v0.46.6.md#production-status) in Production on December 25, 2026. GitHub verified deployment of `e581ec96`. It combines the [six roadmap stages](docs/releases/unreleased.md#six-stage-roadmap) and compact Dashboard Scene Setup. Admin retains Terrain editing. Dashboard retains placement, architectural changes and explicit Project Save.
 

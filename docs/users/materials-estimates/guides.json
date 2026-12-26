@@ -1,0 +1,32 @@
+[
+  {
+    "slug": "design-generate-estimate",
+    "title": "Generate an estimate from a Design",
+    "summary": "Review suggested materials by Level, select the objects to include and turn measured quantities into a priced order.",
+    "sortOrder": 470
+  },
+  {
+    "slug": "design-material-library",
+    "title": "Reuse a material or assembly across Projects",
+    "summary": "Save a private assembly, apply it to selected objects and keep the original Project quote intact.",
+    "sortOrder": 471
+  },
+  {
+    "slug": "design-cost-dashboard",
+    "title": "Check a budget and locate material costs",
+    "summary": "Compare the estimate with a working budget and find the objects behind each material cost in the plan or Scene.",
+    "sortOrder": 472
+  },
+  {
+    "slug": "design-revision-reports",
+    "title": "Compare estimate revisions and save a PDF",
+    "summary": "Trace a change in purchase quantity or price, then prepare a branded estimate with Project images and assumptions.",
+    "sortOrder": 473
+  },
+  {
+    "slug": "design-landscape-estimates",
+    "title": "Estimate a raised bed and landscape materials",
+    "summary": "Use selected Design surfaces to measure planting area, soil volume, perimeter runs and installation kits.",
+    "sortOrder": 474
+  }
+]

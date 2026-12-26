@@ -167,6 +167,19 @@ async function main() {
     requestKey: randomUUID(),
     snapshot: {
       architecture: { version: 1, document: edited },
+      estimate: {
+        version: 1,
+        rules: [],
+        revisions: [],
+        costs: {
+          labor: '1200',
+          equipment: '0',
+          delivery: '0',
+          tax: '0',
+          overhead: '0',
+          contingency: '0',
+        },
+      },
       markers: [{
         markerId: 'house-model', moduleType: 'models', assetId: 52, name: 'House', label: 'Entrance', icon: 'box', color: '#fff',
         position: { x: 6, y: 0, z: 0 }, isActive: true, isVisible: false,
@@ -202,6 +215,7 @@ async function main() {
   assert.equal(copy.source_project_id, 18);
   const settings = JSON.parse(copy.config);
   assert.equal(settings.threeDArchitecture.document.nodes[1].x, 6);
+  assert.equal(settings.threeDEstimate.costs.labor, '1200');
   assert.equal(settings.threeDArchitecture.document.stairs.length, 1);
   assert.equal(settings.threeDViewState.multimedia.reference.mediaId, 8);
   assert.equal(row('select media_id from multimedia_media_projects where project_id=?', id).media_id, 8);

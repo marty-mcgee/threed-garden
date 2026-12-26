@@ -12,11 +12,17 @@ Design a space in 2D, explore it in 3D and put its Characters in motion. In [Thr
 
 [Latest features](#latest-features) · [Scenarios](#simulations) · [Animation mappings](#characters) · [Why build with ThreeD App?](#why-build-with-threed-app) · [Structural basics](#structural-basics) · [Modules](#modules)
 
-![A reference floor plan beside a blue house with wooden decks and stairs in the 3D Scene. Below, the 2D Design Canvas shows the selected Deck, with its dimensions in Design Properties on the left.](docs/images/v0.40.1/project-20-inglenook-home-design.png)
+[![Inglenook Home Design with the blue house and decks above the 2D plan. Project Assets lists window and door counts, wall lengths and surface areas.](docs/images/2026-12-25/inglenook-design-material-quantities.png)](docs/images/2026-12-25/inglenook-design-material-quantities.png)
 
-*Inglenook Home Design v003, Project 20, December 2, 2026. Design view shows the selected Deck in plan and in 3D.* [View full-size screenshot](docs/images/v0.40.1/project-20-inglenook-home-design.png)
+*Project 20 · Design view · December 25, 2026. The house, floor plan and Material Quantities report share one Project.* [Full size](docs/images/2026-12-25/inglenook-design-material-quantities.png)
 
 ## Latest features
+
+### Measure a Design in v0.46.7
+
+Open [Inglenook Home Design](https://threedgarden.com/dashboard/scene?projectId=20&view=design) and expand **Project Assets → Material Quantities**. Choose **Entire Project** or a single Level, then expand a quantity to see which objects contribute to it. The report includes hidden objects and deducts openings from wall and roof areas. [How measurements work](docs/users/THREED_CONTROLS.md#material-quantities)
+
+For the estimating tools in v0.47.5, follow the [Materials & Estimates walkthroughs](docs/users/materials-estimates/README.md). Use a measured floor to price an order, check a budget and compare revisions before saving a PDF.
 
 ### First Projects and sharing in v0.44.x
 
@@ -58,9 +64,9 @@ Super Admins can grant Contributor or Editor access to one Project or All Projec
 
 Project 21’s **Soccer Run + Kick** plays six Simulations in order. Each Character uses **Run to target** to approach **Soccer Ball: Generic 1k** at its current position, then attempts **Kick ball (foot contact)**.
 
-![Project 21’s Soccer Field and 2D plan beside the Run + Kick sequence for Farmer Boy, Farmer Girl, Farmer Joey, Farmer Kate, Gardener Marty and Scare Crow, in that order.](docs/images/v0.40.1/project-21-soccer-run-kick.png)
+[![Six Characters face the ball at midfield. The Simulations panel offers two saved Soccer Run + Kick Scenarios.](docs/images/2026-12-25/soccer-saved-scenarios.png)](docs/images/2026-12-25/soccer-saved-scenarios.png)
 
-*Project 21, December 2, 2026. Select **Run Scenario** below the six steps or the green **Run Scenario: Soccer Run + Kick** shortcut under **Saved Scenarios** in the Simulations panel. Both start the same sequence.* [View full-size screenshot](docs/images/v0.40.1/project-21-soccer-run-kick.png)
+*Project 21 · 3D view · December 25, 2026. Under Saved Scenarios, choose Soccer Run + Kick for one Character at a time or the simultaneous version for all six.* [Full size](docs/images/2026-12-25/soccer-saved-scenarios.png)
 
 Build and run a draft in the Scene, or save it by name for replay. Project owners can open each Simulation’s Result to check whether the Character reached the ball and made foot contact. [Build and run a sequence](#simulations)
 
@@ -162,18 +168,9 @@ New account registration is currently paused. Public visitors can explore eligib
 
 ## Structural basics
 
-![Actual Learn Data Structure explorer showing schema counts, the four peer Top Modules and shared foundations](docs/images/v0.31.3/data-structure-explorer.png)
+[![Learn Data Structure explorer with cards for Design, Multimedia, Traffic, Billing and Learn above the searchable table catalog.](docs/images/2026-12-25/learn-data-structure.png)](docs/images/2026-12-25/learn-data-structure.png)
 
-*Captured November 3, 2026: Learn’s Data Structure explorer shows the existing Module hierarchy and local schema declarations.*
-
-<details>
-<summary>Earlier illustration of ThreeD, Multimedia, Traffic, and Learn</summary>
-
-![ThreeD App has four peer Top Modules: ThreeD, Multimedia, Traffic and Learn.](public/learn/illustrations/top-modules.svg)
-
-*This illustration predates the addition of Billing.*
-
-</details>
+*Learn · Data Structure · December 25, 2026. Select a Top Module to explore the tables it owns.* [Full size](docs/images/2026-12-25/learn-data-structure.png)
 
 **ThreeD, Multimedia, Traffic, Billing, and Learn** are the five peer Top Modules. Each owns its sub-modules and records. The schemas define the many-to-many relationships between Modules. [Module architecture](docs/plans/app-module-architecture.md)
 
@@ -252,9 +249,9 @@ A **Project** brings enabled modules and assigned assets into a shared workspace
 
 Draw a flat plan and see its corresponding architecture in the Project's 3D Scene. Save the architectural content with your Project and reopen it for further editing.
 
-![ThreeD App Project workspace with the Model Library, locked Model DetailsCard, 3D Scene, and linked 2D Design plan](docs/images/v0.30.2/project-design-workspace.png)
+[![Inglenook Home Design in 3D with a gabled roof, front steps and wooden decks wrapping around the blue house.](docs/images/2026-12-25/inglenook-house-and-decks.png)](docs/images/2026-12-25/inglenook-house-and-decks.png)
 
-*ThreeD App v0.30.2, captured November 2, 2026: browse reusable Models, inspect a locked placement, and work with a linked 3D Scene and 2D Design plan.*
+*Project 20 · 3D view · December 25, 2026. Switch from Design to 3D to inspect how the decks and stairs meet the house.* [Full size](docs/images/2026-12-25/inglenook-house-and-decks.png)
 
 - Keep a reference plan open beside the Scene while you draw Walls and Floors. Use rulers, snapping, measurements and Undo/Redo to refine the plan.
 - Place Doors, Windows and Wall Cutouts. Edit an opening in the Wall elevation. Add Skylights or Cutouts to flat, shed and gable Roofs.
@@ -264,10 +261,6 @@ Draw a flat plan and see its corresponding architecture in the Project's 3D Scen
 - Export a Design as JSON. On import, review the plan and choose whether to merge it with or replace the current architecture.
 
 Project measurement preferences support Imperial and Metric presentation. See [Current scope](#current-scope) for architectural boundaries.
-
-![ThreeD Garden architectural workspace with Models, Project Assets, and a linked 2D plan](docs/images/v0.25.3/design-workspace.png)
-
-*Architectural content and reusable Models share a Project workspace. This repository screenshot documents an earlier interface checkpoint; current controls may differ.*
 
 **Learn more:** [Draw a room](https://threedgarden.com/learn/guides/draw-room) · [Design controls](docs/users/THREED_CONTROLS.md#2d-design-tools-and-navigation) · [ThreeD Designs](docs/developers/THREED_DESIGNS.md) · [Architecture capabilities and planned extensions](docs/plans/design-architecture-capabilities.md)
 
@@ -433,9 +426,9 @@ Coverage and freshness depend on the upstream providers and configured integrati
 <a id="learn"></a>
 ## 📚 Learn
 
-![Actual public Learn guide library showing search, page-size controls, guide counts and published task cards](docs/images/v0.31.3/learn-guides.png)
+[![How-to guides with search, a page size selector and cards for Project Video Walkthroughs, Draw a room and Add a Model.](docs/images/2026-12-25/learn-how-to-guides.png)](docs/images/2026-12-25/learn-how-to-guides.png)
 
-*Captured November 3, 2026: the public Learn guide library presents published instructions with search and paging.*
+*Learn · How-to guides · December 25, 2026. Search by task or choose Read guide on a card.* [Full size](docs/images/2026-12-25/learn-how-to-guides.png)
 
 Start with the [illustrated first Project guide](https://threedgarden.com/learn/first-project), search the how-to library or open [Troubleshooting](https://threedgarden.com/learn#troubleshooting). The [Data Structure explorer](https://threedgarden.com/learn/data-structure) shows how the App’s Modules and records connect.
 

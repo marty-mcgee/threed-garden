@@ -92,7 +92,11 @@ const ground = load('src/app/api/threed/ground-maps/route.ts', {
 function fixture() {
   const model = { id: 7, userId: 'owner', isActive: true, status: 'active', isPublic: false, isLibraryItem: false, modelType: 'fbx', filePath: 'https://fixture.invalid/current.fbx' };
   records = {
-    project: [{ id: 8, userId: 'owner', isPublic: true, name: 'Public garden', originLatitude: null, config: { measurementUnits: 'metric', threeDViewState: { savedAt: '2026-11-11T12:00:00.000Z' } } }],
+    project: [{ id: 8, userId: 'owner', isPublic: true, name: 'Public garden', originLatitude: null, config: {
+      measurementUnits: 'metric',
+      threeDEstimate: { private: 'Owner quote' },
+      threeDViewState: { savedAt: '2026-11-11T12:00:00.000Z' },
+    } }],
     threedGroups: [
       { id: 3, projectId: 8, name: 'Garden walls', entityIds: ['wall-a'], markerIds: [] },
       { id: 4, projectId: 9, name: 'Other project', entityIds: [], markerIds: [] },
@@ -129,6 +133,7 @@ async function run(extra = '') { return api.GET({ url: `http://localhost/api/map
     else assert.equal(groups, undefined);
     const model = result.body.data.models[0];
     assert.equal(result.body.projectContext.canEdit, viewer === 'owner');
+    assert.equal(JSON.stringify(result.body).includes('Owner quote'), viewer === 'owner');
     assert.equal(result.body.projectContext.viewState, null);
     assert.equal(result.body.projectContext.configurationStamp.savedAt, '2026-11-11T12:00:00.000Z');
     assert.equal(result.body.data.models.length, 1, 'Unassigned Models must not appear');
@@ -227,6 +232,7 @@ async function run(extra = '') { return api.GET({ url: `http://localhost/api/map
     const shared = await run();
     assert.equal(shared.status, 200);
     assert.equal(shared.body.projectContext.canEdit, false);
+    assert(!JSON.stringify(shared.body).includes('Owner quote'));
     assert.equal(shared.body.projectContext.canEditModelPlacement, viewer === 'editor');
     assert.equal(shared.body.projectContext.sharedModelOptions[0].modelId, 7);
   }

@@ -26,6 +26,30 @@ export const threedDuplicateReceipts = pgTable('threed_duplicate_receipts', {
 import type { ScenarioSetup } from '@/libraries/services/threed/scenarios/scenario-input';
 import type { SimulationResultReport, SimulationResultSnapshot } from '@/libraries/services/threed/simulations/simulation-result-input';
 import type { DesignDocument } from '@/libraries/services/threed/design/document';
+import type { LibraryMaterial } from '@/libraries/services/threed/design/material-library';
+
+/** Reusable specifications. Estimates copy values and never depend on a live Library row. */
+export const threedMaterialLibrary = pgTable('threed_material_library', {
+  id: serial('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 96 }).notNull(),
+  kind: text('kind').$type<'Material' | 'Assembly'>().notNull(),
+  items: jsonb('items').$type<LibraryMaterial[]>().notNull(),
+  isPublic: boolean('is_public').notNull().default(false),
+  sharedProjectId: integer('shared_project_id').references(() => project.id, { onDelete: 'set null' }),
+  revision: integer('revision').notNull().default(1),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  index('threed_material_library_owner').on(table.userId, table.id),
+  index('threed_material_library_shared').on(table.sharedProjectId),
+  index('threed_material_library_public').on(table.id).where(sql`${table.isPublic}`),
+  check('threed_material_library_revision', sql`${table.revision} > 0`),
+  check('threed_material_library_visibility', sql`not ${table.isPublic} or ${table.sharedProjectId} is null`),
+  check('threed_material_library_entry', sql`length(trim(${table.name})) > 0 and jsonb_typeof(${table.items}) = 'array' and (
+    (${table.kind} = 'Material' and jsonb_array_length(${table.items}) = 1) or
+    (${table.kind} = 'Assembly' and jsonb_array_length(${table.items}) between 2 and 200)
+  )`),
+]);
 
 /** Project Save maintains derived Design records; project.config.threeDArchitecture remains authoritative. Historical records remain readable. */
 export const threedDesigns = pgTable('threed_designs', {

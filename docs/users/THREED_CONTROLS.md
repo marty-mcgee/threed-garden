@@ -136,6 +136,42 @@ Open **Project Assets → Architecture → Material Quantities**. Choose **Entir
 
 Wall area measures one face along the wall centerline using the average endpoint height. Roof area follows the pitch. Both deduct hosted openings, including custom cutouts. Doors, Windows and Skylights count separately. Railings use plan length. Floors, Decks, Patios and Driveways use their own polygon areas. Volumes multiply net area by modeled thickness, excluding deck posts and without correcting for joints or overlapping objects. These measurements exclude catalog Models, material allowances and costs.
 
+### Materials & Estimates
+
+Follow the [five illustrated Materials & Estimates walkthroughs](materials-estimates/README.md) to generate an order, reuse Library entries, check a budget, compare revisions and estimate landscape work.
+
+Project owners can open **Project Assets → Materials & Estimates** with **All Asset Categories** or **Architecture** selected. The read-only **Material Quantities** report remains available to viewers. Only the owner receives saved prices and revisions in the Scene. Changes remain in the Project draft until **Save Project**. Design JSON exports contain geometry and omit estimates.
+
+**Generate Estimate** previews suggestions by Level. Expand a material to include or exclude specific objects. The preview skips objects already assigned to any item, including incomplete or unpriced rows. **Cancel** leaves the draft unchanged. **Add selected** creates unpriced rows for just the reviewed objects. Existing prices, costs and revisions stay in place. Run generation again after drawing new objects. To add another material to an already assigned object, use **Add material**.
+
+Walls sharing an edge with an indoor floor on one side suggest exterior finishes. Floors on both sides suggest a partition with drywall and paint on both faces. Check exposure, especially where a room is missing. Walls without a matching edge and optional concrete slabs start unchecked. Concrete uses modeled floor volume and cannot establish foundation requirements.
+
+1. Choose **Add material** for one item, or **Add assembly** for a group such as wall insulation, siding and drywall. Name the material and choose its measurement. A visual finish does not set a purchase price.
+2. Choose a Level, then expand **All matching objects** to select individual sources. With no selection a standard item follows every matching object, including hidden objects and future additions. Landscape items require an explicit surface selection. **Inspect** opens the source in DetailsCard when selection is available. A missing or moved selection needs review. Use **Apply selection to assembly** to share the same scope among items with the same assembly name and measurement.
+3. Check the scope carefully. The App does not infer exterior walls or room finishes. An interior partition starts with two drywall layers on one measured face. Each row is additive, so avoid assigning the same finish twice. The unassigned list shows objects with no material assignment. It cannot tell whether an assembly is complete.
+4. Enter the purchase unit, coverage per unit, layers, waste allowance and USD unit price. Enable **Round up to whole units** for boxes or sheets. Each line uses its own coverage units even if the Project display units change. Changing the measurement resets its purchase settings.
+5. Review **Construction costs**. Labor, equipment and delivery are fixed USD amounts. Materials tax applies to the materials subtotal. Overhead applies to materials, tax, labor, equipment and delivery together. Contingency applies after overhead. Each line and percentage charge rounds to cents. Missing prices leave a partial subtotal. Enter zero explicitly for a free item.
+
+For example, a 12 m² floor with one layer and 10% waste requires 13.2 m². At 2 m² per box, order seven whole boxes. At $12.50 each, materials cost $87.50. With $100 labor and no other charges, the estimate is $187.50.
+
+Use **Capture revision** to freeze the current measured quantities, source IDs, assignments, rates and costs before editing the Design. Choose a revision from **Estimate** to review, print or export it. Select **Current Design** to resume editing. The current estimate follows Design Undo and Redo. Revisions preserve the original numbers. **Remove revision** changes the draft. Use **Save Project** to retain revisions or removals. Review any conflicting estimate when switching Projects.
+
+**Supplier catalog.** Download the [JSON template](../../public/templates/materials-catalog.json) and replace the sample product with supplier quotes. Keep version 1 and USD. Use exact measurement labels, `metric` or `imperial` units, positive coverage and nonnegative price as decimal strings, and a boolean `whole` for whole packages. A supplier, region and SKU must uniquely identify each offer. Import up to 1,000 products in a file of at most 1 MiB. Search for a supplier, region, SKU or material and select an offer to add it. Compare a selected item with regional offers from the same supplier for the same SKU, coverage, measurement and package. Choose a price explicitly to apply it. The catalog stays local to the open dialog. There is no automatic price feed or order placement.
+
+Estimate limits are 200 material rows, 20 revisions and 256 KiB within the existing 1 MiB Project snapshot request. Export older revisions before removing them to free space. Print and CSV contain prices and supplier information. Share them only with intended recipients.
+
+#### Material Library
+
+In a Project you own, open **Project Assets → Materials & Estimates → Material Library**. In a shared or public Scene use **Project Assets → Material Library**. Guests can browse **Public Material Library**. Project editing and Library ownership are separate.
+
+1. In **My Materials**, choose a blank material, an assembly template or a material from the current estimate. Select **New entry**. Named assembly rows in the estimate are grouped when they share a Level and object selection. Check every component, coverage unit and price. A **Slab foundation** uses modeled Floor volume for concrete and Floor area for vapor barrier. Confirm the selected Floors represent slabs.
+2. **Save to Library** writes an independent private entry immediately. Project object IDs, Level assignments, construction costs and revisions stay out of the Library. A Library change requires no Project save.
+3. To share, **Edit** an entry and change **Visibility**. Choose **Public Library** for everyone or share with one owned Project’s contributors and editors. **Shared With Me** follows current Project grants. Public Project visibility alone grants no access to a Project-shared entry. Names and specifications are visible to recipients. Unit prices, supplier names, regions and SKUs stay private. Keep sensitive details out of names.
+4. Use **Duplicate privately** to make an independent copy. Shared specifications start with blank prices. Enter your own quote and save. Returning an entry to private access or deleting it leaves existing copies intact.
+5. In an owned Project, select **Choose objects**, check matching objects by Level and select **Add to estimate**. Review for overlap, then close the estimate and use **Save Project**. A later Library edit never reprices an existing estimate or revision.
+
+If an entry has changed elsewhere, cancel the failed edit and refresh before retrying. A Library failure leaves your Project estimate available.
+
 ### Design controls
 
 Right-click a Design object or Model footprint and choose **Open DetailsCard** to inspect it while staying in Design view. You can also open a Design object's card from **Project Assets → Architecture**. The card shows the available fields for Walls, Roofs, Floors, Decks, Patios, Driveways, Stairs, and hosted openings. Edits use Design Undo and **Save Project**. Guests can inspect fields on read-only Projects.

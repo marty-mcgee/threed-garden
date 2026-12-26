@@ -4,6 +4,7 @@ import { threedGroups, threedGroupDesignMembers, threedGroupModelMembers } from 
 import { parseThreeDGroups } from '@/libraries/services/threed/design/groups';
 import { parseMeasurementUnits, MeasurementUnitsError } from '@/libraries/services/project/measurement-units';
 import { parseProjectArchitecture, ProjectArchitectureError } from '@/libraries/services/threed/design/project-architecture';
+import { EstimateError, parseEstimate } from '@/libraries/services/threed/design/estimate-contract';
 import { assertProjectConfigurationCurrent, ProjectConfigurationConflict, ProjectConfigurationError } from '@/libraries/services/project/configuration';
 import { saveProjectDesignProjection, ProjectDesignProjectionError } from '@/libraries/services/threed/design/project-design-projection';
 import { retryDisconnectedRead } from '@/libraries/db/read-retry';
@@ -313,6 +314,10 @@ async function saveSnapshot(request: NextRequest) {
     try { if (requestBody.groups !== undefined) groups = parseThreeDGroups(requestBody.groups); }
     catch (error) { return NextResponse.json({ success: false, error: (error as Error).message }, { status: 400 }); }
     const architecture = requestBody.architecture === undefined ? undefined : parseProjectArchitecture(requestBody.architecture);
+    const estimate = requestBody.estimate === undefined ? undefined : parseEstimate(requestBody.estimate);
+    if (estimate && (!architecture || !requestBody.expectedConfiguration)) {
+      throw new ProjectArchitectureError('Estimates require a version-checked Project Save with architecture.');
+    }
     const terrain = requestBody.terrain === undefined ? undefined : parseTerrainPlacement(requestBody.terrain);
     if (viewState.threeD?.sensorState && viewState.threeD.sensorState.projectId !== projectId) {
       return NextResponse.json({ success: false, error: 'Sensor state belongs to another Project' }, { status: 400 });
@@ -477,7 +482,12 @@ async function saveSnapshot(request: NextRequest) {
         if (modelMembers.length) await tx.insert(threedGroupModelMembers).values(modelMembers);
       }
       const [savedProject] = await tx.update(project).set({
-        config: sql`coalesce(${project.config}, '{}'::jsonb) || ${JSON.stringify({ ...measurementPatch, threeDViewState: viewState, ...(architecture ? { threeDArchitecture: architecture } : {}) })}::jsonb`,
+        config: sql`coalesce(${project.config}, '{}'::jsonb) || ${JSON.stringify({
+          ...measurementPatch,
+          threeDViewState: viewState,
+          ...(architecture ? { threeDArchitecture: architecture } : {}),
+          ...(estimate ? { threeDEstimate: estimate } : {}),
+        })}::jsonb`,
         updatedAt: new Date(),
       }).where(and(eq(project.id, projectId), eq(project.userId, userId))).returning({ config: project.config });
       if (!savedProject) throw new Error('Project disappeared during Save');
@@ -492,6 +502,8 @@ async function saveSnapshot(request: NextRequest) {
       if (measurementPatch.measurementUnits && (savedProject.config as Record<string, unknown>)?.measurementUnits !== measurementPatch.measurementUnits) throw new Error('Project measurement preference write was not confirmed');
       const savedArchitecture = architecture ? parseProjectArchitecture((savedProject.config as Record<string, unknown>)?.threeDArchitecture) : undefined;
       if (architecture && JSON.stringify(savedArchitecture) !== JSON.stringify(architecture)) throw new Error('Project architecture write was not confirmed');
+      const savedEstimate = estimate ? parseEstimate((savedProject.config as Record<string, unknown>).threeDEstimate) : undefined;
+      if (estimate && JSON.stringify(savedEstimate) !== JSON.stringify(estimate)) throw new Error('Project estimate write was not confirmed');
       // Derived Designs record participates in the same commit/rollback as config and markers.
       try { await saveProjectDesignProjection(tx, userId, projectId); }
       catch {
@@ -516,7 +528,12 @@ async function saveSnapshot(request: NextRequest) {
           hint,
         ].filter(Boolean).join(' '));
       }
-      return { markers: savedRows, architecture: savedArchitecture, terrain: savedTerrain };
+      return {
+        markers: savedRows,
+        architecture: savedArchitecture,
+        estimate: savedEstimate,
+        terrain: savedTerrain,
+      };
     });
 
     return NextResponse.json({
@@ -525,6 +542,7 @@ async function saveSnapshot(request: NextRequest) {
         projectId,
         ...(groups ? { groups } : {}),
         ...(saved.architecture ? { architecture: saved.architecture } : {}),
+        ...(saved.estimate ? { estimate: saved.estimate } : {}),
         markerCount: saved.markers.length,
         markers: saved.markers,
         ...(saved.terrain !== undefined ? { terrain: saved.terrain } : {}),
@@ -539,7 +557,7 @@ async function saveSnapshot(request: NextRequest) {
     if (error instanceof ProjectConfigurationError) return NextResponse.json({ success: false, error: error.message }, { status: 400 });
     if (error instanceof ProjectDesignProjectionError) return NextResponse.json({ success: false, error: error.message }, { status: 503 });
     if (error instanceof CharacterPhysicsInputError) return NextResponse.json({ success: false, error: error.message }, { status: 400 });
-    if (error instanceof ProjectArchitectureError) return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+    if (error instanceof ProjectArchitectureError || error instanceof EstimateError) return NextResponse.json({ success: false, error: error.message }, { status: 400 });
     if (error instanceof ProjectPlantingPlacementInputError) return NextResponse.json({success:false,error:error.message},{status:400});
     if (error instanceof ProjectMarkerSnapshotError || error instanceof ProjectViewStateError) {
       return NextResponse.json(

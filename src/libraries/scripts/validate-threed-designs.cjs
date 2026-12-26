@@ -175,7 +175,9 @@ assert.equal(imported.levels[1].name,'Ground (2)');
 const replaced=architecture.importProjectArchitecture(source,source,'replace',()=> 'replace'+(++n));assert.equal(replaced.walls.length,4);assert.notEqual(replaced.walls[0].id,'w0');
 for(const bad of [{...source,userId:'other',projectId:99},{...source,walls:[{...source.walls[0],id:123}]},{...source,openings:[{...source.openings[0],wallId:'missing'}]}])assert.throws(()=>architecture.importProjectArchitecture(source,bad,'replace',()=> 'bad'+(++n)));
 assert.throws(()=>architecture.parseProjectArchitecture({...captured,userId:'other'}));
+const estimateContract = load(root + 'estimate-contract.ts');
 const session=load('src/libraries/services/map/threed-project-session-core.ts',{
+ '../threed/design/estimate-contract': estimateContract,
  '../threed/design/project-architecture':architecture,
  '@/libraries/services/threed/terrains/terrain-core': terrainCore,
 });
@@ -314,6 +316,7 @@ const db={select(){const q={};const chain={from(table){q.table=table;return chai
    if (workspaceWriteFault === 'reordered') pending.config = reorderJsonbKeys(pending.config);
    const returned = structuredClone(pending.config);
    if (workspaceWriteFault === 'missing') delete returned.threeDViewState;
+   if (workspaceWriteFault === 'estimate') returned.threeDEstimate.costs.labor = '555';
    if (workspaceWriteFault === 'stale') returned.threeDViewState.panelHeight = 33;
    if (workspaceWriteFault === 'changed-appearance') returned.threeDArchitecture.document.walls[0].appearance.transparency = 36;
    return [{config: returned}];
@@ -321,7 +324,7 @@ const db={select(){const q={};const chain={from(table){q.table=table;return chai
  const result=await fn(tx);stored=pending;return result;}};
 class MarkerError extends Error{};class PlantingError extends Error{};
 const scope={...tables,...orm,...modelPolicy,db,Buffer,Date,console:{error(){}},NextResponse:{json:(body,options)=>({body,status:options?.status??200})},
- ...measurementUnits, ...configuration, ...viewStateCore, ...load(root+'groups.ts',{}),
+ ...measurementUnits, ...configuration, ...viewStateCore, ...load(root+'groups.ts',{}), ...estimateContract,
  // Projection storage has its own focused validator; this fixture isolates the Project roundtrip.
  saveProjectDesignProjection:async()=>{},ProjectDesignProjectionError:class extends Error{},CharacterPhysicsInputError:class extends Error{},
  TerrainInputError:class extends Error{},
@@ -439,6 +442,7 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  assert.equal(context.captureProjectSnapshot().groups.length, 0, 'Ordinary Save retains its active marker filter.');
  drafts.current.set('15', draft);
  context.workspaceFeedback={acknowledge:()=>{}};
+ context.parseEstimate = estimateContract.parseEstimate;
  const callback=vm.runInNewContext(compile('('+clientSaveSource+')'),context);
  context.placingModelRef.current=true;await callback();assert.equal(transportCount,0,'Project Save waits for a Model placement.');
  context.placingModelRef.current=false;
@@ -588,6 +592,25 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
    },
  };
  context.projectConfigurationRef.current={projectId:'15',stamp:configuration.projectConfigurationStamp(stored.config)};
+ const estimate = estimateContract.emptyEstimate();
+ const [board] = estimateContract.parseCatalog(JSON.parse(fs.readFileSync('public/templates/materials-catalog.json', 'utf8')));
+ estimate.rules.push({
+   ...board,
+   id: 'board',
+   sources: ['w0'],
+   level: 'ground',
+   waste: '5',
+   layers: '1',
+   assembly: 'Interior',
+ });
+ estimate.revisions.push({
+   date: '2026-12-25T00:00:00.000Z',
+   name: 'Original',
+   quantities: [80],
+   rules: estimate.rules,
+   costs: estimate.costs,
+ });
+ drafts.current.get('15').estimate = estimate;
  context.fetch=async(url,options)=>{body=JSON.parse(options.body);const result=await save(request(body));return {ok:result.status===200,status:result.status,json:async()=>result.body};};
  await callback();assert.equal(feedback,'');assert(!architecture.architectureIsDirty(drafts.current.get('15')));
  const response=await get({url:'http://local/api/map/threed?projectId=15'});assert.equal(response.status,200);
@@ -598,6 +621,47 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
    'Dashboard Save, the snapshot transaction, GET and Project reopen must preserve architectural lighting.');
  const fresh={current:new Map([['15',architecture.projectArchitectureDraft()]])};
  const hydration={};const restored=await hydrateDashboard(loaded.session,fresh,'15',hydration);
+ assert.equal(restored.estimate.rules[0].sku, board.sku);
+ assert.equal(restored.estimate.revisions[0].quantities[0], 80);
+ assert.equal(context.captureProjectSnapshot().snapshot.estimate, undefined, 'Unchanged estimates do not overwrite the saved field.');
+ assert.equal(context.captureProjectSnapshot(true).snapshot.estimate.rules[0].price, board.price);
+ {
+   const confirmedDraft = drafts.current.get('15');
+   const savedFetch = context.fetch;
+   const edited = {
+     ...confirmedDraft,
+     estimate: structuredClone(estimate),
+   };
+   edited.estimate.costs.delivery = '45';
+   drafts.current.set('15', edited);
+   context.fetch = async (url, options) => {
+     const submitted = JSON.parse(options.body);
+     assert.equal(submitted.estimate.costs.delivery, '45');
+     const inFlight = structuredClone(edited.estimate);
+     inFlight.costs.delivery = '95';
+     drafts.current.set('15', { ...edited, estimate: inFlight });
+     return Response.json({
+       success: true,
+       data: {
+         projectId: 15,
+         markers: stored.markers,
+         architecture: submitted.architecture,
+         estimate: submitted.estimate,
+         terrain: null,
+       },
+     });
+   };
+   const previousConfiguration = context.projectConfigurationRef.current;
+   await callback();
+   assert.equal(feedback, '');
+   const retained = drafts.current.get('15');
+   assert.equal(retained.estimate.costs.delivery, '95');
+   assert.equal(JSON.parse(retained.savedEstimate).costs.delivery, '45');
+   assert(architecture.architectureIsDirty(retained));
+   context.fetch = savedFetch;
+   context.projectConfigurationRef.current = previousConfiguration;
+   drafts.current.set('15', confirmedDraft);
+ }
  assert.deepEqual(JSON.parse(JSON.stringify(loaded.session.savedViewState.multimedia)),{open:true,albumId:28,trackId:71,reference:savedFileOverlay},'Multimedia state survives the actual mocked PUT/GET/session roundtrip');
  assert.equal(hydration.setMultimediaProjectId,'15','Dashboard restores the saved open Multimedia overlay');
  assert.deepEqual(Array.from(restored.workspace.lockedLevelIds), ['ground'], 'Level locks survive Project Save and reopen.');
@@ -635,10 +699,18 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  assert.equal(restored.selected, null, 'A saved selection on a hidden Level stays cleared after Project reload');
  assert.equal(restored.workspace.selectedEntityId, null);
  const workspaceEdit={...restored,workspace:{...restored.workspace,split:55}};assert(architecture.architectureIsDirty(workspaceEdit));assert(architecture.architectureIsDirty(architecture.acknowledgeArchitecture(workspaceEdit,captured,restored.workspace)),'A workspace edit during Save must remain unsaved.');
- fresh.current.set('15',newer);assert.equal(await hydrateDashboard(loaded.session,fresh),newer,'Reload may not overwrite genuine unsaved edits.');
- fresh.current.set('16',architecture.projectArchitectureDraft());await hydrateDashboard({...loaded.session,architecture:undefined},fresh,'16');
+ const pendingDesign = {
+   ...newer,
+   estimate: restored.estimate,
+   savedEstimate: restored.savedEstimate,
+ };
+ fresh.current.set('15', pendingDesign);
+ assert.equal(await hydrateDashboard(loaded.session, fresh), pendingDesign, 'Reload may not overwrite genuine unsaved edits.');
+ fresh.current.set('16',architecture.projectArchitectureDraft());await hydrateDashboard({...loaded.session,architecture:undefined,estimate:undefined},fresh,'16');
  assert.equal(inventory.architectureAssets(fresh.current.get('16').history.present).length,0,'Project switch must not leak inventory.');
- assert.equal(fresh.current.get('15'),newer);assert.equal(fresh.current.get('16').history.present.walls.length,0);assert(!architecture.architectureIsDirty(fresh.current.get('16')));
+ assert.equal(fresh.current.get('15'), pendingDesign);
+ assert.equal(fresh.current.get('16').estimate, undefined);
+ assert.equal(fresh.current.get('16').history.present.walls.length,0);assert(!architecture.architectureIsDirty(fresh.current.get('16')));
 
  // Execute the editor action on a hidden, locked source, then save and reopen the active copy.
  let current = restored;
@@ -785,6 +857,43 @@ async function run(){
  workspaceWriteFault='reordered';assert.equal((await save(request(input))).status,200,'JSONB key order must not cause false Save failures.');
  workspaceWriteFault=null;
  await checkClientSave(model,view);
+ {
+  const before = structuredClone(stored);
+  const estimate = estimateContract.emptyEstimate();
+  estimate.costs.labor = '125';
+  const payload = {
+    ...input,
+    estimate,
+    expectedConfiguration: configuration.projectConfigurationStamp(stored.config),
+  };
+  assert.equal((await save(request({ ...input, estimate }))).status, 400);
+  assert.equal((await save(request({ ...payload, estimate: { ...estimate, extra: 'no' } }))).status, 400);
+  workspaceWriteFault = 'estimate';
+  assert.equal((await save(request(payload))).status, 500);
+  assert.deepEqual(stored, before);
+  workspaceWriteFault = 'reordered';
+  const response = await save(request(payload));
+  assert.equal(response.status, 200);
+  assert.equal(response.body.data.estimate.costs.labor, '125');
+  const result = await get({ url: 'http://local/api/map/threed?projectId=15' });
+  const owner = session.buildThreeDProjectSession(result.body, '15');
+  assert(owner.success);
+  const hydrated = await hydrateDashboard(owner.session, { current: new Map() });
+  assert.equal(hydrated.estimate.costs.labor, '125');
+  assert(!architecture.architectureIsDirty(hydrated));
+  hydrated.estimate.costs.labor = '250';
+  assert(architecture.architectureIsDirty(hydrated));
+  const concurrent = architecture.hydrateArchitectureDraft(hydrated, captured, undefined, estimateContract.emptyEstimate());
+  assert.equal(concurrent.estimate.costs.labor, '250');
+  assert.equal(concurrent.estimateConflict, true);
+  result.body.projectContext.canEdit = false;
+  assert.equal(session.buildThreeDProjectSession(result.body, '15').session.estimate, undefined);
+  assert.equal((await save(request(input))).status, 200);
+  assert.equal(stored.config.threeDEstimate.costs.labor, '125');
+  stored = before;
+  workspaceWriteFault = null;
+  console.log('PASS: owner estimate snapshot, JSONB confirmation, legacy omission, rollback and dirty draft hydration.');
+ }
  const unnamed=document.validateDesign({...withRoof,version:8,openings:[...withRoof.openings,{id:"upper-cutout",wallId:"upper-wall",kind:"wall-cutout",offset:0,sill:0,width:1,height:1,outline:[{x:0,z:0},{x:1,z:0},{x:0,z:1}]}],roofOpenings:withRoof.roofOpenings.map(o=>({...o,kind:'cutout',outline:[{x:0,z:0},{x:1,z:0},{x:0,z:1}]})),levels:[...withRoof.levels,{id:'upper',name:'Upper',elevation:3.048}],nodes:[...withRoof.nodes,{id:'up-a',x:5,z:0},{id:'up-b',x:8,z:0}],walls:[...withRoof.walls,{...withRoof.walls[0],id:'upper-wall',levelId:'upper',start:'up-a',end:'up-b'}]});
  const { materialQuantities } = load(root + 'material-quantities.ts', {
    './document': document,
@@ -1323,9 +1432,47 @@ selectionContext.selectedProjectId='16';selectFromAssets('door');assert.equal(se
 for(const mode of ['design','2d','3d','combined']){
  let frame=null,position=null,requests=0,selectedId;
  const locateContext={transform:{session:null},viewMode:mode,selectedProjectId:'15',architectureDraft:architecture.projectArchitectureDraft(captured),architectureAssets:inventory.architectureAssets,metersPerSceneUnit:.3048,selectArchitecture:id=>selectedId=id,setArchitectureFrame:fn=>frame=fn(frame),setSensorFocusPosition:value=>position=value,setSensorFocusRequest:fn=>requests=fn(requests)};
+ locateContext.activeSceneOperation = false;
+ locateContext.isThreeDPresentationComplete = mode !== '2d';
+ locateContext.pendingMaterialFocus = { current: null };
+ locateContext.loading = false;
+ locateContext.handleViewModeChange = target => {
+   locateContext.viewMode = target;
+   return true;
+ };
+ locateContext.locateArchitecture = vm.runInNewContext(compile('(' + functionSource('src/app/dashboard/scene/SceneWorkspace.tsx', 'locateArchitecture') + ')'), locateContext);
  const locate=vm.runInNewContext(compile('('+locateSource+')'),locateContext);locate('w0');assert.equal(selectedId,'w0');assert.equal(locateContext.viewMode,mode);
  if(mode==='design'||mode==='2d'){assert.equal(frame.id,'w0');assert.equal(frame.projectId,'15');assert.equal(requests,0);}else {assert.equal(position.x,5);assert.equal(position.y,4);assert.equal(requests,1);}
  locate('missing');locateContext.transform.session={};locate('floor');assert.equal(selectedId,'w0');
+ assert.equal(locateContext.locateArchitecture('w0', '3d'), false);
+ locateContext.transform.session = null;
+ assert(locateContext.locateArchitecture('floor', 'design'));
+ assert.equal(frame.id, 'floor');
+ assert.equal(locateContext.viewMode, 'design');
+ const priorRequests = requests;
+ assert(locateContext.locateArchitecture('w0', '3d'));
+ if (mode === '2d') {
+   const focus = vm.runInNewContext(compile('(' + effectContaining('src/app/dashboard/scene/SceneWorkspace.tsx', 'const pending = pendingMaterialFocus.current') + ')'), locateContext);
+   locateContext.architectureDraft.selected = 'w0';
+   focus();
+   assert.equal(requests, priorRequests);
+   const pending = locateContext.pendingMaterialFocus.current;
+   locateContext.isThreeDPresentationComplete = true;
+   focus();
+   focus();
+   assert.equal(locateContext.pendingMaterialFocus.current, null);
+   locateContext.pendingMaterialFocus.current = pending;
+   locateContext.selectedProjectId = 'other';
+   focus();
+   assert.equal(locateContext.pendingMaterialFocus.current, null);
+   locateContext.selectedProjectId = '15';
+   locateContext.pendingMaterialFocus.current = pending;
+   locateContext.architectureDraft.selected = 'floor';
+   focus();
+   assert.equal(locateContext.pendingMaterialFocus.current, null);
+ }
+ assert.equal(requests, priorRequests + 1);
+ assert.equal(locateContext.viewMode, '3d');
 }
 function effectContaining(file,needle){const ast=ts.createSourceFile(file,fs.readFileSync(file,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let source;function visit(node){if(ts.isCallExpression(node)&&node.expression.getText(ast)==='useEffect'&&node.arguments[0]?.getText(ast).includes(needle))source=node.arguments[0].getText(ast);ts.forEachChild(node,visit);}visit(ast);assert(source);return source;}
 const planContext={enabled:true,frameRequest:{id:'floor',sequence:1},framedRequest:{current:null},active:source,doc:source,entityPoints:properties.entityPoints,framePlan:navigation.framePlan,size:{width:900,height:400},setView:value=>planContext.result=value};

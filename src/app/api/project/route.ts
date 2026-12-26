@@ -29,6 +29,14 @@ function calibrationNumber(value: unknown, label: string): number {
 type CalibrationPoint = { localX: unknown; localZ: unknown; latitude: unknown; longitude: unknown };
 function projectDetails(row: typeof project.$inferSelect) {
   const { duplicateRequestHash, duplicateRequestKey, ...details } = row;
+  // The Scene session is the only reader of private estimate data.
+  if (details.config && typeof details.config === 'object' && 'threeDEstimate' in details.config) {
+    const { threeDEstimate: _privateEstimate, ...publicConfig } = details.config;
+    return {
+      ...details,
+      config: publicConfig,
+    };
+  }
   return details;
 }
 

@@ -76,6 +76,8 @@ const tasks = {
   'admin-sidebar': [node('validate-admin-sidebar.cjs')],
   'threed-designs': [
     node('validate-threed-designs.cjs'),
+    ['node', '--import', 'tsx', 'src/libraries/scripts/validate-material-estimates.ts'],
+    node('validate-material-library.cjs'),
     node('validate-admin-designs.cjs'),
     ['node', '--import', 'tsx', `${scripts}/validate-project-design-projection.ts`],
   ],

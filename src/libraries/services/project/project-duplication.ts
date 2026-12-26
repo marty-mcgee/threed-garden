@@ -4,6 +4,7 @@ import { db } from '@/libraries/db/client';
 import { project } from '@/libraries/schema/project';
 import { parseThreeDGroups } from '@/libraries/services/threed/design/groups';
 import { parseProjectArchitecture } from '@/libraries/services/threed/design/project-architecture';
+import { parseEstimate } from '@/libraries/services/threed/design/estimate-contract';
 import { parseThreeDProjectViewState } from '@/libraries/services/threed/markers/project-view-state-core';
 import { parseProjectThreeDMarkerSnapshot } from '@/libraries/services/threed/markers/project-marker-snapshot-core';
 import { parseTerrainPlacement } from '@/libraries/services/threed/terrains/terrain-core';
@@ -33,7 +34,7 @@ export function parseProjectDuplicate(value: unknown) {
   let draft: ProjectDuplicateDraft | undefined;
   let expectedConfiguration: unknown;
   if (input.snapshot !== undefined) {
-    const snapshot = fields(input.snapshot, ['markers', 'viewState', 'architecture', 'groups', 'terrain', 'expectedConfiguration']);
+    const snapshot = fields(input.snapshot, ['markers', 'viewState', 'architecture', 'estimate', 'groups', 'terrain', 'expectedConfiguration']);
     if (!snapshot.expectedConfiguration || snapshot.terrain === undefined) {
       throw new ProjectDuplicateError('The Scene snapshot is incomplete. Wait for the Project to finish loading.', 400);
     }
@@ -43,6 +44,7 @@ export function parseProjectDuplicate(value: unknown) {
         markers: parseProjectThreeDMarkerSnapshot(snapshot.markers),
         viewState: parseThreeDProjectViewState(snapshot.viewState),
         architecture: parseProjectArchitecture(snapshot.architecture),
+        estimate: snapshot.estimate === undefined ? undefined : parseEstimate(snapshot.estimate),
         groups: snapshot.groups === undefined ? undefined : parseThreeDGroups(snapshot.groups),
         terrain: parseTerrainPlacement(snapshot.terrain),
       };

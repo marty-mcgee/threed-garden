@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "currency": "USD",
+  "products": [
+    {
+      "material": "Sample wall board",
+      "basis": "Net wall area · one face",
+      "units": "imperial",
+      "purchaseUnit": "sheet",
+      "coverage": "32",
+      "whole": true,
+      "price": "12.50",
+      "supplier": "Example only",
+      "region": "Example region",
+      "sku": "EXAMPLE-001"
+    }
+  ]
+}

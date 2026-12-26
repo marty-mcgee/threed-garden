@@ -1,4 +1,5 @@
 import type { ThreeDGroup } from './groups';
+import type { ProjectEstimate } from './estimate-contract';
 import { entityLevelId, levelDocument, newDesign, validateDesign, type DesignDocument, type DesignLevel } from './document';
 import { designHistory, type DesignHistory } from './history';
 import { defaultDesignWorkspace, parseDesignWorkspace, reconcileDesignLevels, type ProjectDesignWorkspaceState } from './workspace-state';
@@ -24,6 +25,9 @@ export function readProjectArchitecture(config: unknown): ProjectArchitecture | 
   return parseProjectArchitecture((config as Record<string, unknown>).threeDArchitecture);
 }
 export interface ProjectArchitectureDraft {
+  estimate?: ProjectEstimate;
+  savedEstimate?: string;
+  estimateConflict?: boolean;
   history: DesignHistory;
   saved: string;
   selected: string | null;
@@ -46,10 +50,27 @@ export function projectArchitectureDraft(content?: ProjectArchitecture, preferen
   return { ...draft, savedWorkspace: JSON.stringify(draft.workspace) };
 }
 /** Hydrate clean placeholders/caches only; never erase an actual unsaved edit. */
-export function hydrateArchitectureDraft(draft: ProjectArchitectureDraft | undefined, content?: ProjectArchitecture, preferences?: ProjectDesignWorkspaceState): ProjectArchitectureDraft {
-  return draft && architectureIsDirty(draft) ? draft : projectArchitectureDraft(content, preferences);
+export function hydrateArchitectureDraft(draft: ProjectArchitectureDraft | undefined, content?: ProjectArchitecture, preferences?: ProjectDesignWorkspaceState, estimate?: ProjectEstimate): ProjectArchitectureDraft {
+  if (draft && architectureIsDirty(draft)) {
+    const savedEstimate = JSON.stringify(estimate);
+    if (savedEstimate === draft.savedEstimate) return draft;
+    // A Project switch may fetch a newer estimate while the local Design is dirty.
+    const edited = draft.estimate && JSON.stringify(draft.estimate) !== draft.savedEstimate;
+    return {
+      ...draft,
+      estimate: edited ? draft.estimate : estimate,
+      savedEstimate,
+      estimateConflict: !!edited && JSON.stringify(draft.estimate) !== savedEstimate,
+    };
+  }
+  return {
+    ...projectArchitectureDraft(content, preferences),
+    estimate,
+    savedEstimate: JSON.stringify(estimate),
+  };
 }
 export const architectureIsDirty = (draft: ProjectArchitectureDraft) => JSON.stringify(draft.history.present) !== draft.saved
+  || JSON.stringify(draft.estimate) !== draft.savedEstimate
   || Boolean(Object.keys(draft.modelPositions ?? {}).length)
   || JSON.stringify(draft.groups ?? []) !== (draft.savedGroups ?? '[]')
   || (draft.workspace !== undefined && JSON.stringify(draft.workspace) !== draft.savedWorkspace);

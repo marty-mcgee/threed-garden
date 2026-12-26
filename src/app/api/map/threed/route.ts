@@ -624,6 +624,7 @@ export async function GET(request: NextRequest) {
       projectContext: {
         terrain: await readAssignedTerrain(projectData, viewState),
         groups: canEdit ? await readGroups(parsedProjectId) : undefined,
+        estimate: canEdit ? (projectData.config as Record<string, unknown> | null)?.threeDEstimate : undefined,
         architecture: readProjectArchitecture(projectData.config),
         measurementUnits: readProjectMeasurementUnits(projectData.config),
         metersPerSceneUnit: Number(projectData.metersPerSceneUnit),

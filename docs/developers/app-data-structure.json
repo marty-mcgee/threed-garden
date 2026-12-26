@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-25",
+  "generatedAt": "2026-12-26",
   "branch": "main",
-  "head": "e581ec9637d605205c988f9c69d8950e9d052952",
-  "version": "0.46.7",
+  "head": "830c37ecec17144196fb28bcbd8bfa4265dbfbb8",
+  "version": "0.47.5",
   "summary": {
-    "tables": 104,
-    "columns": 1358,
-    "foreignKeys": 193,
+    "tables": 105,
+    "columns": 1367,
+    "foreignKeys": 195,
     "enums": 37,
     "ormRelations": 161,
     "applicationLinks": 52
@@ -3948,7 +3948,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 609,
+      "line": 633,
       "columns": [
         {
           "name": "id",
@@ -5562,7 +5562,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 62,
+      "line": 86,
       "columns": [
         {
           "name": "id",
@@ -5752,7 +5752,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 2295,
+      "line": 2319,
       "columns": [
         {
           "name": "id",
@@ -5883,7 +5883,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 2271,
+      "line": 2295,
       "columns": [
         {
           "name": "id",
@@ -5974,7 +5974,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 2282,
+      "line": 2306,
       "columns": [
         {
           "name": "id",
@@ -6050,7 +6050,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 2166,
+      "line": 2190,
       "columns": [
         {
           "name": "id",
@@ -6191,7 +6191,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 2253,
+      "line": 2277,
       "columns": [
         {
           "name": "id",
@@ -6312,7 +6312,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 2238,
+      "line": 2262,
       "columns": [
         {
           "name": "id",
@@ -6427,7 +6427,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 2183,
+      "line": 2207,
       "columns": [
         {
           "name": "id",
@@ -6587,7 +6587,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 2317,
+      "line": 2341,
       "columns": [
         {
           "name": "id",
@@ -6698,7 +6698,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 2353,
+      "line": 2377,
       "columns": [
         {
           "name": "assembly_id",
@@ -6898,7 +6898,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 2331,
+      "line": 2355,
       "columns": [
         {
           "name": "assembly_id",
@@ -6956,7 +6956,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 2340,
+      "line": 2364,
       "columns": [
         {
           "name": "assembly_id",
@@ -7038,7 +7038,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 658,
+      "line": 682,
       "columns": [
         {
           "name": "id",
@@ -7341,7 +7341,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 2220,
+      "line": 2244,
       "columns": [
         {
           "name": "id",
@@ -7470,7 +7470,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 1709,
+      "line": 1733,
       "columns": [
         {
           "name": "id",
@@ -7594,7 +7594,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 1619,
+      "line": 1643,
       "columns": [
         {
           "name": "id",
@@ -8169,7 +8169,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 31,
+      "line": 55,
       "columns": [
         {
           "name": "id",
@@ -8419,7 +8419,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 1135,
+      "line": 1159,
       "columns": [
         {
           "name": "id",
@@ -8597,7 +8597,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 1271,
+      "line": 1295,
       "columns": [
         {
           "name": "id",
@@ -9056,7 +9056,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 1438,
+      "line": 1462,
       "columns": [
         {
           "name": "id",
@@ -9377,7 +9377,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 1570,
+      "line": 1594,
       "columns": [
         {
           "name": "id",
@@ -9530,7 +9530,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 1094,
+      "line": 1118,
       "columns": [
         {
           "name": "id",
@@ -9697,7 +9697,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 1019,
+      "line": 1043,
       "columns": [
         {
           "name": "id",
@@ -10046,7 +10046,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 549,
+      "line": 573,
       "columns": [
         {
           "name": "id",
@@ -10410,7 +10410,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 903,
+      "line": 927,
       "columns": [
         {
           "name": "id",
@@ -10610,7 +10610,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 1761,
+      "line": 1785,
       "columns": [
         {
           "name": "id",
@@ -10848,13 +10848,162 @@
       "notes": []
     },
     {
+      "id": "threed_material_library",
+      "name": "threed_material_library",
+      "exportName": "threedMaterialLibrary",
+      "domain": "threed",
+      "source": "../../src/libraries/schema/threed/index.ts",
+      "sourcePath": "src/libraries/schema/threed/index.ts",
+      "line": 32,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "serial",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "Implicit generated value"
+        },
+        {
+          "name": "user_id",
+          "property": "userId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "name",
+          "property": "name",
+          "type": "varchar(96)",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "kind",
+          "property": "kind",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "items",
+          "property": "items",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "is_public",
+          "property": "isPublic",
+          "type": "boolean",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "false"
+        },
+        {
+          "name": "shared_project_id",
+          "property": "sharedProjectId",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "revision",
+          "property": "revision",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "1"
+        },
+        {
+          "name": "updated_at",
+          "property": "updatedAt",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "threed_material_library_owner",
+          "columns": [
+            "user_id",
+            "id"
+          ],
+          "unique": false,
+          "where": null
+        },
+        {
+          "name": "threed_material_library_shared",
+          "columns": [
+            "shared_project_id"
+          ],
+          "unique": false,
+          "where": null
+        },
+        {
+          "name": "threed_material_library_public",
+          "columns": [
+            "id"
+          ],
+          "unique": false,
+          "where": "\"threed_material_library\".\"is_public\""
+        }
+      ],
+      "checks": [
+        {
+          "name": "threed_material_library_revision",
+          "expression": "\"threed_material_library\".\"revision\" > 0"
+        },
+        {
+          "name": "threed_material_library_visibility",
+          "expression": "not \"threed_material_library\".\"is_public\" or \"threed_material_library\".\"shared_project_id\" is null"
+        },
+        {
+          "name": "threed_material_library_entry",
+          "expression": "length(trim(\"threed_material_library\".\"name\")) > 0 and jsonb_typeof(\"threed_material_library\".\"items\") = 'array' and (\n    (\"threed_material_library\".\"kind\" = 'Material' and jsonb_array_length(\"threed_material_library\".\"items\") = 1) or\n    (\"threed_material_library\".\"kind\" = 'Assembly' and jsonb_array_length(\"threed_material_library\".\"items\") between 2 and 200)\n  )"
+        }
+      ],
+      "uniqueConstraints": [],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": [
+        "Owner-managed materials and assemblies. Optional Project access shares specifications only. Project estimates keep independent copies."
+      ]
+    },
+    {
       "id": "threed_model_animation_assignments",
       "name": "threed_model_animation_assignments",
       "exportName": "threedModelAnimationAssignments",
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 2203,
+      "line": 2227,
       "columns": [
         {
           "name": "id",
@@ -10983,7 +11132,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 445,
+      "line": 469,
       "columns": [
         {
           "name": "id",
@@ -11137,7 +11286,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 470,
+      "line": 494,
       "columns": [
         {
           "name": "id",
@@ -11249,7 +11398,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 490,
+      "line": 514,
       "columns": [
         {
           "name": "id",
@@ -11424,7 +11573,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 635,
+      "line": 659,
       "columns": [
         {
           "name": "id",
@@ -11557,7 +11706,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 522,
+      "line": 546,
       "columns": [
         {
           "name": "id",
@@ -11733,7 +11882,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 384,
+      "line": 408,
       "columns": [
         {
           "name": "id",
@@ -12115,7 +12264,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 1213,
+      "line": 1237,
       "columns": [
         {
           "name": "id",
@@ -12413,7 +12562,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 1166,
+      "line": 1190,
       "columns": [
         {
           "name": "id",
@@ -12798,7 +12947,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 703,
+      "line": 727,
       "columns": [
         {
           "name": "id",
@@ -13149,7 +13298,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 314,
+      "line": 338,
       "columns": [
         {
           "name": "id",
@@ -13589,7 +13738,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 100,
+      "line": 124,
       "columns": [
         {
           "name": "id",
@@ -13745,7 +13894,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 171,
+      "line": 195,
       "columns": [
         {
           "name": "id",
@@ -13949,7 +14098,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 136,
+      "line": 160,
       "columns": [
         {
           "name": "id",
@@ -14132,7 +14281,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 1596,
+      "line": 1620,
       "columns": [
         {
           "name": "id",
@@ -14257,7 +14406,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 937,
+      "line": 961,
       "columns": [
         {
           "name": "id",
@@ -14585,7 +14734,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 585,
+      "line": 609,
       "columns": [
         {
           "name": "terrain_id",
@@ -14737,7 +14886,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 571,
+      "line": 595,
       "columns": [
         {
           "name": "id",
@@ -14840,7 +14989,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 833,
+      "line": 857,
       "columns": [
         {
           "name": "id",
@@ -15116,7 +15265,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 753,
+      "line": 777,
       "columns": [
         {
           "name": "id",
@@ -15479,7 +15628,7 @@
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
       "sourcePath": "src/libraries/schema/threed/index.ts",
-      "line": 985,
+      "line": 1009,
       "columns": [
         {
           "name": "id",
@@ -19752,6 +19901,38 @@
       "kind": "foreign-key",
       "label": "threed_duplicate_receipts_user_id_user_id_fk",
       "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:threed_material_library:threed_material_library_user_id_user_id_fk",
+      "from": "threed_material_library",
+      "fromColumns": [
+        "user_id"
+      ],
+      "to": "user",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "threed_material_library_user_id_user_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:threed_material_library:threed_material_library_shared_project_id_project_id_fk",
+      "from": "threed_material_library",
+      "fromColumns": [
+        "shared_project_id"
+      ],
+      "to": "project",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "threed_material_library_shared_project_id_project_id_fk",
+      "onDelete": "set null",
       "onUpdate": "no action",
       "status": "declared"
     },
@@ -25606,7 +25787,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 244
+      "line": 268
     },
     {
       "name": "threed_bed_status",
@@ -25619,7 +25800,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 245
+      "line": 269
     },
     {
       "name": "threed_character_animation",
@@ -25636,7 +25817,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 291
+      "line": 315
     },
     {
       "name": "threed_character_emote",
@@ -25653,7 +25834,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 303
+      "line": 327
     },
     {
       "name": "threed_character_movement_type",
@@ -25668,7 +25849,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 295
+      "line": 319
     },
     {
       "name": "threed_character_status",
@@ -25681,7 +25862,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 287
+      "line": 311
     },
     {
       "name": "threed_character_type",
@@ -25696,7 +25877,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 283
+      "line": 307
     },
     {
       "name": "threed_character_weather_sensitivity",
@@ -25709,7 +25890,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 299
+      "line": 323
     },
     {
       "name": "threed_farmbot_status",
@@ -25721,7 +25902,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 246
+      "line": 270
     },
     {
       "name": "threed_growth_stage",
@@ -25736,7 +25917,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 241
+      "line": 265
     },
     {
       "name": "threed_layer_type",
@@ -25755,7 +25936,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 1737
+      "line": 1761
     },
     {
       "name": "threed_layer_visibility",
@@ -25766,7 +25947,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 1751
+      "line": 1775
     },
     {
       "name": "threed_model_status",
@@ -25779,7 +25960,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 247
+      "line": 271
     },
     {
       "name": "threed_model_type",
@@ -25799,7 +25980,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 248
+      "line": 272
     },
     {
       "name": "threed_plant_status",
@@ -25810,7 +25991,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 239
+      "line": 263
     },
     {
       "name": "threed_plant_type",
@@ -25825,7 +26006,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 238
+      "line": 262
     },
     {
       "name": "threed_planting_status",
@@ -25839,7 +26020,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 240
+      "line": 264
     },
     {
       "name": "threed_task_priority",
@@ -25851,7 +26032,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 242
+      "line": 266
     },
     {
       "name": "threed_task_status",
@@ -25863,7 +26044,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 243
+      "line": 267
     },
     {
       "name": "threed_watering_frequency",
@@ -25877,7 +26058,7 @@
       ],
       "domain": "threed",
       "source": "../../src/libraries/schema/threed/index.ts",
-      "line": 262
+      "line": 286
     },
     {
       "name": "track_status",
@@ -25903,7 +26084,7 @@
     "src/libraries/schema/settings/index.ts": "36c9ce83d70c4517b44952899574a47c68798551b3c1a63992819e89063ced55",
     "src/libraries/schema/threed/album-associations.ts": "f1dfc1d4701a484c1d0b8cd8582768aa61b9585b19a6d3c693ab9c2cc619dff8",
     "src/libraries/schema/threed/groups.ts": "c74c0789eb35c6d2894b5d935d84680b75d50549bc785515afbca6bb46e505f7",
-    "src/libraries/schema/threed/index.ts": "76b17c7a59a878589a045eacac9aaa412404789cc7540e2ce66e544777cd20a7",
+    "src/libraries/schema/threed/index.ts": "6e4af4b07af27a3af00d19c27232ab68ed4536f995ebf2952808f7678e5b754d",
     "src/libraries/schema/traffic/index.ts": "d15d70e180a2cbacc693fb1c9ea8575585125fe7f7e0fdc7a4daee22d316568e",
     "src/libraries/services/project/project-snapshot-markers.ts": "c0586a5fc71f3a9d7199f5c3dd8db601f86b3384cb75bafaccd473c6f5d0bd0a",
     "src/libraries/services/threed/multimedia/album-entity-registry.ts": "68fad922b0b7db61f188d68322e8e05437a2e7911dca0b9325fa8e7ee9d9c83b"

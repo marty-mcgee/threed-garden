@@ -1,5 +1,7 @@
 # Unreleased
 
+Materials & Estimates moved to the [v0.47.5 release record](v0.47.5.md).
+
 ## ThreeD App v0.46.x
 
 **Focus — Unify Dashboard and Admin with Shared Components.** When both surfaces present the same data, a change to the shared field, label, help text or layout should reach both. Each surface keeps its permissions, draft handling and explicit Save action.

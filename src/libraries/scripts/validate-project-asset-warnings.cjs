@@ -27,10 +27,11 @@ const mocks = {
   '@/libraries/services/threed/models/model-library-collections-core': loadUnits('src/libraries/services/threed/models/model-library-collections-core.ts'),
   './ArchitectureAssetsSection': { ArchitectureAssetsSection: 'Architecture' },
   './MaterialQuantities': { MaterialQuantities: 'Quantities' },
+  '@/components/threed/design/MaterialLibrary': { PublicMaterialLibrary: 'PublicMaterialLibrary' },
   './ProjectAssetCategorySelect': sharedSelector,
   '@/components/map/panels/ProjectAssetCategorySelect': sharedSelector,
   './ProjectMultimediaAssets': { ProjectMultimediaAssets: 'Multimedia' },
-  '@/libraries/services/threed/design/asset-inventory': { architectureAssets() { throw new Error('Model warnings fixture has no architecture document'); } },
+  '@/libraries/services/threed/design/asset-inventory': { architectureAssets() { return []; } },
   react: { useMemo: fn => fn(), useEffect() {}, useRef: () => ({ current: null }) },
   'react-dom': { createPortal: panel => panel },
   'react/jsx-runtime': { jsx, jsxs: jsx },
@@ -66,6 +67,18 @@ function nodes(value) {
   return [value, ...nodes(value.props?.children)];
 }
 const rendered = nodes(exportsObject.ProjectAssetsPanel(props));
+let estimatesOpened = 0;
+function estimateControls(canEditProject) {
+  return nodes(exportsObject.ProjectAssetsPanel({
+    ...props,
+    canEditProject,
+    architecture: {},
+    onOpenEstimate: () => estimatesOpened++,
+  })).filter(node => node.props?.children === 'Materials & Estimates');
+}
+assert.equal(estimateControls(false).length, 0);
+estimateControls(true)[0].props.onClick();
+assert.equal(estimatesOpened, 1);
 const closedOverlay = nodes(exportsObject.ProjectAssetsPanel({ ...props, isOpen: false }));
 assert(!closedOverlay.some(node => node.props.id === 'project-assets-panel'));
 let disclosureToggles = 0;

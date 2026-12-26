@@ -17,7 +17,7 @@ export interface DesignAppearance extends Pick<FaceFinish, 'color' | 'texture'> 
 }
 
 // Front faces the positive wall normal (-dz, dx). On a slab it faces up.
-function interiorWallSide(doc: DesignDocument, wall: DesignWall) {
+export function adjacentFloorSides(doc: DesignDocument, wall: DesignWall) {
   const sides = new Set<number>();
   for (const floor of doc.floors) {
     if (floor.surface || floor.levelId !== wall.levelId || floor.elevation !== wall.elevation) continue;
@@ -28,6 +28,11 @@ function interiorWallSide(doc: DesignDocument, wall: DesignWall) {
       : ids[(i + ids.length - 1) % ids.length] === wall.end ? -1 : 0;
     if (direction) sides.add(direction * Math.sign(signedArea(ids.map(id => doc.nodes.find(node => node.id === id)!))));
   }
+  return sides;
+}
+
+function interiorWallSide(doc: DesignDocument, wall: DesignWall) {
+  const sides = adjacentFloorSides(doc, wall);
   return sides.size === 1 ? [...sides][0] : 0;
 }
 
