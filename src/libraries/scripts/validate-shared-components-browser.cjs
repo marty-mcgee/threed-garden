@@ -150,10 +150,17 @@ window.fetch = async (url, init) => {
     })),
   });
   if (url === '/api/threed/model-textures') return Response.json({ data: [] });
-  if (url === '/api/project/templates') return Response.json({
-    success: false,
-    error: 'Demo save failed. Your draft is available.',
-  }, { status: 409 });
+  if (url === '/api/project/templates') {
+    window.projectRequest = JSON.parse(init.body);
+    if (window.nextProject) return Response.json({
+      success: true,
+      data: { project: { id: window.nextProject } },
+    });
+    return Response.json({
+      success: false,
+      error: 'Demo save failed. Your draft is available.',
+    }, { status: 409 });
+  }
   throw new Error('Unexpected request ' + url);
 };
 function Pair({ admin }) {
@@ -199,7 +206,13 @@ function Fixture() {
       <button className="rounded border px-3 py-2" onClick={() => document.documentElement.classList.toggle('dark')}>Change theme</button>
     </nav>
     <ProjectSelectorDialog open={open === 'choose'} onOpenChange={close} onSelect={() => {}} onCreateNew={() => setOpen('create')} />
-    <ProjectTemplateDialog open={open === 'create'} onOpenChange={close} onCreated={() => {}} />
+    <ProjectTemplateDialog open={open === 'create'} onOpenChange={close} onCreated={(id, view, purpose) => {
+      window.createdProject = {
+        id,
+        view: view ?? null,
+        purpose,
+      };
+    }} />
     <div className="grid min-w-0 gap-3 md:grid-cols-2"><Pair admin /><Pair admin={false} /></div>
   </div>;
 }
@@ -241,6 +254,11 @@ async function run() {
     await page.route('**/*', route => route.abort());
     page.setDefaultTimeout(5000);
     await page.setContent(html);
+    await page.evaluate(() => {
+      const base = document.createElement('base');
+      base.href = 'https://fixture.invalid/';
+      document.head.append(base);
+    });
     const button = (name, scope = page) => scope.getByRole('button', { name });
     const pair = page.getByRole('article');
     const admin = pair.first();
@@ -302,12 +320,110 @@ async function run() {
     await dialog.getByText('Project 1', { exact: true }).waitFor();
     assert.equal(await dialog.getByText(/^Project \d+$/).count(), 1);
     await button('Create New Project', dialog).click();
+    await dialog.getByLabel('What would you like to do?').selectOption('Construction Estimate');
+    const sample = button('Use sample name and description', dialog);
+    await sample.click();
+    assert.equal(await dialog.getByRole('textbox').first().inputValue(), 'Studio flooring');
+    assert.match(await dialog.getByRole('textbox').nth(1).inputValue(), /12 m²/);
+    assert(await sample.isDisabled());
+    await dialog.getByRole('textbox').nth(1).fill('');
     await dialog.getByRole('textbox').first().fill('Draft garden');
+    assert(await sample.isDisabled());
+    const purpose = dialog.getByLabel('What would you like to do?');
+    const originalViewport = page.viewportSize();
+    for (const width of [360, 1280]) {
+      await page.setViewportSize({ width, height: 720 });
+      await purpose.selectOption('Start from Scratch');
+      await dialog.locator('button[aria-pressed="true"]').filter({ hasText: 'Blank Project' }).waitFor();
+      await dialog.getByRole('button', { name: /ThreeD Starter/ }).click();
+      assert.equal(await purpose.inputValue(), '');
+      await purpose.selectOption('FarmBot Installation');
+      await dialog.getByText(/estimates materials only/).waitFor();
+      assert(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1));
+      await purpose.selectOption('Garden Planning');
+      assert.equal(await dialog.getByRole('textbox').first().inputValue(), 'Draft garden');
+    }
+    await page.setViewportSize(originalViewport);
+    await dialog.getByText('Project usage and plans', { exact: true }).click();
+    const compare = dialog.getByRole('link', { name: 'Review usage and plans in a new tab' });
+    const fixturePages = new Map([
+      ['https://fixture.invalid/plans?from=create-project', '<a href="https://checkout.invalid/session">Fixture plans</a>'],
+      ['https://checkout.invalid/session', '<a href="https://fixture.invalid/plans?session_id=cs_demo">Finish checkout</a>'],
+      ['https://fixture.invalid/plans?session_id=cs_demo', '<h1>Returned to Plans</h1>'],
+    ]);
+    for (const [url, body] of fixturePages) {
+      await page.context().route(url, route => route.fulfill({
+        contentType: 'text/html',
+        body,
+      }));
+    }
+    const opening = page.context().waitForEvent('page', { timeout: 5000 });
+    await compare.click();
+    const comparison = await opening;
+    await comparison.getByText('Fixture plans').waitFor({ timeout: 5000 });
+    assert.equal(await comparison.evaluate(() => window.opener), null);
+    await comparison.getByText('Fixture plans').click();
+    await comparison.getByText('Finish checkout').click();
+    await comparison.getByText('Returned to Plans').waitFor({ timeout: 5000 });
+    assert.equal(await page.evaluate(() => window.projectRequest), undefined);
+    await comparison.close();
+    assert.equal(await dialog.getByRole('textbox').first().inputValue(), 'Draft garden');
+    assert.equal(await purpose.inputValue(), 'Garden Planning');
+    await dialog.getByText('Project usage and plans', { exact: true }).click();
     await button('Create & Open Project', dialog).click();
     await dialog.getByRole('alert').waitFor();
+    assert.deepEqual(await page.evaluate(() => window.projectRequest), {
+      name: 'Draft garden',
+      description: '',
+      isPublic: false,
+      templateKey: 'threed-starter',
+    });
     assert.equal(await dialog.getByRole('textbox').first().inputValue(), 'Draft garden');
+    assert.equal(await purpose.inputValue(), 'Garden Planning');
     await button('Cancel', dialog).click();
     await dialog.waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => window.createdProject), undefined);
+    const starts = [
+      ['Home Design', 'Reading room', 'design'],
+      ['Garden Planning', 'Kitchen garden', '3d'],
+      ['Construction Estimate', 'Studio flooring', 'design'],
+      ['Interactive Experience', 'Garden walk', '3d'],
+      ['FarmBot Installation', 'Bed materials study', 'design'],
+      ['Start from Scratch', 'Site study', null],
+    ];
+    for (const width of [360, 1280]) {
+      await page.setViewportSize({
+        width,
+        height: 720,
+      });
+      for (const [index, [choice, name, view]] of starts.entries()) {
+        const id = width + index;
+        await page.evaluate(value => { window.nextProject = value; }, id);
+        await button('Create Project').click();
+        assert.equal(await purpose.inputValue(), '');
+        await purpose.selectOption(choice);
+        await sample.click();
+        const description = await dialog.getByRole('textbox').nth(1).inputValue();
+        assert(description.trim());
+        assert(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1));
+        await button('Create & Open Project', dialog).click();
+        await dialog.waitFor({ state: 'detached' });
+        assert.deepEqual(await page.evaluate(() => window.projectRequest), {
+          name,
+          description,
+          isPublic: false,
+          templateKey: view ? 'threed-starter' : 'blank',
+        });
+        assert.deepEqual(await page.evaluate(() => window.createdProject), {
+          id: String(id),
+          view,
+          purpose: choice,
+        });
+      }
+    }
+    await page.setViewportSize(originalViewport);
+    await page.evaluate(() => { delete window.nextProject; });
+    console.log('PASS: six Project starts at phone and desktop widths with simulated creation and workspace callbacks.');
     await page.evaluate(() => window.showModule());
     await page.getByRole('tab', { name: 'Models' }).click();
     await button('Remove Tomato').waitFor();

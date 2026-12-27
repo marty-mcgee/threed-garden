@@ -744,12 +744,18 @@ function checkArchitecturalLighting(admin) {
    },
  });
  states = [];
+ const createdViews = [];
+ const createdPurposes = [];
  const renderTemplate = () => {
    cursor = 0;
    return ProjectTemplateDialog({
      open: true,
      onOpenChange: open => navigation.push(open),
-     onCreated: id => navigation.push(id),
+     onCreated: (id, view, purpose) => {
+       navigation.push(id);
+       createdViews.push(view);
+       createdPurposes.push(purpose);
+     },
    });
  };
  const templateField = key => byId(renderTemplate(), 'template-project-' + key);
@@ -804,6 +810,40 @@ function checkArchitecturalLighting(admin) {
  }));
  await retry;
  assert.deepEqual(navigation, [false, '24']);
+ assert.deepEqual(createdViews, [undefined]);
+ assert.deepEqual(createdPurposes, [undefined]);
+ const purposeField = () => byId(renderTemplate(), 'project-purpose');
+ for (const [purpose, view] of [
+   ['Home Design', 'design'],
+   ['Garden Planning', '3d'],
+   ['Construction Estimate', 'design'],
+   ['Interactive Experience', '3d'],
+   ['FarmBot Installation', 'design'],
+   ['Start from Scratch', undefined],
+ ]) {
+   editText(templateField('name'), 'Sample');
+   purposeField().onChange({ target: { value: purpose } });
+   assert.equal(purposeField().value, purpose);
+   assert(text(renderTemplate()).includes(purpose));
+   const creating = create();
+   assert.equal(purposeField().disabled, true);
+   const latest = templateRequests.at(-1);
+   assert.deepEqual(latest.body, {
+     name: 'Sample',
+     description: '',
+     isPublic: false,
+     templateKey: view ? 'threed-starter' : 'blank',
+   });
+   latest.resolve(Response.json({
+     success: true,
+     data: { project: { id: 25 } },
+   }));
+   await creating;
+   assert.equal(createdViews.at(-1), view);
+   assert.equal(createdPurposes.at(-1), purpose);
+   assert.equal(purposeField().value, '');
+ }
+ console.log('PASS: six optional Project starting points, private defaults, existing template payloads, initial views and reset.');
  assert.equal(templateField('name').value, '');
  assert.equal(templateField('description').value, '');
  assert.equal(templateField('public').checked, false);

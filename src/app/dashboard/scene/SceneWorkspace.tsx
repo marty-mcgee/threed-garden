@@ -28,6 +28,7 @@ import { acknowledgeArchitecture, reconcileArchitectureSelection, architectureIs
 import { architectureAssets } from '@/libraries/services/threed/design/asset-inventory';
 import { parseEstimate } from '@/libraries/services/threed/design/estimate-contract';
 import { EstimateDialog } from '@/components/threed/design/EstimateDialog';
+import { PresentationViews } from '@/components/threed/design/PresentationViews';
 import { entityLevelId } from '@/libraries/services/threed/design/document';
 import type { DesignDocument } from '@/libraries/services/threed/design/document';
 import { 
@@ -55,7 +56,8 @@ import { ProjectTemplateDialog } from '@/components/map/panels/ProjectTemplateDi
 import { ProjectDuplicateDialog, type ProjectDuplicateAttempt } from '@/components/map/panels/ProjectDuplicateDialog';
 import { ProjectAssetCopyDialog, type ProjectAssetCopyAttempt } from '@/components/map/panels/ProjectAssetCopyDialog';
 import { ProjectHeaderMenu } from '@/components/map/header/ProjectHeaderMenu';
-import { ProjectSceneToolbar } from '@/components/map/header/ProjectSceneToolbar';
+import { ProjectSceneToolbar, type WorkspaceMode } from '@/components/map/header/ProjectSceneToolbar';
+import { WorkspaceSearch } from '@/components/map/header/WorkspaceSearch';
 import { AddShapeDialog } from '@/components/map/panels/AddShapeDialog';
 import { AssemblyPlacementDialog } from '@/components/map/panels/AssemblyPlacementDialog';
 import { ProjectTerrainDialog } from '@/components/map/panels/ProjectTerrainDialog';
@@ -668,6 +670,8 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   // projectContext.architecture, backed by project.config JSONB on the server.
   const architectureDrafts = useRef(new Map<string, ProjectArchitectureDraft>());
   const [estimateProjectId, setEstimateProjectId] = useState<string | null>(null);
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('Advanced');
+  const openEstimate = canEditProject && !loading ? () => setEstimateProjectId(selectedProjectId) : undefined;
   const [, renderArchitecture] = useState(0);
   const [architectureFrame, setArchitectureFrame] = useState<{ projectId: string; id: string; sequence: number } | null>(null);
   const [architecturePreview, setArchitecturePreview] = useState<DesignDocument | null>(null);
@@ -1499,7 +1503,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   );
 
   // ✅ Handle project selection
-  const handleProjectSelect = (projectId: string) => {
+  const handleProjectSelect = (projectId: string, initialView?: 'design' | '3d', purpose?: string) => {
     if (supportView) return false;
     if (!window.dispatchEvent(new Event('threed:design:transition', { cancelable: true }))) return false;
     // Enter the load boundary in the same React event transaction as the
@@ -1559,8 +1563,12 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     setIsPlantingPlacementOpen(false);
     const url = new URL(window.location.href);
     url.searchParams.set('projectId', projectId);
-    url.searchParams.delete('view');
+    if (initialView) url.searchParams.set('view', initialView);
+    else url.searchParams.delete('view');
+    if (purpose) url.searchParams.set('start', purpose);
+    else url.searchParams.delete('start');
     url.searchParams.delete('designId');
+    url.searchParams.delete('saveAs');
     window.history.pushState({}, '', url.toString());
     return true;
   };
@@ -3483,6 +3491,27 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     return true;
   }
 
+  const duplicateDisabled = loading || isDefaultView || savingProjectMarkers || placingModel || designActionsBusy
+    || (viewMode !== '2d' && !isThreeDPresentationComplete) || !!sensorGroupsWorkspace?.loading
+    || updatingModelInstanceId != null || deletingModelInstanceId != null;
+  const openDuplicateDialog = () => {
+    if (!selectedProjectId || !canEditProject || duplicateDisabled) return;
+    setIsProjectSummaryOpen(false);
+    setDuplicateDialogProject(selectedProjectId);
+  };
+  useEffect(() => {
+    if (searchParams.get('saveAs') !== '1' || !selectedProjectId || selectedProjectId !== projectIdParam ||
+      supportView || !canEditProject || duplicateDisabled || duplicateDialogProject || transform.session ||
+      activeSceneOperation || movingModelInstance || architecturePreview) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('saveAs') !== '1' || url.searchParams.get('projectId') !== selectedProjectId) return;
+    url.searchParams.delete('saveAs');
+    window.history.replaceState({}, '', url);
+    setIsProjectSummaryOpen(false);
+    setDuplicateDialogProject(selectedProjectId);
+  }, [searchParams, selectedProjectId, projectIdParam, supportView, canEditProject, duplicateDisabled,
+    duplicateDialogProject, transform.session, activeSceneOperation, movingModelInstance, architecturePreview]);
+
   // Keep Project data loading visually continuous with the ThreeD Scene
   // presentation that follows it.
   if (loading) {
@@ -3511,15 +3540,6 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     : hasSavedWorkspace ? 'Project saved'
     : 'Save Project to keep your Scene';
   const scenarioOverlaysObscured = isScenariosOpen || showProjectTour || isSetupMenuOpen || isSceneAddMenuOpen || isProjectSummaryOpen;
-  const duplicateDisabled = loading || isDefaultView || savingProjectMarkers || placingModel || designActionsBusy
-    || (viewMode !== '2d' && !isThreeDPresentationComplete) || !!sensorGroupsWorkspace?.loading
-    || updatingModelInstanceId != null || deletingModelInstanceId != null;
-  const openDuplicateDialog = () => {
-    if (!selectedProjectId || !canEditProject || duplicateDisabled) return;
-    setIsProjectSummaryOpen(false);
-    setDuplicateDialogProject(selectedProjectId);
-  };
-
   const sharedModelOptions = !loading && projectAccess?.projectId === String(selectedProjectId)
     ? projectAccess?.sharedModelOptions : undefined;
   const canInspectProjectAssets = !loading && projectAccess?.projectId === selectedProjectId
@@ -3587,6 +3607,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
 
   return (
     <ProjectPresentationBoundary projectId={selectedProjectId} mapOnly={viewMode === '2d'}>
+    <PresentationViews projectId={canEditProject && !supportView ? Number(selectedProjectId) : null} viewer={session?.user?.id}>
     <SceneMultimediaProvider projectId={selectedProjectId} initialWorkspace={savedMultimediaWorkspace} workspaceSavedAt={savedMultimediaWorkspace ? initialProjectViewState?.savedAt : undefined} onRegisterWorkspace={registerMultimediaWorkspace} onOpenProjectPreview={() => { setWeatherProjectId(null); setMultimediaProjectId(selectedProjectId); }}>
     <ScenarioRunSlotProvider>
     <ProjectDetailsSections.Provider value={canEditProject ? { sections: designWorkspace.sections, change: (key, open) => changeArchitecture(draft => { const workspace = draft.workspace ?? defaultDesignWorkspace(); return { ...draft, workspace: { ...workspace, sections: { ...workspace.sections, [key]: open } } }; }) } : null}>
@@ -3888,6 +3909,43 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         />}
         
         <ProjectSceneToolbar
+          commandPalette={selectedProjectId && !supportView && (
+            <WorkspaceSearch
+              initialPurpose={canEditProject && projectIdParam === selectedProjectId ? searchParams.get('start') : null}
+              showChecklist={canEditProject}
+              key={JSON.stringify([session?.user?.id, selectedProjectId, canInspectProjectAssets, canEditProject])}
+              disabled={Boolean(activeSceneOperation || savingProjectMarkers || loading || placingModel ||
+                designActionsBusy || transform.session || movingModelInstance || architecturePreview)}
+              projectId={selectedProjectId}
+              onProject={session?.user?.id ? handleProjectSelect : undefined}
+              entries={() => [
+                ...([
+                  ['design', 'Design'],
+                  ['3d', '3D'],
+                  ['2d', '2D'],
+                  ['combined', 'Combined'],
+                ] as const).map(([mode, label]) => ({
+                  label: 'View · ' + label,
+                  run: () => handleViewModeChange(mode),
+                })),
+                ...(openEstimate ? [{
+                  label: 'Materials & Estimates',
+                  run: openEstimate,
+                }] : []),
+                ...(canInspectProjectAssets ? architectureAssets(architectureDraft.history.present).map(asset => ({
+                  label: 'Architecture · ' + asset.label + ' · ' + asset.levelName,
+                  run: () => locateArchitecture(asset.id),
+                })) : []),
+                ...(canInspectProjectAssets ? projectRuntimeMarkers.filter(marker => marker.isVisible).map(marker => ({
+                  label: 'Asset · ' + (marker.name || marker.type) + ' · ' + marker.id,
+                  run: () => selectProjectAsset(marker),
+                })) : []),
+              ]}
+            />
+          )}
+          workspaceMode={workspaceMode}
+          onWorkspaceModeChange={setWorkspaceMode}
+          onOpenEstimate={openEstimate}
           canEditProject={canEditProject}
           supportReadOnly={Boolean(supportView)}
           multimediaOpen={multimediaProjectId === selectedProjectId}
@@ -4017,7 +4075,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
       />}
       <ProjectAssetsPanel
         libraryUserId={supportView ? undefined : session?.user?.id}
-        onOpenEstimate={canEditProject && !loading ? () => setEstimateProjectId(selectedProjectId) : undefined}
+        onOpenEstimate={openEstimate}
         canEditProject={canEditProject}
         measurementUnits={designWorkspace.measurementUnits ?? 'imperial'}
         metersPerSceneUnit={metersPerSceneUnit}
@@ -4699,6 +4757,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     </ProjectDetailsSections.Provider>
     </ScenarioRunSlotProvider>
     </SceneMultimediaProvider>
+    </PresentationViews>
     </ProjectPresentationBoundary>
   );
 }

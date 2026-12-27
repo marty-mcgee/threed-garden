@@ -138,6 +138,18 @@ Wall area measures one face along the wall centerline using the average endpoint
 
 ### Materials & Estimates
 
+Use **Search workspace** in the Scene toolbar or press **Ctrl+K** (**⌘K** on Mac) outside a text field. Type a view, Project or asset name. Use the arrow keys to highlight a result, Enter to open it and Escape to dismiss search. Finish active placement or editing operations first.
+
+![Search workspace in a public Scene with a command search field, Search Learn Guides and four view commands.](screenshots/workspace-search-guest.png)
+
+*Guest view of Inglenook Home Design v003 in the local ThreeD App, v0.48.x development, December 26, 2026. Choose Design, 3D, 2D or Combined without leaving the Project.*
+
+When signed in, choose **Search more Projects** to include the next 100 available Projects. Your search text stays in the workspace. If loading fails, choose **Retry** to continue. Returning to this tab refreshes Project results from the first page.
+
+Choose **Search Learn Guides** to start a separate search. Guides open in a new tab. For examples, try “estimate” from Materials & Estimates or “Model” from the placed Model’s DetailsCard. Results depend on your access.
+
+The **Workspace tools** selector changes the toolbar for the open Scene. **Advanced** is the default. Choose **Simple** for a labeled Save button and fewer secondary controls. Return to Advanced for Save As, sensors, Weather and Multimedia shortcuts. **Professional** adds an **Estimates** shortcut for Project owners. Changing the toolbar does not change your subscription or permissions.
+
 Follow the [five illustrated Materials & Estimates walkthroughs](materials-estimates/README.md) to generate an order, reuse Library entries, check a budget, compare revisions and estimate landscape work.
 
 Project owners can open **Project Assets → Materials & Estimates** with **All Asset Categories** or **Architecture** selected. The read-only **Material Quantities** report remains available to viewers. Only the owner receives saved prices and revisions in the Scene. Changes remain in the Project draft until **Save Project**. Design JSON exports contain geometry and omit estimates.

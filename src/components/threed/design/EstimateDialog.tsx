@@ -153,6 +153,9 @@ export function EstimateDialog({ projectId, name, design, units, estimate, onCha
       <DialogHeader className="pr-8 text-left">
         <DialogTitle>Materials &amp; Estimates</DialogTitle>
         <DialogDescription className="break-words">{name} · USD · Close and use Save Project to keep changes and revisions.</DialogDescription>
+        <a className="text-sm underline" href="/learn?search=estimate#learn-guides-title" target="_blank" rel="noopener noreferrer">
+          Find estimate Guides in Learn (new tab)
+        </a>
       </DialogHeader>
       <div className="flex flex-wrap items-end gap-2 border-b pb-3 text-xs">
         <label className="min-w-0 flex-1 basis-44">Estimate
@@ -209,7 +212,7 @@ export function EstimateDialog({ projectId, name, design, units, estimate, onCha
             add(landscapeRules(garden, chosen, units));
           }}>Add landscape items</Button>
         </details>}
-        <EstimateReportTools title={title} report={report} current={frozen} revisions={draft.revisions} />
+        <EstimateReportTools projectId={projectId} title={title} report={report} current={frozen} revisions={draft.revisions} />
         {frozen ? <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <p>Read-only revision · {new Date(frozen.date).toLocaleString()}</p>
           <Button variant="outline" size="sm" onClick={() => {

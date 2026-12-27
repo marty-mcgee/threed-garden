@@ -67,6 +67,7 @@ const service = load('src/libraries/services/account/usage.ts', {
 });
 let session;
 const page = load('src/app/dashboard/account/page.tsx', {
+  './AccountSubscription': { AccountSubscription: () => null },
   '@/libraries/config/user-roles': load('src/libraries/config/user-roles.ts', {}),
   [servicePath]: service,
   '@/libraries/auth': { auth: async () => session },
@@ -84,6 +85,8 @@ async function render(params = {}) {
   await assert.rejects(render(), /Redirect \/auth\/sign-in/);
   session = { user: { id: 'a', email: 'a@example.test', role: 'admin' } };
   const projects = await service.readAccountUsage('a', 'projects');
+  assert.equal((await service.readAccountTotals('a')).projects, 23);
+  assert.equal((await service.readAccountTotals('empty')).projects, 0);
   assert.deepEqual(projects.totals, { projects: 23, scenarios: 1, simulations: 1, results: 1, guides: 1 });
   assert.equal(projects.rows.length, 20);
   assert.equal(projects.next, 4);
@@ -112,6 +115,7 @@ async function render(params = {}) {
   session.user.id = 'empty';
   assert.match(await render(), /You have no saved Projects/);
   for (const id of ['inactive', 'deleted', 'missing']) {
+    assert.equal(await service.readAccountTotals(id), null);
     session.user.id = id;
     await assert.rejects(render(), /404/);
   }

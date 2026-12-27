@@ -3,6 +3,8 @@ import { pgTable, pgEnum, text, timestamp, boolean, jsonb, serial, index, unique
 import { relations, sql } from 'drizzle-orm';
 // PROJECT OWNER
 import { user } from '../auth';
+import type { Organization } from '../../services/project/organization';
+import type { Proposal } from '../../services/project/proposal';
 // MODULE RELATIONSHIPS
 import { multimedia } from '../multimedia';
 import { threed } from '../threed';
@@ -116,6 +118,36 @@ export const project = pgTable('project', {
   duplicateRequestIdx: uniqueIndex('idx_project_duplicate_request').on(table.userId, table.duplicateRequestKey),
   duplicateRequestValid: check('project_duplicate_request_valid', sql`(${table.duplicateRequestKey} IS NULL AND ${table.duplicateRequestHash} IS NULL) OR (${table.userId} IS NOT NULL AND ${table.duplicateRequestKey} IS NOT NULL AND ${table.duplicateRequestHash} IS NOT NULL AND ${table.duplicateRequestHash} ~ '^[0-9a-f]{64}$')`),
 }));
+
+export const projectOrganization = pgTable('project_organization', {
+  projectId: integer('project_id').notNull().references(() => project.id, { onDelete: 'cascade' }),
+  ownerId: text('owner_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  revision: integer('revision').notNull().default(1),
+  details: jsonb('details').$type<Organization>().notNull(),
+}, table => [
+  unique('project_organization_owner').on(table.ownerId, table.projectId),
+  check('project_organization_revision', sql`${table.revision} > 0`),
+]);
+
+export const projectReview = pgTable('project_review', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: integer('project_id').notNull().references(() => project.id, { onDelete: 'cascade' }),
+  ownerId: text('owner_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  reviewerId: text('reviewer_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  proposal: jsonb('proposal').$type<Proposal>().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  decision: text('decision').$type<'approved' | 'changes'>(),
+  feedback: text('feedback'),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+}, table => [
+  index('project_review_owner').on(table.ownerId, table.projectId),
+  check('project_review_people', sql`${table.ownerId} <> ${table.reviewerId}`),
+  check('project_review_expiry', sql`${table.expiresAt} > ${table.createdAt}`),
+  check('project_review_decision', sql`(${table.decision} is null and ${table.decidedAt} is null and ${table.feedback} is null) or
+    (${table.decision} is not null and ${table.decision} in ('approved','changes') and ${table.decidedAt} is not null)`),
+]);
 
 // ============================================
 // MODULE JUNCTION TABLES

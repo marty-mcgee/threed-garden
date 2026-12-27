@@ -48,6 +48,37 @@ const base = {
   onOpenSensorGroup: () => calls.push('new-sensor-group'),
   sceneAddMenuOpen: true,
 };
+for (const workspaceMode of ['Simple', 'Advanced', 'Professional']) {
+  const render = overrides => nodes(exportsValue.ProjectSceneToolbar({
+    ...base,
+    viewMode: 'design',
+    workspaceMode,
+    canEditProject: true,
+    onOpenEstimate: () => calls.push('estimate'),
+    onWorkspaceModeChange: mode => calls.push(mode),
+    onToggleWeather: () => {},
+    onToggleMultimedia: () => {},
+    ...overrides,
+  }));
+  const has = (items, label) => items.some(item => item.props?.['aria-label'] === label);
+  const owner = render({});
+  const selector = owner.find(item => item.type === 'select');
+  assert(selector);
+  selector.props.onChange({ target: { value: 'Advanced' } });
+  assert.equal(calls.pop(), 'Advanced');
+  assert.equal(has(owner, 'Save As: New Version'), workspaceMode !== 'Simple');
+  assert.equal(has(owner, 'Project Weather'), workspaceMode !== 'Simple');
+  assert.equal(has(owner, 'Materials & Estimates'), workspaceMode === 'Professional');
+  if (workspaceMode === 'Professional') {
+    owner.find(item => item.props?.['aria-label'] === 'Materials & Estimates').props.onClick();
+    assert.equal(calls.pop(), 'estimate');
+  }
+  assert(has(render({ weatherOpen: true }), 'Project Weather'));
+  assert(render({ multimediaOpen: true }).some(item => item.type === 'ProjectMultimediaToolbarButton'));
+  assert(!has(render({ canEditProject: false }), 'Materials & Estimates'));
+  assert(!has(render({ supportReadOnly: true }), 'Materials & Estimates'));
+  assert(!has(render({ supportReadOnly: true }), 'Workspace tools'));
+}
 for (const mode of ['design', '3d', '2d', 'combined']) {
   const guest = nodes(exportsValue.ProjectSceneToolbar({ ...base, canEditProject: false, viewMode: mode }));
   for (const restricted of ['Project Tour', 'Scenarios', ...(mode === '2d' ? ['Add Model'] : ['Shapes', 'Models', 'Assembly Group', 'Characters', 'FarmBots', 'Beds', 'Plantings', 'Physics Sensor', 'Sensor Group'])]) {
@@ -125,6 +156,8 @@ header.find(node => node.type === 'Button' && text(node).includes('Project Asset
 assert.deepEqual(calls.splice(0), ['header-assets']);
 const page = fs.readFileSync('src/app/dashboard/scene/SceneWorkspace.tsx', 'utf8');
 assert(page.includes('canSave={canEditProject && !loading}'));
+const editorSource = require('node:fs').readFileSync('src/components/threed/design/DesignEditor.tsx', 'utf8');
+assert.match(editorSource, /onActionsBusyChange\?\.\(importing \|\| loading\)/, 'Read-only access must not permanently block workspace search');
 assert(page.includes('saveSimulationResults={canEditProject}'));
 assert(page.includes('if (!selectedProjectId || !canEditProject || savingProjectMarkers'));
 assert(page.includes('if (!canEditProject || !selectedProjectId || loading) return;'));

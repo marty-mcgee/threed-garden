@@ -19,13 +19,23 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 
-import { readDashboardProjectPage, mergeDashboardProjects, filterDashboardProjects, type DashboardProject } from '@/libraries/services/dashboard/project-discovery';
+import { readDashboardProjectPage, mergeDashboardProjects, filterDashboardProjects, projectActivity, type DashboardProject } from '@/libraries/services/dashboard/project-discovery';
 import { FIRST_PROJECT_INTENT, FIRST_PROJECT_SIGN_UP_HREF } from '@/libraries/config/app-links';
+import { OrganizationEditor, ReviewManager, useOrganization } from './ProjectOrganization';
+import { emptyOrganization, matchesOrganization, statuses } from '@/libraries/services/project/organization';
 
 export default function DashboardHomePage() {
+  const { data: session } = useSession();
   return <Suspense fallback={<p role="status" className="p-4 text-sm">Loading Projects…</p>}>
-    <DashboardProjects />
+    <DashboardProjects key={session?.user?.id ?? 'guest'} />
   </Suspense>;
+}
+
+function ProjectActivityTime({ project }: { project: DashboardProject }) {
+  const activity = projectActivity(project);
+  return activity && <time className="text-xs text-muted-foreground" dateTime={activity.date}>
+    {activity.label} {new Date(activity.date).toLocaleString()}
+  </time>;
 }
 
 function DashboardProjects() {
@@ -55,7 +65,12 @@ function DashboardProjects() {
     }
   };
   const createDialog = <ProjectTemplateDialog open={creating || (signedIn && firstProject)}
-    onOpenChange={setCreateDialogOpen} onCreated={id => router.push(`/dashboard/scene?projectId=${id}`)} />;
+    onOpenChange={setCreateDialogOpen} onCreated={(id, view, purpose) => {
+      const query = new URLSearchParams({ projectId: id });
+      if (view) query.set('view', view);
+      if (purpose) query.set('start', purpose);
+      router.push('/dashboard/scene?' + query);
+    }} />;
   const [projects, setProjects] = useState<DashboardProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +80,7 @@ function DashboardProjects() {
   const [hasMore, setHasMore] = useState(false);
   const [requestVersion, setRequestVersion] = useState(0);
   const [search, setSearch] = useState('');
+  const [withCollaborators, setWithCollaborators] = useState(false);
   const [module, setModule] = useState<'all' | keyof DashboardProject['modules']>('all');
 
   useEffect(() => {
@@ -90,7 +106,21 @@ function DashboardProjects() {
     return () => controller.abort();
   }, [offset, requestVersion]);
 
-  const matchingProjects = filterDashboardProjects(projects, search, module);
+  const owners = signedIn ? projects.filter(item => item.isOwned) : [];
+  const organization = useOrganization(owners.map(item => item.id).join(','));
+  const [scope, setScope] = useState('Active');
+  const detailsFor = (id: number) => organization.rows[id]?.details ?? emptyOrganization;
+  const collections = [...new Set(owners.map(item => detailsFor(item.id).collection).filter(Boolean))].sort();
+  const effectiveScope = scope.startsWith('Collection:') && !collections.includes(scope.slice(11)) ? 'Active' : scope;
+  const matchingProjects = filterDashboardProjects(projects, '', module, withCollaborators).filter(item => {
+    const details = signedIn && item.isOwned ? detailsFor(item.id) : emptyOrganization;
+    if ((!signedIn || !item.isOwned) && effectiveScope !== 'Active') return false;
+    return matchesOrganization(details, effectiveScope, '') &&
+      (matchesOrganization(details, effectiveScope, search) || filterDashboardProjects([item], search, 'all').length > 0);
+  });
+  const recent = signedIn && (organization.ready || organization.failed) && effectiveScope === 'Active' && !search && module === 'all' && !withCollaborators
+    ? matchingProjects.filter(projectActivity).slice(0, 3)
+    : [];
   const projectGroups = [
     { title: 'My Projects', projects: matchingProjects.filter(project => project.isOwned) },
     { title: 'Shared With Me', projects: matchingProjects.filter(project => !project.isOwned && (project.isShared || !project.isPublic)) },
@@ -129,6 +159,16 @@ function DashboardProjects() {
     <div className="threed-workspace-panel threed-presentation m-2 min-w-0 space-y-5 rounded-lg border border-foreground/10 p-3">
       {createDialog}
       {welcome}
+      {recent.length > 0 && <section aria-label="Recent Projects" className="space-y-2">
+        <h2 className="text-base font-semibold">Recent Projects</h2>
+        <div className="grid gap-2 md:grid-cols-3">
+          {recent.map((project, index) => <Link key={project.id} href={`/dashboard/scene?projectId=${project.id}`}
+            className="threed-workspace-panel threed-presentation-surface min-w-0 rounded-lg border p-3 text-sm hover:border-primary focus-visible:outline-2 focus-visible:outline-ring">
+            <span className="block break-words font-medium">{index === 0 ? 'Resume' : 'Open'} · {project.name}</span>
+            <ProjectActivityTime project={project} />
+          </Link>)}
+        </div>
+      </section>}
       {signedIn && <Button asChild variant="outline" size="sm">
         <Link href="/admin/projects/invitations">Project Invitations</Link>
       </Button>}
@@ -169,8 +209,25 @@ function DashboardProjects() {
               <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <input aria-label="Search loaded Projects" placeholder="Search loaded Projects…" value={search} onChange={event => setSearch(event.target.value)} className="h-8 w-full rounded-md border bg-background pl-8 pr-2 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11" />
             </div>
-            {(search || module !== 'all') && <Button variant="ghost" size="sm" className={touchControl} onClick={() => { setSearch(''); setModule('all'); }}>Clear Filters</Button>}
+            {signedIn && <label className="flex min-h-11 items-center gap-2 text-xs">
+              <input type="checkbox" checked={withCollaborators} onChange={event => setWithCollaborators(event.target.checked)} />
+              My Projects with direct collaborators
+            </label>}
+            {owners.length > 0 && <select aria-label="Project organization" value={effectiveScope} className="h-11 max-w-full rounded-md border bg-background px-2 text-xs" onChange={event => setScope(event.target.value)}>
+              <option value="Active">Active Projects</option>
+              <option>Favorites</option>
+              <option>Archived</option>
+              <optgroup label="Status">{statuses.map(value => <option key={value} value={'Status:' + value}>{value}</option>)}</optgroup>
+              <optgroup label="Collections">{collections.map(value => <option key={value} value={'Collection:' + value}>{value}</option>)}</optgroup>
+            </select>}
+            {(search || module !== 'all' || withCollaborators || scope !== 'Active') && <Button variant="ghost" size="sm" className={touchControl} onClick={() => {
+              setScope('Active');
+              setSearch('');
+              setModule('all');
+              setWithCollaborators(false);
+            }}>Clear Filters</Button>}
           </div>
+          {organization.failed && <p role="alert">Organization unavailable. Archived Projects may appear. <Button variant="outline" onClick={organization.reload}>Retry organization</Button></p>}
           {matchingProjects.length === 0 && <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">No loaded Projects match these filters.</p>}
         </section>
       )}
@@ -203,6 +260,14 @@ function DashboardProjects() {
                     )}
                   </div>
 
+                  {signedIn && project.isOwned && <div className="mb-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    <ProjectActivityTime project={project} />
+                    {Boolean(project.directCollaborators) && <span>{project.directCollaborators} direct collaborator{project.directCollaborators === 1 ? '' : 's'}</span>}
+                  </div>}
+                  {signedIn && project.isOwned && organization.ready && <OrganizationEditor
+                    key={organization.rows[project.id]?.revision ?? 0}
+                    projectId={project.id} organization={organization} />}
+                  {signedIn && project.isOwned && <ReviewManager projectId={project.id} />}
                   {/* Module Pills */}
                   <div className="flex flex-wrap gap-1.5 mb-3">
                     {project.modules.multimedia > 0 && (
@@ -241,7 +306,10 @@ function DashboardProjects() {
                   </div>
 
                   {/* Actions */}
-                  <div className="mt-auto flex gap-2">
+                  <div className="mt-auto flex flex-wrap gap-2">
+                    {signedIn && project.isOwned && <Button asChild variant="outline" size="sm" className={touchControl}>
+                      <Link href={`/dashboard/projects/${project.id}/copies`} aria-label={`Project copies: ${project.name}`}>Project copies</Link>
+                    </Button>}
                     <Button asChild variant="outline" size="sm" className={`flex-1 border-emerald-600/35 bg-emerald-500/10 text-emerald-800 shadow-none hover:bg-emerald-500/20 hover:text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/20 dark:hover:text-emerald-100 ${touchControl}`}>
                       <Link href={`/dashboard/scene?projectId=${project.id}`} aria-label={`Open Project: ${project.name}`}>
                         <Map className="w-3.5 h-3.5 mr-1" />

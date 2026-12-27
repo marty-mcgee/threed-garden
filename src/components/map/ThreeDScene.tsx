@@ -14,6 +14,7 @@ import type { DesignDocument } from '@/libraries/services/threed/design/document
 import { PhysicsSensorsPanel, type PhysicsSensorSetupActions } from './panels/PhysicsSensorsPanel';
 import { SceneViewPresetDialog } from './panels/SceneViewPresetDialog';
 import { SceneViewPresetsMenu } from './panels/SceneViewPresetsMenu';
+import { CapturePresentationView } from '@/components/threed/design/PresentationViews';
 import { useToolbarMenuBounds } from './header/useToolbarMenuBounds';
 import { SceneLayersMenu } from './panels/SceneLayersMenu';
 import { SceneContextMenu, SceneContextPointer, type SceneContextAction, type SceneContextRequest, type SceneMarkerContextActions } from './panels/SceneContextMenu';
@@ -2447,6 +2448,7 @@ export function ThreeDScene({
   const [physicsFailed, setPhysicsFailed] = useState(false);
   const renderFailure = useRenderFailure();
   const stopCanvasFrameLoopRef = useRef<(() => void) | null>(null);
+  const presentationCanvas = useRef<HTMLCanvasElement | null>(null);
   const physicsFailureHandledRef = useRef(false);
   const physicsUnmountTimerRef = useRef<number | null>(null);
   const stopPhysicsFrameLoop = useCallback(() => {
@@ -4235,6 +4237,7 @@ export function ThreeDScene({
                 onDeletePreset={deleteViewPreset}
               />
             )}
+            {canEditProject && <CapturePresentationView projectId={projectId} getCanvas={() => presentationCanvas.current} />}
             
             </fieldset>
             {/* Layer controls */}
@@ -4347,6 +4350,7 @@ export function ThreeDScene({
           }
         }}
         onCreated={(state) => {
+          presentationCanvas.current = state.gl.domElement;
           stopCanvasFrameLoopRef.current = () => state.setFrameloop('never');
         }}
         camera={{

@@ -3,16 +3,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { chromium } = require('@playwright/test');
 const { pathToFileURL } = require('node:url');
 const root = path.resolve(__dirname, '../../..');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'threed-project-header-'));
-const browser = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(fs.existsSync);
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-let child;
+
 
 async function main() {
-  assert(browser, 'Installed Edge is required');
+
   // Read the active Scene menu shell rather than duplicating its height/overflow classes.
   const scene = fs.readFileSync(path.join(root, 'src/components/map/ThreeDScene.tsx'), 'utf8');
   const menuClass = scene.match(/className="(threed-workspace-panel threed-toolbar-dropdown-surface absolute[^\"]+)"/)[1];
@@ -20,17 +19,21 @@ async function main() {
   const source = `import React from 'react';import{createRoot}from'react-dom/client';
 import{ProjectHeaderMenu}from'./src/components/map/header/ProjectHeaderMenu';
 import{ProjectSceneToolbar}from'./src/components/map/header/ProjectSceneToolbar';
+import{WorkspaceSearch}from'./src/components/map/header/WorkspaceSearch';
 import{useToolbarMenuBounds}from'./src/components/map/header/useToolbarMenuBounds';
 import{SceneViewPresetsMenu}from'./src/components/map/panels/SceneViewPresetsMenu';
 import{SceneLayersMenu}from'./src/components/map/panels/SceneLayersMenu';
 function Fixture(){const[opened,setOpened]=React.useState('title');const bounds=useToolbarMenuBounds(opened==='scene','end');
+const [workspaceMode,setWorkspaceMode]=React.useState('Advanced');
 window.__open=setOpened;window.__ready=true;
 const presets=Array.from({length:8},(_,i)=>({id:String(i),name:'Saved view '+i}));
 const layers=['models','characters','terrains','beds','plants','plantings','farmbots','waterings','designs','environments'];
 return <><header style={{height:48}}>App Header</header><div className="bg-background/50 backdrop-blur-sm"><main className="relative h-[calc(100dvh-48px)]">
 <div className="threed-project-toolbar flex flex-wrap items-center justify-between gap-2 px-1 py-1">
 <ProjectHeaderMenu selectedProjectId="17" projectName="ThreeD Plan Demo: Fun House" isOpen={opened==='title'} onTrigger={()=>setOpened('title')} onDismiss={()=>setOpened('')} environments={[]} />
-<div className="flex flex-wrap items-center gap-1"><ProjectSceneToolbar selectedProjectId="17" canEditProject={true} viewMode="design" presentationComplete={true} hasThreeDModule={true} projectAssetCount={64} sceneAddMenuOpen={opened==='add'} onToggleSceneAddMenu={()=>setOpened('add')} setupMenuOpen={false} onSetupMenuOpenChange={()=>{}} onViewModeChange={()=>{}} />
+<div className="flex flex-wrap items-center gap-1"><ProjectSceneToolbar selectedProjectId="17" canEditProject={true} viewMode="design" presentationComplete={true} hasThreeDModule={true} projectAssetCount={64} sceneAddMenuOpen={opened==='add'} onToggleSceneAddMenu={()=>setOpened('add')} setupMenuOpen={false} onSetupMenuOpenChange={()=>{}} onViewModeChange={()=>{}}
+ commandPalette={<WorkspaceSearch projectId="17" disabled={false} entries={()=>[]} showChecklist />}
+ workspaceMode={workspaceMode} onWorkspaceModeChange={setWorkspaceMode} onOpenEstimate={()=>window.__estimate=true} onSaveProject={()=>window.__saved=true} />
 <div className="relative"><button data-testid="scene-trigger" className="h-7" onClick={()=>setOpened('scene')}>Scene</button>{opened==='scene'&&<div data-testid="scene-menu" ref={${boundedScene ? 'bounds.ref' : 'undefined'}} style={${boundedScene ? 'bounds.style' : 'undefined'}} className={${JSON.stringify(menuClass)}}>
 <div style={{height:360}}>Scene settings</div>
 <SceneViewPresetsMenu viewPresets={presets} selectedPresetId={null} onLoadPreset={()=>{}} onDeletePreset={()=>{}} />
@@ -47,6 +50,8 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`;
     plugins: [{
       name: 'offline-preview',
       setup(build) {
+        build.onResolve({ filter: /^next-auth\/react$/ }, args => ({ path: args.path, namespace: 'session' }));
+        build.onLoad({ filter: /.*/, namespace: 'session' }, () => ({ contents: 'export const useSession=()=>({status:"unauthenticated"});' }));
         build.onLoad({ filter: /src[\\/]components[\\/]threed[\\/]design[\\/].*\.tsx$/ }, async args => ({ contents: (await require('next/dist/compiled/babel/core').transformAsync(fs.readFileSync(args.path, 'utf8'), { filename: args.path, configFile: false, babelrc: false, parserOpts: { plugins: ['typescript', 'jsx'] }, plugins: [['babel-plugin-react-compiler', {}]] })).code, loader: 'tsx' }));
         build.onResolve({ filter: /^next\/dynamic$/ }, args => ({ path: args.path, namespace: 'mock' }));
         build.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({ contents: 'export default()=>()=>null;', loader: 'js' }));
@@ -60,31 +65,38 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`;
   const css = (await require('postcss')([require('@tailwindcss/postcss')({ base: root })]).process(fs.readFileSync(cssPath, 'utf8'), { from: cssPath })).css;
   const fixture = path.join(temp, 'fixture.html');
   fs.writeFileSync(fixture, `<html class="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';img-src data:;font-src data:"><style>${css}</style></head><body><div id="root"></div><script>window.onerror=(message)=>window.__error=String(message);${bundle.replace(/<\/script/gi, '<\\/script')}</script></body></html>`);
-  child = spawn(browser, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', `--user-data-dir=${path.join(temp, 'profile')}`, '--remote-debugging-pipe'], { windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
-  let next = 0, buffer = '';
-  const pending = new Map();
-  child.on('error', error => { for (const task of pending.values()) task.reject(error); pending.clear(); });
-  child.on('exit', code => { for (const task of pending.values()) task.reject(Error('Browser exited: ' + code)); pending.clear(); });
-  child.stdio[4].on('data', chunk => {
-    buffer += chunk.toString(); let end;
-    while ((end = buffer.indexOf('\0')) >= 0) {
-      const message = JSON.parse(buffer.slice(0, end)); buffer = buffer.slice(end + 1);
-      const task = pending.get(message.id);
-      if (task) { pending.delete(message.id); message.error ? task.reject(Error(JSON.stringify(message.error))) : task.resolve(message.result); }
-    }
+  const browser = await chromium.launch({
+    channel: process.platform === 'win32' ? 'msedge' : undefined,
+    args: ['--disable-background-networking'],
   });
-  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => { const id = ++next; pending.set(id, { resolve, reject }); child.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0'); });
   try {
-    const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
-    const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-    const call = (method, params = {}) => send(method, params, sessionId);
-    const evaluate = async expression => { const r = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); assert(!r.exceptionDetails, JSON.stringify(r.exceptionDetails)); return r.result.value; };
-    await call('Page.navigate', { url: pathToFileURL(fixture).href });
+    const page = await browser.newPage();
+    await page.route(/^https?:/, route => route.abort());
+    const evaluate = expression => page.evaluate(expression);
+    await page.goto(pathToFileURL(fixture).href);
     for (let i = 0; i < 80 && !await evaluate('!!window.__ready'); i++) await delay(100);
     assert(await evaluate('!!window.__ready'), 'Fixture mounted: '+await evaluate('window.__error'));
     const failures = [];
+    await evaluate(`window.__open('');window.__historyHost=document.querySelector('[data-testid="project-design-history"]')`);
+    for (const [width, height] of [[360, 720], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      for (const [key, expected] of [['Home', 'Simple'], ['End', 'Professional'], ['ArrowUp', 'Advanced']]) {
+        await evaluate(`document.querySelector('select[aria-label="Workspace tools"]').focus()`);
+        await page.keyboard.press(key);
+        await delay(100);
+        const state = await evaluate(`(()=>{
+          const selector=document.querySelector('select[aria-label="Workspace tools"]');
+          const save=document.querySelector('[aria-label="Save ThreeD Project"]');
+          const estimate=document.querySelector('[aria-label="Materials & Estimates"]');
+          const box=selector.getBoundingClientRect();
+          return [selector.value,document.activeElement===selector,window.__historyHost===document.querySelector('[data-testid="project-design-history"]'),
+            !!estimate,save.textContent.trim(),box.left>=0&&box.right<=innerWidth&&box.height>=28,document.documentElement.scrollWidth<=innerWidth];
+        })()`);
+        assert.deepEqual(state, [expected, true, true, expected === 'Professional', expected === 'Simple' ? 'Save' : '', true, true]);
+      }
+    }
     for (const [width, height] of [[1440, 900], [375, 667], [375, 320]]) {
-      await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await page.setViewportSize({ width, height });
       for (const menu of ['title', 'add', 'scene']) {
         await evaluate(`window.__open(${JSON.stringify(menu)})`);
         await delay(150);
@@ -103,8 +115,47 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`;
       }
     }
     assert.deepEqual(failures, []);
+    const touch = await browser.newPage({
+      hasTouch: true,
+      viewport: { width: 360, height: 720 },
+    });
+    await touch.route(/^https?:/, route => route.abort());
+    await touch.goto(pathToFileURL(fixture).href);
+    await touch.waitForFunction(() => window.__ready);
+    await touch.evaluate(() => window.__open(''));
+    const selector = touch.getByLabel('Workspace tools');
+    for (const dark of [false, true]) {
+      await touch.evaluate(value => document.documentElement.classList.toggle('dark', value), dark);
+      for (const mode of ['Simple', 'Professional', 'Advanced']) {
+        await selector.selectOption(mode);
+        const controls = touch.locator('.threed-view-modes button, [aria-label="Workspace tools"], [aria-label="Search workspace"], [aria-label="Save ThreeD Project"], [aria-label="Materials & Estimates"]');
+        const boxes = await controls.evaluateAll(items => items.map(item => {
+          const rect = item.getBoundingClientRect();
+          return {
+            label: item.getAttribute('aria-label') || item.title,
+            width: rect.width,
+            height: rect.height,
+            fits: rect.left >= 0 && rect.right <= innerWidth,
+          };
+        }));
+        assert.equal(boxes.length, mode === 'Professional' ? 8 : 7);
+        for (const box of boxes) assert(box.width >= 44 && box.height >= 44 && box.fits, JSON.stringify(box));
+        await touch.getByLabel('Search workspace').tap();
+        await touch.getByRole('button', { name: 'First Project checklist' }).tap();
+        await touch.getByRole('button', { name: 'Return to Project' }).tap();
+        await touch.getByRole('dialog').waitFor({ state: 'hidden' });
+        assert.equal(await selector.inputValue(), mode);
+        assert(await touch.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      }
+    }
+    await touch.close();
+    console.log('PASS: 360px touch toolbar in light and dark themes, 44px controls and checklist round trips.');
     console.log('PASS: Title/Add/Scene align beneath the toolbar in a blurred Dashboard parent; one bounded scroll owner, no horizontal overflow and last layer reachable. '+temp);
-  } finally { await send('Browser.close').catch(() => {}); child.kill(); }
+  } finally {
+    await browser.close();
+  }
 }
-const timeout = setTimeout(() => { console.error('Project header fixture timeout: ' + temp); child?.kill(); process.exit(1); }, 60000);
-main().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => clearTimeout(timeout));
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

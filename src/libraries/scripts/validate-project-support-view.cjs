@@ -432,16 +432,27 @@ async function verify() {
     assert.deepEqual(await sharing.readProjectInvitations('other-super'), []);
     const hasAccess = async (projectId, editorOnly) => (await db.select({ allowed: grantHelpers.hasProjectGrant('helper', editorOnly) })
       .from(project).where(eq(project.id, projectId)))[0].allowed;
+    const collaborators = async (viewer, projectId = id) => (await db.select({
+      count: grantHelpers.directCollaboratorCount(viewer),
+    }).from(project).where(eq(project.id, projectId)))[0].count;
+    assert.equal(await collaborators('owner'), 1);
+    assert.equal(await collaborators('helper'), null);
+    await db.update(User).set({ isActive: false }).where(eq(User.id, 'helper'));
+    assert.equal(await collaborators('owner'), 0);
+    await db.update(User).set({ isActive: true }).where(eq(User.id, 'helper'));
     assert.equal(await hasAccess(id, false), true);
     assert.equal(await hasAccess(id, true), false);
     assert.equal(await readableProject(otherProject.id, 'helper'), null);
     await sharing.changeProjectCollaborator('owner', id, 'helper', 'editor');
+    assert.equal(await collaborators('owner'), 1);
     assert.equal(await hasAccess(id, true), true);
     await db.insert(schema.projectUserPermissions).values({ userId: 'helper', projectId: null, role: 'editor' });
     await sharing.changeProjectCollaborator('owner', id, 'helper', 'blocked');
+    assert.equal(await collaborators('owner'), 0);
     assert.equal(await readableProject(id, 'helper'), null);
     assert.equal(await hasAccess(id, true), false);
     assert.equal(await hasAccess(otherProject.id, true), true);
+    assert.equal(await collaborators('owner', otherProject.id), 0);
     assert.deepEqual(await sharing.readProjectInvitations('helper'), []);
     await assert.rejects(sharing.acceptProjectInvitation('helper', collaboration), { code: 'missing' });
 

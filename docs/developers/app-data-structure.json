@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-26",
+  "generatedAt": "2026-12-27",
   "branch": "main",
-  "head": "830c37ecec17144196fb28bcbd8bfa4265dbfbb8",
-  "version": "0.47.5",
+  "head": "66813994e7fd20687e4f549ea315577f6cf35517",
+  "version": "0.48.9",
   "summary": {
-    "tables": 105,
-    "columns": 1367,
-    "foreignKeys": 195,
+    "tables": 107,
+    "columns": 1382,
+    "foreignKeys": 200,
     "enums": 37,
     "ormRelations": 161,
     "applicationLinks": 52
@@ -2979,7 +2979,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 65,
+      "line": 67,
       "columns": [
         {
           "name": "id",
@@ -3321,7 +3321,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 223,
+      "line": 255,
       "columns": [
         {
           "name": "id",
@@ -3525,7 +3525,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 204,
+      "line": 236,
       "columns": [
         {
           "name": "id",
@@ -3643,13 +3643,233 @@
       "notes": []
     },
     {
+      "id": "project_organization",
+      "name": "project_organization",
+      "exportName": "projectOrganization",
+      "domain": "project",
+      "source": "../../src/libraries/schema/project/index.ts",
+      "sourcePath": "src/libraries/schema/project/index.ts",
+      "line": 122,
+      "columns": [
+        {
+          "name": "project_id",
+          "property": "projectId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "owner_id",
+          "property": "ownerId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "revision",
+          "property": "revision",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "1"
+        },
+        {
+          "name": "details",
+          "property": "details",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [],
+      "checks": [
+        {
+          "name": "project_organization_revision",
+          "expression": "\"project_organization\".\"revision\" > 0"
+        }
+      ],
+      "uniqueConstraints": [
+        {
+          "name": "project_organization_owner",
+          "columns": [
+            "owner_id",
+            "project_id"
+          ]
+        }
+      ],
+      "primaryKey": [],
+      "notes": []
+    },
+    {
+      "id": "project_review",
+      "name": "project_review",
+      "exportName": "projectReview",
+      "domain": "project",
+      "source": "../../src/libraries/schema/project/index.ts",
+      "sourcePath": "src/libraries/schema/project/index.ts",
+      "line": 132,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "project_id",
+          "property": "projectId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "owner_id",
+          "property": "ownerId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "reviewer_id",
+          "property": "reviewerId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "proposal",
+          "property": "proposal",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "created_at",
+          "property": "createdAt",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "now()"
+        },
+        {
+          "name": "expires_at",
+          "property": "expiresAt",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "revoked_at",
+          "property": "revokedAt",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "decision",
+          "property": "decision",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "feedback",
+          "property": "feedback",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "decided_at",
+          "property": "decidedAt",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "project_review_owner",
+          "columns": [
+            "owner_id",
+            "project_id"
+          ],
+          "unique": false,
+          "where": null
+        }
+      ],
+      "checks": [
+        {
+          "name": "project_review_people",
+          "expression": "\"project_review\".\"owner_id\" <> \"project_review\".\"reviewer_id\""
+        },
+        {
+          "name": "project_review_expiry",
+          "expression": "\"project_review\".\"expires_at\" > \"project_review\".\"created_at\""
+        },
+        {
+          "name": "project_review_decision",
+          "expression": "(\"project_review\".\"decision\" is null and \"project_review\".\"decided_at\" is null and \"project_review\".\"feedback\" is null) or\n    (\"project_review\".\"decision\" is not null and \"project_review\".\"decision\" in ('approved','changes') and \"project_review\".\"decided_at\" is not null)"
+        }
+      ],
+      "uniqueConstraints": [],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
       "id": "project_share_invitations",
       "name": "project_share_invitations",
       "exportName": "projectShareInvitations",
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 135,
+      "line": 167,
       "columns": [
         {
           "name": "id",
@@ -3813,7 +4033,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 157,
+      "line": 189,
       "columns": [
         {
           "name": "id",
@@ -4099,7 +4319,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 174,
+      "line": 206,
       "columns": [
         {
           "name": "id",
@@ -4223,7 +4443,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 255,
+      "line": 287,
       "columns": [
         {
           "name": "id",
@@ -4548,7 +4768,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 189,
+      "line": 221,
       "columns": [
         {
           "name": "id",
@@ -4672,7 +4892,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 124,
+      "line": 156,
       "columns": [
         {
           "name": "id",
@@ -19617,6 +19837,86 @@
       "status": "declared"
     },
     {
+      "id": "fk:project_organization:project_organization_project_id_project_id_fk",
+      "from": "project_organization",
+      "fromColumns": [
+        "project_id"
+      ],
+      "to": "project",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_organization_project_id_project_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:project_organization:project_organization_owner_id_user_id_fk",
+      "from": "project_organization",
+      "fromColumns": [
+        "owner_id"
+      ],
+      "to": "user",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_organization_owner_id_user_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:project_review:project_review_project_id_project_id_fk",
+      "from": "project_review",
+      "fromColumns": [
+        "project_id"
+      ],
+      "to": "project",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_review_project_id_project_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:project_review:project_review_owner_id_user_id_fk",
+      "from": "project_review",
+      "fromColumns": [
+        "owner_id"
+      ],
+      "to": "user",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_review_owner_id_user_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:project_review:project_review_reviewer_id_user_id_fk",
+      "from": "project_review",
+      "fromColumns": [
+        "reviewer_id"
+      ],
+      "to": "user",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_review_reviewer_id_user_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
       "id": "fk:project_user_permissions:project_user_permissions_user_id_user_id_fk",
       "from": "project_user_permissions",
       "fromColumns": [
@@ -25603,7 +25903,7 @@
       ],
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
-      "line": 15
+      "line": 17
     },
     {
       "name": "closure_status",
@@ -25736,7 +26036,7 @@
       ],
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
-      "line": 56
+      "line": 58
     },
     {
       "name": "project_threed_marker_type",
@@ -25749,7 +26049,7 @@
       ],
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
-      "line": 48
+      "line": 50
     },
     {
       "name": "setting_scope",
@@ -26080,7 +26380,7 @@
     "src/libraries/schema/index.ts": "68a1a17d6221f62f6721326c37cd7ec84c22c6a07936fdd0c085b5d0d04dd97f",
     "src/libraries/schema/learn/index.ts": "dd533b5333f11d489963527b0cfd391caefad9c222028df3ece8c4824cce41b8",
     "src/libraries/schema/multimedia/index.ts": "32dc00a422eea666255bc08c0401c7b659659c3383ba16af447f44b2565b3b9d",
-    "src/libraries/schema/project/index.ts": "c0ac3e798294868acd98ee3a00de1cfe63225181ab6749085ea15af2f0f9dc32",
+    "src/libraries/schema/project/index.ts": "6e47892707d6cacca766a2a1c048d95aedea184111821d529c4b9a7671f6b511",
     "src/libraries/schema/settings/index.ts": "36c9ce83d70c4517b44952899574a47c68798551b3c1a63992819e89063ced55",
     "src/libraries/schema/threed/album-associations.ts": "f1dfc1d4701a484c1d0b8cd8582768aa61b9585b19a6d3c693ab9c2cc619dff8",
     "src/libraries/schema/threed/groups.ts": "c74c0789eb35c6d2894b5d935d84680b75d50549bc785515afbca6bb46e505f7",

@@ -1,6 +1,8 @@
 # ThreeD Garden release history
 
-[v0.47.5 - Materials & Estimates](v0.47.5.md) combines all six Materials & Estimates milestones and awaits manual release.
+[v0.48.9 - User Experience & Paid Accounts](v0.48.9.md) is the combined local candidate. Developer acceptance is complete. Production deployment remains pending.
+
+Marty and GitHub confirmed [v0.47.5 - Materials & Estimates](v0.47.5.md#production-status) in Production on December 26, 2026. It combines all six Materials & Estimates milestones.
 
 GitHub confirmed [v0.46.7 - ThreeD Responsive Scene Overlays](v0.46.7.md#production-status) in Production on December 25, 2026.
 

@@ -34,7 +34,13 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import type { MapViewMode } from '@/libraries/types/map';
 import { ProjectMultimediaToolbarButton } from '@/components/map/panels/ProjectMultimediaOverlay';
 
+export type WorkspaceMode = 'Simple' | 'Advanced' | 'Professional';
+
 interface ProjectSceneToolbarProps {
+  commandPalette?: React.ReactNode;
+  workspaceMode?: WorkspaceMode;
+  onWorkspaceModeChange?: (mode: WorkspaceMode) => void;
+  onOpenEstimate?: () => void;
   canEditProject: boolean;
   supportReadOnly?: boolean;
   multimediaOpen?: boolean;
@@ -86,6 +92,10 @@ interface ProjectSceneToolbarProps {
 }
 
 export function ProjectSceneToolbar({
+  commandPalette,
+  workspaceMode = 'Advanced',
+  onWorkspaceModeChange,
+  onOpenEstimate,
   canEditProject,
   supportReadOnly = false,
   multimediaOpen = false,
@@ -134,6 +144,7 @@ export function ProjectSceneToolbar({
   onDuplicateProject,
 }: ProjectSceneToolbarProps) {
   const addMenuBounds = useToolbarMenuBounds(sceneAddMenuOpen);
+  const simple = workspaceMode === 'Simple' && Boolean(onWorkspaceModeChange);
   const editHelp = 'Only the Project owner can use this action. Guests can explore this Project.';
   return (
     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
@@ -152,6 +163,16 @@ export function ProjectSceneToolbar({
         </Button>
       </div>
 
+      {commandPalette}
+      {selectedProjectId && !supportReadOnly && onWorkspaceModeChange && (
+        <select aria-label="Workspace tools" title="Workspace tools · Advanced restores all controls"
+          className="h-8 max-w-full rounded-md border bg-background px-1 text-xs focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11"
+          value={workspaceMode} onChange={event => onWorkspaceModeChange(event.target.value as WorkspaceMode)}>
+          <option>Simple</option>
+          <option>Advanced</option>
+          <option>Professional</option>
+        </select>
+      )}
       {selectedProjectId && (
         <Button ref={projectAssetsTriggerRef} type="button" variant={projectAssetsOpen ? 'secondary' : 'outline'} size="sm" className="h-7 gap-1 px-2 text-xs" aria-expanded={projectAssetsOpen} aria-controls="project-assets-panel" aria-label="Project Assets" title="Browse and focus Project ThreeD Assets" onClick={onToggleProjectAssets}>
           <ListTree className="h-3.5 w-3.5" />
@@ -160,6 +181,10 @@ export function ProjectSceneToolbar({
         </Button>
       )}
 
+      {workspaceMode === 'Professional' && selectedProjectId && !supportReadOnly && canEditProject && onOpenEstimate && (
+        <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-xs pointer-coarse:h-11"
+          aria-label="Materials & Estimates" onClick={onOpenEstimate}>Estimates</Button>
+      )}
       {!supportReadOnly && selectedProjectId && viewMode !== '2d' && (
         <div className="relative">
           <Button
@@ -191,12 +216,12 @@ export function ProjectSceneToolbar({
                 <Button type="button" variant="ghost" size="sm" className="threed-toolbar-menu-item" disabled={!canEditProject} title={!canEditProject ? editHelp : undefined} onClick={canEditProject ? onOpenBedPlacement : undefined}><Plus className="h-3.5 w-3.5" /> Beds</Button>
                 <Button type="button" variant="ghost" size="sm" className="threed-toolbar-menu-item" disabled={!canEditProject} title={!canEditProject ? editHelp : undefined} onClick={canEditProject ? onOpenPlantingPlacement : undefined}><Sprout className="h-3.5 w-3.5" /> Plantings</Button>
               </div>
-              <div className="mt-1 grid gap-0.5 border-t pt-1">
+              {simple ? <p className="border-t px-2 py-1 text-xs text-muted-foreground">Choose Advanced for sensor tools.</p> : <div className="mt-1 grid gap-0.5 border-t pt-1">
                 <Button type="button" variant="ghost" size="sm" className="threed-toolbar-menu-item"
                   disabled={!canEditProject || !onOpenSensorPicker || sensorSetupDisabled} onClick={canEditProject ? onOpenSensorPicker : undefined}><Radio className="h-3.5 w-3.5" /> Physics Sensor</Button>
                 <Button type="button" variant="ghost" size="sm" className="threed-toolbar-menu-item"
                   disabled={!canEditProject || !onOpenSensorGroup || sensorSetupDisabled} onClick={canEditProject ? onOpenSensorGroup : undefined}><ListTree className="h-3.5 w-3.5" /> Sensor Group</Button>
-              </div>
+              </div>}
             </div>
           )}
         </div>
@@ -230,8 +255,8 @@ export function ProjectSceneToolbar({
         <div id="project-environment-controls-host" className="relative" hidden={viewMode === '2d'} />
       )}
 
-      {selectedProjectId && onToggleWeather && <Button ref={weatherTriggerRef} type="button" variant={weatherOpen ? 'secondary' : 'outline'} size="sm" className="h-7 gap-1 px-2 text-xs" aria-expanded={weatherOpen} aria-controls="project-weather-overlay" onClick={onToggleWeather} aria-label="Project Weather" title="Project Weather"><CloudSun className="h-3.5 w-3.5" /><span className="hidden sm:inline">Weather</span></Button>}
-      {selectedProjectId && onToggleMultimedia && <ProjectMultimediaToolbarButton open={multimediaOpen} onClick={onToggleMultimedia} triggerRef={multimediaTriggerRef} />}
+      {selectedProjectId && onToggleWeather && (!simple || weatherOpen) && <Button ref={weatherTriggerRef} type="button" variant={weatherOpen ? 'secondary' : 'outline'} size="sm" className="h-7 gap-1 px-2 text-xs" aria-expanded={weatherOpen} aria-controls="project-weather-overlay" onClick={onToggleWeather} aria-label="Project Weather" title="Project Weather"><CloudSun className="h-3.5 w-3.5" /><span className="hidden sm:inline">Weather</span></Button>}
+      {selectedProjectId && onToggleMultimedia && (!simple || multimediaOpen) && <ProjectMultimediaToolbarButton open={multimediaOpen} onClick={onToggleMultimedia} triggerRef={multimediaTriggerRef} />}
 
       <SceneOperationStatus operation={activeOperation} viewMode={viewMode} onCancel={onCancelOperation} />
 
@@ -242,13 +267,14 @@ export function ProjectSceneToolbar({
       <div ref={designHistoryHostRef} data-testid="project-design-history" hidden={!canEditProject || viewMode !== 'design' || !selectedProjectId} className="min-w-0 max-w-full" />
       {!supportReadOnly && selectedProjectId && (
         <TooltipProvider delayDuration={200}><Tooltip><TooltipTrigger asChild><span className="inline-flex" tabIndex={!canEditProject || savingProject || saveDisabled ? 0 : undefined} aria-disabled={!canEditProject || savingProject || saveDisabled || undefined}>
-        <Button type="button" variant={savingProject ? 'secondary' : 'outline'} size="icon" className={`relative h-7 w-7 ${workspaceDirty ? 'ring-1 ring-green-400' : ''}`} disabled={!canEditProject || savingProject || saveDisabled} aria-label="Save ThreeD Project" title={canEditProject ? workspaceSaveMessage : editHelp} onClick={canEditProject ? onSaveProject : undefined}>
+        <Button type="button" variant={savingProject ? 'secondary' : 'outline'} size={simple ? 'sm' : 'icon'} className={`relative ${simple ? 'h-8 gap-1 px-2 text-xs pointer-coarse:h-11' : 'h-7 w-7'} ${workspaceDirty ? 'ring-1 ring-green-400' : ''}`} disabled={!canEditProject || savingProject || saveDisabled} aria-label="Save ThreeD Project" title={canEditProject ? workspaceSaveMessage : editHelp} onClick={canEditProject ? onSaveProject : undefined}>
           {savingProject ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5 text-foreground dark:text-white" />}
+          {simple && (savingProject ? 'Saving…' : 'Save')}
           {workspaceDirty && <span className="absolute right-0 top-0 h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />}
         </Button>
         </span></TooltipTrigger><TooltipContent>{!canEditProject ? editHelp : savingProject ? 'Saving Project. Later edits still need Save.' : workspaceSaveMessage}</TooltipContent></Tooltip></TooltipProvider>
       )}
-      {!supportReadOnly && selectedProjectId && (
+      {!simple && !supportReadOnly && selectedProjectId && (
         <Button type="button" variant="outline" size="icon" className="h-7 w-7" disabled={!canEditProject || savingProject || duplicateDisabled} aria-label="Save As: New Version" title={canEditProject ? 'Save As: New Version' : editHelp} onClick={canEditProject ? onDuplicateProject : undefined}>
           <CopyPlus className="h-3.5 w-3.5" />
         </Button>

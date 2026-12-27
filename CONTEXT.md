@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.47.5 - Materials & Estimates](docs/releases/v0.47.5.md) combines the six [roadmap milestones](docs/plans/design-materials-estimates.md) for manual release. Project Save keeps quotes and revisions. Library entries save independently. The [five walkthroughs](docs/users/materials-estimates/README.md) accompany private Learn drafts.
+[v0.48.9 - User Experience & Paid Accounts](docs/releases/v0.48.9.md) is the accepted local candidate. Marty confirmed the organization and review migration on Test. Production migration and manual deployment remain pending. Plan comparisons are informational and enforcement is deferred.
+
+Marty and GitHub confirmed [v0.47.5 - Materials & Estimates](docs/releases/v0.47.5.md#production-status) in Production on December 26, 2026 at `66813994`. Marty reported Test synchronization. See the release record for the local Test checkout discrepancy. The [five walkthroughs](docs/users/materials-estimates/README.md) accompany private Learn drafts.
 
 GitHub confirmed [v0.46.7 - ThreeD Responsive Scene Overlays](docs/releases/v0.46.7.md#production-status) in Production at 830c37ec.
 

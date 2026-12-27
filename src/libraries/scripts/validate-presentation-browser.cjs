@@ -11,7 +11,14 @@ const mock = `import React from 'react';
 export default function Link({children,...props}){return <a {...props}>{children}</a>}
 export const usePathname=()=>window.__path;
 export const useRouter=()=>({push:href=>window.__destination=href});
-export const useSession=()=>({data:null,status:'unauthenticated'});
+export const useSearchParams=()=>new URLSearchParams(location.search);
+export const useSession=()=>window.viewer ? {
+  data:{user:{id:window.viewer}},
+  status:'authenticated',
+} : {
+  data:null,
+  status:'unauthenticated',
+};
 export const useTheme=()=>({resolvedTheme:document.documentElement.classList.contains('dark')?'dark':'light',setTheme:()=>{}});
 export const useWorkspaceSettings=()=>({preferences:{modules:{threed:true,multimedia:true,traffic:true}}});
 export const ProjectTemplateDialog=()=>null;
@@ -24,7 +31,37 @@ import Home from './src/app/page';import Dashboard from './src/app/dashboard/pag
 import Learn from './src/app/learn/page';import LearnLayout from './src/app/learn/layout';
 window.fetch=async url=>{if(String(url).startsWith('/api/multimedia/albums?'))return {ok:true,json:async()=>[]};if(!String(url).startsWith('/api/map/projects?'))throw Error('Unexpected fixture request: '+url);return {ok:true,json:async()=>({success:true,projects:[{id:123,name:'A long Project name for narrow-screen verification',slug:'long-project-slug-for-layout-verification',description:'Existing Project content',isPublic:true,assetCount:106,sceneAssetCount:44,moduleCounts:{threed:1,multimedia:1,traffic:1}}],pagination:{offset:0,total:1,limit:24}})}};
 function Fixture(){const[page,setPage]=React.useState('dashboard');window.__page=value=>{window.__path='/'+value;setPage(value)};window.__path='/'+page;return page==='home'?<Home/>:page==='learn'?<LearnLayout><Learn/></LearnLayout>:<Layout><Dashboard/></Layout>}
-createRoot(document.getElementById('root')).render(<Fixture/>);`;
+const guestFetch = window.fetch;
+window.fetch = async (url, init) => {
+  if (url === '/api/project/organization?ids=123' && window.viewer === 'owner') return Response.json(window.remote ? [window.remote] : []);
+  if (url === '/api/project/organization' && window.viewer === 'owner' && init.method === 'PUT') {
+    const row = JSON.parse(init.body);
+    if (window.deferSave) await new Promise(resolve => { window.finishSave = resolve });
+    if (window.remote && window.remote.revision !== row.revision) return Response.json(null, { status: 409 });
+    row.revision++;
+    window.remote = row;
+    return Response.json(row);
+  }
+  if (!window.viewer || !String(url).startsWith('/api/map/projects?')) return guestFetch(url);
+  const owner = window.viewer === 'owner';
+  const response = await guestFetch(url);
+  const data = await response.json();
+  Object.assign(data.projects[0], {
+    name: owner ? 'Private reading room' : 'Shared patio',
+    isPublic: false,
+    isOwned: owner,
+    isShared: !owner,
+    directCollaborators: 2,
+    createdAt: '2026-12-20T10:00:00Z',
+  });
+  return Response.json(data);
+};
+const root = createRoot(document.getElementById('root'));
+window.changeViewer = viewer => {
+  window.viewer = viewer;
+  root.render(<Fixture/>);
+};
+window.changeViewer(null);`;
   const bundle = (await require('esbuild').build({stdin:{contents:source,resolveDir:root,loader:'tsx'},bundle:true,write:false,format:'iife',platform:'browser',define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'offline-boundaries',setup(build){
     build.onResolve({filter:/^(next\/link|next\/navigation|next-auth\/react|@\/components\/(themes\/provider|settings\/WorkspaceSettingsProvider|auth\/SignOutButton|map\/panels\/ProjectTemplateDialog|map\/presentation\/ThreeDProjectLoadingPresentation))$/},args=>({path:args.path,namespace:'mock'}));
     build.onLoad({filter:/.*/,namespace:'mock'},()=>({contents:mock,loader:'tsx',resolveDir:root}));
@@ -32,7 +69,7 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`;
     build.onLoad({filter:/.*/,namespace:'garden'},()=>({contents:'import React from "react";export default()=> <div style={{aspectRatio:"1.2"}}>Garden Canvas boundary</div>',loader:'tsx',resolveDir:root}));
     build.onResolve({filter:/^@\/components\/navigation\/NavDropdown$/},args=>({path:args.path,namespace:'menu'}));
     build.onLoad({filter:/.*/,namespace:'menu'},()=>({contents:'import React from "react";export default()=> <button aria-label="Navigation menu" className="size-8">Menu</button>',loader:'tsx',resolveDir:root}));
-  }}],logLevel:'silent'})).outputFiles[0].text;
+  }}],banner:{js:'var process = { env: {} };'},logLevel:'silent'})).outputFiles[0].text;
   const cssPath = path.join(root,'src/app/globals.css');
   const css = (await require('postcss')([require('@tailwindcss/postcss')({base:root})]).process(fs.readFileSync(cssPath,'utf8'),{from:cssPath})).css;
   const fixture = path.join(temp,'fixture.html');
@@ -48,19 +85,30 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`;
     const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
     const call=(method,params={})=>send(method,params,sessionId);
     const evaluate=async expression=>{const result=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});assert(!result.exceptionDetails,JSON.stringify(result.exceptionDetails));return result.result.value;};
+    await call('Page.enable');
+    await call('Page.addScriptToEvaluateOnNewDocument', { source: "window.addEventListener('error', event => window.fixtureError = event.message)" });
     await call('Page.navigate',{url:require('node:url').pathToFileURL(fixture).href});
     for(let i=0;i<100&&!await evaluate('!!window.__page');i++)await delay(100);
-    assert(await evaluate('!!window.__page'),'Fixture mounted');
+    assert(await evaluate('!!window.__page'),await evaluate('window.fixtureError') || 'Fixture mounted');
     for(const page of ['home','dashboard','learn'])for(const theme of ['dark','light'])for(const width of [1440,640,375,320]){
       await call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
       await call('Emulation.setTouchEmulationEnabled',{enabled:width<=640});
       await evaluate(`document.documentElement.className=${JSON.stringify(theme)};window.__page(${JSON.stringify(page)})`);await delay(150);
       const metrics=await evaluate(`(()=>{const h=document.querySelector('h1'),header=document.querySelector('.threed-app-header');const overflow=[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>innerWidth+1||r.left< -1)}).slice(0,8).map(e=>({tag:e.tagName,text:e.textContent.slice(0,60)}));return {width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth,offenders:overflow,title:h?.textContent,headerHeight:header?.getBoundingClientRect().height,buttons:[...document.querySelectorAll('button')].filter(b=>b.textContent==='Create Project').length,background:getComputedStyle(document.body).backgroundColor}})()`);
       console.log(page,theme,width,JSON.stringify(metrics));assert(!metrics.overflow,'No page overflow: '+JSON.stringify(metrics));assert.equal(metrics.headerHeight,48);assert(metrics.title);
-      const appearance=await evaluate(`(()=>{const panel=document.querySelector('.threed-workspace-panel'),h=document.querySelector('h1'),primary=[...document.querySelectorAll('[data-variant="success"]')][0];return {surface:getComputedStyle(panel).backgroundColor,heading:getComputedStyle(h).fontSize,primary:primary&&getComputedStyle(primary).backgroundColor}})()`);
+      const appearance=await evaluate(`(()=>{
+        const h=document.querySelector('h1');
+        const panel=h.closest('section,.threed-workspace-panel');
+        const primary=panel.querySelector('[data-variant="success"],a[href="/learn/first-project"]');
+        return {
+          surface:getComputedStyle(panel).backgroundColor,
+          heading:getComputedStyle(h).fontSize,
+          primary:primary&&getComputedStyle(primary).backgroundColor,
+        };
+      })()`);
       console.log('Workspace appearance',page,theme,JSON.stringify(appearance));
-      if(page==='learn')assert.equal(appearance.heading,width>=1024?'60px':'36px','Uses the Home-scale Learn heading');
-      assert(appearance.primary,'Existing green App action is present');
+      if(page==='learn')assert.equal(appearance.heading,width===1440?'80px':'44px','Responsive Learn heading');
+      assert(appearance.primary,'Primary action is present in the heading panel');
       const key=async key=>{const event={key,code:key,windowsVirtualKeyCode:key==='Enter'?13:9};await call('Input.dispatchKeyEvent',{type:'keyDown',...event,...(key==='Enter'?{text:'\r'}:{})});await call('Input.dispatchKeyEvent',{type:'keyUp',...event});};
       if(page==='dashboard'){
         assert.equal(metrics.buttons,1);assert(await evaluate(`document.querySelector('a[href="/dashboard/scene?projectId=123"]').getBoundingClientRect().top<document.querySelector('#starting-paths-title').getBoundingClientRect().top`));
@@ -68,13 +116,86 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`;
         assert(await evaluate(`document.activeElement.textContent==='Learn ThreeD'&&document.activeElement.matches(':focus-visible')`),'Learn action follows Create in keyboard order');
       }
       if(page==='learn'){
-        await evaluate(`document.querySelector('a[href="#draw-room"]').click()`);await delay(60);assert(await evaluate(`document.querySelector('#draw-room').getBoundingClientRect().top>=48`),'Guide clears sticky header');
+        await evaluate(`document.querySelector('a[href="#how-to"]').click()`);await delay(600);assert(await evaluate(`document.querySelector('#how-to').getBoundingClientRect().top>=48 && document.querySelector('#how-to').getBoundingClientRect().top<innerHeight`),'Guide library clears sticky header');
         await evaluate(`(()=>{const summary=document.querySelector('summary');summary.parentElement.open=false;summary.focus()})()`);await key('Enter');await delay(60);
         assert(await evaluate(`document.querySelector('details').open`),'Troubleshooting opens with keyboard');
         await evaluate(`document.querySelector('details').open=false;document.activeElement.blur();scrollTo(0,0)`);
       }
       const capture=await call('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,`${page}-${theme}-${width}.png`),Buffer.from(capture.data,'base64'));
     }
+    await evaluate("window.__page('dashboard')");
+    for (const viewer of ['owner', 'editor', null]) {
+      await evaluate('window.changeViewer(' + JSON.stringify(viewer) + ')');
+      const group = viewer === 'owner' ? 'My Projects' : viewer ? 'Shared With Me' : 'Public Projects';
+      const visible = '!!document.querySelector(\'section[aria-label="' + group + '"]\')';
+      for (let i = 0; i < 50 && !await evaluate(visible); i++) await delay(50);
+      assert(await evaluate(visible), group);
+      const text = await evaluate('document.body.innerText');
+      assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, group);
+      if (viewer === 'owner') {
+        assert.match(text, /Resume · Private reading room/);
+        assert.match(text, /Created /);
+        assert.match(text, /2 direct collaborators/);
+        assert.match(text, /Project copies/);
+        assert.match(text, /Client reviews/);
+        await evaluate(`document.querySelector('input[name=archived]').closest('details').open=true;
+          document.querySelector('input[name=archived]').click();
+          document.querySelector('input[name=favorite]').click();
+          document.querySelector('input[name=archived]').form.requestSubmit()`);
+        await delay(150);
+        assert(!await evaluate(visible), 'Archived Project is absent from active cards');
+        assert(!await evaluate("document.body.innerText.includes('Resume ·')"));
+        await evaluate(`const menu=document.querySelector('[aria-label="Project organization"]');
+          menu.value='Archived';menu.dispatchEvent(new Event('change',{bubbles:true}))`);
+        await delay(150);
+        assert(await evaluate(visible));
+        assert(await evaluate("document.querySelector('input[name=favorite]').checked"));
+        await evaluate(`document.querySelector('input[name=archived]').click();
+          document.querySelector('input[name=archived]').form.requestSubmit()`);
+        await delay(150);
+        assert(!await evaluate(visible));
+        await evaluate("menu.value='Favorites';menu.dispatchEvent(new Event('change',{bubbles:true}))");
+        await delay(150);
+        assert(await evaluate(visible), 'Restored favorite is visible');
+        await evaluate(`window.deferSave=true;
+          document.querySelector('input[name=favorite]').click();
+          document.querySelector('input[name=favorite]').form.requestSubmit();
+          menu.value='Archived';menu.dispatchEvent(new Event('change',{bubbles:true}))`);
+        await delay(150);
+        assert(!await evaluate(visible));
+        await evaluate("menu.value='Active';menu.dispatchEvent(new Event('change',{bubbles:true}))");
+        await delay(150);
+        assert(await evaluate("document.querySelector('input[name=favorite]').matches(':disabled')"), 'Pending save survives filtering');
+        await evaluate("window.deferSave=false;window.finishSave()");
+        await delay(150);
+        assert(!await evaluate("document.querySelector('input[name=favorite]').checked"));
+        await evaluate(`window.remote.revision++;
+          window.remote.details.client='Saved elsewhere';
+          document.querySelector('input[name=favorite]').click();
+          document.querySelector('input[name=favorite]').form.requestSubmit()`);
+        await delay(150);
+        assert(await evaluate("document.querySelector('[role=alert]').textContent.includes('Saved elsewhere')"));
+        assert(await evaluate("document.querySelector('[role=alert]').closest('details').open"));
+        assert(await evaluate("document.querySelector('input[name=favorite]').checked"), 'Stale draft retained');
+        await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Keep editing my draft').click()");
+        await delay(150);
+        await evaluate("document.querySelector('input[name=favorite]').form.requestSubmit()");
+        await delay(150);
+        assert(await evaluate("window.remote.revision===5 && window.remote.details.favorite"), 'Explicitly reconciled draft saved once');
+        await evaluate(`window.remote.revision++;
+          window.remote.details.client='Newer client';
+          document.querySelector('input[name=favorite]').click();
+          document.querySelector('input[name=favorite]').form.requestSubmit()`);
+        await delay(150);
+        await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Discard draft and use saved').click()");
+        await delay(150);
+        assert(await evaluate("document.querySelector('input[name=client]').value==='Newer client' && window.remote.revision===6"), 'Discarding a draft performs no write');
+      } else {
+        assert.doesNotMatch(text, /Private reading room|Recent Projects|2 direct collaborators|Project copies|Created |Client reviews|Organize/);
+        assert.equal(text.includes('Shared patio'), Boolean(viewer));
+      }
+    }
+    console.log('PASS Dashboard owner, editor and guest transitions at 320px.');
     console.log('PASS native page layout in both themes at 1440/640/375/320px (coarse pointer at narrow widths); guide anchor clearance. Captures: '+temp);
   } finally { await send('Browser.close').catch(()=>{}); child.kill(); }
 }

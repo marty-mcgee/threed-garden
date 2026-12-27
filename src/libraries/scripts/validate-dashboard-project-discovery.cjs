@@ -12,6 +12,49 @@ const page = (projects = [project], offset = 0, total = 30) => ({ success: true,
 const parsed = core.readDashboardProjectPage(page(), 0);
 assert.equal(parsed.projects[0].assetCount, 2);
 assert.equal(parsed.projects[0].isOwned, false);
+const collaboration = core.readDashboardProjectPage(page([
+  { ...project, isOwned: true, directCollaborators: 2 },
+  { ...project, id: 6, isOwned: true, directCollaborators: 0 },
+  { ...project, id: 7, isShared: true, directCollaborators: 2 },
+  { ...project, id: 8, isPublic: true, directCollaborators: 2 },
+]), 0).projects;
+assert.equal(collaboration[0].directCollaborators, 2);
+assert.equal(collaboration[2].directCollaborators, undefined);
+assert.equal(collaboration[3].directCollaborators, undefined);
+assert.equal(core.filterDashboardProjects(collaboration, 'farm', 'threed', true).length, 1);
+assert.equal(core.filterDashboardProjects(collaboration, '', 'multimedia', true).length, 0);
+const timestamp = '2026-12-26T10:00:00.000Z';
+const creation = '2026-12-20T10:00:00.000Z';
+for (const [isOwned, updatedAt, createdAt, expected] of [
+  [true, timestamp, creation, 'Updated'],
+  [true, null, creation, 'Created'],
+  [true, undefined, 'invalid', undefined],
+  [false, null, creation, undefined],
+  [false, timestamp, creation, undefined],
+]) {
+  const row = core.readDashboardProjectPage(page([{
+    ...project,
+    isOwned,
+    updatedAt,
+    createdAt,
+  }]), 0).projects[0];
+  const activity = core.projectActivity(row);
+  assert.equal(activity?.label, expected);
+  assert.equal(row.createdAt, expected === 'Created' ? creation : undefined);
+  assert.equal(activity?.date, row.updatedAt ?? row.createdAt);
+}
+for (const [isOwned, updatedAt, expected] of [
+  [true, timestamp, timestamp],
+  [true, 'unknown', undefined],
+  [false, timestamp, undefined],
+]) {
+  const row = core.readDashboardProjectPage(page([{
+    ...project,
+    isOwned,
+    updatedAt,
+  }]), 0).projects[0];
+  assert.equal(row.updatedAt, expected);
+}
 assert.equal(parsed.projects[0].isShared, false);
 assert.equal(core.readDashboardProjectPage(page([{ ...project, isShared: true }]), 0).projects[0].isShared, true);
 assert.equal(core.readDashboardProjectPage(page([{ ...project, isOwned: true, isPublic: true }]), 0).projects[0].isOwned, true);

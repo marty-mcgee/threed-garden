@@ -17,7 +17,7 @@ export const accountCollections = {
 export type AccountCollection = keyof typeof accountCollections;
 const pageSize = 20;
 
-export async function readAccountUsage(userId: string, collection: AccountCollection, before?: number) {
+export async function readAccountTotals(userId: string) {
   const [totals] = await db.select({
     projects: db.$count(project, eq(project.userId, User.id)),
     scenarios: db.$count(threedScenarios, eq(threedScenarios.userId, User.id)),
@@ -25,6 +25,11 @@ export async function readAccountUsage(userId: string, collection: AccountCollec
     results: db.$count(threedSimulationResults, eq(threedSimulationResults.userId, User.id)),
     guides: db.$count(learnGuides, eq(learnGuides.userId, User.id)),
   }).from(User).where(and(eq(User.id, userId), eq(User.isActive, true), eq(User.isDeleted, false)));
+  return totals ?? null;
+}
+
+export async function readAccountUsage(userId: string, collection: AccountCollection, before?: number) {
+  const totals = await readAccountTotals(userId);
   if (!totals) return null;
 
   const table = {

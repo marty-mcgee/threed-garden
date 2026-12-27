@@ -25,7 +25,9 @@ async function verify(pg) {
     CREATE TABLE threed_scenarios (id integer primary key, project_id integer, user_id text, threed_id integer, name text, setup jsonb, is_active boolean);
     CREATE TABLE threed_simulations (id integer primary key, project_id integer, user_id text, threed_id integer, name text, is_active boolean);
     CREATE TABLE threed_simulation_results (id serial primary key, project_id integer, user_id text, threed_id integer, simulation_id integer, run_id uuid, snapshot jsonb, status text);
-    CREATE TABLE threed_model_files (id serial primary key, user_id text, file_size integer, file_type text);
+    CREATE TABLE project_assets (project_id integer, user_id text, module_id integer, module_type text, asset_type text, asset_id integer, is_active boolean);
+    CREATE TABLE threed_models (id integer primary key, user_id text, model_name text);
+    CREATE TABLE threed_model_files (id serial primary key, user_id text, file_size integer, file_type text, model_id integer, file_name text);
     INSERT INTO "user"(id) VALUES ('a'),('b'),('empty');
     INSERT INTO project VALUES (21,'a','Soccer'), (42,'b','Private');
     INSERT INTO threed VALUES (1,'a',true);
@@ -35,6 +37,15 @@ async function verify(pg) {
       (9,21,'a',1,'Other','{"simulationIds":[7]}',true);
     INSERT INTO threed_simulations VALUES (7,21,'a',1,'Boy',true),(8,21,'a',1,'Girl',true);
     INSERT INTO threed_model_files(user_id,file_size,file_type) VALUES ('a',100,'mesh'),('a',null,'mesh'),('a',0,'mesh'),('b',9999,'mesh');
+    INSERT INTO threed_models VALUES (11,'a','Garden'),(12,'b','Hidden');
+    UPDATE threed_model_files SET model_id=11, file_name='garden.glb';
+    UPDATE threed_model_files SET model_id=12 WHERE id=3;
+    INSERT INTO threed VALUES (2,'a',true);
+    INSERT INTO project_threed VALUES (21,2,'a',true);
+    INSERT INTO project_assets VALUES
+      (21,'a',1,'threed','threed_models',11,true),
+      (21,'a',2,'threed','threed_models',11,true),
+      (21,'a',2,'threed','threed_models',12,true);
   `);
   await pg.exec(fs.readFileSync('docs/developers/sql/billing.sql', 'utf8'));
   await pg.exec(fs.readFileSync('docs/developers/sql/billing-unique-owner.sql', 'utf8'));
@@ -54,7 +65,19 @@ async function verify(pg) {
     '@/libraries/db/client': { db: drizzle(pg) },
   };
   const route = load('src/app/api/project/scenario-runs/route.ts', modules);
-  const { readBillingReports } = load('src/libraries/services/billing/reports.ts', modules);
+  const { readBillingReports, readOwnedFileStorage } = load('src/libraries/services/billing/reports.ts', modules);
+  assert.deepEqual(await readOwnedFileStorage('a'), {
+    knownBytes: '100',
+    unknownSizes: 1,
+  });
+  assert.deepEqual(await readOwnedFileStorage('empty'), {
+    knownBytes: '0',
+    unknownSizes: 0,
+  });
+  assert.equal(await readOwnedFileStorage('missing'), null);
+  await pg.exec("update \"user\" set is_active=false where id='empty'");
+  assert.equal(await readOwnedFileStorage('empty'), null);
+  await pg.exec("update \"user\" set is_active=true where id='empty'");
   const start = { projectId: 21, runId: randomUUID(), scenarioId: 6, simulationIds: [7,8,7], parallelWithPrevious: [1] };
   async function call(method, payload, expected) {
     const response = await route[method](new Request('http://fixture.test/api/project/scenario-runs', {
@@ -90,6 +113,14 @@ async function verify(pg) {
   const report = await readBillingReports(viewer);
   assert.equal(report.projects.length, 1);
   assert.equal(report.projects[0].runs, 2);
+  assert.deepEqual(report.storage, [{
+    projectId: 21,
+    total: 2,
+    knownBytes: '100',
+    unknownSizes: 1,
+  }]);
+  assert.deepEqual(report.largestFiles.map(file => file.id), [1]);
+  assert.deepEqual((await readBillingReports('b')).largestFiles, []);
   assert.equal(report.projects[0].results, 4);
   assert.deepEqual(report.fileTypes, [{type:'mesh', total:3, knownBytes:'100', unknownSizes:1}]);
   assert.deepEqual(report.memberOutcomes.filter(row => row.id === 6).map(row => row.total), [3,1]);
@@ -112,6 +143,29 @@ async function verify(pg) {
   assert(html.includes('/admin/threed/simulation-results/' + resultRunIds[1]));
   assert(html.includes('simultaneous with previous') && html.includes('Unsaved Scenario'));
   assert(html.includes('100 bytes') && !html.includes('9999'));
+  assert(html.includes('/admin/threed/models/11/files/1') && !html.includes('Hidden'));
+  await pg.exec(`
+    INSERT INTO project VALUES (22,'a','Garden');
+    INSERT INTO project_threed VALUES (22,2,'a',true);
+    INSERT INTO project_assets VALUES (22,'a',2,'threed','threed_models',11,true);
+  `);
+  const reused = await readBillingReports(viewer);
+  assert.deepEqual(reused.fileTypes, report.fileTypes);
+  assert.deepEqual(reused.storage.map(row => row.projectId).sort(), [21, 22]);
+  assert(reused.storage.every(row => row.knownBytes === '100' && row.total === 2));
+  await pg.exec("UPDATE project_threed SET is_active=false WHERE project_id=22");
+  assert.deepEqual((await readBillingReports(viewer)).storage, report.storage);
+  await pg.exec("INSERT INTO threed_model_files(user_id,file_size,file_type,model_id) VALUES ('a',-1,'mesh',11)");
+  const invalidSize = await readBillingReports(viewer);
+  assert.deepEqual(await readOwnedFileStorage(viewer), {
+    knownBytes: '100',
+    unknownSizes: 2,
+  });
+  assert.equal(invalidSize.storage[0].unknownSizes, 2);
+  assert.equal(invalidSize.storage[0].knownBytes, '100');
+  assert.equal(invalidSize.largestFiles.length, 1);
+  await pg.exec("UPDATE project_assets SET is_active=false WHERE asset_id=11");
+  assert.deepEqual((await readBillingReports(viewer)).storage, []);
   viewer = null;
   await assert.rejects(render, /Redirect \/auth\/sign-in/);
   viewer = 'b';

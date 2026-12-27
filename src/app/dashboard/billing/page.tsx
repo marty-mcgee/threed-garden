@@ -25,6 +25,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const report = await readBillingReports(session.user.id, page);
   if (!report) notFound();
   const projectNames = new Map(report.projects.map(p => [p.id, p.name]));
+  const storage = new Map(report.storage.map(row => [row.projectId, row]));
   const knownBytes = report.fileTypes.reduce((sum, row) => sum + BigInt(row.knownBytes), BigInt(0));
   const total = (rows: { total: number }[]) => rows.reduce((sum, row) => sum + row.total, 0);
 
@@ -38,7 +39,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   return <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-8 [&_section]:scroll-mt-20 [&_section]:space-y-3 [&_section]:rounded-2xl [&_section]:border [&_section]:bg-card [&_section]:p-4 sm:[&_section]:p-6 [&_h2]:text-lg [&_h2]:font-semibold">
     <header className="threed-presentation-surface threed-presentation-featured rounded-2xl border p-5 sm:p-7"><Link className="text-sm underline underline-offset-4" href="/dashboard/account">My Account</Link>
       <h1 className="mt-2 text-3xl font-bold tracking-tight">Billing Reports</h1>
-      <p className="text-sm text-muted-foreground">Lifetime usage for your account</p></header>
+      <p className="text-sm text-muted-foreground">Lifetime usage for your account</p>
+      <Link className="text-sm underline" href="/plans">Plans and Subscription</Link></header>
     <nav aria-label="Usage report sections" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {summaries.map(({ id, label, value, color }) => (
         <a key={id} href={`#${id}`} className={`flex min-w-0 flex-col gap-2 rounded-xl border border-t-4 bg-card bg-gradient-to-b to-card p-4 transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary ${color}`}>
@@ -48,8 +50,12 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       ))}
     </nav>
     <section id="projects"><h2>Projects ({report.projects.length})</h2>
-      {report.projects.length ? <ReportTable headers={['Project','Saved Simulations','Saved Scenarios','Simulation Results','Tracked Scenario Runs']}>
+      <p className="text-sm text-muted-foreground">Storage includes owned Files on Models assigned directly to active ThreeD Modules. Each File counts once per Project. Reused Models can appear in several Projects. See <a href="#files" className="underline">Model Files</a> for the account total.</p>
+      {report.projects.length ? <ReportTable headers={['Project','Model Files','Recorded Bytes','Unknown Sizes','Saved Simulations','Saved Scenarios','Simulation Results','Tracked Scenario Runs']}>
         {report.projects.map(p => <tr key={p.id}><td><Link className="underline" href={`/dashboard/scene?projectId=${p.id}`}>{p.name}</Link></td>
+          <td>{storage.get(p.id)?.total ?? 0}</td>
+          <td>{BigInt(storage.get(p.id)?.knownBytes ?? 0).toLocaleString('en-US')}</td>
+          <td>{storage.get(p.id)?.unknownSizes ?? 0}</td>
           <td>{p.simulations}</td><td>{p.scenarios}</td><td>{p.results}</td><td>{p.runs}</td></tr>)}
       </ReportTable> : <p>No owned Projects.</p>}</section>
     <section id="results"><h2>Simulation Results ({total(report.outcomes)})</h2>
@@ -76,7 +82,16 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       <p className="text-sm text-muted-foreground">Each owned File record counts once. Total recorded size is {knownBytes.toLocaleString('en-US')} bytes.</p>
       {report.fileTypes.length ? <ReportTable headers={['File Type','Files','Known Bytes','Files with Unknown Size']}>
         {report.fileTypes.map(row => <tr key={row.type}><td>{row.type}</td><td>{row.total}</td><td>{BigInt(row.knownBytes).toLocaleString('en-US')}</td><td>{row.unknownSizes}</td></tr>)}
-      </ReportTable> : <p>No owned Model Files.</p>}</section>
+      </ReportTable> : <p>No owned Model Files.</p>}
+      {report.largestFiles.length > 0 && <details className="rounded-lg border p-3">
+        <summary className="cursor-pointer font-medium">Review largest Model Files</summary>
+        <p className="my-3 text-sm text-muted-foreground">Up to ten Files with recorded sizes on Models you own. Check where a Model is used and which Files it needs before removing anything. Removing a placement does not remove the File.</p>
+        <ol className="divide-y">{report.largestFiles.map(file => <li key={file.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
+          <Link className="min-w-0 break-all underline" href={`/admin/threed/models/${file.modelId}/files/${file.id}`}>{file.modelName} · {file.name}</Link>
+          <span className="tabular-nums">{file.size?.toLocaleString('en-US')} bytes</span>
+        </li>)}</ol>
+      </details>}
+    </section>
   </main>;
 }
 

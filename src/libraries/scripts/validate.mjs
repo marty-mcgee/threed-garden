@@ -21,6 +21,7 @@ const reactServerTs = (file) => [...nodeReactServerTs, `${scripts}/${file}`];
 const tasks = {
   'account-usage': [node('validate-account-usage.cjs')],
   'billing-plans-page': [node('validate-plans-page.cjs')],
+  'billing-reports': [node('validate-billing-reports.cjs')],
   'home-introduction': [node('validate-home-introduction.cjs')],
   'threed-terrains': [
     ts('validate-threed-terrains.mjs'),
@@ -108,7 +109,12 @@ const tasks = {
   'render-failsafe': [node('validate-render-failsafe.cjs')],
   'threed-scene-resources': [node('validate-threed-scene-resources.cjs')],
   'shadcn-ui-boundary': [node('validate-shadcn-ui-boundary.mjs')],
-  'dashboard-project-discovery': [node('validate-dashboard-project-discovery.cjs')],
+  'dashboard-project-discovery': [
+    node('validate-dashboard-project-discovery.cjs'),
+    node('validate-workspace-projects.cjs'),
+    node('validate-project-organization-reviews.cjs'),
+  ],
+  'product-metrics': [node('validate-product-metrics.cjs')],
   'dashboard-scene-route': [ts('validate-dashboard-scene-route.mts')],
   'signup': [
     node('validate-registration-pause.cjs'),
@@ -129,6 +135,7 @@ const tasks = {
   'project-duplication': [
     node('validate-project-duplication.cjs'),
     node('validate-project-duplicate-dialog.cjs'),
+    node('validate-project-copies.cjs'),
     ['node', '--import', 'tsx', `${scripts}/validate-project-copy-references.ts`],
   ],
 
@@ -296,6 +303,9 @@ const tasks = {
 const ci = [
   'account-usage',
   'billing-plans-page',
+  'billing-reports',
+  'dashboard-project-discovery',
+  'product-metrics',
   'home-introduction',
   'project-guest-toolbar',
   'threed-multimedia',
@@ -434,6 +444,7 @@ const groups = {
   ci,
   dashboard: [
     'dashboard-project-discovery',
+    'product-metrics',
     'dashboard-scene-route',
     'workspace-settings',
     'project-templates',

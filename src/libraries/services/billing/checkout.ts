@@ -47,8 +47,15 @@ type Context = Awaited<ReturnType<typeof checkoutContext>>;
 function offer(price: Stripe.Price, approved: typeof billingPlans.$inferSelect) {
   const product = price.product;
   if (price.id !== approved.stripePriceId || !isSubscriberPrice(price, approved.liveMode) || !price.recurring || price.unit_amount === null || typeof product === 'string' || product.deleted || !product.active || product.id !== approved.stripeProductId) return null;
-  return { id: price.id, name: product.name, description: product.description, amount: price.unit_amount,
-    interval: price.recurring.interval, count: price.recurring.interval_count };
+  return {
+    id: price.id,
+    productId: product.id,
+    name: product.name,
+    description: product.description,
+    amount: price.unit_amount,
+    interval: price.recurring.interval,
+    count: price.recurring.interval_count,
+  };
 }
 
 async function retrieveOffer(stripe: Stripe, approved: typeof billingPlans.$inferSelect) {
@@ -110,7 +117,16 @@ export async function currentSubscription(stripe: Stripe, customer: string) {
       const reference = sub.items.data[0]?.price.product;
       const product = typeof reference === 'string' ? await stripe.products.retrieve(reference) : reference;
       return {
-        id: sub.id, status: sub.status, name: product && !product.deleted ? product.name : 'Subscription',
+        id: sub.id,
+        status: sub.status,
+        name: product && !product.deleted ? product.name : 'Subscription',
+        productId: product && !product.deleted && !sub.items.has_more && sub.items.data.length === 1
+          ? product.id : null,
+        liveMode: sub.livemode,
+        cancelAt: sub.cancel_at,
+        cancelAtPeriodEnd: sub.cancel_at_period_end,
+        trialEnd: sub.trial_end,
+        periodEnd: !sub.items.has_more && sub.items.data.length === 1 ? sub.items.data[0].current_period_end : null,
         priceIds: sub.items.data.map(item => item.price.id),
         item: !sub.items.has_more && sub.items.data.length === 1 && !sub.schedule &&
           (sub.status === 'active' || sub.status === 'trialing') ? sub.items.data[0] : null,
@@ -150,6 +166,18 @@ export async function checkoutURL(userId: string, priceId: string, environment: 
     success_url: base + '/plans?session_id={CHECKOUT_SESSION_ID}', cancel_url: base + '/plans?notice=cancelled',
   }, { idempotencyKey: 'threed-checkout-' + customerId + '-' + previousSession });
   if (!session.url) throw new Error('Checkout unavailable');
+  return session.url;
+}
+
+export async function accountPortalURL(userId: string, environment: string) {
+  const ctx = await checkoutContext();
+  if (environment !== (ctx.scope.liveMode ? 'live' : 'test')) return '/dashboard/account?notice=environment-changed';
+  const customer = await ownCustomer(ctx, userId);
+  if (!customer) return '/dashboard/account?notice=portal-unavailable';
+  const session = await ctx.stripe.billingPortal.sessions.create({
+    customer,
+    return_url: checkoutOrigin(ctx.scope.liveMode) + '/dashboard/account',
+  });
   return session.url;
 }
 

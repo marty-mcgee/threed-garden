@@ -7,19 +7,101 @@ const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const jsx = require('react/jsx-runtime');
+function component(file, bindings) {
+  const exports = {};
+  const source = fs.readFileSync(path.join(__dirname, '../../', file), 'utf8');
+  const output = ts.transpileModule(source, { compilerOptions: {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.CommonJS,
+    jsx: ts.JsxEmit.ReactJSX,
+  } });
+  vm.runInNewContext(output.outputText, {
+    exports,
+    require(key) {
+      if (key === 'react/jsx-runtime') return jsx;
+      assert(Object.hasOwn(bindings, key), key);
+      return bindings[key];
+    },
+  });
+  return exports;
+}
+const options = component('libraries/services/billing/subscription-options.ts', {});
+const benefits = component('libraries/services/billing/plan-benefits.ts', {});
+const scope = {
+  accountId: 'acct_fixture',
+  liveMode: false,
+};
+const binding = {
+  ...scope,
+  productId: 'prod_fixture',
+  priceId: 'price_month',
+  benefits: {
+    ownedProjects: 7,
+    modelFileBytes: 1024,
+    includes: ['Custom branding'],
+  },
+};
+const active = {
+  productId: binding.productId,
+  liveMode: false,
+  priceIds: [binding.priceId],
+  status: 'active',
+};
+const lookup = (sub, rules = [binding], environment = scope) => benefits.subscriptionBenefits(environment, sub, rules);
+assert.equal(benefits.subscriptionBenefits(scope, active), null);
+assert.equal(lookup(active), binding.benefits);
+assert.equal(lookup({ ...active, cancelAtPeriodEnd: true }), binding.benefits);
+assert.equal(lookup(active, [binding, binding]), null);
+assert.equal(lookup(active, [binding], { ...scope, accountId: 'other' }), null);
+assert.equal(lookup(active, [binding], { ...scope, liveMode: true }), null);
+assert.equal(lookup({ ...active, liveMode: true }), null);
+assert.equal(lookup({ ...active, productId: 'other' }), null);
+assert.equal(lookup({ ...active, priceIds: ['archived'] }), null);
+assert.equal(lookup({ ...active, priceIds: [binding.priceId, 'additional'] }), null);
+assert.equal(lookup(undefined), null);
+assert.equal(lookup(null), null);
+for (const status of ['trialing', 'past_due', 'unpaid', 'incomplete', 'incomplete_expired', 'canceled', 'paused']) {
+  assert.equal(lookup({ ...active, status }), null);
+}
+const trialBenefits = {
+  ownedProjects: 3,
+  includes: [],
+};
+assert.equal(lookup({ ...active, status: 'trialing' }, [{ ...binding, trialBenefits }]), trialBenefits);
+assert.equal(lookup(active, [{ ...binding, benefits: { ...trialBenefits, ownedProjects: -1 } }]), null);
+for (const [used, remaining, over] of [
+  [6, 1, 0],
+  [7, 0, 0],
+  [8, 0, 1],
+]) {
+  const result = benefits.projectCapacity(lookup(active), used);
+  assert.equal(result.remaining, remaining);
+  assert.equal(result.over, over);
+}
+assert.equal(benefits.projectCapacity(null, 2), null);
+assert.equal(benefits.projectCapacity(lookup(active), undefined), null);
+const summary = component('components/billing/SubscriptionSummary.tsx', {
+  '@/libraries/services/billing/subscription-options': options,
+});
 
 const offers = [
-  { id: 'price_month', name: 'ThreeD Plus Monthly', interval: 'month', count: 1, amount: 2000 },
-  { id: 'price_year', name: 'ThreeD Plus Yearly', interval: 'year', count: 1, amount: 18000 },
+  { id: 'price_month', productId: 'prod_fixture', name: 'ThreeD Plus Monthly', interval: 'month', count: 1, amount: 2000 },
+  { id: 'price_year', productId: 'prod_fixture', name: 'ThreeD Plus Yearly', interval: 'year', count: 1, amount: 18000 },
 ];
 const source = fs.readFileSync(path.resolve(__dirname, '../../app/plans/page.tsx'), 'utf8');
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
 
-async function show({ billing = {}, query = {}, signedIn = false, stripe = {}, priceOffers = offers } = {}) {
+async function show({ billing = {}, query = {}, signedIn = false, stripe = {}, priceOffers = offers, totals, rules } = {}) {
   const stages = [];
   const exports = {};
   const placeholder = () => null;
   const bindings = {
+    '@/libraries/services/billing/plan-benefits': {
+      offerBenefits: (environment, product, price) => benefits.offerBenefits(environment, product, price, rules),
+    },
+    '@/libraries/services/account/usage': { readAccountTotals: totals },
+    '@/libraries/services/billing/subscription-options': options,
+    '@/components/billing/SubscriptionSummary': summary,
     'next/link': { default: props => React.createElement('a', props) },
     'next/image': { default: placeholder },
     'next/navigation': {},
@@ -31,7 +113,7 @@ async function show({ billing = {}, query = {}, signedIn = false, stripe = {}, p
     '@/libraries/config/app-links': { APP_DEMO_HREF: '/demo', FIRST_PROJECT_WALKTHROUGH_HREF: '/learn/first-project#walkthrough' },
     '@/libraries/auth': { auth: async () => signedIn ? { user: { id: 'test-user' } } : null },
     '@/libraries/services/billing/checkout': {
-      checkoutContext: async () => ({ stripe, scope: { liveMode: true } }),
+      checkoutContext: async () => ({ stripe, scope: { ...scope, liveMode: true } }),
       ownCustomer: async () => 'cus_example',
       currentOffers: async () => priceOffers,
       currentSubscription: async () => null,
@@ -53,10 +135,186 @@ async function show({ billing = {}, query = {}, signedIn = false, stripe = {}, p
 
 async function main() {
   const fail = async () => { throw new Error('Fixture service unavailable'); };
+  const projectContext = { from: 'create-project' };
+  let usageReads = 0;
+  const totals = async id => {
+    usageReads++;
+    assert.equal(id, 'test-user');
+    return { projects: 17 };
+  };
+  await show({ signedIn: true, totals });
+  const publicPlans = await show({ query: projectContext, totals });
+  assert.equal(usageReads, 0);
+  assert.doesNotMatch(publicPlans.html, /Owned Projects|Review storage/);
+  const contextual = await show({ signedIn: true, query: projectContext, totals });
+  assert.equal(usageReads, 1);
+  assert.match(contextual.html, /Owned Projects · 17/);
+  assert.match(contextual.html, /billing=year&amp;from=create-project/);
+  assert.match(contextual.html, /dashboard\/account\?collection=projects/);
+  assert.match(contextual.html, /\$20\.00.*USD \/ month/);
+  const missingUsage = await show({ signedIn: true, query: projectContext, totals: fail });
+  assert.match(missingUsage.html, /Project count temporarily unavailable/);
+  assert.match(missingUsage.html, /ThreeD Plus Monthly/);
+  const missingCatalog = await show({
+    signedIn: true,
+    query: projectContext,
+    totals,
+    billing: { currentOffers: fail },
+  });
+  assert.match(missingCatalog.html, /Owned Projects · 17/);
+  assert.match(missingCatalog.html, /from=create-project">Retry Plans/);
+  const pricing = component('app/dashboard/pricing/page.tsx', {
+    'next/navigation': { redirect: url => { throw Error(url); } },
+  });
+  assert.throws(pricing.default, /^Error: \/plans$/);
+  const legacy = {
+    name: 'Legacy annual',
+    priceIds: ['price_archived'],
+    status: 'active',
+    periodEnd: Date.UTC(2027, 1, 2) / 1000,
+    cancelAtPeriodEnd: true,
+  };
+  const archived = await show({
+    signedIn: true,
+    priceOffers: [],
+    billing: { currentSubscription: async () => legacy },
+  });
+  assert.match(archived.html, /Legacy annual/);
+  assert.match(archived.html, /outside the signup catalog/);
+  for (const status of ['incomplete', 'unpaid', 'past_due', 'paused']) {
+    const restricted = await show({
+      signedIn: true,
+      billing: {
+        currentSubscription: async () => ({
+          ...legacy,
+          status,
+          item: null,
+        }),
+      },
+    });
+    assert.match(restricted.html, /Review Billing Options/);
+    assert.doesNotMatch(restricted.html, /name="price"/);
+  }
+  for (const status of ['active', 'trialing']) {
+    const eligible = await show({
+      signedIn: true,
+      billing: {
+        currentSubscription: async () => ({
+          ...legacy,
+          priceIds: ['price_year'],
+          item: { id: 'item' },
+          status,
+        }),
+      },
+    });
+    assert.match(eligible.html, /Review Plan Change/);
+    assert.match(eligible.html, /effective date, credits/);
+    assert.doesNotMatch(eligible.html, /outside the signup catalog/);
+  }
+  assert.match(archived.html, /Scheduled end.*Feb 2, 2027/);
+  assert.doesNotMatch(archived.html, /name="price"/);
+  let subscription = legacy;
+  let customer = 'owned';
+  let accountRules;
+  let storage = {
+    knownBytes: '1023',
+    unknownSizes: 0,
+  };
+  const { AccountSubscription } = component('app/dashboard/account/AccountSubscription.tsx', {
+    '@/libraries/services/billing/reports': {
+      readOwnedFileStorage: async id => {
+        assert.equal(id, 'owner');
+        return storage === undefined ? fail() : storage;
+      },
+    },
+    '@/libraries/services/billing/plan-benefits': {
+      projectCapacity: benefits.projectCapacity,
+      subscriptionBenefits: (environment, current) => benefits.subscriptionBenefits(environment, current, accountRules),
+    },
+    'next/navigation': {},
+    '@/libraries/auth': {},
+    '@/components/billing/SubscriptionSummary': summary,
+    '@/libraries/services/billing/checkout': {
+      checkoutContext: async () => ({ scope }),
+      ownCustomer: async (ctx, id) => {
+        assert.equal(id, 'owner');
+        return customer;
+      },
+      currentSubscription: async (_, id) => {
+        assert.equal(id, 'owned');
+        if (subscription === undefined) return fail();
+        return subscription;
+      },
+      logPlansFailure: () => {},
+    },
+  });
+  const account = async (ownedProjects = 6) => renderToStaticMarkup(await AccountSubscription({
+    userId: 'owner',
+    ownedProjects,
+  }));
+  assert.match(await account(), /Test subscription.*Legacy annual/);
+  subscription = { ...legacy, ...active };
+  assert.doesNotMatch(await account(), /remaining|above plan capacity/);
+  accountRules = [binding];
+  assert.match(await account(), /6 of 7 · 1 remaining/);
+  assert.match(await account(7), /7 of 7 · 0 remaining/);
+  assert.match(await account(8), /8 of 7 · 1 above plan capacity/);
+  assert.match(await account(), /1 byte remaining/);
+  storage.knownBytes = '1024';
+  assert.match(await account(), /0 bytes remaining/);
+  storage.knownBytes = '1026';
+  assert.match(await account(), /2 bytes above plan capacity/);
+  storage.unknownSizes = 1;
+  assert.match(await account(), /1 File has an unknown size/);
+  assert.doesNotMatch(await account(), /bytes remaining|bytes above plan capacity/);
+  storage = undefined;
+  assert.match(await account(), /Model File storage is temporarily unavailable/);
+  assert.match(await account(), /Manage Billing in Stripe/);
+  storage = {
+    knownBytes: '9007199254740993',
+    unknownSizes: 0,
+  };
+  accountRules = undefined;
+  subscription = {
+    ...legacy,
+    cancelAtPeriodEnd: false,
+    status: 'trialing',
+    trialEnd: Date.UTC(2027, 0, 17) / 1000,
+  };
+  assert.match(await account(), /Trial ends.*Jan 17, 2027/);
+  assert.match(await account(), /Manage Billing in Stripe/);
+  subscription = {
+    ...legacy,
+    status: 'past_due',
+    cancelAtPeriodEnd: false,
+  };
+  assert.match(await account(), /past due.*Check your payment/);
+  subscription = undefined;
+  assert.match(await account(), /temporarily unavailable/);
+  assert.match(await account(), /9,007,199,254,740,993 bytes recorded/);
+  assert.doesNotMatch(await account(), /bytes remaining|bytes above plan capacity/);
+  customer = null;
+  assert.match(await account(), /No current subscription/);
+  assert.doesNotMatch(await account(), /Manage Billing in Stripe/);
 
   const guest = await show({ billing: { ownCustomer: fail } });
   assert.match(guest.html, /ThreeD Plus Monthly/);
   assert.match(guest.html, /Save 25%/);
+  const differentProducts = await show({
+    priceOffers: [
+      offers[0],
+      {
+        ...offers[1],
+        productId: 'prod_other',
+      },
+    ],
+  });
+  assert.doesNotMatch(differentProducts.html, /Save \d+%/);
+  assert.doesNotMatch(guest.html, /Owned Projects ·|Estimate revisions per Project/);
+  const mapped = await show({ rules: [{ ...binding, liveMode: true }] });
+  assert.match(mapped.html, /Owned Projects · 7/);
+  assert.match(mapped.html, /Custom branding/);
+  assert.doesNotMatch(mapped.html, /Suggested workflows/);
   assert.deepEqual(guest.stages, []);
 
   const customerUnavailable = await show({ billing: { ownCustomer: fail }, signedIn: true });
@@ -76,7 +334,7 @@ async function main() {
   const showReceipt = (session, billing = {}) => show({
     query: { session_id: 'cs_fixture' },
     signedIn: true,
-    billing: { currentSubscription: async () => ({ priceIds: ['price_month'] }), ...billing },
+    billing: { currentSubscription: async () => ({ ...legacy, priceIds: ['price_month'] }), ...billing },
     stripe: { checkout: { sessions: { retrieve: async () => session } } },
   });
   const purchased = await showReceipt(completedSession);
@@ -84,6 +342,36 @@ async function main() {
   assert.match(purchased.html, /disabled=""[^>]*>Current Plan/);
   assert.doesNotMatch(purchased.html, /Payment receipt saved/);
   assert.deepEqual(purchased.stages, []);
+  const delayed = await showReceipt(completedSession, { currentSubscription: async () => null });
+  assert.match(delayed.html, /Waiting for subscription confirmation/);
+  assert.match(delayed.html, /Recheck checkout status/);
+  assert.doesNotMatch(purchased.html, /Recheck checkout status/);
+  assert.match(delayed.html, /billing=year&amp;session_id=cs_fixture#rates/);
+  const yearLink = delayed.html.match(/href="([^"]*billing=year[^"]*)"/)[1];
+  const yearQuery = new URL(yearLink.replaceAll('&amp;', '&'), 'https://example.invalid').searchParams;
+  const switched = await show({
+    signedIn: true,
+    query: Object.fromEntries(yearQuery),
+    stripe: {
+      checkout: {
+        sessions: {
+          retrieve: async id => {
+            assert.equal(id, completedSession.id);
+            return completedSession;
+          },
+        },
+      },
+    },
+  });
+  assert.match(switched.html, /ThreeD Plus Yearly/);
+  assert.match(switched.html, /Confirmation pending/);
+  assert.doesNotMatch(switched.html, /name="price"/);
+  assert.doesNotMatch(delayed.html, /No current subscription|name="price"/);
+  const unrelated = await showReceipt({ ...completedSession, customer: 'cus_other' }, { currentSubscription: async () => null });
+  assert.doesNotMatch(unrelated.html, /Waiting for subscription confirmation/);
+  assert.doesNotMatch(unrelated.html, /session_id=cs_fixture/);
+  assert.doesNotMatch(unrelated.html, /Recheck checkout status/);
+  assert.match(unrelated.html, /name="price"/);
 
   let checks = 0;
   const saved = await showReceipt(completedSession, { hasPaidCheckoutReceipt: async (context, userId, reference) => {
@@ -111,11 +399,25 @@ async function main() {
   assert.equal(checks, 1);
 
   const receiptUnavailable = await show({
-    query: { session_id: 'cs_fixture' },
+    totals: async () => null,
+    query: {
+      session_id: 'cs_fixture',
+      billing: 'year',
+      from: 'create-project',
+    },
     signedIn: true,
     stripe: { checkout: { sessions: { retrieve: fail } } },
   });
   assert.match(receiptUnavailable.html, /Checkout status is temporarily unavailable/);
+  const retry = receiptUnavailable.html.match(/<form[^>]*action="\/plans#rates"[^>]*>.*?<\/form>/s)?.[0];
+  assert.ok(retry);
+  assert.match(retry, /method="get"/);
+  assert.match(retry, /Recheck checkout status/);
+  assert.match(retry, /name="session_id" value="cs_fixture"/);
+  assert.match(retry, /name="billing" value="year"/);
+  assert.match(retry, /name="from" value="create-project"/);
+  assert.doesNotMatch(retry, /name="price"/);
+  assert.match(receiptUnavailable.html, /billing=month&amp;from=create-project&amp;session_id=cs_fixture#rates/);
   assert.match(receiptUnavailable.html, /name="price"/);
   assert.deepEqual(receiptUnavailable.stages, ['stripe-checkout-receipt']);
 

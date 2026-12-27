@@ -225,7 +225,8 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
     setMovedLevelSelection(undefined);
     setGroupSelectionRequest(undefined);
   }, [scene?.projectId, active]);
-  useEffect(() => { onActionsBusyChange?.(importing || loading || !canSave); }, [importing, loading, canSave, onActionsBusyChange]);
+  // Read-only viewers can still search and navigate. Save permissions are checked separately.
+  useEffect(() => { onActionsBusyChange?.(importing || loading); }, [importing, loading, onActionsBusyChange]);
 
   const importingRef = useRef(importing); importingRef.current = importing;
   useEffect(() => {

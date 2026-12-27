@@ -331,6 +331,10 @@ async function verify(pg) {
     products = { retrieve: async id => { assert.equal(id, 'garden-monthly'); return rate.product; } };
     billingPortal = { sessions: { create: async params => {
       assert.equal(params.customer, 'cus_transport');
+      if (!params.flow_data) {
+        assert.equal(params.return_url, 'https://fixture.example/dashboard/account');
+        return { url: 'https://billing.stripe.test/account' };
+      }
       assert.equal(params.flow_data.type, 'subscription_update_confirm');
       assert.equal(params.flow_data.subscription_update_confirm.subscription, 'sub_fixture');
       assert.deepEqual(params.flow_data.subscription_update_confirm.items, [{ id: 'si_fixture', price: rate.id, quantity: 2 }]);
@@ -381,7 +385,31 @@ async function verify(pg) {
   subscribed = true;
   const current = await flow.currentSubscription(new CheckoutStripe(), 'cus_transport');
   assert.equal(current.name, 'Garden');
+  assert.equal(current.productId, 'garden-monthly');
   assert.deepEqual(current.priceIds, ['price_current']);
+  const history = new CheckoutStripe();
+  history.subscriptions.list = async function* () {
+    for (const status of ['canceled', 'incomplete_expired']) {
+      yield {
+        customer: 'cus_transport',
+        status,
+      };
+    }
+    yield {
+      customer: 'cus_other',
+      status: 'active',
+    };
+  };
+  assert.equal(await flow.currentSubscription(history, 'cus_transport'), null);
+  const previous = history.subscriptions.list;
+  history.subscriptions.list = async function* () {
+    yield* previous();
+    yield* new CheckoutStripe().subscriptions.list({});
+  };
+  assert.equal((await flow.currentSubscription(history, 'cus_transport')).id, 'sub_fixture');
+  assert.equal(await flow.accountPortalURL('c', 'live'), '/dashboard/account?notice=environment-changed');
+  assert.equal(await flow.accountPortalURL('no-mapping', 'test'), '/dashboard/account?notice=portal-unavailable');
+  assert.equal(await flow.accountPortalURL('c', 'test'), 'https://billing.stripe.test/account');
   assert.equal(await flow.changePlanURL('c', 'price_current', 'test'), '/plans');
   assert.equal(await flow.changePlanURL('c', rate.id, 'live'), '/plans?notice=changed');
   assert.equal(await flow.changePlanURL('c', 'price_unrelated', 'test'), '/plans?notice=changed');

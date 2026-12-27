@@ -625,6 +625,9 @@ export function DetailsCard({ plantingSource, onGrowthPreview, growthScenarioNam
       {metaRows.length > 0 && (readOnly || !(isProjectCharacterInstance && onUpdateCharacterPosition && onDeleteCharacterInstance)) && (
         <DetailsCardSection title={isProjectModelInstance ? 'Model information' : 'Module / Position'} storageId="Module / Position" className="order-1" defaultOpen={readOnly}
           help={!readOnly && isProjectModelInstance ? 'Reference information for the selected instance. Use Project placement to edit its transform, or Edit in Admin to manage the reusable Model and its Files.' : undefined}>
+          {isProjectModelInstance && <a className="block text-xs underline" href="/learn?search=Model#learn-guides-title" target="_blank" rel="noopener noreferrer">
+            Find Model Guides in Learn (new tab)
+          </a>}
           {metaRows.map((r, i) => <KvRow key={i} label={r.label} value={r.value} />)}
         </DetailsCardSection>
       )}

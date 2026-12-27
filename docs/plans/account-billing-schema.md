@@ -13,6 +13,7 @@ Each row in `billing` represents one Paid Account. Its primary key is `id`. Its 
 | Scenario member history | Results matching a member of the current definition in the same Project, Design module and account. Repeated steps count a Result once. Two Scenarios sharing a Simulation can both include it. |
 | Tracked Scenario runs | One row per owner launch, including drafts. The row preserves the launch name, ordered steps, grouping and the unique Result run ID reserved for each step. |
 | Model Files | Owned File records by type, known bytes and counts with missing or invalid sizes. Reusing a Model in several Projects adds no File records. |
+| Project Model File usage | Distinct owned File IDs per owned Project via active direct Model assignments and active ThreeD Module links. Repeated assignments within a Project count once. Account totals remain independent of Project assignments. |
 
 ## Stripe Customers
 
@@ -31,13 +32,31 @@ An existing `STRIPE_SECRET_KEY` still works in its matching mode when the mode-s
 
 The link table reserves one request per Paid Account and Stripe mode. The Stripe account ID comes from server environment variables. Deployments sharing the same Billing data must use the same Stripe account for each mode. Apply the [customer link migration](../developers/sql/billing-stripe-customers-environment-scope.sql) with the app update. The migration rolls back if older data contains conflicting links for a Paid Account and mode. Retries reuse the original name, email, request ID and Stripe idempotency key. After 23 hours the app only searches for the request ID in Customer metadata. If an exact Customer cannot be recovered, review Stripe request logs and the `threed_request_id` metadata before taking further action. A local deletion or ownership transfer removes the link and keeps the original Customer in Stripe. [Stripe Customer creation](https://docs.stripe.com/api/customers/create) · [Stripe idempotency](https://docs.stripe.com/api/idempotent_requests)
 
+## Subscription and access review
+
+The Dashboard pricing route redirects to `/plans`. Approved rates in the selected environment supply the comparison. Product names may suggest workflows but cannot grant permissions. My Account reads the authenticated User’s Customer in the current environment. The portal action resolves the owner again on the server and checks the submitted environment before creating a session. It never accepts a browser-supplied Customer ID. Portal options depend on configuration.
+
+| Observed state | Customer experience | Access policy before entitlement rollout |
+| --- | --- | --- |
+| No current subscription, canceled or expired | Show available signup offers. An existing Customer can still use the portal. | Preserve existing work and current authorization. |
+| Active or trialing | Show the current period or trial end when available. Review eligible changes in the portal. | Preserve existing access. Never grant Project membership through payment. |
+| Cancellation scheduled | Show the scheduled end when known. | Do not revoke early. |
+| Past due, incomplete or unpaid | Show the status and prompt payment review. | Do not delete data or start duplicate checkout. |
+| Paused, scheduled or multiple items | Show status. Avoid a single renewal date if item periods may differ. | Disable unsupported plan switches. |
+| Archived or unknown offer | Show the existing subscription even when the offer list is empty. | Do not assign a replacement tier by name. |
+| Lookup failure or environment mismatch | Show an unavailable or refresh message. Keep saved work reachable. | Do not infer Free or grant new capabilities. |
+
+The [plan benefits lookup](../../src/libraries/services/billing/plan-benefits.ts) is for display in Plans and My Account. Each binding identifies one Stripe account, mode, product and price. Active and trial benefits are specified separately. Duplicate or missing mappings, unknown products, mixed items and unsupported states produce no capacity claim. The production mapping is empty. An account outside the current signup catalog may retain a separately confirmed legacy mapping. Scheduled cancellation alone does not change the active terms. No Project grant or write decision uses this lookup.
+
+Before enforcing any limits, agree on a stable mapping from approved environment, product and price identities to benefits, including legacy prices. Count owned Projects once by ID and stored Files once by owner and File identity. Shared access and repeated placement do not transfer ownership. Keep missing byte counts distinct from zero. Archive treatment, revision scope, grace periods and grandfathering remain open. The [proposed allowances](user-experience-paid-accounts.md#proposed-offers-for-evaluation) are for evaluation only.
+
 ## Subscription Plans
 
 **Admin → Billing → Plans** manages Stripe's Product catalog in the environment selected in Billing settings. A Plan is a Stripe Product with at least one recurring Price. A Product can have several Prices. A Stripe Subscription belongs to a Customer and its items reference Prices. Creating a Plan defines an offering. Customer enrollment is a separate operation.
 
 The catalog reads and writes Stripe directly. The existing App setting selects Test or Live, and the server checks the key's account against the configured account before using the catalog. Give the restricted key Accounts **Read** and Products and Prices **Write** for catalog management. Products and Prices **Read** suffice for browsing. New prices use USD with monthly or yearly billing. Creating a Product with its first default Price is a single Stripe request. [Stripe Products and Prices](https://docs.stripe.com/products-prices/how-products-and-prices-work)
 
-Change a rate by adding a new recurring Price, making it the default and archiving the old Price when appropriate. Existing subscriptions retain the Price on their subscription items. The public pricing guide continues to describe proposed rates independently of the Stripe catalog. [Managing Stripe prices](https://docs.stripe.com/products-prices/manage-prices)
+Change a rate by adding a new recurring Price, making it the default and archiving the old Price when appropriate. Existing subscriptions retain the Price on their subscription items. The former pricing guide redirects to Plans. Annual savings comparisons require a matching Stripe Product ID across approved monthly and annual rates. [Managing Stripe prices](https://docs.stripe.com/products-prices/manage-prices)
 
 ## Run history
 

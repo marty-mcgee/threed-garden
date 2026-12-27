@@ -1,6 +1,6 @@
 # Unreleased
 
-Materials & Estimates moved to the [v0.47.5 release record](v0.47.5.md).
+User Experience & Paid Accounts moved to the [v0.48.9 release record](v0.48.9.md).
 
 ## ThreeD App v0.46.x
 

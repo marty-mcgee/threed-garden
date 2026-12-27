@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
+import { AccountSubscription } from './AccountSubscription';
 import { notFound, redirect } from 'next/navigation';
 import { canManageAppSettings } from '@/libraries/config/user-roles';
 import { auth } from '@/libraries/auth';
@@ -15,12 +17,12 @@ const collectionColors = [
   'border-rose-500/35 from-rose-100/90 dark:from-rose-950/70',
 ];
 
-type SearchParams = Promise<{ collection?: string | string[]; before?: string | string[] }>;
+type SearchParams = Promise<{ collection?: string | string[]; before?: string | string[]; notice?: string }>;
 
 export default async function AccountPage({ searchParams }: { searchParams: SearchParams }) {
   const session = await auth();
   if (!session?.user?.id) redirect('/auth/sign-in');
-  const { collection = 'projects', before } = await searchParams;
+  const { collection = 'projects', before, notice } = await searchParams;
   if (typeof collection !== 'string' || !Object.hasOwn(accountCollections, collection)) notFound();
   if (before !== undefined && (typeof before !== 'string' || !/^[1-9]\d{0,9}$/.test(before) || Number(before) > 2147483647)) notFound();
 
@@ -42,9 +44,15 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
           </Link>
         )}
       </header>
+      {notice === 'environment-changed' && <p role="alert">The billing environment changed. Review your subscription before continuing.</p>}
+      {notice === 'portal-unavailable' && <p role="alert">The billing portal is temporarily unavailable. Please try again later.</p>}
+      <Suspense fallback={<p role="status">Checking subscription…</p>}>
+        <AccountSubscription userId={session.user.id} ownedProjects={usage.totals.projects} />
+      </Suspense>
       <nav aria-label="Account actions" className="flex flex-wrap gap-3">
         <Link href="/plans" className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">Plans and Subscription</Link>
         <Link href="/dashboard/billing" className="rounded-xl border bg-card px-4 py-2 text-sm font-medium hover:bg-muted">Billing Reports</Link>
+        <Link href="/dashboard/billing#files" className="rounded-xl border bg-card px-4 py-2 text-sm font-medium hover:bg-muted">Review storage</Link>
       </nav>
       <section aria-labelledby="saved-work" className="space-y-3">
         <h2 id="saved-work" className="font-semibold">My Saved Work</h2>

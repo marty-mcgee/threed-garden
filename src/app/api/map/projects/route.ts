@@ -1,4 +1,4 @@
-import { hasProjectGrant } from '@/libraries/services/project/project-grants';
+import { directCollaboratorCount, hasProjectGrant } from '@/libraries/services/project/project-grants';
 import { readProjectFeaturedImage } from '@/libraries/services/project/featured-image';
 // app/api/map/projects/route.ts
 
@@ -9,7 +9,7 @@ import { project, projectAssets, projectThreedMarkers, projectMultimedia, projec
 import { multimedia } from '@/libraries/schema/multimedia';
 import { threed } from '@/libraries/schema/threed';
 import { traffic } from '@/libraries/schema/traffic';
-import { eq, and, desc, ne, or, sql, count, getTableName } from 'drizzle-orm';
+import { eq, and, desc, lt, ne, or, sql, count, getTableName } from 'drizzle-orm';
 import { readableTaskAssignment, readThreeDTasks } from '@/libraries/services/threed/tasks/read-scope';
 
 // ============================================
@@ -25,11 +25,16 @@ export async function GET(request: NextRequest) {
     const userId = session?.user?.id;
 
     const { searchParams } = new URL(request.url);
-    const includeInactive = searchParams.get('includeInactive') === 'true';
+    const namesOnly = searchParams.get('fields') === 'names';
+    const before = namesOnly ? searchParams.get('before') : null;
+    if (before !== null && (!/^[1-9]\d{0,9}$/.test(before) || Number(before) > 2147483647)) {
+      return NextResponse.json({ success: false }, { status: 400 });
+    }
+    const includeInactive = !namesOnly && searchParams.get('includeInactive') === 'true';
     const limit = parseInt(searchParams.get('limit') || '50');
     const offset = parseInt(searchParams.get('offset') || '0');
 
-    const { results, total } = await readThreeDTasks(userId, 'project', async scope => {
+    const page = await readThreeDTasks(userId, 'project', async scope => {
       const visibleAssets = or(ne(projectAssets.assetType, 'threed_tasks'), readableTaskAssignment(projectAssets.assetId, scope));
       // Explicit identifiers survive Drizzle's single-table SELECT unqualification.
       const outerProjectId = sql`${sql.identifier(getTableName(project))}.${sql.identifier('id')}`;
@@ -48,6 +53,17 @@ export async function GET(request: NextRequest) {
         userId ? or(publicDiscovery, eq(project.userId, userId), hasProjectGrant(userId)) : publicDiscovery,
         includeInactive ? undefined : eq(project.isActive, true),
       );
+      if (namesOnly) {
+        const rows = await db.select({
+          id: project.id,
+          name: project.name,
+        }).from(project).where(and(projectScope, before ? lt(project.id, Number(before)) : undefined))
+          .orderBy(desc(project.id)).limit(101);
+        return {
+          names: rows.slice(0, 100),
+          next: rows.length > 100 ? rows[99].id : null,
+        };
+      }
 
       // ✅ Build base query for projects
       const query = db
@@ -61,7 +77,9 @@ export async function GET(request: NextRequest) {
           isActive: project.isActive,
           isPublic: project.isPublic,
           isShared: userId ? hasProjectGrant(userId).as('is_shared') : sql<boolean>`false`.as('is_shared'),
+          directCollaborators: userId ? directCollaboratorCount(userId) : sql<null>`null`,
           createdAt: project.createdAt,
+          updatedAt: project.updatedAt,
           sceneAssetCount: sql<number>`(
             SELECT COUNT(*) FROM ${projectThreedMarkers}
             WHERE ${projectThreedMarkers.projectId} = ${outerProjectId}
@@ -93,6 +111,7 @@ export async function GET(request: NextRequest) {
       const results = await query
         .orderBy(
           ...(userId ? [sql`case when ${project.userId} = ${userId} then 0 when ${hasProjectGrant(userId)} then 1 else 2 end`] : []),
+          ...(userId ? [sql`case when ${project.userId} = ${userId} then coalesce(${project.updatedAt}, ${project.createdAt}) end desc nulls last`] : []),
           desc(project.createdAt),
           desc(project.id),
         )
@@ -100,6 +119,14 @@ export async function GET(request: NextRequest) {
         .offset(offset);
       return { results, total };
     });
+
+    if (page.names) {
+      return NextResponse.json({
+        projects: page.names,
+        next: page.next,
+      }, { headers: { 'Cache-Control': 'private, no-store' } });
+    }
+    const { results, total } = page;
 
     // ✅ For each project, check if it has traffic or threed data
     const projectsWithTypes = await Promise.all(
@@ -164,6 +191,9 @@ export async function GET(request: NextRequest) {
           isActive: proj.isActive,
           isPublic: proj.isPublic,
           isOwned: Boolean(userId && proj.ownerId === userId),
+          ...(userId && proj.ownerId === userId ? { directCollaborators: proj.directCollaborators } : {}),
+          ...(userId && proj.ownerId === userId && proj.updatedAt ? { updatedAt: proj.updatedAt } : {}),
+          ...(userId && proj.ownerId === userId && !proj.updatedAt && proj.createdAt ? { createdAt: proj.createdAt } : {}),
           isShared: proj.isShared === true && proj.ownerId !== userId,
         };
       })

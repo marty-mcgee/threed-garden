@@ -7,7 +7,9 @@ import { FormNotice, SaveDiscardActions } from '@/components/threed/shared/FormC
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ProjectDetailsCard, ProjectIdentityFields } from '@/components/project/ProjectIdentityFields';
 import {
+  PROJECT_STARTS,
   PROJECT_TEMPLATES,
+  type ProjectStart,
   type ProjectTemplateKey,
 } from '@/libraries/services/project/project-templates';
 
@@ -18,12 +20,14 @@ export function ProjectTemplateDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCreated: (projectId: string) => void;
+  onCreated: (projectId: string, view?: ProjectStart['view'], purpose?: string) => void;
 }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [isPublic, setIsPublic] = useState(false);
   const [templateKey, setTemplateKey] = useState<ProjectTemplateKey>('threed-starter');
+  const [purpose, setPurpose] = useState('');
+  const start = PROJECT_STARTS.find(item => item.name === purpose);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,6 +36,7 @@ export function ProjectTemplateDialog({
     setDescription('');
     setIsPublic(false);
     setTemplateKey('threed-starter');
+    setPurpose('');
     setError(null);
   };
 
@@ -63,7 +68,7 @@ export function ProjectTemplateDialog({
       const projectId = String(payload.data.project.id);
       onOpenChange(false);
       reset();
-      onCreated(projectId);
+      onCreated(projectId, start?.view, start?.name);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Failed to create Project');
     } finally {
@@ -78,6 +83,30 @@ export function ProjectTemplateDialog({
           <DialogTitle className="leading-tight">Create a Project from a Template</DialogTitle>
         </DialogHeader>
         <form className="min-w-0 space-y-4" onSubmit={handleCreate}>
+          <div className="min-w-0 space-y-2">
+            <label className="block text-sm font-medium" htmlFor="project-purpose">What would you like to do?</label>
+            <select id="project-purpose" className="h-11 w-full rounded-md border bg-background px-3 text-sm"
+              aria-describedby={start ? 'project-first-step' : undefined} value={purpose} disabled={submitting}
+              onChange={event => {
+                const choice = PROJECT_STARTS.find(item => item.name === event.target.value);
+                setPurpose(choice?.name ?? '');
+                setTemplateKey(choice?.template ?? 'threed-starter');
+              }}>
+              <option value="">Choose a starting point (optional)</option>
+              {PROJECT_STARTS.map(item => <option key={item.name}>{item.name}</option>)}
+            </select>
+            {start && <div className="space-y-2 rounded-md bg-muted p-3 text-sm">
+              <p id="project-first-step" aria-live="polite">{start.firstStep}</p>
+              <p><strong>{start.sampleName}</strong> · {start.sampleBrief}</p>
+              <button type="button" className="min-h-11 rounded border bg-background px-3 disabled:opacity-50"
+                disabled={submitting || Boolean(name || description)} onClick={() => {
+                  if (name || description) return;
+                  setName(start.sampleName);
+                  setDescription(start.sampleBrief);
+                }}>Use sample name and description</button>
+              <p className="text-xs">Available when both fields are empty. No objects are added. Open Search workspace for a first-Project checklist.</p>
+            </div>}
+          </div>
           <ProjectDetailsCard>
             <ProjectIdentityFields
               idPrefix="template-project"
@@ -104,7 +133,10 @@ export function ProjectTemplateDialog({
                         disabled={submitting}
                         aria-pressed={selected}
                         className={`relative flex min-w-0 flex-col items-start rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected ? 'border-violet-500 bg-violet-500/10' : 'border-border bg-background/50 hover:border-violet-500/50 hover:bg-muted/50'}`}
-                        onClick={() => setTemplateKey(template.key)}
+                        onClick={() => {
+                          setTemplateKey(template.key);
+                          if (start?.template !== template.key) setPurpose('');
+                        }}
                       >
                         {selected && <Check className="absolute right-2 top-2 h-4 w-4 text-violet-600 dark:text-violet-300" aria-hidden="true" />}
                         <Boxes className="mb-2 h-5 w-5 text-violet-600 dark:text-violet-300" aria-hidden="true" />
@@ -125,6 +157,13 @@ export function ProjectTemplateDialog({
           </ProjectDetailsCard>
 
           <FormNotice error={error} />
+          <details className="rounded-lg border p-3 text-sm">
+            <summary className="cursor-pointer font-medium">Project usage and plans</summary>
+            <p className="mt-2">You can continue creating this Project. Keep this tab open to retain your draft while you compare plans.</p>
+            <a className="inline-flex min-h-11 items-center underline" href="/plans?from=create-project" target="_blank" rel="noopener noreferrer">
+              Review usage and plans in a new tab
+            </a>
+          </details>
           <div className="flex justify-end border-t pt-4">
             <SaveDiscardActions busy={submitting} disabled={!name.trim()} discardDisabled={false}
               saveLabel="Create & Open Project" discardLabel="Cancel" onDiscard={() => handleOpenChange(false)} />
