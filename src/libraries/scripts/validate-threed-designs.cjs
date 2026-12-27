@@ -321,11 +321,20 @@ const db={select(){const q={};const chain={from(table){q.table=table;return chai
    if (workspaceWriteFault === 'changed-appearance') returned.threeDArchitecture.document.walls[0].appearance.transparency = 36;
    return [{config: returned}];
  }};}};}};}};
+ tx.recordVersion = snapshot => {
+   pending.version = structuredClone(snapshot);
+   return 1;
+ };
  const result=await fn(tx);stored=pending;return result;}};
 class MarkerError extends Error{};class PlantingError extends Error{};
 const scope={...tables,...orm,...modelPolicy,db,Buffer,Date,console:{error(){}},NextResponse:{json:(body,options)=>({body,status:options?.status??200})},
  ...measurementUnits, ...configuration, ...viewStateCore, ...load(root+'groups.ts',{}), ...estimateContract,
  // Projection storage has its own focused validator; this fixture isolates the Project roundtrip.
+ recordProjectVersion: async (tx, owner, projectId, snapshot) => {
+   assert.equal(owner, 'owner');
+   assert.equal(projectId, 15);
+   return tx.recordVersion(snapshot);
+ },
  saveProjectDesignProjection:async()=>{},ProjectDesignProjectionError:class extends Error{},CharacterPhysicsInputError:class extends Error{},
  TerrainInputError:class extends Error{},
  auth:async()=>signedIn?{user:{id:'owner'}}:null,MAX_REQUEST_BYTES:1048576,
@@ -857,6 +866,8 @@ async function run(){
  workspaceWriteFault='reordered';assert.equal((await save(request(input))).status,200,'JSONB key order must not cause false Save failures.');
  workspaceWriteFault=null;
  await checkClientSave(model,view);
+ assert.deepEqual(stored.version.architecture, stored.config.threeDArchitecture);
+ assert.deepEqual(stored.version.rows, stored.markers);
  {
   const before = structuredClone(stored);
   const estimate = estimateContract.emptyEstimate();

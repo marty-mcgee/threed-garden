@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,7 @@ export default function ReviewPage() {
 }
 
 function ReviewDocument({ id }: { id: string }) {
+  const documentRef = useRef<HTMLElement>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -91,6 +92,39 @@ function ReviewDocument({ id }: { id: string }) {
   </main>;
   const { proposal, decision, isOwner } = review;
   const { before, after } = proposal;
+  async function printProposal() {
+    const root = documentRef.current;
+    if (!root || busy) return;
+    setBusy(true);
+    setMessage('Preparing proposal...');
+    try {
+      await Promise.all(Array.from(root.querySelectorAll('img'), image => image.decode()));
+    } catch {
+      setMessage('A design view could not load. Refresh before printing.');
+      setBusy(false);
+      return;
+    }
+    try {
+      const response = await fetch('/api/project/reviews?id=' + encodeURIComponent(id) + '&access=1', {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!response.ok) throw new Error();
+      const current: Omit<Review, 'proposal'> = await response.json();
+      if (current.id !== id || current.isOwner !== isOwner || current.decision !== decision ||
+        (!isOwner && (current.revokedAt || !(Date.parse(current.expiresAt) > Date.now())))) throw new Error();
+      if (root.isConnected && root === documentRef.current) {
+        setMessage('');
+        window.print();
+      }
+    } catch {
+      setMessage('Review the refreshed proposal before printing again.');
+      setReview(null);
+      setVersion(value => value + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function decide(action: 'approved' | 'changes') {
     if (busy || !window.confirm(action === 'approved' ? 'Approve this exact revision? This decision is final.' : 'Send your requested changes? A new review will be needed for approval.')) return;
     setBusy(true);
@@ -115,32 +149,33 @@ function ReviewDocument({ id }: { id: string }) {
     }
   }
   function card(value: Proposal['after'], label: string) {
-    return <article className="min-w-0 space-y-3 rounded-xl border bg-card p-5">
+    return <article className="min-w-0 space-y-3 rounded-xl border bg-card p-5 print:bg-white print:break-inside-avoid">
       <h2 className="text-xl font-semibold">{label}</h2>
-      <p className="text-sm text-muted-foreground">Revision <time dateTime={value.date}>{value.date}</time></p>
+      <p className="text-sm text-muted-foreground print:text-black">Revision <time dateTime={value.date}>{value.date}</time></p>
       {value.total && <strong className="block text-2xl">{value.total} USD</strong>}
       <ul className="list-inside list-disc">{value.materials.map(material => <li key={material}>{material}</li>)}</ul>
     </article>;
   }
-  return <main className="mx-auto max-w-5xl space-y-6 break-words p-5 md:p-10">
+  return <main ref={documentRef} className="mx-auto max-w-5xl space-y-6 break-words p-5 md:p-10 print:bg-white print:text-black print:p-0">
+    <Button className="print:hidden" disabled={busy} onClick={printProposal}>Print or save PDF</Button>
     {proposal.brand && <p className="font-semibold">{proposal.brand}</p>}
     <h1 className="font-serif text-4xl">{decision === 'approved' && after.total ? 'Final estimate' : 'Design proposal'}</h1>
-    <section className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]">
+    <section className="grid gap-4 print:block print:space-y-4 sm:grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]">
       {before && card(before, 'Before')}
       {card(after, before ? 'After' : 'Proposal')}
     </section>
     {proposal.change && <p>Estimated change {proposal.change} USD</p>}
-    <nav className="flex flex-wrap gap-4">{proposal.images.map((_, i) => <a key={i} className="underline" href={'#view-' + i}>View {i + 1}</a>)}</nav>
-    {proposal.images.map((image, i) => <figure className="space-y-2" id={'view-' + i} key={i}>
-      <img src={image.src} alt={image.caption || 'Design view ' + (i + 1)} className="max-h-[75vh] w-full rounded-xl object-contain" />
+    <nav className="print:hidden flex flex-wrap gap-4">{proposal.images.map((_, i) => <a key={i} className="underline" href={'#view-' + i}>View {i + 1}</a>)}</nav>
+    {proposal.images.map((image, i) => <figure className="print:break-inside-avoid space-y-2" id={'view-' + i} key={i}>
+      <img src={image.src} alt={image.caption || 'Design view ' + (i + 1)} className="max-h-[75vh] print:max-h-[55vh] w-full rounded-xl object-contain" />
       <figcaption>View {i + 1} {image.caption}</figcaption>
     </figure>)}
-    {decision ? <section className="space-y-2 rounded-xl border p-4">
+    {decision ? <section className="print:break-inside-avoid space-y-2 rounded-xl border p-4">
       <h2 className="text-xl font-semibold">{decision === 'approved' ? 'Approved' : 'Changes requested'}</h2>
       {review.decidedAt && <p>{new Date(review.decidedAt).toLocaleString()}</p>}
-      <p className="whitespace-pre-wrap">{review.feedback}</p>
+      <p className="print:hidden whitespace-pre-wrap">{review.feedback}</p>
       <p>This decision applies only to the displayed proposal. Changes require a new review.</p>
-    </section> : !isOwner && <fieldset disabled={busy} className="grid gap-3 rounded-xl border p-4">
+    </section> : !isOwner && <fieldset disabled={busy} className="print:hidden grid gap-3 rounded-xl border p-4">
       <legend>Review this revision</legend>
       <label>Comments<textarea className="block w-full rounded border bg-background p-2" rows={4} maxLength={1000} value={feedback} onChange={event => setFeedback(event.target.value)} /></label>
       <p>Describe any requested changes before submitting. Each review allows one decision.</p>
@@ -149,7 +184,7 @@ function ReviewDocument({ id }: { id: string }) {
         <Button onClick={() => decide('approved')}>Approve revision</Button>
       </div>
     </fieldset>}
-    <p role="status">{message}</p>
-    <p>{review.revokedAt ? 'Access revoked' : 'Review access ends ' + new Date(review.expiresAt).toLocaleString()}</p>
+    <p className="print:hidden" role="status">{message}</p>
+    <p className="print:hidden">{review.revokedAt ? 'Access revoked' : 'Review access ends ' + new Date(review.expiresAt).toLocaleString()}</p>
   </main>;
 }

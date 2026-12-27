@@ -1,5 +1,15 @@
 // Offline analysis only. One anonymous timeline per newly registered account.
+const workflows = [
+  'templateCreated',
+  'assemblyMerged',
+  'proposalApproved',
+  'versionRecorded',
+  'versionRecovered',
+  'commentPosted',
+] as const;
+
 const events = [
+  ...workflows,
   'created',
   'saved',
   'designed',
@@ -77,6 +87,12 @@ export function measureProductCohort(read: () => readonly AccountTimeline[], mod
   let matureStarts = 0;
   let abandoned = 0;
   let cancelled = 0;
+  const outcomes = workflows.map(event => ({
+    event,
+    reached: 0,
+    started: 0,
+    paid: 0,
+  }));
   const designMinutes: number[] = [];
   const cancellations = {
     cost: 0,
@@ -108,6 +124,15 @@ export function measureProductCohort(read: () => readonly AccountTimeline[], mod
     }
     const subscription = first('subscriptionConfirmed');
     const checkout = first('checkoutStarted');
+    for (const outcome of outcomes) {
+      const activity = first(outcome.event);
+      if (activity === undefined) continue;
+      outcome.reached++;
+      // A later retry cannot turn a pre-existing checkout into a new one.
+      if (checkout === undefined || checkout <= activity || (subscription !== undefined && subscription < checkout)) continue;
+      outcome.started++;
+      if (subscription !== undefined && first('paymentConfirmed', subscription) !== undefined) outcome.paid++;
+    }
     if (checkout !== undefined && (subscription === undefined || checkout <= subscription)) {
       started++;
       if (checkout < month - day) {
@@ -127,6 +152,12 @@ export function measureProductCohort(read: () => readonly AccountTimeline[], mod
   designMinutes.sort((a, b) => a - b);
   const middle = Math.floor(designMinutes.length / 2);
   return {
+    professionalWorkflows: outcomes.map(outcome => ({
+      event: outcome.event,
+      adoption: rate(outcome.reached, eligible),
+      subsequentCheckout: rate(outcome.started, outcome.reached),
+      paidAfterCheckout: rate(outcome.paid, outcome.started),
+    })),
     firstProject: rate(created, eligible),
     firstSave: rate(saved, created),
     firstDesign: rate(designMinutes.length, created),

@@ -9,6 +9,8 @@ import { Copy, Group, Ungroup, Scissors, Link2, Unlink2, CircleMinus, Check, Loc
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu';
 import { WallCutoutEditor } from './WallCutoutEditor';
 import { DesignAction } from './DesignAction';
+import { Download } from 'lucide-react';
+import { designAssembly } from '@/libraries/services/threed/design/document';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_DECK_POST_HEIGHT, doorIsHinged, doorIsOpen, hingedDoorSwing, nearestRoofEdge, withinRoof, cutoutBounds, distance, insidePolygon, roofFrame, roofOpeningFootprint, EPS, INCH, levelDocument, visibleLevelsDocument, mergeNodes, moveNodes, openingFootprint, roundMetres, screenToPlan, snapPoint, validateDesign, signedArea, wallFrame, wallHeightAt, wallPlanGeometry,
   stairEnvelope, stairFootprint, stairLayout, stairLocalOutline, stairNormalizedOutline, planObjectColor, floorSurfaceLabel, type DesignStairs, type DesignWall, type FloorSurface, type PlanObject, type DesignDocument, type PlanPoint, type PlanView } from '@/libraries/services/threed/design/document';
@@ -1262,6 +1264,37 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
     } catch (error) { onMessage((error as Error).message); }
   }
   const canEditDesignSelection = canEditSelection && selectedDesignIds.size > 0 && !includesModels;
+  function exportAssembly() {
+    if (!canEditDesignSelection) return;
+    try {
+      const assembly = designAssembly(doc, selectedDesignIds);
+      const file = new Blob([JSON.stringify(assembly)], { type: 'application/json' });
+      if (file.size > 1_048_576) throw new Error('Select fewer objects. Design JSON must be at most 1 MiB.');
+      const counts = [
+        assembly.levels.length + ' Levels',
+        assembly.walls.length + ' walls',
+        assembly.floors.length + ' surfaces',
+        assembly.roofs.length + ' roofs',
+        (assembly.stairs?.length ?? 0) + ' stairs',
+        (assembly.openings.length + assembly.roofOpenings.length) + ' openings',
+      ];
+      if (!window.confirm('Export Design assembly?\n\n' + counts.join(', ') +
+        '\n\nIncludes required hosts, coordinates and Level names. Use Import JSON and Merge to reuse this assembly.')) return;
+      const link = window.document.createElement('a');
+      const url = URL.createObjectURL(file);
+      link.href = url;
+      link.download = 'threed-assembly.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      onMessage('Design assembly exported. Use Import JSON and Merge to add it to a Design.');
+    } catch (error) {
+      onMessage((error as Error).message);
+    }
+  }
+  const assemblyButton = <DesignAction label={includesModels ? 'Export assembly (Design objects only)' : 'Export assembly'}
+    disabled={!canEditDesignSelection} onClick={exportAssembly}>
+    <Download className="size-3.5" aria-hidden="true" />
+  </DesignAction>;
   const duplicateButton = <DesignAction label={duplicateLabel(selectedDesignIds, includesModels)} disabled={!canEditDesignSelection} onClick={() => {
     if (canEditDesignSelection) duplicateSelection(selectedDesignIds, tool === 'objects');
   }}><Copy className="size-3.5" aria-hidden="true" /></DesignAction>;
@@ -1346,10 +1379,10 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
       getElevationCamera={getElevationCamera} metersPerSceneUnit={metersPerSceneUnit}
       onCancel={() => onDrawComplete(selectedWallCutout?.id ?? cutoutWall.id)}
       onFinish={(next,id) => { onCommit(next); onDrawComplete(id); onMessage('Wall Cutout finished. Save Project to keep it.'); }} />}
-    {embedded && enabled && <div data-testid="design-canvas-tools" role="toolbar" aria-label="Design drawing and view tools" className="threed-workspace-panel threed-scene-panel-surface absolute z-10 flex max-w-[calc(100%-40px)] flex-nowrap items-center gap-1 overflow-x-auto rounded-md border p-0.5 shadow-md [scrollbar-width:thin] [&>nav]:flex-nowrap [&>nav]:shrink-0 [&_[role=group]]:p-0.5 [&_button]:h-7 [&_button]:w-7" style={{ right: 8, top: RULER_SIZE + 2 }} onPointerDown={event => event.stopPropagation()} onWheel={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>{drawingActions ? drawingActions(groupControls) : groupControls}{duplicateButton}{moveLevelButton}{wallControls}{floorControls}{removeButton}{viewActions}</div>}
+    {embedded && enabled && <div data-testid="design-canvas-tools" role="toolbar" aria-label="Design drawing and view tools" className="threed-workspace-panel threed-scene-panel-surface absolute z-10 flex max-w-[calc(100%-40px)] flex-nowrap items-center gap-1 overflow-x-auto rounded-md border p-0.5 shadow-md [scrollbar-width:thin] [&>nav]:flex-nowrap [&>nav]:shrink-0 [&_[role=group]]:p-0.5 [&_button]:h-7 [&_button]:w-7" style={{ right: 8, top: RULER_SIZE + 2 }} onPointerDown={event => event.stopPropagation()} onWheel={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>{drawingActions ? drawingActions(groupControls) : groupControls}{duplicateButton}{assemblyButton}{moveLevelButton}{wallControls}{floorControls}{removeButton}{viewActions}</div>}
     {!embedded && <div data-testid="design-plan-header" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2 text-xs">
       <span className="font-semibold">2D Plan · {doc.levels.find(level => level.id === activeLevelId)?.name ?? 'No active Level'} · X / Z · {measurementUnits === 'metric' ? `${Number((gridFeet * 12 * INCH).toFixed(4))} m` : `${gridFeet} ft`} grid</span>
-      <div className="flex flex-wrap items-center gap-2"><span>{Number(view.scale.toFixed(2))} px/m</span>{groupControls}{duplicateButton}{moveLevelButton}{wallControls}{floorControls}{removeButton}{viewActions}</div>
+      <div className="flex flex-wrap items-center gap-2"><span>{Number(view.scale.toFixed(2))} px/m</span>{groupControls}{duplicateButton}{assemblyButton}{moveLevelButton}{wallControls}{floorControls}{removeButton}{viewActions}</div>
     </div>}
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
     <ContextMenu onOpenChange={open => { if (!open) { setMenuPoint(null); setMenuTarget(null); } }}><ContextMenuTrigger asChild><svg onContextMenuCapture={captureMenuTarget} ref={svg} data-testid="home-plan" aria-label="ThreeD Design 2D plan" tabIndex={0} width="100%" height="100%" className="block min-h-0 w-full flex-1 touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-cyan-400" style={{ cursor: tool === 'pan' ? 'grab' : tool === 'select' ? 'default' : 'crosshair' }}

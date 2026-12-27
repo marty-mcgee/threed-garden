@@ -23,6 +23,12 @@ Unless specified otherwise, use the first 30 days and include only accounts obse
 
 The producer would need to validate ownership, deduplicate accounts and correlate billing events **before** reducing them to anonymous timelines. For example, the existing [billing service](../../src/libraries/services/billing/checkout.ts) checks receipt and customer scope. A checkout redirect alone cannot supply payment evidence. If evidence arrives late, recompute the affected cohort with the original occurrence times. The synthetic reducer cannot validate identities or match payments itself.
 
+## Professional workflows
+
+The [v0.49.x roadmap](professional-workflows-monetization.md) adds six synthetic outcomes. Count a confirmed private Project created from a saved template, a committed assembly merge, a proposal approval for the owner, a committed Project version, a confirmed recovery into a separate Project or a posted collaborator comment. Exclude previews, cancellations, failed saves, read receipts and pending requests.
+
+For each workflow, adoption uses accounts observed for 30 days. Subsequent checkout uses adopters whose first checkout started strictly after their first qualifying action and no later than their first confirmed subscription. Same-minute ordering is unknown and excluded from subsequent starts. Paid conversion uses these subsequent starts and requires a confirmed subscription followed by verified payment. All events must occur before day 30. Repeated actions and retries count once per account per workflow. One account can appear in multiple workflows. These associations do not establish why someone subscribed.
+
 ## Privacy and activation
 
 - Keep collection off pending explicit decisions on consent, withdrawal, deletion, retention, reporting access and minimum cohort sizes. No real account data is needed to run the checks.

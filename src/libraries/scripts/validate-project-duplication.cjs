@@ -14,11 +14,12 @@ async function main() {
   const sql = new DatabaseSync(':memory:');
   sql.exec('pragma foreign_keys = on');
   const tables = [
+    'User',
     'threedDuplicateReceipts', 'threedModelFiles', 'threedModelMaterialAssignments', 'threedModelCategoryAssignments',
     'threedModelAnimationAssignments', 'threedCharacters', 'threedCharacterModels', 'threedCharacterAnimationAssignments',
     'project', 'threed', 'projectThreed', 'projectMultimedia', 'projectTraffic', 'multimedia', 'traffic',
     'threedModelTextures', 'threedModels', 'threedLayers', 'threedWeatherLogs', 'trafficChpCases',
-    'projectAssets', 'projectThreedMarkers', 'threedGroups', 'threedGroupDesignMembers', 'threedGroupModelMembers',
+    'projectVersion', 'projectAssets', 'projectThreedMarkers', 'threedGroups', 'threedGroupDesignMembers', 'threedGroupModelMembers',
     'projectTerrainPlacements', 'threedTerrains', 'threedTerrainRevisions', 'threedGroundMaps',
     'threedDesigns', 'threedScenarios', 'threedSimulations', 'threedSimulationResults',
     'multimediaMedia', 'multimediaMediaProjects', 'multimediaLyrics', 'multimediaLyricsProjects', 'multimediaAlbums', 'threedMultimediaAlbums',
@@ -302,6 +303,47 @@ async function main() {
   assert.equal(row('select count(*) as n from project where source_project_id=30').n, 1);
   const emptyId = (await empty.json()).data.projectId;
   assert.deepEqual(JSON.parse(row('select config from project where id=?', emptyId).config), { projectSetup: { viewMode: 'design' } });
+  const { expectedConfiguration, ...versionData } = input.snapshot;
+  seed('user', { id: 'owner', is_active: 1, is_deleted: 0 });
+  seed('project_version', {
+    id: 88,
+    project_id: 18,
+    owner_id: 'owner',
+    snapshot: {
+      version: 1,
+      metersPerSceneUnit: 1,
+      ...versionData,
+    },
+  });
+  const recover = {
+    sourceProjectId: 18,
+    name: 'Recovered House',
+    requestKey: randomUUID(),
+    recovery: {
+      versionId: 88,
+      expectedConfiguration,
+    },
+  };
+  assert.equal((await send({ ...recover, snapshot: input.snapshot })).status, 400);
+  assert.equal((await send({ ...recover, sourceProjectId: 30 })).status, 404);
+  const staleRecovery = structuredClone(recover);
+  staleRecovery.recovery.expectedConfiguration.measurementUnits = 'imperial';
+  assert.equal((await send(staleRecovery)).status, 409);
+  sql.exec("update user set is_active=0 where id='owner'");
+  assert.equal((await send(recover)).status, 404);
+  sql.exec("update user set is_active=1 where id='owner'");
+  sql.exec("update project set meters_per_scene_unit='2' where id=18");
+  assert.equal((await send(recover)).status, 409);
+  sql.exec("update project set meters_per_scene_unit='1' where id=18");
+  const recovered = await send(recover);
+  assert.equal(recovered.status, 201);
+  const recoveredId = (await recovered.json()).data.projectId;
+  assert.equal((await (await send(recover)).json()).data.projectId, recoveredId);
+  const restored = row('select * from project where id=?', recoveredId);
+  assert.equal(restored.is_public, 0);
+  assert.equal(JSON.parse(restored.config).threeDArchitecture.document.nodes[1].x, 6);
+  assert.equal(row('select count(*) as n from project_threed_markers where project_id=?', recoveredId).n, 1);
+  assert.deepEqual(JSON.parse(row('select config from project where id=18').config), sourceConfig);
   sql.exec('delete from project where id=18');
   assert.equal(row('select source_project_id from project where id=?', id).source_project_id, null);
   assert.equal(row('select name from threed where id=?', marker.threed_id).name, 'House module');

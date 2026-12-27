@@ -47,6 +47,15 @@ export async function AccountSubscription({ userId, ownedProjects }: { userId: s
     const capacity = projectCapacity(benefits, ownedProjects);
     return <div className="space-y-3">
       <SubscriptionSummary subscription={subscription} liveMode={context.scope.liveMode} />
+      {benefits && <section className="space-y-1 text-sm">
+        <h3 className="font-medium">{subscription?.status === 'trialing' ? 'Current trial benefits' : 'Current plan benefits'}</h3>
+        <ul className="list-disc pl-5">
+          {benefits.includes.map(feature => <li key={feature}>{feature}</li>)}
+          {benefits.revisionsPerProject !== undefined && <li>Estimate revisions per Project · {benefits.revisionsPerProject}</li>}
+        </ul>
+      </section>}
+      {subscription && !benefits && <p className="text-sm text-muted-foreground">Specific benefits for this subscription are unconfirmed. Check your existing terms before changing plans.</p>}
+      <p className="text-sm text-muted-foreground">Plan comparisons are informational. You can still open and recover your saved Projects.</p>
       {capacity && <p role="status" className="text-sm">
         Owned Projects · {capacity.used} of {capacity.limit} · {capacity.over
           ? `${capacity.over} above plan capacity` : `${capacity.remaining} remaining`}

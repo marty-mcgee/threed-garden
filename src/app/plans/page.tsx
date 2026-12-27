@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { SubscriptionSummary } from '@/components/billing/SubscriptionSummary';
 import { subscriptionOptions } from '@/libraries/services/billing/subscription-options';
-import { offerBenefits } from '@/libraries/services/billing/plan-benefits';
+import { compareBenefits, offerBenefits, subscriptionBenefits } from '@/libraries/services/billing/plan-benefits';
 import Image from 'next/image';
 import { ArrowRight } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
@@ -142,6 +142,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
       }
     }
     const offerIds = offers.map(rate => rate.id);
+    const currentBenefits = subscriptionBenefits(ctx.scope, subscription);
     const options = subscriptionOptions(subscription, {
       unavailable: subscriptionUnavailable,
       awaitingConfirmation: awaitingSubscription,
@@ -183,16 +184,24 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
         const highlights = highlightsForPlan(rate.name);
         const benefits = offerBenefits(ctx.scope, rate.productId, rate.id);
         const isCurrent = subscription && subscription.priceIds.includes(rate.id);
+        const changes = compareBenefits(currentBenefits, benefits);
         return <article key={rate.id} className={`flex min-w-0 flex-col gap-4 rounded-2xl border border-t-4 bg-card bg-gradient-to-b to-card p-6 shadow-sm ${planCardColors[index % planCardColors.length]}`}>
         <h3 className="text-xl font-semibold tracking-tight">{rate.name}</h3>{(highlights?.summary || rate.description) && <p className="text-sm leading-relaxed text-muted-foreground">{highlights?.summary || rate.description}</p>}
+        {benefits && <p className="font-medium">Paid plan benefits</p>}
         {benefits && <ul className="space-y-1 text-sm">
           {benefits.ownedProjects !== undefined && <li>Owned Projects · {benefits.ownedProjects}</li>}
           {benefits.modelFileBytes !== undefined && <li>Model File storage · {benefits.modelFileBytes.toLocaleString('en-US')} bytes</li>}
           {benefits.revisionsPerProject !== undefined && <li>Estimate revisions per Project · {benefits.revisionsPerProject}</li>}
           {benefits.includes.map(feature => <li key={feature}>{feature}</li>)}
         </ul>}
+        {changes.length > 0 && <div className="space-y-2 border-t pt-3 text-sm">
+          <p className="font-medium">Compared with your current {subscription?.status === 'trialing' ? 'trial' : 'plan'}</p>
+          <ul className="list-disc space-y-1 pl-5">{changes.map(change => <li key={change}>{change}</li>)}</ul>
+          <p>Check the effective date before confirming. Saved Projects and recovery remain available.</p>
+        </div>}
         {!benefits && highlights && <div className="space-y-2 text-sm">
           <p className="font-medium">Suggested workflows</p>
+          <p className="text-muted-foreground">These examples describe ways to use ThreeD. Specific plan limits are unconfirmed.</p>
           <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
             {highlights.features.map(feature => <li key={feature}>{feature}</li>)}
           </ul>

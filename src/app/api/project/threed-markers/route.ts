@@ -2,6 +2,7 @@ import { canManageProjectModelPlacement, hasProjectGrant } from '@/libraries/ser
 import { BedHasProjectPlantings, removeProjectGardenPlacement } from '@/libraries/services/threed/beds/remove-project-garden-placement';
 import { threedGroups, threedGroupDesignMembers, threedGroupModelMembers } from '@/libraries/schema/threed/groups';
 import { parseThreeDGroups } from '@/libraries/services/threed/design/groups';
+import { recordProjectVersion } from '@/libraries/services/project/version-history';
 import { parseMeasurementUnits, MeasurementUnitsError } from '@/libraries/services/project/measurement-units';
 import { parseProjectArchitecture, ProjectArchitectureError } from '@/libraries/services/threed/design/project-architecture';
 import { EstimateError, parseEstimate } from '@/libraries/services/threed/design/estimate-contract';
@@ -335,7 +336,10 @@ async function saveSnapshot(request: NextRequest) {
         sql`select pg_advisory_xact_lock(hashtext(${`project-threed-markers:${projectId}`}))`,
       );
       // Sensor PATCH and Project Save both lock the Project before editing its markers.
-      const [locked] = await tx.select({ config: project.config }).from(project)
+      const [locked] = await tx.select({
+        config: project.config,
+        metersPerSceneUnit: project.metersPerSceneUnit,
+      }).from(project)
         .where(and(eq(project.id, projectId), eq(project.userId, userId))).limit(1).for('update');
       if (!locked) throw new ProjectConfigurationConflict();
       if (requestBody.expectedConfiguration !== undefined) {
@@ -528,7 +532,19 @@ async function saveSnapshot(request: NextRequest) {
           hint,
         ].filter(Boolean).join(' '));
       }
+      const versionId = savedArchitecture && savedTerrain !== undefined && requestBody.expectedConfiguration
+        ? await recordProjectVersion(tx, userId, projectId, {
+          metersPerSceneUnit: Number(locked.metersPerSceneUnit),
+          architecture: savedArchitecture,
+          viewState: savedViewState,
+          rows: savedRows,
+          terrain: parseTerrainPlacement(savedTerrain),
+          groups,
+          estimate: (savedProject.config as Record<string, unknown>).threeDEstimate,
+        })
+        : undefined;
       return {
+        versionId,
         markers: savedRows,
         architecture: savedArchitecture,
         estimate: savedEstimate,
@@ -540,6 +556,7 @@ async function saveSnapshot(request: NextRequest) {
       success: true,
       data: {
         projectId,
+        ...(saved.versionId && { versionId: saved.versionId }),
         ...(groups ? { groups } : {}),
         ...(saved.architecture ? { architecture: saved.architecture } : {}),
         ...(saved.estimate ? { estimate: saved.estimate } : {}),

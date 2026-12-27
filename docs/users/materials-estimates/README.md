@@ -35,6 +35,8 @@ The preview is temporary. It creates no client link or approval record. **Print 
 4. The client signs in with the designated account and reopens the link. They can approve the revision or describe requested changes. Each review accepts one decision. Approval with totals shows a **Final estimate** for that snapshot.
 5. For changes, save a new revision and create a new review. Existing approvals stay with the original copy. **Revoke access** closes future access to an older link. Open client pages recheck access on focus and every 30 seconds. Revocation cannot recall an image or copy already taken.
 
+Use **Print or save PDF** on the signed-in review page to print the saved proposal. Check the revision date and decision before sharing. The document includes selected details and captions and omits reviewer comments. Turn off browser headers and footers to keep the review URL out of the PDF. Revoking access cannot recall a downloaded copy.
+
 If creation is unconfirmed, refresh the review history before retrying. For a large request, select fewer images. If a link is unavailable, check the account and expiry with the owner. A review link does not grant Project access.
 
 See [ThreeD controls](../THREED_CONTROLS.md#materials--estimates) for catalog import, construction costs and assignment details.

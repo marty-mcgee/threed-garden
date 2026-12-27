@@ -1,17 +1,16 @@
 // Optional native Edge/CDP acceptance of the actual React editor and WebGL preview.
-// Serves a standalone bundle locally; no App/auth/database/storage connections.
+// Routes a standalone bundle in memory; no App/auth/database/storage connections.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const http = require('node:http');
-const { spawn } = require('node:child_process');
+const { chromium } = require('@playwright/test');
 const esbuild = require('esbuild');
 const ts = require('typescript');
 const root = path.resolve(__dirname,'../../..');
 // Read the actual Dashboard positioning contracts: a full-height standalone host
 // otherwise masks a collapsed Scene host when its normal-flow content is hidden.
-const sceneAst = ts.createSourceFile('scene.tsx', fs.readFileSync(path.join(root,'src/app/dashboard/scene/SceneWorkspace.tsx'),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+const sceneAst = ts.createSourceFile('scene.tsx', fs.readFileSync(path.join(root,'src/components/map/presentation/ProjectPresentationBoundary.tsx'),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 let sceneWorkspaceClass;
 function findHost(node) {
  if(ts.isJsxOpeningElement(node)) {
@@ -38,7 +37,7 @@ import {ProjectDetailsSections} from './src/components/map/details/PersistentDet
 import {SceneTransformWorkspace} from './src/components/threed/transform/SceneTransformWorkspace';
 import {ProjectSimulationLauncher} from './src/components/map/panels/ProjectSimulationLauncher';
 import {ProjectOverlayLayoutContext} from './src/components/map/panels/ProjectOverlayLayout';
-window.fetch=async url=>{if(String(url).startsWith('/api/project/simulations'))return {ok:true,json:async()=>({success:true,data:[],pagination:{total:0}})};throw Error('Unexpected native fixture request: '+url)};
+window.fetch=async url=>{if(String(url).startsWith('/api/project/simulations') || String(url)==='/api/project/simulation-sequences?projectId=15')return {ok:true,json:async()=>({success:true,data:[],pagination:{total:0}})};throw Error('Unexpected native fixture request: '+url)};
 import {DesignSceneObjects} from './src/components/threed/design/DesignSceneObjects';
 import {projectArchitectureDraft,acknowledgeArchitecture} from './src/libraries/services/threed/design/project-architecture';
 window.__projectSaved={config:{keep:'settings'},markers:[{markerId:'existing-model',position:{x:10,y:0,z:5},data:{filePath:'saved.glb',rotationY:25,scale:2,materials:{map:'saved.png'}}}]};
@@ -69,30 +68,40 @@ function ProjectFixture(){const[draft,setDraft]=React.useState(()=>projectArchit
  </div></ProjectOverlayLayoutContext.Provider></SceneTransformWorkspace></ProjectDetailsSections.Provider>;
 }
 function Fixture(){const[project,setProject]=React.useState(false);window.__mountProject=()=>setProject(true);return project?<ProjectFixture/>:<div style={{height:'100%'}}><DesignEditor/></div>}
-createRoot(document.getElementById('root')).render(<Fixture/>);`;
-const bundle=esbuild.buildSync({stdin:{contents:fixture,resolveDir:root,sourcefile:'home-browser.tsx',loader:'tsx'},bundle:true,write:false,format:'iife',platform:'browser',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},logLevel:'silent'}).outputFiles[0].contents;
+import { SessionProvider } from 'next-auth/react';
+createRoot(document.getElementById('root')).render(<SessionProvider session={{user:{id:'owner'}}} refetchOnWindowFocus={false}><Fixture/></SessionProvider>);`;
+const bundle=esbuild.buildSync({stdin:{contents:fixture,resolveDir:root,sourcefile:'home-browser.tsx',loader:'tsx'},bundle:true,write:false,format:'esm',platform:'browser',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},logLevel:'silent'}).outputFiles[0].contents;
 let stylesheet='';
-const html = `<html class="dark"><head><link rel="stylesheet" href="/app.css"><style>body{margin:0;font-family:Arial}#root{padding:12px;height:100dvh}</style></head><body><div id="root"></div><script src="/bundle.js"></script></body></html>`;
-const server=http.createServer((req,res)=> { if(req.url==='/bundle.js'){res.setHeader('Content-Type','application/javascript');res.end(bundle);}else if(req.url==='/app.css'){res.setHeader('Content-Type','text/css');res.end(stylesheet);}else{res.setHeader('Content-Type','text/html');res.end(html);} });
+const html = `<html class="dark"><head><link rel="stylesheet" href="./app.css"><style>body{margin:0;font-family:Arial}#root{padding:12px;height:100dvh}</style></head><body><div id="root"></div><script type=module src="./bundle.js"></script></body></html>`;
 async function main(){
   const cssPath=path.join(root,'src/app/globals.css');
   stylesheet=(await require('postcss')([require('@tailwindcss/postcss')({base:root})]).process(fs.readFileSync(cssPath,'utf8'),{from:cssPath})).css;
-  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  const profile=path.join(temporary,'profile'), process=spawn(browser,['--headless=new','--no-first-run','--no-default-browser-check',`--user-data-dir=${profile}`,'--remote-debugging-port=0','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--in-process-gpu',`http://127.0.0.1:${server.address().port}`],{windowsHide:true,stdio:'ignore'});
-  let ws;
-  try{
-    const portFile=path.join(profile,'DevToolsActivePort');
-    for(let i=0;i<100&&!fs.existsSync(portFile);i++)await delay(100);
-    assert(fs.existsSync(portFile),'Browser debugging port did not start.');
-    const port=fs.readFileSync(portFile,'utf8').split('\n')[0];
-    const targets=await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-    ws=new WebSocket(targets.find(target=>target.type==='page').webSocketDebuggerUrl);
-    await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true});});
-    let id=0;const pending=new Map(),exceptions=[];
-    ws.addEventListener('message',event=>{const data=JSON.parse(event.data);if(data.method==='Runtime.exceptionThrown')exceptions.push(data.params.exceptionDetails.exception?.description||data.params.exceptionDetails.text);const task=pending.get(data.id);if(task){pending.delete(data.id);data.error?task.reject(new Error(data.error.message)):task.resolve(data.result);}});
-    const send=(method,params={})=>new Promise((resolve,reject)=>{const key=++id;pending.set(key,{resolve,reject});ws.send(JSON.stringify({id:key,method,params}));});
+  const edge = await chromium.launch({
+    executablePath: browser,
+    args: [
+      '--use-gl=angle',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+      '--in-process-gpu',
+    ],
+  });
+  try {
+    const page = await edge.newPage();
+    const exceptions = [];
+    page.on('pageerror', error => exceptions.push(error.stack));
+    await page.route('**/*', route => {
+      switch (route.request().url()) {
+        case 'https://fixture.invalid/': return route.fulfill({ contentType: 'text/html', body: html });
+        case 'https://fixture.invalid/app.css': return route.fulfill({ contentType: 'text/css', body: stylesheet });
+        case 'https://fixture.invalid/bundle.js': return route.fulfill({ contentType: 'application/javascript', body: Buffer.from(bundle) });
+        default: return route.abort();
+      }
+    });
+    const session = await page.context().newCDPSession(page);
+    const send = (method, params = {}) => session.send(method, params);
     const evaluate=async(expression)=>{const reply=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(reply.exceptionDetails)throw new Error(reply.exceptionDetails.exception?.description||reply.exceptionDetails.text);return reply.result.value;};
-    await send('Runtime.enable');await send('Page.enable');await send('Emulation.setDeviceMetricsOverride',{width:1250,height:1000,deviceScaleFactor:1,mobile:false});
+    await send('Runtime.enable');await send('Page.enable');await send('Emulation.setDeviceMetricsOverride',{width:1250,height:1400,deviceScaleFactor:1,mobile:false});
+    await page.goto('https://fixture.invalid/');
     for(let i=0;i<100;i++){if(await evaluate(`!!document.querySelector('[data-testid="home-plan"]') && !!document.querySelector('[data-testid="home-preview"] canvas')`))break;await delay(100);}
     assert(await evaluate(`!!document.querySelector('[data-testid="home-plan"]')`),'Native editor did not mount: '+JSON.stringify(exceptions));
     const rect=await evaluate(`(()=>{const r=document.querySelector('[data-testid="home-plan"]').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()`);
@@ -102,10 +111,71 @@ async function main(){
     const click=async(x,y)=>{await send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1});await delay(70);};
     const button=async(text)=>{const point=await evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||b.textContent.trim())===${JSON.stringify(text)});if(!b||b.disabled)throw Error('Button unavailable: '+${JSON.stringify(text)});b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);await click(point.x,point.y);};
     const waitDialogClosed=async()=>{for(let i=0;i<50;i++){if(!await evaluate(`!!document.querySelector('[data-slot="dialog-overlay"], [data-slot="dialog-content"]') || getComputedStyle(document.body).pointerEvents==='none'`))return;await delay(100);}throw Error('Import dialog did not release the canvas');};
-    const counts=()=>evaluate(`document.querySelector('aside').textContent.match(/(\\d+) walls · (\\d+) floors · (\\d+) nodes/).slice(1).map(Number)`);
+    const counts=()=>evaluate(`document.body.textContent.match(/(\\d+) walls · (\\d+) floors · \\d+ stair flights · (\\d+) nodes/).slice(1).map(Number)`);
     const point=(x,z)=>({x:rect.x+80+x*45,y:rect.y+80+z*45});
+    const updatePlanBounds = async () => Object.assign(rect, await evaluate(`document.querySelector('[data-testid="home-plan"]').getBoundingClientRect().toJSON()`));
     const corners=[[0,0],[3.048,0],[3.048,3.048],[0,3.048],[0,0]];
-    await button('Wall');for(const corner of corners){const p=point(...corner);await click(p.x,p.y);}assert.deepEqual(await counts(),[4,0,4]);
+    if (process.argv.includes('--assembly')) {
+      await button('Floor');
+      await updatePlanBounds();
+      for (const corner of corners.slice(0, 4)) {
+        const p = point(...corner);
+        await click(p.x, p.y);
+      }
+      await button('Finish Floor');
+      assert.deepEqual(await counts(), [0, 1, 4]);
+      await button('Select');
+      await updatePlanBounds();
+      const center = point(1.524, 1.524);
+      await click(center.x, center.y);
+      await evaluate(`window.__exports = [];
+        const makeURL = URL.createObjectURL;
+        URL.createObjectURL = blob => { window.__exports.push(blob); return makeURL(blob); };
+        HTMLAnchorElement.prototype.click = () => {};`);
+      const priorExports = await evaluate('window.__exports.length');
+      await evaluate('window.confirm=()=>false');
+      await button('Export assembly');
+      assert.equal(await evaluate('window.__exports.length'), priorExports);
+      await evaluate('window.confirm=()=>true');
+      await button('Export assembly');
+      assert.equal(await evaluate('window.__exports.length'), priorExports + 1);
+      const assembly = await evaluate('window.__exports.at(-1).text().then(JSON.parse)');
+      assert.equal(assembly.floors.length, 1);
+      assert.equal(assembly.walls.length, 0);
+      assert.equal(assembly.units, 'metres');
+      console.log('Passed: assembly cancellation and selected Floor export.');
+      assert.deepEqual(await counts(), [0, 1, 4]);
+      await button('Import JSON');
+      await evaluate(`(() => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([window.__exports[0]], 'threed-assembly.json', { type: 'application/json' }));
+        const input = document.querySelector('input[type=file]');
+        input.files = transfer.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      await delay(150);
+      await button('Import');
+      await waitDialogClosed();
+      assert.deepEqual(await counts(), [0, 2, 8]);
+      await button('Undo');
+      assert.deepEqual(await counts(), [0, 1, 4]);
+      assert.deepEqual(exceptions, []);
+      console.log('Passed: assembly merge and Undo in the Design editor.');
+      return;
+    }
+    async function drawWalls() {
+      await button('Wall');
+      for (const [index, corner] of corners.entries()) {
+        if (index > 1 && !await evaluate("document.querySelector('[data-draft-corner]') !== null")) {
+          const start = point(...corners[index - 1]);
+          await click(start.x, start.y);
+        }
+        const p = point(...corner);
+        await click(p.x, p.y);
+      }
+    }
+    await drawWalls();
+    assert.deepEqual(await counts(), [4, 0, 4]);
     await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape'});
     await button('Floor');for(const corner of corners.slice(0,4)){const p=point(...corner);await click(p.x,p.y);}
     assert.deepEqual(await counts(),[4,0,4],'A floor draft must remain separate until Finish.');
@@ -181,29 +251,55 @@ async function main(){
     await importDesign(legacy);assert.equal((await exported()).version,5,'Version 1 import must upgrade to version 5.');assert.equal((await exported()).openings.length,0);await button('Undo');assert.equal((await exported()).openings.length,2);
     // Stage 3: native active-level drawing, independent corners, naming/elevation and recovery.
     const chooseLevel=async name=>{await evaluate(`(()=>{const select=document.querySelector('select[aria-label="Active level"]');const option=[...select.options].find(o=>o.textContent.startsWith(${JSON.stringify(name)}+' ·'));if(!option)throw Error('Missing level');select.value=option.value;select.dispatchEvent(new Event('change',{bubbles:true}));})()`);await delay(100);};
-    await button('Add Level');assert.equal((await exported()).levels.length,2);assert.equal(await evaluate(`document.querySelectorAll('[data-testid="home-plan"] polygon[data-entity]').length`),0,'New levels begin empty in 2D.');
+    const toggleLevel = name => button('Show ' + name + ' in 2D and 3D');
+    const polygons = () => evaluate(`document.querySelectorAll('[data-testid="home-plan"] polygon[data-entity]').length`);
+    await button('Add Level');
+    assert.equal((await exported()).levels.length, 2);
+    assert.equal(await polygons(), 5, 'Adding a Level keeps visible Ground geometry.');
+    await toggleLevel('Ground');
+    assert.equal(await polygons(), 0, 'The new Level alone is empty.');
     await evaluate(`(()=>{const input=document.querySelector('input[aria-label="Level name"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Upper');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);await edit('Level elevation',120);
     const groundSnapshot=await exported();assert(Math.abs(groundSnapshot.levels[1].elevation-120*.0254)<1e-6);
-    await button('Reset View');await button('Wall');for(const corner of corners){const p=point(...corner);await click(p.x,p.y);}
+    await button('Reset View');await drawWalls();
     await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape'});
     let stacked=await exported();assert.equal(stacked.walls.length,8);assert.equal(stacked.nodes.length,8,'Coincident upper corners must not reuse Ground IDs.');assert.deepEqual(stacked.nodes.slice(0,4),groundSnapshot.nodes);
     await button('Floor');for(const corner of corners.slice(0,4)){const p=point(...corner);await click(p.x,p.y);}await button('Finish Floor');
     await button('Door');const upperDoorPoint=point(36*.0254,0);await click(upperDoorPoint.x,upperDoorPoint.y);stacked=await exported();assert.equal(stacked.openings.length,3);
     assert.equal(stacked.walls.find(w=>w.id===stacked.openings.at(-1).wallId).levelId,stacked.levels[1].id);
-    await chooseLevel('Ground');assert.equal(await evaluate(`document.querySelectorAll('[data-testid="home-plan"] polygon[data-entity]').length`),5,'2D shows only Ground walls/floor.');
-    await chooseLevel('Upper');assert.equal(await evaluate(`document.querySelectorAll('[data-testid="home-plan"] polygon[data-entity]').length`),5);
+    await toggleLevel('Ground');
+    assert.equal(await polygons(), 10);
+    await chooseLevel('Ground');
+    await toggleLevel('Upper');
+    assert.equal(await polygons(), 5);
+    await toggleLevel('Upper');
+    await chooseLevel('Upper');
+    await toggleLevel('Ground');
+    assert.equal(await polygons(), 5);
+    await toggleLevel('Ground');
     await button('Floor');for(const corner of corners.slice(0,2)){const p=point(...corner);await click(p.x,p.y);}await chooseLevel('Ground');await chooseLevel('Upper');assert.equal((await exported()).floors.length,2,'Level changes discard incomplete drawings, not committed geometry.');
-    await evaluate(`document.querySelector('input[aria-label="Show all levels in 3D"]').click()`);await delay(100);await button('Fit');assert.equal(await evaluate(`window.__canvas===document.querySelector('[data-testid="home-preview"] canvas')`),true,'Level visibility must retain the Canvas.');
+    await toggleLevel('Ground');await button('Fit');assert.equal(await evaluate(`window.__canvas===document.querySelector('[data-testid="home-preview"] canvas')`),true,'Level visibility must retain the Canvas.');
     await evaluate(`window.confirm=()=>false`);await button('Delete Level');assert.equal((await exported()).levels.length,2,'Cancelling populated-level deletion must preserve all geometry.');
     await evaluate(`window.confirm=()=>true`);await button('Delete Level');assert.deepEqual(await counts(),[4,1,4]);assert.equal((await exported()).openings.length,2);
     await button('Undo');assert.equal((await exported()).levels.length,2);assert.equal((await exported()).openings.length,3);await button('Redo');assert.equal((await exported()).levels.length,1);await button('Undo');
     await importDesign(stacked);assert.deepEqual((await exported()).levels.map(({id,levelId,wallId,roofId,vertices,...item})=>item),stacked.levels.map(({id,levelId,wallId,roofId,vertices,...item})=>item));await chooseLevel('Upper');
     const v2={...openingDoc,version:2};delete v2.levels;delete v2.roofs;delete v2.roofOpenings;v2.walls=v2.walls.map(({levelId,...wall})=>wall);v2.floors=v2.floors.map(({levelId,...floor})=>floor);await importDesign(v2);const upgraded=await exported();assert.equal(upgraded.version,5);assert.equal(upgraded.levels.length,1);assert.equal(upgraded.openings.length,2);await button('Undo');await chooseLevel('Upper');
-    await evaluate(`(()=>{const box=document.querySelector('input[aria-label="Show all levels in 3D"]');if(!box.checked)box.click()})()`);
+    await chooseLevel('Upper');
+    if (await evaluate(`document.querySelector('[aria-label="Show Ground in 2D and 3D"]').getAttribute('aria-pressed') === 'true'`)) {
+      await toggleLevel('Ground');
+    }
+    assert.equal(await polygons(), 5);
     console.log('Passed: level create/name/elevation, isolated same-coordinate upper drawing, active plan filtering, draft cancellation, retained Canvas visibility, confirmed/cancelled cascading deletion/Undo/Redo and editable v1/v2/v3 recovery.');
 
     // Roof tools share the active level's existing corners, without consuming floor hits.
-    await button('Reset View');await button('Roof');for(const corner of corners.slice(0,4)){const p=point(...corner);await click(p.x,p.y);}await button('Finish Roof');
+    await button('Reset View');
+    await button('Roof');
+    assert(await evaluate(`document.querySelector('[aria-label="Roof"]').getAttribute('aria-pressed') === 'true'`), 'Roof tool active');
+    for (const corner of corners.slice(0, 4)) {
+      await updatePlanBounds();
+      const p = point(...corner);
+      await click(p.x, p.y);
+    }
+    await button('Finish Roof');
     let roofDoc=await exported();assert.equal(roofDoc.version,5);assert.equal(roofDoc.roofs.length,1);assert.equal(roofDoc.nodes.length,8);assert.equal(roofDoc.roofs[0].levelId,roofDoc.levels[1].id);
     assert.equal(await evaluate(`[...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='Select').getAttribute('aria-pressed')`),'true');
     const scalar=async(label,value)=>{await evaluate(`(()=>{const input=document.querySelector('input[aria-label='+JSON.stringify(${JSON.stringify(label)})+']');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(String(value))});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);await delay(50)};
@@ -214,7 +310,22 @@ async function main(){
     await evaluate(`document.querySelector('input[aria-label="Show roofs in 3D"]').click()`);await button('Fit');assert.equal(await evaluate(`window.__canvas===document.querySelector('[data-testid="home-preview"] canvas')`),true);await evaluate(`document.querySelector('input[aria-label="Show roofs in 3D"]').click()`);
 
     await button('Reset View');
-    const roofBody=await evaluate(`(()=>{const r=document.querySelector('[data-roof] text').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+    // Unpainted roofs intentionally pass interior hits through to the Floor.
+    const unpainted = roofDoc;
+    const painted = structuredClone(roofDoc);
+    painted.version = 11;
+    painted.roofs[0].appearance = {
+      color: '#654321',
+      transparency: 0,
+    };
+    await importDesign(painted);
+    await chooseLevel('Upper');
+    roofDoc = await exported();
+    const roofCenter = () => evaluate(`(() => {
+      const r = document.querySelector('[data-roof] polygon').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    })()`);
+    const roofBody = await roofCenter();
     await send('Input.dispatchMouseEvent',{type:'mousePressed',...roofBody,button:'left',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:roofBody.x+14,y:roofBody.y+14,button:'left',buttons:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:roofBody.x+14,y:roofBody.y+14,button:'left',clickCount:1});await delay(80);
     let draggedRoof=await exported();assert.notDeepEqual(draggedRoof.nodes.slice(4),roofDoc.nodes.slice(4));assert.deepEqual(draggedRoof.nodes.slice(0,4),roofDoc.nodes.slice(0,4));await button('Undo');assert.deepEqual((await exported()).nodes,roofDoc.nodes);
     await click(roofBody.x,roofBody.y);
@@ -223,8 +334,12 @@ async function main(){
     await scalar('Pitch (rise / 12)',25);assert.match(await evaluate(`document.querySelector('[role="alert"]').textContent`),/pitch/i);assert.equal((await exported()).roofs[0].pitch,8);await scalar('Pitch (rise / 12)',8);
     await edit('Corner 2 X',132);assert.notDeepEqual((await exported()).nodes,roofDoc.nodes);await button('Undo');assert.deepEqual((await exported()).nodes,roofDoc.nodes);
     await importDesign(roofDoc);assert.deepEqual((await exported()).roofs.map(({id,levelId,wallId,roofId,vertices,...item})=>item),roofDoc.roofs.map(({id,levelId,wallId,roofId,vertices,...item})=>item));await chooseLevel('Upper');
-    const roofLabel=await evaluate(`(()=>{const r=document.querySelector('[data-roof] text').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);await click(roofLabel.x,roofLabel.y);await button('Delete Selected');assert.equal((await exported()).roofs.length,0);await button('Undo');assert.equal((await exported()).roofs.length,1);
+    const roofLabel = await roofCenter();
+    await click(roofLabel.x,roofLabel.y);await button('Delete Selected');assert.equal((await exported()).roofs.length,0);await button('Undo');assert.equal((await exported()).roofs.length,1);
     await chooseLevel('Upper');await button('Delete Level');assert.equal((await exported()).roofs.length,0);await button('Undo');assert.equal((await exported()).roofs.length,1);await chooseLevel('Upper');
+    await importDesign(unpainted);
+    await chooseLevel('Upper');
+    roofDoc = await exported();
     const version3={...roofDoc,version:3};delete version3.roofs;delete version3.roofOpenings;await importDesign(version3);assert.equal((await exported()).version,5);assert.equal((await exported()).roofs.length,0);await button('Undo');await chooseLevel('Upper');
     console.log('Passed: native Roof completion, level corner reuse, pitch/direction/eave/thickness and all roof kinds, retained roof visibility, roof body/corner dragging and numeric Undo, invalid pitch guidance, roof/level deletion Undo and v3-v4 editable recovery.');
 
@@ -237,15 +352,30 @@ async function main(){
     await click(skyPoint.x,skyPoint.y);let withSky=await exported();assert.equal(withSky.roofOpenings.length,1);assert.equal(withSky.roofOpenings[0].kind,'skylight');assert.equal(withSky.roofOpenings[0].roofId,withSky.roofs[0].id);
     await edit('Width',30);withSky=await exported();assert(Math.abs(withSky.roofOpenings[0].width-30*.0254)<1e-6);
     await edit('Across offset',48);assert.match(await evaluate(`document.querySelector('[role="alert"]').textContent`),/one roof plane/);assert.deepEqual((await exported()).roofOpenings,withSky.roofOpenings);await edit('Across offset',12);
-    await button('Roof Cutout');const cutPoint=point(36*.0254,60*.0254);await click(cutPoint.x,cutPoint.y);let withRoofOpenings=await exported();assert.equal(withRoofOpenings.roofOpenings.length,2);assert.equal(withRoofOpenings.roofOpenings[1].kind,'cutout');
-    await evaluate(`(()=>{const select=document.querySelector('select[aria-label="Roof opening type"]');select.value='skylight';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);await delay(80);assert.match(await evaluate(`document.querySelector('[role="alert"]').textContent`),/one roof plane/);assert.equal((await exported()).roofOpenings[1].kind,'cutout');
+    await button('Roof Cutout');
+    for (const [x, z] of [[12,48],[36,48],[36,72],[12,72]]) {
+      await updatePlanBounds();
+      const vertex = point(x * .0254, z * .0254);
+      await click(vertex.x, vertex.y);
+    }
+    await button('Finish Cutout');
+    const withRoofOpenings = await exported();
+    assert.equal(withRoofOpenings.roofOpenings[1]?.outline?.length, 4);
+    assert.equal(withRoofOpenings.roofOpenings.length,2);assert.equal(withRoofOpenings.roofOpenings[1].kind,'cutout');
+    await evaluate(`(()=>{const select=document.querySelector('select[aria-label="Roof opening type"]');select.value='skylight';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);await delay(80);assert.match(await evaluate(`document.querySelector('[role="alert"]').textContent`),/Only Roof Cutouts support a custom outline/);assert.equal((await exported()).roofOpenings[1].kind,'cutout');
     await click(skyPoint.x,skyPoint.y);
     await send('Input.dispatchMouseEvent',{type:'mousePressed',...skyPoint,button:'left',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:skyPoint.x+6*.0254*45,y:skyPoint.y,button:'left',buttons:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:skyPoint.x+6*.0254*45,y:skyPoint.y,button:'left',clickCount:1});await delay(80);
     assert((await exported()).roofOpenings[0].along>withRoofOpenings.roofOpenings[0].along);await button('Undo');assert.deepEqual((await exported()).roofOpenings,withRoofOpenings.roofOpenings);
     await click(skyPoint.x,skyPoint.y);await button('Delete Selected');assert.equal((await exported()).roofOpenings.length,1);await button('Undo');assert.equal((await exported()).roofOpenings.length,2);
     await importDesign(withRoofOpenings);assert.deepEqual((await exported()).roofOpenings.map(({id,levelId,wallId,roofId,vertices,...item})=>item),withRoofOpenings.roofOpenings.map(({id,levelId,wallId,roofId,vertices,...item})=>item));await chooseLevel('Upper');
     await evaluate(`document.querySelector('input[aria-label="Show roofs in 3D"]').click()`);await button('Fit');assert.equal(await evaluate(`window.__canvas===document.querySelector('[data-testid="home-preview"] canvas')`),true);await evaluate(`document.querySelector('input[aria-label="Show roofs in 3D"]').click()`);
-    // Roof label at 60,60 remains outside both rectangular openings.
+    const paintedHost = structuredClone(withRoofOpenings);
+    paintedHost.version = 11;
+    paintedHost.roofs[0].appearance = painted.roofs[0].appearance;
+    await importDesign(paintedHost);
+    await chooseLevel('Upper');
+    await button('Reset View');
+    await updatePlanBounds();
     const hostPoint=point(60*.0254,60*.0254);await click(hostPoint.x,hostPoint.y);await button('Delete Selected');assert.equal((await exported()).roofs.length,0);assert.equal((await exported()).roofOpenings.length,0);await button('Undo');assert.equal((await exported()).roofOpenings.length,2);
     await chooseLevel('Upper');await button('Delete Level');assert.equal((await exported()).roofOpenings.length,0);await button('Undo');assert.equal((await exported()).roofOpenings.length,2);await chooseLevel('Upper');
     const version4={...withRoofOpenings,version:4};delete version4.roofOpenings;await importDesign(version4);assert.equal((await exported()).version,5);assert.equal((await exported()).roofOpenings.length,0);await button('Undo');await chooseLevel('Upper');
@@ -257,7 +387,11 @@ async function main(){
     assert(await fillsWorkspace(),'Resized desktop workspace must still be filled by the viewports.');
     assert.equal(await evaluate(`window.__canvas===document.querySelector('[data-testid="home-preview"] canvas')`),true,'Viewport resize remounted the Canvas');
     await send('Emulation.setDeviceMetricsOverride',{width:1250,height:600,deviceScaleFactor:1,mobile:false});await delay(150);
-    assert(await evaluate(`(()=>{const editor=document.querySelector('[data-testid="home-editor"]'),scroll=document.querySelector('[data-testid="home-workspace"]').parentElement,footer=editor.querySelector('footer').getBoundingClientRect();return footer.bottom<=innerHeight&&scroll.scrollHeight>scroll.clientHeight})()`),'Short viewports must scroll the workspace while keeping the footer visible.');
+    assert(await evaluate(`(() => {
+      const scroll = document.querySelector('[data-testid="home-workspace"]').parentElement;
+      const status = document.querySelector('[data-testid="design-status-section"]').getBoundingClientRect();
+      return status.bottom <= innerHeight && scroll.scrollHeight > scroll.clientHeight;
+    })()`), 'Short viewports must scroll the workspace while keeping Design status visible.');
     await send('Emulation.setDeviceMetricsOverride',{width:1250,height:1000,deviceScaleFactor:1,mobile:false});await delay(100);
     // Same Project room + existing Model, using the actual shared Scene geometry owner.
     await send('Emulation.setDeviceMetricsOverride',{width:1800,height:1100,deviceScaleFactor:1,mobile:false});
@@ -272,30 +406,41 @@ async function main(){
     assert(await evaluate(`(()=>{const assets=document.querySelector('#project-assets-panel').getBoundingClientRect(),properties=document.querySelector('[data-testid="design-properties-panel"]').getBoundingClientRect(),scene=document.querySelector('[data-testid="existing-scene"]').getBoundingClientRect();return Math.abs(assets.left-properties.left)<1&&Math.abs(assets.right-properties.right)<1&&properties.top-assets.bottom>=0&&properties.top-assets.bottom<=1&&Math.abs(scene.top-assets.top)<1})()`),'Project Assets and Design Properties stack directly in the shared sidebar.');
     assert(await sidebarCheck(),'The sidebar retains the established panel width and spans both right-hand views.');
     assert(await evaluate(`(()=>{const controls=document.querySelector('[data-testid="design-controls"]'),properties=document.querySelector('[data-testid="design-properties-panel"]').getBoundingClientRect(),bounds=controls.getBoundingClientRect();return controls.scrollWidth<=controls.clientWidth+1&&getComputedStyle(controls).overflowY==='auto'&&bounds.height>0&&bounds.bottom<=properties.bottom})()`),'Properties can scroll vertically within the sidebar and fit horizontally.');
-    assert(await evaluate(`['Select','Wall','Floor','Roof','Roof Cutout','Skylight','Door','Window','Pan','Fit Plan','Zoom to Selection','Reset View'].every(label=>!!document.querySelector('[data-testid="design-canvas-tools"] [aria-label="'+label+'"]'))&&['Undo','Redo','Import JSON','Export JSON'].every(label=>!!document.querySelector('.threed-project-toolbar [aria-label="'+label+'"]'))&&document.querySelectorAll('[aria-label="Save ThreeD Project"]').length===1`),'Drawing/view tools in Plan; Project actions and single Save in Project toolbar.');
+    assert(await evaluate(`['Select','Wall','Floor','Roof','Roof Cutout','Skylight','Door','Window','Pan','Fit Plan','Zoom to Selection','Reset View'].every(label=>!!document.querySelector('[data-testid="design-canvas-tools"] [aria-label="'+label+'"]'))&&['Undo','Redo','Import JSON','Export JSON','Export assembly'].every(label=>!!document.querySelector('[data-testid="design-canvas-tools"] [aria-label="'+label+'"]'))&&document.querySelectorAll('[aria-label="Save ThreeD Project"]').length===1`),'Drawing, view, history and JSON tools in Plan with one Save in the Project toolbar.');
     assert(await evaluate(`(()=>{const tools=document.querySelector('[data-testid="design-canvas-tools"]').getBoundingClientRect(),plan=document.querySelector('[data-testid="home-plan"]').getBoundingClientRect();return tools.left>=plan.left+28&&tools.top>=plan.top+28&&!document.querySelector('[data-testid="design-plan-header"]')&&document.querySelector('[data-testid="design-rulers"]')&&!document.querySelector('[aria-label="JSON import behavior"]')})()`),'Toolbar clears rulers, redundant header and permanent Import settings are absent.');
     await evaluate(`void(window.__simulationPanel=document.querySelector('[aria-label="Run Simulation"]'))`);
-    await evaluate(`window.__assetsPanel=document.querySelector('#project-assets-panel')`);
+    await evaluate(`void(window.__assetsPanel=document.querySelector('#project-assets-panel'))`);
     await button('Collapse Project Assets');
     assert(await evaluate(`document.querySelector('#project-assets-panel')===window.__assetsPanel&&document.querySelector('#project-assets-content').hidden`),'Collapsing Assets retains the Design dock header.');
     await button('Expand Project Assets');
     assert(!await evaluate(`document.querySelector('#project-assets-content').hidden`));
     assert(await layoutCheck());
     assert(await evaluate(`window.__simulationPanel===document.querySelector('[aria-label="Run Simulation"]')&&!window.__simulationPanel.hidden`),'Assets collapse and expand retain the floating Simulation panel.');
-    assert(await evaluate(`document.querySelector('[data-testid="design-canvas-tools"] [aria-label="Select"]').dataset.variant==='secondary'&&document.querySelector('.threed-project-toolbar [aria-label="Undo"]').disabled`),'Active/disabled Design states use existing toolbar theme variants.');
+    assert(await evaluate(`document.querySelector('[data-testid="design-canvas-tools"] [aria-label="Select"]').dataset.variant==='secondary'&&document.querySelector('[data-testid="design-canvas-tools"] [aria-label="Undo"]').disabled`),'Active/disabled Design states use existing toolbar theme variants.');
     const propertiesTop=await evaluate(`document.querySelector('[data-testid="design-properties-panel"]').getBoundingClientRect().top`);
     await evaluate(`document.querySelector('[aria-label="Resize bottom Design workspace"]').focus()`);
     await send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowUp',code:'ArrowUp'});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowUp',code:'ArrowUp'});await delay(100);
-    assert(await evaluate(`(()=>{const c=document.querySelector('[data-testid="existing-scene"] canvas'),r=c.getBoundingClientRect();return Math.abs(window.__projectCamera.aspect-r.width/r.height)<.01})()`),'R3F camera aspect follows the resized Canvas.');
+    await page.waitForFunction(() => {
+      const rect = document.querySelector('[data-testid="existing-scene"] canvas').getBoundingClientRect();
+      return Math.abs(window.__projectCamera.aspect - rect.width / rect.height) < .01;
+    }, undefined, { timeout: 5000 });
     assert.equal(await evaluate(`document.querySelector('[data-testid="design-properties-panel"]').getBoundingClientRect().top`),propertiesTop,'Resizing the Scene and Plan leaves the sidebar stack in place.');
     await evaluate(`document.querySelector('[aria-label="Wall"]').focus()`);await delay(300);
     assert(await evaluate(`[...document.querySelectorAll('[role="tooltip"]')].some(e=>e.textContent==='Wall')`),'Icon tooltip opens on keyboard focus.');
-    assert(await evaluate(`['Setup','Add'].every(text=>[...document.querySelectorAll('.threed-project-toolbar button')].some(b=>b.textContent.includes(text)))&&!!document.querySelector('.threed-project-toolbar [aria-label="Project Assets"]')`),'Project toolbar actions remain visible in Design.');
+    assert(await evaluate(`['Tools','Add'].every(text=>[...document.querySelectorAll('.threed-project-toolbar button')].some(b=>b.textContent.includes(text)))&&!!document.querySelector('.threed-project-toolbar [aria-label="Project Assets"]')`),'Project toolbar actions remain visible in Design.');
     await evaluate(`document.activeElement.blur()`);
     const projectRect=await evaluate(`(()=>{const r=document.querySelector('[data-testid="home-plan"]').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()`);
     assert(projectRect.height>250,'Project plan fills its bottom workspace: '+JSON.stringify(projectRect));
     const pp=(x,z)=>({x:projectRect.x+80+x*45,y:projectRect.y+80+z*45});
-    await button('Wall');for(const corner of corners){const p=pp(...corner);await click(p.x,p.y);}
+    await button('Wall');
+    for (const [index, corner] of corners.entries()) {
+      if (index > 1 && !await evaluate("document.querySelector('[data-draft-corner]') !== null")) {
+        const start = pp(...corners[index - 1]);
+        await click(start.x, start.y);
+      }
+      const p = pp(...corner);
+      await click(p.x, p.y);
+    }
     await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape'});
     await button('Floor');for(const corner of corners.slice(0,4)){const p=pp(...corner);await click(p.x,p.y);}await button('Finish Floor');
     await button('Door');const projectDoorPoint=pp(.9144,0);await click(projectDoorPoint.x,projectDoorPoint.y);
@@ -308,11 +453,16 @@ async function main(){
     assert.match(await evaluate(`document.querySelector('[data-testid="design-save-status"]').textContent`),/No unsaved/);
     await evaluate('window.__reopenProject()');await delay(150);assert.deepEqual(await counts(),[4,1,4]);assert.equal(await evaluate('window.__projectDraft.history.present.openings.length'),1);
     await button('Select');await click(projectDoorPoint.x,projectDoorPoint.y);assert.match(await evaluate('document.querySelector("aside").textContent'),/Selected Door/);
-    const nameEdit=async(name)=>{await evaluate(`(()=>{const input=document.querySelector('input[aria-label="Design name"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(name)});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);await delay(50);};
+    const nameEdit = async name => {
+      const field = page.getByRole('textbox', { name: 'Design name', exact: true });
+      await field.fill(name, { timeout: 3000 });
+      await field.press('Enter');
+      assert.equal(await evaluate('window.__projectDraft.history.present.name'), name);
+    };
     await nameEdit('Captured Project edit');await evaluate("window.__projectSaveMode='pending'");await button('Save ThreeD Project');assert(await evaluate(`document.querySelector('[aria-label="Save ThreeD Project"]').disabled`),'Pending Project Save disables its sole toolbar control.');await nameEdit('Newer Project edit');
     await evaluate("window.__finishProjectSave();window.__projectSaveMode='normal'");await delay(120);
     assert.match(await evaluate(`document.querySelector('[data-testid="design-save-status"]').textContent`),/Unsaved Project/);assert.equal(await evaluate('window.__projectSaved.config.threeDArchitecture.document.name'),'Captured Project edit');
-    await evaluate("window.__projectSaveMode='fail'");await button('Save ThreeD Project');await delay(120);assert.match(await evaluate('document.querySelector("[role=alert]").textContent'),/Mock Project Save failure/);
+    await evaluate("window.__projectSaveMode='fail'");await button('Save ThreeD Project');await delay(120);assert.match(await evaluate('document.querySelector("[data-testid=design-status-section] [role=alert]").textContent'),/Mock Project Save failure/);
     assert.equal(await evaluate('window.__projectDraft.history.present.name'),'Newer Project edit');
     const bottomPoint=await evaluate(`(()=>{const r=document.querySelector('[aria-label="Resize bottom Design workspace"]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
     const originalHeight=(await splitRect()).height;
@@ -374,7 +524,7 @@ async function main(){
     console.log('Passed: native wall/floor drawing, Finish/Enter/closure completion into Select, completed floor retention/Undo, endpoint reuse, live shared-corner drag, numeric height, single-step Undo/Redo, cancellation, JSON export/import/rejection, deletion, isolated wheel zoom, retained Canvas Fit/shared 3D picking and real App CSS viewport fill/resize/short-height scrolling.');
     console.log('Standalone capture: '+path.join(temporary,'home-design.png'));
     console.log('Passed: Door/Window hover/place/properties, invalid-height guidance, captured opening drag/Undo, host deletion cascade/Undo and editable v1/v2 JSON import/export.');
-  }finally{ws?.close();process.kill();server.close();}
+  }finally{await edge.close();}
 }
 const deadline=setTimeout(()=>{console.error('Browser acceptance timed out.');process.exit(1);},150000);
-main().then(()=>clearTimeout(deadline)).catch(error=>{clearTimeout(deadline);console.error(error);process.exitCode=1;server.close();});
+main().then(()=>clearTimeout(deadline)).catch(error=>{clearTimeout(deadline);console.error(error);process.exitCode=1;});

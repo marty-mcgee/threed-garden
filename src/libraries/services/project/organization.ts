@@ -48,6 +48,12 @@ export function parseOrganization(value: unknown): Organization {
   };
 }
 
+export function clientPortfolios(rows: Organization[]) {
+  const counts = new Map<string, number>();
+  for (const { client } of rows) counts.set(client, (counts.get(client) ?? 0) + 1);
+  return [...counts].sort(([left], [right]) => left.localeCompare(right));
+}
+
 export function matchesOrganization(details: Organization, filter: string, query: string) {
   if (details.archived !== (filter === 'Archived') || (filter === 'Favorites' && !details.favorite)) return false;
   if (filter.startsWith('Status:') && details.status !== filter.slice(7)) return false;

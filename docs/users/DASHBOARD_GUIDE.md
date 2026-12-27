@@ -12,6 +12,32 @@ If a price is outside the signup catalog, check your existing terms before switc
 
 If confirmation is pending or checkout status is temporarily unavailable, choose **Recheck checkout status** on the return page. This keeps your billing interval and checks the same session without starting another checkout. A completed checkout and an active subscription can appear at different times. Check **My Account** before trying another purchase.
 
+**Suggested workflows** are examples. When confirmed benefits are available, compare the current plan or trial with the paid offer. An unspecified limit is unknown. Switching plans leaves access to saved Projects and recovery available.
+
+### Reuse a saved Project or Design assembly
+
+On a Project you own, choose **Use as template**, enter a new name and select **Create private Project**. The App copies the latest saved content. Save your edits first if you want them included. Check the copied location, description and estimate before sharing. The original Project and its collaborators stay unchanged. If the response is lost, use **Retry creation** in the same Dashboard session.
+
+To reuse part of a Design, select a native object or use **Select Objects** for several. Leave placed Models out of the selection. Choose **Export assembly** and review the counts. A wall or roof includes its openings. Selecting just an opening includes its host without the other openings.
+
+In the destination Design, choose **Import JSON**, select the assembly file and keep **Merge architectural content**. The assembly keeps its coordinates in metres and adds new Levels and object IDs. Check placement, use **Undo** if needed and choose **Save Project** to keep changes.
+
+### Inspect and recover a Project version
+
+Open **Project history** on a Project you own. Each complete **Save Project** records a version. The newest six appear first. Use **Older versions** and **Newer versions** to move through history. The outline uses visible walls, surfaces, roofs and stairs from the saved Design. Hidden Levels stay out of the outline. A version can still be recovered when no preview is available.
+
+Choose **Inspect version** to check object counts and whether the version includes an estimate or Terrain. **Export Design JSON** downloads the editable architecture, including hidden Levels. This file excludes the rest of the Project. Keep it private.
+
+Choose **Recover as new Project**, give the copy a name and confirm. The original and later saves remain in place. The copy uses the selected Design, workspace, placements, Groups, Terrain and estimate with current Project settings, assignments and linked assets. Check these dependencies before sharing. If the source has changed, reopen history and inspect it again. Missing assets or changed units may prevent recovery. If the response was lost, retry in the same Dashboard session.
+
+### Discuss a Project
+
+Open **Project comments** on an owned or shared Dashboard card. Owners, contributors and editors can see the discussion. A public link or a client review invitation does not grant access. Keep private client details out of comments.
+
+Check the version shown above the text box, then choose **Post comment**. Comments made before the first version are labeled **Project discussion**. If a new version arrives while you type, review your draft before selecting **Use latest version for draft**. A comment stays attached to the version you posted it against.
+
+The unread count covers other people's comments. **Mark displayed read** updates your own status for the current page only. Choose **Older comments** for earlier pages. Notifications stay inside Dashboard. Closing the discussion keeps your draft on the card until you leave the page or filter the card out.
+
 ### Organize your Projects
 
 ![Expanded Organize panel with Favorite, Collection, Client, Tags, Status, Archived and Save organization.](screenshots/dashboard-organize-project.png)
@@ -21,6 +47,8 @@ If confirmation is pending or checkout status is temporarily unavailable, choose
 Open **Organize** on a Project you own. Choose a favorite, collection, client, status or up to 12 comma-separated tags. Choose **Save organization** before leaving Dashboard. These details stay private to your account. They do not change the Scene or grant access.
 
 Search by client, collection, status or tag as well as Project name. The organization filter includes **Favorites**, **Archived**, statuses and collections. Choose **Load More Projects** for older work.
+
+Choose **All clients** to open the client portfolio filter. Select an exact client name or **Unassigned** to see only your own matching Projects. Counts include archived Projects among the cards you have loaded. Choose **Archived** to see those separately. Use **Clear Filters** to return to the active list. If organization data is unavailable, **Retry organization** restores Resume after a successful lookup.
 
 Changing filters keeps your organization draft in the open Dashboard. If another tab saves first, compare the saved details with your draft. **Discard draft and use saved** loads the newer details without writing. **Keep editing my draft** lets you incorporate changes before choosing **Save organization** to replace the saved details.
 

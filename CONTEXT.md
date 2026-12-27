@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.48.9 - User Experience & Paid Accounts](docs/releases/v0.48.9.md) is the accepted local candidate. Marty confirmed the organization and review migration on Test. Production migration and manual deployment remain pending. Plan comparisons are informational and enforcement is deferred.
+[v0.49.9 - Professional Workflows & Monetization](docs/releases/v0.49.9.md) is prepared for manual handoff. Marty confirmed both migrations on Test and Production and accepted desktop and mobile workflows. Pricing, quota enforcement and live analytics remain unchanged.
+
+Marty and GitHub confirmed [v0.48.9 - User Experience & Paid Accounts](docs/releases/v0.48.9.md#production-status) in Production on December 27, 2026. Main and the local Test checkout match `95aac05d`. Marty confirmed the organization and review migration on both Production and Test.
 
 Marty and GitHub confirmed [v0.47.5 - Materials & Estimates](docs/releases/v0.47.5.md#production-status) in Production on December 26, 2026 at `66813994`. Marty reported Test synchronization. See the release record for the local Test checkout discrepancy. The [five walkthroughs](docs/users/materials-estimates/README.md) accompany private Learn drafts.
 

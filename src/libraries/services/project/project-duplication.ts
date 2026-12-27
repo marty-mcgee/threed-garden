@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/libraries/db/client';
-import { project } from '@/libraries/schema/project';
+import { project, projectVersion } from '@/libraries/schema/project';
+import { user } from '@/libraries/schema/auth';
+import { validId } from './organization';
 import { parseThreeDGroups } from '@/libraries/services/threed/design/groups';
 import { parseProjectArchitecture } from '@/libraries/services/threed/design/project-architecture';
 import { parseEstimate } from '@/libraries/services/threed/design/estimate-contract';
@@ -23,7 +25,11 @@ function fields(value: unknown, allowed: string[]): Record<string, unknown> {
 }
 
 export function parseProjectDuplicate(value: unknown) {
-  const input = fields(value, ['name', 'sourceProjectId', 'requestKey', 'snapshot']);
+  const input = fields(value, ['name', 'sourceProjectId', 'requestKey', 'snapshot', 'recovery']);
+  const recovery = input.recovery === undefined ? undefined : fields(input.recovery, ['versionId', 'expectedConfiguration']);
+  if (recovery && (!validId(recovery.versionId) || !recovery.expectedConfiguration || input.snapshot !== undefined)) {
+    throw new ProjectDuplicateError('Choose a saved Project version to recover.', 400);
+  }
   const { sourceProjectId, requestKey } = input;
   const name = typeof input.name === 'string' ? input.name.trim() : '';
   if (!name || name.length > 120) throw new ProjectDuplicateError('Enter a Project name of up to 120 characters.', 400);
@@ -53,7 +59,12 @@ export function parseProjectDuplicate(value: unknown) {
     }
   }
   // Include the exact captured content, independent of JSON property ordering.
-  const content = JSON.stringify({ sourceProjectId, name, snapshot: input.snapshot }, (_, item) =>
+  const content = JSON.stringify({
+    sourceProjectId,
+    name,
+    snapshot: input.snapshot,
+    recovery,
+  }, (_, item) =>
     item && typeof item === 'object' && !Array.isArray(item)
       ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]]))
       : item);
@@ -63,6 +74,7 @@ export function parseProjectDuplicate(value: unknown) {
     requestKey,
     requestHash: createHash('sha256').update(content).digest('hex'),
     draft,
+    recovery,
     expectedConfiguration,
   };
 }
@@ -102,6 +114,37 @@ export async function duplicateProject(owner: string, input: ReturnType<typeof p
           .where(and(eq(project.id, input.sourceProjectId), eq(project.userId, owner))).limit(1).for('share');
         if (!source) throw new ProjectDuplicateError('Source Project not found.', 404);
         if (input.draft) assertProjectConfigurationCurrent(source.config, input.expectedConfiguration);
+        let draft = input.draft;
+        if (input.recovery) {
+          const { versionId, expectedConfiguration } = input.recovery;
+          if (!source.isActive || !validId(versionId)) throw new ProjectDuplicateError('Project version unavailable.', 404);
+          assertProjectConfigurationCurrent(source.config, expectedConfiguration);
+          const [record] = await tx.select({ snapshot: projectVersion.snapshot }).from(projectVersion)
+            .innerJoin(user, and(eq(user.id, projectVersion.ownerId), eq(user.isActive, true), eq(user.isDeleted, false)))
+            .where(and(eq(projectVersion.id, versionId), eq(projectVersion.ownerId, owner), eq(projectVersion.projectId, source.id)))
+            .limit(1).for('share');
+          if (!record) throw new ProjectDuplicateError('Project version unavailable.', 404);
+          const saved = record.snapshot;
+          if (saved.version !== 1 || saved.metersPerSceneUnit !== Number(source.metersPerSceneUnit)) {
+            throw new ProjectDuplicateError('Project units or version format changed. Export the Design instead.', 409);
+          }
+          try {
+            draft = {
+              architecture: parseProjectArchitecture(saved.architecture),
+              viewState: parseThreeDProjectViewState(saved.viewState),
+              markers: parseProjectThreeDMarkerSnapshot(saved.markers),
+              terrain: parseTerrainPlacement(saved.terrain),
+              groups: parseThreeDGroups(saved.groups),
+              ...(saved.estimate !== undefined && { estimate: parseEstimate(saved.estimate) }),
+            };
+          } catch {
+            throw new ProjectDuplicateError('This version cannot be recovered safely.', 409);
+          }
+          // Never inherit a later estimate when the selected version had none.
+          const config = { ...(source.config as Record<string, unknown>) };
+          delete config.threeDEstimate;
+          source.config = config;
+        }
         const slugBase = input.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'project';
         const [created] = await tx.insert(project).values({
           userId: owner,
@@ -127,7 +170,7 @@ export async function duplicateProject(owner: string, input: ReturnType<typeof p
           metadata: copyProjectMetadata(source.metadata),
           sourceProjectId: source.id,
         }).returning({ id: project.id });
-        await duplicateProjectGraph(tx, owner, source, created.id, input.draft);
+        await duplicateProjectGraph(tx, owner, source, created.id, draft, Boolean(input.recovery));
         await completeDuplicate(tx, reservation, created.id);
         return { projectId: created.id, name: input.name, created: true };
       }, { isolationLevel: 'repeatable read' });

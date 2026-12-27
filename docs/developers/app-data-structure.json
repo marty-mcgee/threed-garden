@@ -1,12 +1,12 @@
 {
   "generatedAt": "2026-12-27",
   "branch": "main",
-  "head": "66813994e7fd20687e4f549ea315577f6cf35517",
-  "version": "0.48.9",
+  "head": "95aac05d10bfb2ab989aee30c26bd7386b367dec",
+  "version": "0.49.9",
   "summary": {
-    "tables": 107,
-    "columns": 1382,
-    "foreignKeys": 200,
+    "tables": 110,
+    "columns": 1398,
+    "foreignKeys": 208,
     "enums": 37,
     "ormRelations": 161,
     "applicationLinks": 52
@@ -2979,7 +2979,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 67,
+      "line": 68,
       "columns": [
         {
           "name": "id",
@@ -3321,7 +3321,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 255,
+      "line": 291,
       "columns": [
         {
           "name": "id",
@@ -3519,13 +3519,179 @@
       ]
     },
     {
+      "id": "project_comment",
+      "name": "project_comment",
+      "exportName": "projectComment",
+      "domain": "project",
+      "source": "../../src/libraries/schema/project/index.ts",
+      "sourcePath": "src/libraries/schema/project/index.ts",
+      "line": 136,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "serial",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "Implicit generated value"
+        },
+        {
+          "name": "project_id",
+          "property": "projectId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "owner_id",
+          "property": "ownerId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "author_id",
+          "property": "authorId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "version_id",
+          "property": "versionId",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "request_key",
+          "property": "requestKey",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "body",
+          "property": "body",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "created_at",
+          "property": "createdAt",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "clock_timestamp()"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "project_comment_thread",
+          "columns": [
+            "project_id",
+            "owner_id",
+            "id"
+          ],
+          "unique": false,
+          "where": null
+        }
+      ],
+      "checks": [
+        {
+          "name": "project_comment_length",
+          "expression": "length(btrim(\"project_comment\".\"body\")) between 1 and 2000"
+        }
+      ],
+      "uniqueConstraints": [
+        {
+          "name": "project_comment_request",
+          "columns": [
+            "author_id",
+            "request_key"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "project_comment_read",
+      "name": "project_comment_read",
+      "exportName": "projectCommentRead",
+      "domain": "project",
+      "source": "../../src/libraries/schema/project/index.ts",
+      "sourcePath": "src/libraries/schema/project/index.ts",
+      "line": 151,
+      "columns": [
+        {
+          "name": "comment_id",
+          "property": "commentId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "user_id",
+          "property": "userId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [],
+      "checks": [],
+      "uniqueConstraints": [
+        {
+          "name": "project_comment_reader",
+          "columns": [
+            "user_id",
+            "comment_id"
+          ]
+        }
+      ],
+      "primaryKey": [],
+      "notes": []
+    },
+    {
       "id": "project_multimedia",
       "name": "project_multimedia",
       "exportName": "projectMultimedia",
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 236,
+      "line": 272,
       "columns": [
         {
           "name": "id",
@@ -3649,7 +3815,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 122,
+      "line": 158,
       "columns": [
         {
           "name": "project_id",
@@ -3718,7 +3884,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 132,
+      "line": 168,
       "columns": [
         {
           "name": "id",
@@ -3869,7 +4035,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 167,
+      "line": 203,
       "columns": [
         {
           "name": "id",
@@ -4033,7 +4199,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 189,
+      "line": 225,
       "columns": [
         {
           "name": "id",
@@ -4319,7 +4485,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 206,
+      "line": 242,
       "columns": [
         {
           "name": "id",
@@ -4443,7 +4609,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 287,
+      "line": 323,
       "columns": [
         {
           "name": "id",
@@ -4768,7 +4934,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 221,
+      "line": 257,
       "columns": [
         {
           "name": "id",
@@ -4892,7 +5058,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 156,
+      "line": 192,
       "columns": [
         {
           "name": "id",
@@ -4958,6 +5124,104 @@
         {
           "name": "project_user_permissions_role",
           "expression": "\"project_user_permissions\".\"role\" in ('contributor', 'editor') or (\"project_user_permissions\".\"role\" = 'blocked' and \"project_user_permissions\".\"project_id\" is not null)"
+        }
+      ],
+      "uniqueConstraints": [],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "project_version",
+      "name": "project_version",
+      "exportName": "projectVersion",
+      "domain": "project",
+      "source": "../../src/libraries/schema/project/index.ts",
+      "sourcePath": "src/libraries/schema/project/index.ts",
+      "line": 123,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "serial",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "Implicit generated value"
+        },
+        {
+          "name": "project_id",
+          "property": "projectId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "owner_id",
+          "property": "ownerId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "created_at",
+          "property": "createdAt",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "clock_timestamp()"
+        },
+        {
+          "name": "snapshot",
+          "property": "snapshot",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "preview",
+          "property": "preview",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "project_version_history",
+          "columns": [
+            "owner_id",
+            "project_id",
+            "id"
+          ],
+          "unique": false,
+          "where": null
+        }
+      ],
+      "checks": [
+        {
+          "name": "project_version_format",
+          "expression": "\"project_version\".\"snapshot\" ? 'version' and \"project_version\".\"snapshot\"->'version' = '1'::jsonb"
+        },
+        {
+          "name": "project_version_preview",
+          "expression": "length(\"project_version\".\"preview\") <= 65536"
         }
       ],
       "uniqueConstraints": [],
@@ -19837,6 +20101,134 @@
       "status": "declared"
     },
     {
+      "id": "fk:project_version:project_version_project_id_project_id_fk",
+      "from": "project_version",
+      "fromColumns": [
+        "project_id"
+      ],
+      "to": "project",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_version_project_id_project_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:project_version:project_version_owner_id_user_id_fk",
+      "from": "project_version",
+      "fromColumns": [
+        "owner_id"
+      ],
+      "to": "user",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_version_owner_id_user_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:project_comment:project_comment_project_id_project_id_fk",
+      "from": "project_comment",
+      "fromColumns": [
+        "project_id"
+      ],
+      "to": "project",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_comment_project_id_project_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:project_comment:project_comment_owner_id_user_id_fk",
+      "from": "project_comment",
+      "fromColumns": [
+        "owner_id"
+      ],
+      "to": "user",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_comment_owner_id_user_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:project_comment:project_comment_author_id_user_id_fk",
+      "from": "project_comment",
+      "fromColumns": [
+        "author_id"
+      ],
+      "to": "user",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_comment_author_id_user_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:project_comment:project_comment_version_id_project_version_id_fk",
+      "from": "project_comment",
+      "fromColumns": [
+        "version_id"
+      ],
+      "to": "project_version",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_comment_version_id_project_version_id_fk",
+      "onDelete": "set null",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:project_comment_read:project_comment_read_comment_id_project_comment_id_fk",
+      "from": "project_comment_read",
+      "fromColumns": [
+        "comment_id"
+      ],
+      "to": "project_comment",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_comment_read_comment_id_project_comment_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:project_comment_read:project_comment_read_user_id_user_id_fk",
+      "from": "project_comment_read",
+      "fromColumns": [
+        "user_id"
+      ],
+      "to": "user",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_comment_read_user_id_user_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
       "id": "fk:project_organization:project_organization_project_id_project_id_fk",
       "from": "project_organization",
       "fromColumns": [
@@ -25903,7 +26295,7 @@
       ],
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
-      "line": 17
+      "line": 18
     },
     {
       "name": "closure_status",
@@ -26036,7 +26428,7 @@
       ],
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
-      "line": 58
+      "line": 59
     },
     {
       "name": "project_threed_marker_type",
@@ -26049,7 +26441,7 @@
       ],
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
-      "line": 50
+      "line": 51
     },
     {
       "name": "setting_scope",
@@ -26380,7 +26772,7 @@
     "src/libraries/schema/index.ts": "68a1a17d6221f62f6721326c37cd7ec84c22c6a07936fdd0c085b5d0d04dd97f",
     "src/libraries/schema/learn/index.ts": "dd533b5333f11d489963527b0cfd391caefad9c222028df3ece8c4824cce41b8",
     "src/libraries/schema/multimedia/index.ts": "32dc00a422eea666255bc08c0401c7b659659c3383ba16af447f44b2565b3b9d",
-    "src/libraries/schema/project/index.ts": "6e47892707d6cacca766a2a1c048d95aedea184111821d529c4b9a7671f6b511",
+    "src/libraries/schema/project/index.ts": "1abb42e8582678c061bb18666667599aa8fa3ad57572ca333af5e8c4f7b5403d",
     "src/libraries/schema/settings/index.ts": "36c9ce83d70c4517b44952899574a47c68798551b3c1a63992819e89063ced55",
     "src/libraries/schema/threed/album-associations.ts": "f1dfc1d4701a484c1d0b8cd8582768aa61b9585b19a6d3c693ab9c2cc619dff8",
     "src/libraries/schema/threed/groups.ts": "c74c0789eb35c6d2894b5d935d84680b75d50549bc785515afbca6bb46e505f7",

@@ -32,16 +32,17 @@ export interface ProjectDuplicateDraft {
 type Project = typeof project.$inferSelect;
 type Assignments = Awaited<ReturnType<typeof copyProjectAssignments>>;
 
-async function copyMarkers(tx: Transaction, owner: string, source: Project, destination: number, assignments: Assignments, draft?: ProjectDuplicateDraft) {
+async function copyMarkers(tx: Transaction, owner: string, source: Project, destination: number, assignments: Assignments, draft?: ProjectDuplicateDraft, recovering = false) {
   const stored = await tx.select().from(projectThreedMarkers)
     .where(and(eq(projectThreedMarkers.projectId, source.id), eq(projectThreedMarkers.userId, owner))).for('share');
   const sourceIds = new Map(stored.map(row => [row.markerId, row.id]));
-  const rows = new Map<string, typeof projectThreedMarkers.$inferInsert>(stored.map(row => [row.markerId, row]));
+  const current = new Map(stored.map(row => [row.markerId, row]));
+  const rows = new Map<string, typeof projectThreedMarkers.$inferInsert>(recovering ? [] : current);
   if (draft) {
     // The Scene includes only loaded Module assignments. Preserve saved placements
     // in inactive Modules while overlaying positions currently visible to the editor.
     for (const marker of await prepareDuplicateMarkers(tx, owner, source, draft.markers, stored)) {
-      const saved = rows.get(marker.markerId);
+      const saved = current.get(marker.markerId);
       if (saved && (saved.markerType !== marker.markerType || saved.sourceAssetId !== marker.sourceAssetId)) {
         throw new ProjectConfigurationConflict('A Scene marker now refers to a different asset. Review the source Project before duplicating.');
       }
@@ -153,12 +154,12 @@ async function copyTerrain(tx: Transaction, owner: string, source: number, desti
 }
 
 /** The caller owns the transaction, source lock, destination Project row and receipt. */
-export async function duplicateProjectGraph(tx: Transaction, owner: string, source: Project, destination: number, draft?: ProjectDuplicateDraft) {
+export async function duplicateProjectGraph(tx: Transaction, owner: string, source: Project, destination: number, draft?: ProjectDuplicateDraft, recovering = false) {
   const assignments = await copyProjectAssignments(tx, owner, source.id, destination);
-  const markers = await copyMarkers(tx, owner, source, destination, assignments, draft);
+  const markers = await copyMarkers(tx, owner, source, destination, assignments, draft, recovering);
   const architecture = draft?.architecture ?? readProjectArchitecture(source.config);
   await copyGroups(tx, source.id, destination, architecture, markers.models, draft?.groups);
-  await copyTerrain(tx, owner, source.id, destination, assignments, draft?.terrain);
+  if (!recovering || draft?.terrain) await copyTerrain(tx, owner, source.id, destination, assignments, draft?.terrain);
   const groundMaps = await copyGroundMap(tx, owner, source.id, destination);
   const simulations = await tx.select().from(threedSimulations)
     .where(and(eq(threedSimulations.projectId, source.id), eq(threedSimulations.userId, owner)));

@@ -62,6 +62,45 @@ const sessions = [
   },
 ];
 const report = measure(...sessions);
+const professional = measure(
+  account(
+    event('paymentConfirmed', 8),
+    event('templateCreated', 1),
+    event('templateCreated', 2),
+    event('versionRecorded', 2),
+    event('assemblyMerged', 3),
+    event('commentPosted', 4),
+    event('proposalApproved', 5),
+    event('checkoutStarted', 6),
+    event('subscriptionConfirmed', 7),
+    event('versionRecovered', 9),
+  ),
+  account(
+    event('checkoutStarted', 1),
+    event('templateCreated', 1),
+    event('checkoutStarted', 2),
+    event('versionRecovered', month),
+  ),
+  account(
+    event('commentPosted', 1),
+    event('checkoutStarted', 2),
+    event('subscriptionConfirmed', 3),
+  ),
+  {
+    ageMinutes: month - 1,
+    observations: [event('templateCreated', 1)],
+  },
+);
+const outcomes = Object.fromEntries(professional.professionalWorkflows.map(item => [item.event, item]));
+assert.equal(outcomes.templateCreated.adoption.fraction, 2 / 3);
+assert.equal(outcomes.templateCreated.subsequentCheckout.fraction, 0.5);
+assert.equal(outcomes.commentPosted.paidAfterCheckout.fraction, 0.5);
+assert.equal(outcomes.versionRecovered.paidAfterCheckout.fraction, null);
+assert.equal(outcomes.versionRecovered.adoption.count, 1);
+for (const name of ['assemblyMerged', 'proposalApproved', 'versionRecorded']) {
+  assert.equal(outcomes[name].paidAfterCheckout.fraction, 1);
+}
+assert.throws(() => measure(account({ ...event('commentPosted', 1), body: 'private' })), /Invalid observation/);
 for (const [metric, count, eligible] of [
   ['firstProject', 2, 4],
   ['firstSave', 1, 2],

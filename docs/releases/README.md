@@ -1,6 +1,8 @@
 # ThreeD Garden release history
 
-[v0.48.9 - User Experience & Paid Accounts](v0.48.9.md) is the combined local candidate. Developer acceptance is complete. Production deployment remains pending.
+[v0.49.9 - Professional Workflows & Monetization](v0.49.9.md) is prepared for manual handoff.
+
+Marty and GitHub confirmed [v0.48.9 - User Experience & Paid Accounts](v0.48.9.md#production-status) in Production on December 27, 2026. It combines all ten roadmap milestones.
 
 Marty and GitHub confirmed [v0.47.5 - Materials & Estimates](v0.47.5.md#production-status) in Production on December 26, 2026. It combines all six Materials & Estimates milestones.
 

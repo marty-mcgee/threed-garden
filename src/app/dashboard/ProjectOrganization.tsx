@@ -21,7 +21,7 @@ export function useOrganization(ids: string) {
       const list = ids.split(',');
       for (let start = 0; start < list.length; start += 100) {
         const response = await fetch('/api/project/organization?ids=' + list.slice(start, start + 100).join(','), {
-          signal: controller.signal,
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
           cache: 'no-store',
         });
         if (!response.ok) throw new Error();

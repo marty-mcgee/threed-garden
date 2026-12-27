@@ -5,6 +5,7 @@ import { relations, sql } from 'drizzle-orm';
 import { user } from '../auth';
 import type { Organization } from '../../services/project/organization';
 import type { Proposal } from '../../services/project/proposal';
+import type { ProjectVersionSnapshot } from '../../services/project/version-snapshot';
 // MODULE RELATIONSHIPS
 import { multimedia } from '../multimedia';
 import { threed } from '../threed';
@@ -118,6 +119,41 @@ export const project = pgTable('project', {
   duplicateRequestIdx: uniqueIndex('idx_project_duplicate_request').on(table.userId, table.duplicateRequestKey),
   duplicateRequestValid: check('project_duplicate_request_valid', sql`(${table.duplicateRequestKey} IS NULL AND ${table.duplicateRequestHash} IS NULL) OR (${table.userId} IS NOT NULL AND ${table.duplicateRequestKey} IS NOT NULL AND ${table.duplicateRequestHash} IS NOT NULL AND ${table.duplicateRequestHash} ~ '^[0-9a-f]{64}$')`),
 }));
+
+export const projectVersion = pgTable('project_version', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id').notNull().references(() => project.id, { onDelete: 'cascade' }),
+  ownerId: text('owner_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).default(sql`clock_timestamp()`).notNull(),
+  snapshot: jsonb('snapshot').$type<ProjectVersionSnapshot>().notNull(),
+  preview: text('preview'),
+}, table => [
+  index('project_version_history').on(table.ownerId, table.projectId, table.id),
+  check('project_version_format', sql`${table.snapshot} ? 'version' and ${table.snapshot}->'version' = '1'::jsonb`),
+  check('project_version_preview', sql`length(${table.preview}) <= 65536`),
+]);
+
+export const projectComment = pgTable('project_comment', {
+  id: serial('id').primaryKey(),
+  projectId: integer('project_id').notNull().references(() => project.id, { onDelete: 'cascade' }),
+  ownerId: text('owner_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  authorId: text('author_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  versionId: integer('version_id').references(() => projectVersion.id, { onDelete: 'set null' }),
+  requestKey: uuid('request_key').notNull(),
+  body: text('body').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).default(sql`clock_timestamp()`).notNull(),
+}, table => [
+  unique('project_comment_request').on(table.authorId, table.requestKey),
+  check('project_comment_length', sql`length(btrim(${table.body})) between 1 and 2000`),
+  index('project_comment_thread').on(table.projectId, table.ownerId, table.id),
+]);
+
+export const projectCommentRead = pgTable('project_comment_read', {
+  commentId: integer('comment_id').notNull().references(() => projectComment.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+}, table => [
+  unique('project_comment_reader').on(table.userId, table.commentId),
+]);
 
 export const projectOrganization = pgTable('project_organization', {
   projectId: integer('project_id').notNull().references(() => project.id, { onDelete: 'cascade' }),

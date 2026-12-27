@@ -794,6 +794,44 @@ export function removeEntity(doc: DesignDocument, entityId: string): DesignDocum
     walls: doc.walls.filter(w => w.id !== entityId), floors: doc.floors.filter(f => f.id !== entityId), roofs: doc.roofs.filter(r => r.id !== entityId), roofOpenings: doc.roofOpenings.filter(o => o.id !== entityId && o.roofId !== entityId), openings: doc.openings.filter(o => o.id !== entityId && o.wallId !== entityId) });
 }
 export function parseDesign(text: string) { if (new TextEncoder().encode(text).length > 1024 * 1024) fail('Design JSON must be at most 1 MiB.'); return validateDesign(JSON.parse(text)); }
+/** An explicitly selected host carries all its openings. Selecting an opening
+ * alone includes its host without unrelated sibling openings. */
+export function designAssembly(doc: DesignDocument, selection: ReadonlySet<string>): DesignDocument {
+  const objects = [
+    ...doc.walls,
+    ...doc.floors,
+    ...doc.roofs,
+    ...doc.openings,
+    ...doc.roofOpenings,
+    ...(doc.stairs ?? []),
+  ];
+  if (!selection.size || objects.filter(item => selection.has(item.id)).length !== selection.size) {
+    throw new Error('Select only current Design objects to export an assembly.');
+  }
+  const openings = doc.openings.filter(item => selection.has(item.id) || selection.has(item.wallId));
+  const roofOpenings = doc.roofOpenings.filter(item => selection.has(item.id) || selection.has(item.roofId));
+  const hosts = new Set([
+    ...openings.map(item => item.wallId),
+    ...roofOpenings.map(item => item.roofId),
+  ]);
+  const walls = doc.walls.filter(item => selection.has(item.id) || hosts.has(item.id));
+  const roofs = doc.roofs.filter(item => selection.has(item.id) || hosts.has(item.id));
+  const floors = doc.floors.filter(item => selection.has(item.id));
+  const stairs = doc.stairs?.filter(item => selection.has(item.id));
+  const levels = new Set([...walls, ...floors, ...roofs, ...(stairs ?? [])].map(item => item.levelId));
+  return validateDesign(pruneNodes({
+    ...doc,
+    name: 'Design assembly',
+    levels: doc.levels.filter(level => levels.has(level.id)),
+    walls,
+    roofs,
+    floors,
+    openings,
+    roofOpenings,
+    ...(stairs && { stairs }),
+  }));
+}
+
 export function pruneNodes(doc: DesignDocument): DesignDocument {
   const used = new Set([...doc.walls.flatMap(wall => [wall.start, wall.end]), ...doc.floors.flatMap(floor => floor.vertices), ...doc.roofs.flatMap(roof => roof.vertices), ...(doc.stairs ?? []).map(stair => stair.anchor)]);
   return { ...doc, nodes: doc.nodes.filter(node => used.has(node.id)) };

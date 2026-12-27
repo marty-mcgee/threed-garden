@@ -33,7 +33,73 @@ window.fetch=async url=>{if(String(url).startsWith('/api/multimedia/albums?'))re
 function Fixture(){const[page,setPage]=React.useState('dashboard');window.__page=value=>{window.__path='/'+value;setPage(value)};window.__path='/'+page;return page==='home'?<Home/>:page==='learn'?<LearnLayout><Learn/></LearnLayout>:<Layout><Dashboard/></Layout>}
 const guestFetch = window.fetch;
 window.fetch = async (url, init) => {
-  if (url === '/api/project/organization?ids=123' && window.viewer === 'owner') return Response.json(window.remote ? [window.remote] : []);
+  if (url === '/api/project/comments?ids=123' && window.viewer) {
+    return Response.json(window.read ? [] : [{ projectId: 123, unread: 1 }]);
+  }
+  if (url === '/api/project/comments?projectId=123' && window.viewer) {
+    if (window.revoked) return Response.json(null, { status: 404 });
+    return Response.json({
+      versionId: window.discussionVersion ?? 48,
+      more: false,
+      items: [{
+        id: 12,
+        versionId: 48,
+        author: 'Studio',
+        owner: true,
+        unread: !window.read,
+        body: 'Private wall note',
+        createdAt: '2026-12-20T12:00:00Z',
+      }],
+    });
+  }
+  if (url === '/api/project/comments' && window.viewer) {
+    if (init.method === 'PATCH') {
+      window.read = JSON.parse(init.body).ids[0] === 12;
+      return Response.json({ success: true });
+    }
+    window.posted = JSON.parse(init.body);
+    return Response.json({ id: 13 });
+  }
+  if (url === '/api/project/versions?projectId=123' && window.viewer === 'owner') {
+    return Response.json({
+      items: [{
+        id: 48,
+        createdAt: '2026-12-20T12:00:00Z',
+        preview: 'M10 90L310 90',
+      }],
+      more: false,
+    });
+  }
+  if (url === '/api/project/versions?projectId=123&id=48' && window.viewer === 'owner') {
+    return Response.json({
+      versionId: 48,
+      levels: 1,
+      walls: 4,
+      roofs: 1,
+      markers: 3,
+      surfaces: 1,
+      stairs: 0,
+      expectedConfiguration: { savedAt: null, measurementUnits: 'metric' },
+    });
+  }
+  if (url === '/api/project/duplicate' && init.method === 'POST' && window.viewer === 'owner') {
+    (window.copies ??= []).push(init.body);
+    if (window.copies.length === 1) throw Error('Lost reply');
+    return {
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: { projectId: 456 },
+      }),
+    };
+  }
+  if (url === '/api/project/organization?ids=123' && window.viewer === 'owner') {
+    if (!window.organizationChecked) {
+      window.organizationChecked = true;
+      return Response.json(null, { status: 503 });
+    }
+    return Response.json(window.remote ? [window.remote] : []);
+  }
   if (url === '/api/project/organization' && window.viewer === 'owner' && init.method === 'PUT') {
     const row = JSON.parse(init.body);
     if (window.deferSave) await new Promise(resolve => { window.finishSave = resolve });
@@ -95,6 +161,7 @@ window.changeViewer(null);`;
       await call('Emulation.setTouchEmulationEnabled',{enabled:width<=640});
       await evaluate(`document.documentElement.className=${JSON.stringify(theme)};window.__page(${JSON.stringify(page)})`);await delay(150);
       const metrics=await evaluate(`(()=>{const h=document.querySelector('h1'),header=document.querySelector('.threed-app-header');const overflow=[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>innerWidth+1||r.left< -1)}).slice(0,8).map(e=>({tag:e.tagName,text:e.textContent.slice(0,60)}));return {width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth,offenders:overflow,title:h?.textContent,headerHeight:header?.getBoundingClientRect().height,buttons:[...document.querySelectorAll('button')].filter(b=>b.textContent==='Create Project').length,background:getComputedStyle(document.body).backgroundColor}})()`);
+      assert.equal(await evaluate('window.fixtureError'), undefined);
       console.log(page,theme,width,JSON.stringify(metrics));assert(!metrics.overflow,'No page overflow: '+JSON.stringify(metrics));assert.equal(metrics.headerHeight,48);assert(metrics.title);
       const appearance=await evaluate(`(()=>{
         const h=document.querySelector('h1');
@@ -130,6 +197,12 @@ window.changeViewer(null);`;
       const visible = '!!document.querySelector(\'section[aria-label="' + group + '"]\')';
       for (let i = 0; i < 50 && !await evaluate(visible); i++) await delay(50);
       assert(await evaluate(visible), group);
+      if (viewer === 'owner') {
+        assert(await evaluate("document.body.innerText.includes('Organization unavailable')"));
+        assert(!await evaluate("document.body.innerText.includes('Resume ·')"));
+        await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Retry organization').click()");
+        for (let i = 0; i < 50 && !await evaluate("document.querySelector('input[name=favorite]') !== null"); i++) await delay(50);
+      }
       const text = await evaluate('document.body.innerText');
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, group);
       if (viewer === 'owner') {
@@ -138,6 +211,44 @@ window.changeViewer(null);`;
         assert.match(text, /2 direct collaborators/);
         assert.match(text, /Project copies/);
         assert.match(text, /Client reviews/);
+        const openTemplate = "document.querySelector('button[aria-label^=\"Use as template:\"]').click()";
+        const submitTemplate = "document.querySelector('#template-project-name').form.requestSubmit()";
+        await evaluate(openTemplate);
+        await delay(150);
+        assert(await evaluate("document.querySelector('#template-project-name').value.includes('Private reading room')"));
+        await evaluate("document.querySelector('#template-project-name').form.querySelector('button[type=button]').click()");
+        await delay(150);
+        assert(!await evaluate('window.copies'));
+        await evaluate(openTemplate);
+        await delay(150);
+        await evaluate(submitTemplate);
+        await delay(150);
+        assert(await evaluate("document.body.innerText.includes('Retry creation')"));
+        await evaluate(submitTemplate);
+        await delay(150);
+        const copies = await evaluate('window.copies');
+        assert.equal(copies.length, 2);
+        assert.equal(copies[0], copies[1]);
+        const request = JSON.parse(copies[0]);
+        assert.equal(request.sourceProjectId, 123);
+        assert.deepEqual(Object.keys(request).sort(), ['name', 'requestKey', 'sourceProjectId']);
+        assert.equal(await evaluate('window.__destination'), '/dashboard/scene?projectId=456');
+        await evaluate("[...document.querySelectorAll('summary')].find(el=>el.textContent==='Project history').click()");
+        await delay(150);
+        assert(await evaluate("!!document.querySelector('svg[aria-label=\"Saved Design outline\"]')"));
+        await evaluate("[...document.querySelectorAll('button')].find(el=>el.textContent==='Inspect version 48').click()");
+        await delay(150);
+        assert(await evaluate("document.body.innerText.includes('3 markers')"));
+        assert(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
+        await evaluate("[...document.querySelectorAll('button')].find(el=>el.textContent==='Recover as new Project').click()");
+        await delay(150);
+        assert(await evaluate("document.body.innerText.includes('Recover version 48')"));
+        await evaluate(submitTemplate);
+        await delay(150);
+        const recovery = JSON.parse(await evaluate('window.copies.at(-1)'));
+        assert.equal(recovery.recovery.versionId, 48);
+        assert.equal(recovery.sourceProjectId, 123);
+        assert(!Object.hasOwn(recovery, 'snapshot'));
         await evaluate(`document.querySelector('input[name=archived]').closest('details').open=true;
           document.querySelector('input[name=archived]').click();
           document.querySelector('input[name=favorite]').click();
@@ -190,9 +301,41 @@ window.changeViewer(null);`;
         await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Discard draft and use saved').click()");
         await delay(150);
         assert(await evaluate("document.querySelector('input[name=client]').value==='Newer client' && window.remote.revision===6"), 'Discarding a draft performs no write');
+        await evaluate(`const clients=document.querySelector('[aria-label="Client portfolio"]');
+          clients.value='client:Newer client';clients.dispatchEvent(new Event('change',{bubbles:true}))`);
+        await delay(150);
+        assert(await evaluate("document.body.innerText.includes('Newer client · 1 shown')"));
+        assert(!await evaluate("document.body.innerText.includes('Resume ·')"));
       } else {
-        assert.doesNotMatch(text, /Private reading room|Recent Projects|2 direct collaborators|Project copies|Created |Client reviews|Organize/);
+        assert(!await evaluate("!!document.querySelector('[aria-label=\"Client portfolio\"]')"));
+        assert.doesNotMatch(text, /Private reading room|Recent Projects|2 direct collaborators|Project copies|Use as template|Project history|Created |Client reviews|Organize/);
         assert.equal(text.includes('Shared patio'), Boolean(viewer));
+        if (viewer === 'editor') {
+          assert.match(text, /1 unread/);
+          await evaluate("[...document.querySelectorAll('summary')].find(el=>el.textContent.startsWith('Project comments')).click()");
+          await delay(150);
+          assert(await evaluate("document.body.innerText.includes('Private wall note')"));
+          const action = label => evaluate("[...document.querySelectorAll('button')].find(el=>el.textContent===" + JSON.stringify(label) + ").click()");
+          await action('Mark displayed read');
+          await delay(150);
+          assert(await evaluate("window.read && !document.body.innerText.includes('1 unread')"));
+          await evaluate(`const draft=document.querySelector('textarea[maxlength="2000"]');
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(draft,'Review slope');
+            draft.dispatchEvent(new Event('input',{bubbles:true}));
+            window.discussionVersion=49;
+            window.dispatchEvent(new Event('focus'))`);
+          await delay(150);
+          assert(await evaluate("[...document.querySelectorAll('button')].find(el=>el.textContent==='Post comment').disabled"));
+          await action('Use latest version for draft');
+          await delay(100);
+          await action('Post comment');
+          await delay(150);
+          assert(await evaluate("window.posted.versionId===49 && window.posted.body==='Review slope'"));
+          assert(await evaluate('document.documentElement.scrollWidth <= innerWidth'));
+          await evaluate("window.revoked=true;window.dispatchEvent(new Event('focus'))");
+          await delay(150);
+          assert(await evaluate("document.body.innerText.includes('Discussion unavailable') && !document.body.innerText.includes('Private wall note')"));
+        } else assert.doesNotMatch(text, /Project comments|Private wall note/);
       }
     }
     console.log('PASS Dashboard owner, editor and guest transitions at 320px.');

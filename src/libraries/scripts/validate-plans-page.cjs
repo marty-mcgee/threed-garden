@@ -97,6 +97,8 @@ async function show({ billing = {}, query = {}, signedIn = false, stripe = {}, p
   const placeholder = () => null;
   const bindings = {
     '@/libraries/services/billing/plan-benefits': {
+      compareBenefits: benefits.compareBenefits,
+      subscriptionBenefits: (environment, current) => benefits.subscriptionBenefits(environment, current, rules),
       offerBenefits: (environment, product, price) => benefits.offerBenefits(environment, product, price, rules),
     },
     '@/libraries/services/account/usage': { readAccountTotals: totals },
@@ -253,9 +255,12 @@ async function main() {
     ownedProjects,
   }));
   assert.match(await account(), /Test subscription.*Legacy annual/);
+  assert.match(await account(), /Specific benefits for this subscription are unconfirmed/);
   subscription = { ...legacy, ...active };
   assert.doesNotMatch(await account(), /remaining|above plan capacity/);
   accountRules = [binding];
+  assert.match(await account(), /Current plan benefits.*Custom branding/);
+  assert.match(await account(8), /open and recover your saved Projects/);
   assert.match(await account(), /6 of 7 · 1 remaining/);
   assert.match(await account(7), /7 of 7 · 0 remaining/);
   assert.match(await account(8), /8 of 7 · 1 above plan capacity/);
@@ -315,6 +320,44 @@ async function main() {
   assert.match(mapped.html, /Owned Projects · 7/);
   assert.match(mapped.html, /Custom branding/);
   assert.doesNotMatch(mapped.html, /Suggested workflows/);
+  const synthetic = {
+    ...binding,
+    liveMode: true,
+    trialBenefits,
+  };
+  const compare = async (status, price, rules) => show({
+    signedIn: true,
+    rules,
+    billing: {
+      currentSubscription: async () => ({
+        ...active,
+        status,
+        liveMode: true,
+        priceIds: [price],
+        cancelAtPeriodEnd: false,
+      }),
+    },
+  });
+  const trial = await compare('trialing', 'price_month', [synthetic]);
+  assert.match(trial.html, /Compared with your current trial/);
+  assert.match(trial.html, /Owned Projects from 3 to 7/);
+  assert.doesNotMatch(trial.html, /Model File storage in bytes from/);
+  const larger = {
+    ...synthetic,
+    priceId: 'price_year',
+    benefits: {
+      ownedProjects: 20,
+      includes: ['Collaboration'],
+    },
+  };
+  const downgrade = await compare('active', 'price_year', [synthetic, larger]);
+  assert.match(downgrade.html, /Owned Projects from 20 to 7/);
+  assert.match(downgrade.html, /Collaboration is absent/);
+  assert.match(downgrade.html, /recovery remain available/);
+  for (const status of ['canceled', 'unpaid', 'past_due']) {
+    assert.doesNotMatch((await compare(status, 'price_year', [synthetic, larger])).html, /Compared with your current/);
+  }
+  assert.doesNotMatch((await compare('active', 'price_year', [binding, larger])).html, /Compared with your current/);
   assert.deepEqual(guest.stages, []);
 
   const customerUnavailable = await show({ billing: { ownCustomer: fail }, signedIn: true });

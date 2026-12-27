@@ -8,14 +8,17 @@ require('tsx/cjs');
 
 async function verify(pg) {
   await pg.exec(`
-    CREATE TABLE "user" (id text PRIMARY KEY, email text, email_verified timestamp DEFAULT now(),
+    CREATE TABLE "user" (id text PRIMARY KEY, email text, display_name text, email_verified timestamp DEFAULT now(),
       is_active boolean DEFAULT true, is_deleted boolean DEFAULT false);
     CREATE TABLE project (id integer PRIMARY KEY, user_id text, is_active boolean DEFAULT true, config jsonb);
+    CREATE TABLE project_user_permissions (user_id text, project_id integer, role text);
     INSERT INTO "user" (id,email) VALUES ('owner','owner@example.test'),('reviewer','client@example.test'),
       ('other','other@example.test');
     INSERT INTO project (id,user_id) VALUES (1,'owner'),(2,'other');
   `);
   await pg.exec(fs.readFileSync('docs/releases/sql/project-organization-reviews.sql', 'utf8'));
+  await pg.exec(fs.readFileSync('docs/releases/sql/project-versions.sql', 'utf8'));
+  await pg.exec(fs.readFileSync('docs/releases/sql/project-comments.sql', 'utf8'));
   let actor = 'owner';
   const session = new (require('node:async_hooks').AsyncLocalStorage)();
   const mocks = {
@@ -48,8 +51,157 @@ async function verify(pg) {
     };
   }
   const org = route('organization');
+  const versions = route('versions');
+  const { recordProjectVersion } = require('../services/project/version-history.ts');
+  const { versionPreview } = require('../services/project/version-snapshot.ts');
+  const { newDesign, validateDesign } = require('../services/threed/design/document.ts');
+  const { defaultDesignWorkspace } = require('../services/threed/design/workspace-state.ts');
+  const db = mocks['@/libraries/db/client'].db;
+  const document = validateDesign({
+    ...newDesign(),
+    nodes: [
+      { id: 'a', x: 0, z: 0 },
+      { id: 'b', x: 5, z: 0 },
+    ],
+    walls: [{
+      id: 'ab',
+      levelId: 'ground',
+      start: 'a',
+      end: 'b',
+      height: 3,
+      thickness: 0.2,
+      elevation: 0,
+    }],
+  });
+  const saved = {
+    metersPerSceneUnit: 1,
+    architecture: { version: 1, document },
+    rows: [],
+    groups: [],
+    terrain: null,
+    viewState: {
+      version: 1,
+      savedAt: new Date().toISOString(),
+      viewMode: 'design',
+      panelHeight: 50,
+      cameraMode: 'orbit',
+      design: defaultDesignWorkspace(),
+    },
+  };
+  const preview = versionPreview(saved);
+  assert.equal(preview, 'M10 90L310 90');
+  const hidden = structuredClone(saved);
+  hidden.viewState.design.visibleLevelIds = [];
+  assert.equal(versionPreview(hidden), null);
+  const layerOff = structuredClone(saved);
+  layerOff.viewState.threeD = { activeLayers: ['models'] };
+  assert.equal(versionPreview(layerOff), null);
+  assert.equal(versionPreview({}), null);
+  await assert.rejects(db.transaction(async tx => {
+    await recordProjectVersion(tx, 'owner', 1, saved);
+    throw Error('Rollback fixture');
+  }), /Rollback fixture/);
+  assert.deepEqual((await versions('GET', 'projectId=1')).items, []);
+  await db.transaction(async tx => {
+    for (let i = 0; i < 7; i++) await recordProjectVersion(tx, 'owner', 1, i ? saved : hidden);
+  });
+  const newest = await versions('GET', 'projectId=1');
+  assert.equal(newest.items.length, 6);
+  assert(newest.more);
+  assert.equal(newest.items[0].preview, preview);
+  assert(!Object.hasOwn(newest.items[0], 'snapshot'));
+  const inspect = 'projectId=1&id=' + newest.items[0].id;
+  const info = await versions('GET', inspect);
+  assert.equal(info.walls, 1);
+  assert.equal(info.markers, 0);
+  assert.deepEqual(await versions('GET', inspect + '&export=design'), document);
+  await pg.exec("UPDATE \"user\" SET is_active=false WHERE id='owner'");
+  await versions('GET', inspect, 404);
+  await pg.exec("UPDATE \"user\" SET is_active=true WHERE id='owner'");
+  const older = await versions('GET', 'projectId=1&before=' + newest.items.at(-1).id);
+  assert.equal(older.items.length, 1);
+  assert.equal(older.items[0].preview, null);
+  await versions('GET', 'projectId=1&before=-1', 400);
+  actor = null;
+  await versions('GET', 'projectId=1', 401);
+  actor = 'other';
+  await versions('GET', inspect, 404);
+  await versions('GET', inspect + '&export=design', 404);
+  assert.equal((await versions('GET', 'projectId=1')).items.length, 0);
+  await pg.exec("UPDATE project SET user_id='other' WHERE id=1");
+  assert.equal((await versions('GET', 'projectId=1')).items.length, 0);
+  actor = 'owner';
+  assert.equal((await versions('GET', 'projectId=1')).items.length, 0);
+  await pg.exec("UPDATE project SET user_id='owner' WHERE id=1");
+  console.log('PASS: version rollback, private preview visibility, ownership changes and history paging.');
+  const comments = route('comments');
+  const note = {
+    projectId: 1,
+    versionId: newest.items[0].id,
+    requestKey: crypto.randomUUID(),
+    body: 'Check the west wall',
+  };
+  actor = null;
+  await comments('GET', 'projectId=1', 401);
+  actor = 'reviewer';
+  await comments('GET', 'projectId=1', 404);
+  await comments('POST', note, 404);
+  actor = 'owner';
+  await comments('POST', { ...note, authorId: 'other' }, 400);
+  await comments('POST', { ...note, body: ' ' }, 400);
+  await comments('POST', { ...note, versionId: older.items[0].id }, 409);
+  const created = await comments('POST', note, 201);
+  assert.deepEqual(await comments('POST', note), created);
+  await comments('POST', { ...note, body: 'Changed' }, 409);
+  assert.deepEqual(await comments('GET', 'ids=1'), []);
+  await pg.exec(`
+    UPDATE "user" SET display_name='Garden Studio' WHERE id='owner';
+    INSERT INTO project_user_permissions VALUES ('other',1,'contributor');
+  `);
+  actor = 'other';
+  const discussion = await comments('GET', 'projectId=1');
+  assert.equal(discussion.items[0].author, 'Garden Studio');
+  assert.equal(discussion.items[0].versionId, note.versionId);
+  assert(discussion.items[0].unread && discussion.items[0].owner);
+  assert.doesNotMatch(JSON.stringify(discussion), /example.test|authorId|ownerId|requestKey|snapshot/);
+  assert.deepEqual(await comments('GET', 'ids=1,2'), [{ projectId: 1, unread: 1 }]);
+  const read = {
+    projectId: 1,
+    ids: [created.id],
+  };
+  await comments('PATCH', { ...read, projectId: 2 }, 404);
+  await comments('PATCH', read);
+  await comments('PATCH', read);
+  assert.deepEqual(await comments('GET', 'ids=1'), []);
+  await pg.exec(`
+    INSERT INTO project_comment (project_id,owner_id,author_id,version_id,request_key,body)
+    SELECT 1,'owner','owner',NULL,gen_random_uuid(),'Earlier note ' || n FROM generate_series(1,21) AS n;
+  `);
+  const firstPage = await comments('GET', 'projectId=1');
+  assert(firstPage.more && firstPage.items.length === 20);
+  const lastPage = await comments('GET', 'projectId=1&before=' + firstPage.items.at(-1).id);
+  assert(!lastPage.more && lastPage.items.length === 2);
+  await comments('PATCH', {
+    projectId: 1,
+    ids: firstPage.items.map(item => item.id),
+  });
+  assert.deepEqual(await comments('GET', 'ids=1'), [{ projectId: 1, unread: 1 }]);
+  await comments('POST', { ...note, requestKey: crypto.randomUUID(), body: 'Ready' }, 201);
+  actor = 'owner';
+  assert.deepEqual(await comments('GET', 'ids=1'), [{ projectId: 1, unread: 1 }]);
+  await pg.exec(`
+    INSERT INTO project_user_permissions VALUES ('other',NULL,'editor');
+    UPDATE project_user_permissions SET role='blocked' WHERE project_id=1;
+  `);
+  actor = 'other';
+  await comments('GET', 'projectId=1', 404);
+  await comments('PATCH', read, 404);
+  await comments('POST', note, 404);
+  assert.deepEqual(await comments('GET', 'ids=1'), []);
+  actor = 'owner';
+  console.log('PASS: comment attribution, access overrides, read receipts, version conflicts and replay.');
   const reviews = route('reviews');
-  const { emptyOrganization, matchesOrganization } = require('../services/project/organization.ts');
+  const { clientPortfolios, emptyOrganization, matchesOrganization } = require('../services/project/organization.ts');
   const details = {
     ...emptyOrganization,
     favorite: true,
@@ -77,6 +229,16 @@ async function verify(pg) {
     details: { ...details, archived: true },
   });
   assert(matchesOrganization(archived.details, 'Archived', ''));
+  assert.deepEqual(clientPortfolios([
+    details,
+    archived.details,
+    emptyOrganization,
+    { ...details, client: 'Private client II' },
+  ]), [
+    ['', 1],
+    ['Private client', 2],
+    ['Private client II', 1],
+  ]);
   assert(!matchesOrganization(archived.details, 'Active', ''));
   await org('PUT', { ...input, revision: 2 });
   actor = 'other';
@@ -133,7 +295,16 @@ async function verify(pg) {
     baseline,
   };
   if (process.argv.includes('--browser')) {
-    const { id } = await reviews('POST', { ...share, totals: true }, 201);
+    const { id } = await reviews('POST', {
+      ...share,
+      brand: 'Garden Studio',
+      images: [
+        ...share.images,
+        { ...share.images[0], caption: 'Courtyard' },
+        { ...share.images[0], caption: 'Rear terrace' },
+      ],
+      totals: true,
+    }, 201);
     actor = 'reviewer';
     await checkReader(id, reviews, session);
     actor = 'owner';
@@ -164,6 +335,8 @@ async function verify(pg) {
   await reviews('PATCH', approve, 404);
   actor = 'reviewer';
   assert.deepEqual(await reviews('GET', 'projectId=1'), []);
+  await comments('GET', 'projectId=1', 404);
+  await comments('POST', note, 404);
   for (const link of [revoked, expired]) {
     await reviews('GET', 'id=' + link.id, 404);
     await reviews('GET', 'id=' + link.id + '&access=1', 404);
@@ -300,9 +473,10 @@ async function checkReader(id, reviews, session) {
     await page.getByText('$25.00 USD', { exact: true }).waitFor();
     assert(await page.getByRole('button', { name: 'Request changes' }).isDisabled());
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.getByRole('textbox').fill('Confidential feedback');
     await page.getByRole('button', { name: 'Approve revision' }).click();
     await page.getByRole('heading', { name: 'Final estimate' }).waitFor();
-    assert.equal(await page.getByRole('button').count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Approve revision' }).count(), 0);
     assert.doesNotMatch(await page.locator('body').innerText(), /Private|supplier|EXAMPLE|example.test|sku|Project copies/i);
     let release;
     const stalled = new Promise(resolve => { release = resolve; });
@@ -325,6 +499,35 @@ async function checkReader(id, reviews, session) {
     await page.route('**/*', intercept(() => 'reviewer'));
     await page.getByRole('button', { name: 'Retry' }).click();
     await page.getByRole('heading', { name: 'Final estimate' }).waitFor();
+    await page.evaluate(() => {
+      window.print = () => { window.printed = true; };
+    });
+    await page.getByRole('button', { name: 'Print or save PDF' }).click();
+    await page.waitForFunction(() => window.printed);
+    await page.emulateMedia({ media: 'print' });
+    const printed = await page.locator('main').innerText();
+    const pdf = await page.pdf({ format: 'Letter' });
+    assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+    const outputs = [printed];
+    const file = require('node:path').join(require('node:os').tmpdir(), crypto.randomUUID() + '.pdf');
+    fs.writeFileSync(file, pdf, { flag: 'wx' });
+    try {
+      const extracted = require('node:child_process').spawnSync('pdftotext', [file, '-'], { encoding: 'utf8' });
+      if (extracted.error?.code !== 'ENOENT') {
+        assert.equal(extracted.status, 0, extracted.stderr);
+        assert(extracted.stdout.trim().includes('\f'), 'Expected multiple printed pages');
+        outputs.push(extracted.stdout);
+      }
+    } finally {
+      fs.unlinkSync(file);
+    }
+    for (const content of outputs) {
+      for (const label of ['Garden Studio', 'Final estimate', '$25.00 USD', 'Front', 'Courtyard', 'Rear terrace', 'Approved']) {
+        assert(content.replace(/\s+/g, ' ').includes(label), label);
+      }
+      assert.doesNotMatch(content, /Confidential|Review access|supplier|Print or save|sku/i);
+    }
+    await page.emulateMedia({ media: 'screen' });
     const manager = await browser.newPage();
     manager.setDefaultTimeout(5000);
     await manager.route('**/*', intercept(() => 'owner'));
@@ -340,8 +543,10 @@ async function checkReader(id, reviews, session) {
     await manager.getByText('Refresh reviews').click();
     await manager.getByText('Access revoked').waitFor();
     revoked = true;
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.evaluate(() => { window.printed = false; });
+    await page.getByRole('button', { name: 'Print or save PDF' }).click();
     await page.getByText(/Review unavailable/).waitFor();
+    assert.equal(await page.evaluate(() => window.printed), false);
     assert.equal(await page.getByText('$25.00 USD').count(), 0);
     console.log('PASS: phone-width reviewer approval, lightweight recheck and expiry during a stalled refresh.');
   } finally {

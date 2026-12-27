@@ -2,7 +2,7 @@
 
 [Open the interactive schema explorer](app-data-structure.html) · [Structured schema snapshot](app-data-structure.json) · [Established App architecture](../plans/app-module-architecture.md)
 
-Snapshot: 2026-12-27, App 0.48.9, main / 66813994 plus working-tree changes. Generated from the actual local Drizzle declarations, without a database connection. This visualizes the existing structure; it does not introduce a new architecture.
+Snapshot: 2026-12-27, App 0.49.9, main / 95aac05d plus working-tree changes. Generated from the actual local Drizzle declarations, without a database connection. This visualizes the existing structure; it does not introduce a new architecture.
 
 ## Explore the structure
 
@@ -17,10 +17,10 @@ Open the HTML file directly in a browser; it needs no server, network or CDN. Se
 | Traffic | 10 | 227 | 10 |
 | Billing | 5 | 26 | 6 |
 | Learn | 3 | 32 | 8 |
-| Projects (shared) | 11 | 126 | 24 |
+| Projects (shared) | 14 | 142 | 32 |
 | Accounts (shared) | 5 | 48 | 2 |
 | Settings (shared) | 5 | 53 | 6 |
-| **Total** | **107** | **1382** | **200** |
+| **Total** | **110** | **1398** | **208** |
 
 Also includes **37 enums**, **161 ORM relation declarations** and **52 reviewed application mappings**. Counts describe source declarations, not verified live database objects. Auth aliases are deduplicated. Composite foreign keys remain single relationships with all participating columns. JSON/JSONB columns are shown without inventing their nested structures.
 
@@ -163,6 +163,8 @@ The interactive explorer expands polymorphic asset/Module links using the actual
 | --- | ---: | ---: |
 | [`project`](../../src/libraries/schema/project/index.ts) | 27 | 2 |
 | [`project_assets`](../../src/libraries/schema/project/index.ts) | 11 | 2 |
+| [`project_comment`](../../src/libraries/schema/project/index.ts) | 8 | 4 |
+| [`project_comment_read`](../../src/libraries/schema/project/index.ts) | 2 | 2 |
 | [`project_multimedia`](../../src/libraries/schema/project/index.ts) | 8 | 3 |
 | [`project_organization`](../../src/libraries/schema/project/index.ts) | 4 | 2 |
 | [`project_review`](../../src/libraries/schema/project/index.ts) | 11 | 3 |
@@ -172,6 +174,7 @@ The interactive explorer expands polymorphic asset/Module links using the actual
 | [`project_threed_markers`](../../src/libraries/schema/project/index.ts) | 25 | 3 |
 | [`project_traffic`](../../src/libraries/schema/project/index.ts) | 8 | 3 |
 | [`project_user_permissions`](../../src/libraries/schema/project/index.ts) | 4 | 2 |
+| [`project_version`](../../src/libraries/schema/project/index.ts) | 6 | 2 |
 
 ### Accounts
 

@@ -13,7 +13,7 @@ const D = require('../services/threed/design/document.ts');
 const H = require('../services/threed/design/history.ts');
 const G = require('../services/threed/design/geometry.ts');
 const P = require('../services/threed/design/object-properties.ts');
-const { duplicateDesignLevel } = require('../services/threed/design/project-architecture.ts');
+const { duplicateDesignLevel, importProjectArchitecture } = require('../services/threed/design/project-architecture.ts');
 if (previous) require.extensions['.ts'] = previous; else delete require.extensions['.ts'];
 const near = (a, b) => assert(Math.abs(a - b) < 1e-5, `${a} differs from ${b}`);
 {
@@ -245,6 +245,28 @@ for (const operation of ['inward','outward','slidingGlass','slidingWood','garage
   console.log('Passed: Design v14 Door hinge jamb, distinct inward/outward leaf placement, closed fit, JSON roundtrip and versioned validation.');
 }
 const opened=D.validateDesign({...room,openings:[door,windowOpening]});
+{
+  const snapshot = JSON.stringify(opened);
+  const assembly = D.parseDesign(JSON.stringify(D.designAssembly(opened, new Set(['door']))));
+  assert.equal(assembly.units, 'metres');
+  assert.equal(assembly.floors.length, 0);
+  assert.equal(assembly.nodes.length, 2);
+  assert.deepEqual(assembly.walls.map(item => item.id), ['ab']);
+  assert.deepEqual(assembly.openings.map(item => item.id), ['door']);
+  assert.deepEqual(D.designAssembly(opened, new Set(['ab'])).openings, opened.openings);
+  assert.throws(() => D.designAssembly(opened, new Set(['ab', 'missing'])));
+  assert.throws(() => D.designAssembly(opened, new Set()));
+  let serial = 0;
+  const merged = importProjectArchitecture(opened, assembly, 'merge', () => 'assembly-' + ++serial);
+  const copy = merged.walls.at(-1);
+  assert.notEqual(copy.id, 'ab');
+  assert.equal(merged.openings.at(-1).wallId, copy.id);
+  assert.equal(merged.openings.at(-1).width, door.width);
+  assert.equal(merged.nodes.at(-2).id, copy.start);
+  const step = H.commitDesign(H.designHistory(opened), merged);
+  assert.deepEqual(H.undoDesign(step).present, opened);
+  assert.equal(JSON.stringify(opened), snapshot);
+}
 assert.deepEqual(D.parseDesign(JSON.stringify(opened)),opened);
 for(const bad of [{...door,wallId:'missing'},{...door,kind:'roof'},{...door,sill:D.INCH},{...door,offset:0}, {...door,offset:110*D.INCH}, {...door,height:96*D.INCH}, {...windowOpening,sill:0}])assert.throws(()=>D.validateDesign({...room,openings:[bad]}));
 assert.throws(()=>D.validateDesign({...opened,openings:[door,{...windowOpening,offset:40*D.INCH}]}),/overlap/);
