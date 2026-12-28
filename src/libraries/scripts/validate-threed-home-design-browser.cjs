@@ -228,7 +228,16 @@ async function main(){
     const edit=async(label,value)=>{await evaluate(`(()=>{const input=document.querySelector('input[aria-label="${label} (in)"]');if(!input)throw Error('Missing field: ${label}');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'${value}');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);await delay(80);};
     const wallStart=design.nodes.find(n=>n.id===design.walls[0].start),wallEnd=design.nodes.find(n=>n.id===design.walls[0].end),length=Math.hypot(wallEnd.x-wallStart.x,wallEnd.z-wallStart.z),dx=(wallEnd.x-wallStart.x)/length,dz=(wallEnd.z-wallStart.z)/length;
     const doorPoint=point(wallStart.x+dx*36*.0254,wallStart.z+dz*36*.0254);
-    await button('Door');await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:doorPoint.x,y:doorPoint.y});await delay(80);
+    await button('Door');
+    await send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: doorPoint.x,
+      y: doorPoint.y,
+    });
+    await page.locator('[data-opening="door"]').first().waitFor({
+      state: 'attached',
+      timeout: 3000,
+    });
     assert.equal(await evaluate(`document.querySelectorAll('[data-opening="door"]').length`),1,'Hover must preview the door.');
     assert.equal((await exported()).openings.length,0,'An unplaced opening must not leak into JSON.');
     await click(doorPoint.x,doorPoint.y);assert.match(await evaluate(`document.querySelector('aside').textContent`),/Selected Door/);
@@ -508,6 +517,18 @@ async function main(){
     await send('Emulation.setDeviceMetricsOverride',{width:1800,height:1100,deviceScaleFactor:2,mobile:false});await delay(120);assert(await rulerCheck());
     console.log('Passed: bottom height resizing/camera aspect, actual Project 3D selection, Imperial property/geometry/history/dirty updates, input keyboard isolation, selection framing, pointer-centered zoom, Alt pan and rulers at DPR 2.');
     console.log('Passed: native Project room/floor/door drawing alongside existing Model, Scene-unit scale/stable IDs, retained Canvas/owners on mode switching, mocked Project Save/reopen/editability and pending/failing Save retention.');
+    await page.setViewportSize({
+      width: 375,
+      height: 812,
+    });
+    const phoneTools = page.getByTestId('design-canvas-tools');
+    await phoneTools.getByRole('button', { name: 'Undo', exact: true }).scrollIntoViewIfNeeded();
+    assert(await phoneTools.evaluate(toolbar => {
+      const drawing = toolbar.querySelector('nav');
+      const navigation = toolbar.querySelector('[aria-label="Design plan navigation"]');
+      const end = Math.max(...Array.from(drawing.querySelectorAll('button'), button => button.getBoundingClientRect().right));
+      return end <= navigation.getBoundingClientRect().left && toolbar.scrollWidth > toolbar.clientWidth;
+    }), 'The phone toolbar must scroll without plan navigation covering Undo or Redo.');
     await send('Emulation.setDeviceMetricsOverride',{width:800,height:650,deviceScaleFactor:1,mobile:false});await delay(200);
     assert(await evaluate(`(()=>{const plan=document.querySelector('[data-testid="home-plan"]').getBoundingClientRect(),toolbar=document.querySelector('.threed-project-toolbar').getBoundingClientRect(),split=document.querySelector('[data-testid="design-scene-split"]').getBoundingClientRect();return plan.width>150&&plan.height>150&&Math.abs(split.top-toolbar.bottom)<2})()`),'Narrow layout follows the actual wrapped toolbar and retains a usable drawing surface.');
     assert(await evaluate(`(()=>{const scene=document.querySelector('[data-testid="design-scene-column"]').getBoundingClientRect(),plan=document.querySelector('.threed-design-plan-column').getBoundingClientRect(),assets=document.querySelector('#project-assets-panel').getBoundingClientRect(),properties=document.querySelector('[data-testid="design-properties-panel"]').getBoundingClientRect();return plan.top>=scene.bottom-1&&assets.top>=plan.bottom-1&&properties.top>=assets.bottom-1&&Math.abs(assets.width-properties.width)<1})()`),'Narrow layout puts both canvases before Assets and Properties.');

@@ -7,6 +7,7 @@ import { FormNotice, SaveDiscardActions } from '@/components/threed/shared/FormC
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ProjectDetailsCard, ProjectIdentityFields } from '@/components/project/ProjectIdentityFields';
 import {
+  getProjectTemplate,
   PROJECT_STARTS,
   PROJECT_TEMPLATES,
   type ProjectStart,
@@ -78,7 +79,7 @@ export function ProjectTemplateDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="project-setup-dialog max-h-[90dvh] overflow-y-auto overscroll-contain p-4 sm:max-w-xl sm:p-6">
+      <DialogContent className="project-setup-dialog [@media(any-pointer:coarse)]:[&_.threed-field-help]:min-w-11 [@media(any-pointer:coarse)]:[&_.threed-field-help]:-mr-3 max-h-[90dvh] overflow-y-auto overscroll-contain p-4 sm:max-w-xl sm:p-6">
         <DialogHeader className="pr-7 text-left">
           <DialogTitle className="leading-tight">Create a Project from a Template</DialogTitle>
         </DialogHeader>
@@ -93,7 +94,11 @@ export function ProjectTemplateDialog({
                 setTemplateKey(choice?.template ?? 'threed-starter');
               }}>
               <option value="">Choose a starting point (optional)</option>
-              {PROJECT_STARTS.map(item => <option key={item.name}>{item.name}</option>)}
+              {PROJECT_STARTS.map(item => (
+                <option key={item.name} value={item.name}>
+                  {item.name} {'\u00b7'} {getProjectTemplate(item.template)?.name}
+                </option>
+              ))}
             </select>
             {start && <div className="space-y-2 rounded-md bg-muted p-3 text-sm">
               <p id="project-first-step" aria-live="polite">{start.firstStep}</p>

@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { FIRST_PROJECT_INTENT, FIRST_PROJECT_SIGN_IN_HREF } from '@/libraries/config/app-links';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { AppIcon } from '@/components/settings/AppIcon';
@@ -22,6 +24,18 @@ import { useHeaderIcon, useHeaderName } from './AppPageTitle';
 import { HeaderSeparator, PlansHeaderLink, WorkspaceSurfaceNav } from './WorkspaceSurfaceNav';
 
 const showHamburgerMenu = false;
+
+function AccountSignIn({ isAuthPage }: { isAuthPage: boolean }) {
+  const params = useSearchParams();
+  const firstProject = isAuthPage && params.get('from') === FIRST_PROJECT_INTENT;
+  return (
+    <DropdownMenuItem asChild>
+      <Link prefetch={isAuthPage ? false : undefined} href={firstProject ? FIRST_PROJECT_SIGN_IN_HREF : '/auth/sign-in'}>
+        <LogIn aria-hidden="true" />Sign In
+      </Link>
+    </DropdownMenuItem>
+  );
+}
 
 export function AppHeader({ surface }: { surface: 'dashboard' | 'admin' | 'auth' }) {
   const isAuthPage = surface === 'auth';
@@ -123,7 +137,7 @@ export function AppHeader({ surface }: { surface: 'dashboard' | 'admin' | 'auth'
               ) : status === 'unauthenticated' && (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild><Link prefetch={prefetch} href="/auth/sign-in"><LogIn aria-hidden="true" />Sign In</Link></DropdownMenuItem>
+                  <AccountSignIn isAuthPage={isAuthPage} />
                 </>
               )}
             </DropdownMenuContent>

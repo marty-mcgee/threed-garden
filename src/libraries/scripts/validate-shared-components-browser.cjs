@@ -152,6 +152,8 @@ window.fetch = async (url, init) => {
   if (url === '/api/threed/model-textures') return Response.json({ data: [] });
   if (url === '/api/project/templates') {
     window.projectRequest = JSON.parse(init.body);
+    window.templateRequests = (window.templateRequests ?? 0) + 1;
+    if (window.holdCreation) await new Promise(resolve => { window.finishCreation = resolve; });
     if (window.nextProject) return Response.json({
       success: true,
       data: { project: { id: window.nextProject } },
@@ -207,6 +209,7 @@ function Fixture() {
     </nav>
     <ProjectSelectorDialog open={open === 'choose'} onOpenChange={close} onSelect={() => {}} onCreateNew={() => setOpen('create')} />
     <ProjectTemplateDialog open={open === 'create'} onOpenChange={close} onCreated={(id, view, purpose) => {
+      window.openedProjects = (window.openedProjects ?? 0) + 1;
       window.createdProject = {
         id,
         view: view ?? null,
@@ -383,6 +386,13 @@ async function run() {
     await button('Cancel', dialog).click();
     await dialog.waitFor({ state: 'detached' });
     assert.equal(await page.evaluate(() => window.createdProject), undefined);
+    assert.equal(await page.evaluate(() => window.templateRequests), 1);
+    await button('Create Project').click();
+    await purpose.selectOption('Home Design');
+    await sample.click();
+    await button('Cancel', dialog).click();
+    await dialog.waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => window.templateRequests), 1);
     const starts = [
       ['Home Design', 'Reading room', 'design'],
       ['Garden Planning', 'Kitchen garden', '3d'],
@@ -402,12 +412,35 @@ async function run() {
         await button('Create Project').click();
         assert.equal(await purpose.inputValue(), '');
         await purpose.selectOption(choice);
+        const selectedName = view ? 'ThreeD Starter' : 'Blank Project';
+        assert.equal(await purpose.evaluate(el => el.selectedOptions[0].text), choice + ' \u00b7 ' + selectedName);
+        assert(await dialog.locator('button[aria-pressed="true"]').innerText().then(text => text.includes(selectedName)));
         await sample.click();
         const description = await dialog.getByRole('textbox').nth(1).inputValue();
         assert(description.trim());
         assert(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1));
-        await button('Create & Open Project', dialog).click();
+        const submit = button('Create & Open Project', dialog);
+        if (choice === 'Home Design') {
+          assert.equal(await dialog.getByRole('switch').getAttribute('aria-checked'), 'false');
+          assert.equal(await dialog.getByRole('textbox').first().inputValue(), name);
+          await page.evaluate(() => {
+            window.holdCreation = true;
+            window.templateRequests = 0;
+            window.openedProjects = 0;
+          });
+          await submit.dblclick();
+          assert(await submit.isDisabled());
+          assert(await button('Cancel', dialog).isDisabled());
+          assert.equal(await page.evaluate(() => window.templateRequests), 1);
+          await page.evaluate(() => {
+            window.holdCreation = false;
+            window.finishCreation();
+          });
+        } else {
+          await submit.click();
+        }
         await dialog.waitFor({ state: 'detached' });
+        if (choice === 'Home Design') assert.equal(await page.evaluate(() => window.openedProjects), 1);
         assert.deepEqual(await page.evaluate(() => window.projectRequest), {
           name,
           description,

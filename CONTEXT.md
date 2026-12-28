@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.51.0 - Save, Recovery & Project Continuity](docs/releases/v0.51.0.md) is the local candidate after Marty accepted the [roadmap](docs/plans/save-recovery-project-continuity.md) and confirmed desktop and mobile Test journeys.
+[v0.52.0 - First Project Experience](docs/releases/v0.52.0.md) is the local candidate after Marty accepted the [roadmap](docs/plans/first-project-experience.md) journey on desktop and phone.
+
+[v0.51.0 - Save, Recovery & Project Continuity](docs/releases/v0.51.0.md) was released to Production on December 28, 2026 at `f33040a1`. Marty accepted the [roadmap](docs/plans/save-recovery-project-continuity.md) and confirmed desktop and mobile Test journeys.
 
 [v0.50.9 - ThreeD App Visual Refinements](docs/releases/v0.50.9.md) was released to Production on December 28, 2026 at `b8b21e53`. Marty accepted the [visual refinements](docs/plans/threed-app-visual-refinements.md).
 
