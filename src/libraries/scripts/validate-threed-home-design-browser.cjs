@@ -166,10 +166,7 @@ async function main(){
     async function drawWalls() {
       await button('Wall');
       for (const [index, corner] of corners.entries()) {
-        if (index > 1 && !await evaluate("document.querySelector('[data-draft-corner]') !== null")) {
-          const start = point(...corners[index - 1]);
-          await click(start.x, start.y);
-        }
+        if (index > 1) assert(await evaluate("!!document.querySelector('[data-draft-corner]')"), 'Connected Wall must retain its next starting point');
         const p = point(...corner);
         await click(p.x, p.y);
       }
@@ -443,10 +440,7 @@ async function main(){
     const pp=(x,z)=>({x:projectRect.x+80+x*45,y:projectRect.y+80+z*45});
     await button('Wall');
     for (const [index, corner] of corners.entries()) {
-      if (index > 1 && !await evaluate("document.querySelector('[data-draft-corner]') !== null")) {
-        const start = pp(...corners[index - 1]);
-        await click(start.x, start.y);
-      }
+      if (index > 1) assert(await evaluate("!!document.querySelector('[data-draft-corner]')"), 'Connected Wall must retain its next starting point');
       const p = pp(...corner);
       await click(p.x, p.y);
     }
@@ -522,6 +516,37 @@ async function main(){
       height: 812,
     });
     const phoneTools = page.getByTestId('design-canvas-tools');
+    const showDimensions = phoneTools.getByRole('button', { name: 'Show Dimensions', exact: true });
+    await phoneTools.getByRole('button', { name: 'Fit Plan', exact: true }).click();
+    await showDimensions.click();
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('[data-measurement]'))
+      .some(node => getComputedStyle(node).visibility === 'visible'), undefined, { timeout: 4000 });
+    const visibleLabels = await page.getByTestId('home-plan').evaluate(plan => {
+      const bounds = plan.getBoundingClientRect();
+      const obstacles = Array.from(plan.closest('section').querySelectorAll('[data-testid="design-canvas-tools"], [aria-label="Design levels"]'),
+        node => node.getBoundingClientRect());
+      const labels = [];
+      for (const text of plan.querySelectorAll('[data-plan-geometry] text')) {
+        if (getComputedStyle(text).visibility === 'hidden') continue;
+        const r = text.getBoundingClientRect();
+        if (r.left < bounds.left + 28 || r.top < bounds.top + 28 || r.right > bounds.right || r.bottom > bounds.bottom ||
+            obstacles.some(box => r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom)) {
+          throw Error('Clipped or overlapping plan label: ' + text.textContent);
+        }
+        obstacles.push(r);
+        labels.push(text.textContent);
+      }
+      return labels;
+    });
+    assert(visibleLabels.length > 0, 'The phone drawing must retain readable dimensions.');
+    await phoneTools.getByRole('button', { name: 'Hide Dimensions', exact: true }).click();
+    await button('Select');
+    const phonePlan = page.getByTestId('home-plan');
+    const originalPlanHeight = await phonePlan.evaluate(plan => plan.clientHeight);
+    await button('Floor');
+    await page.getByTestId('home-floor-draft').waitFor();
+    assert.equal(await phonePlan.evaluate(plan => plan.clientHeight), originalPlanHeight, 'Floor controls must leave the same drawing height on phones.');
+    await button('Select');
     await phoneTools.getByRole('button', { name: 'Undo', exact: true }).scrollIntoViewIfNeeded();
     assert(await phoneTools.evaluate(toolbar => {
       const drawing = toolbar.querySelector('nav');

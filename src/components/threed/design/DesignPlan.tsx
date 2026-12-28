@@ -3,7 +3,7 @@ import type { ThreeDGroup } from '@/libraries/services/threed/design/groups';
 import type { WallElevationCamera } from '@/libraries/services/threed/design/wall-elevation-direction';
 import type { DesignModelSelection, SaveDesignModel } from './DesignModelProperties';
 
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode, type SetStateAction, useCallback } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode, type SetStateAction, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Copy, Group, Ungroup, Scissors, Link2, Unlink2, CircleMinus, Check, Lock, Unlock, Eye, EyeOff, Focus, Maximize, RotateCcw, Tags, Ruler, MousePointer2, Info, Layers, type LucideIcon } from 'lucide-react';
 import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu';
@@ -221,6 +221,78 @@ function planDimensionChains(points: PlanPoint[], scale: number, units: 'imperia
   });
 }
 
+// Place annotations in screen space so zoom, rotated spans and the floating
+// controls all use the same bounds. Geometry and pointer targets stay fixed.
+function arrangePlanLabels(svg: SVGSVGElement) {
+  const labels = Array.from(svg.querySelectorAll<SVGTextElement>('[data-plan-geometry] text'));
+  if (!labels.length) return;
+  const canvas = svg.getBoundingClientRect();
+  const panel = svg.closest('section');
+  if (!panel || !canvas.width || !canvas.height) return;
+  const obstacles = panel.querySelectorAll(
+    '[data-testid="design-canvas-tools"], [aria-label="Design levels"], [data-opening-jamb], [data-wall-opening-origin] circle, [data-plan-geometry] circle[data-node]',
+  );
+  const occupied = Array.from(obstacles, node => node.getBoundingClientRect());
+  for (const line of svg.querySelectorAll('line[data-entity]')) {
+    const box = line.getBoundingClientRect();
+    if (box.width <= 12 || box.height <= 12) occupied.push(box);
+  }
+
+  // Batch writes and reads so each label does not force a separate layout.
+  for (const label of labels) label.style.translate = '';
+  const entries = labels.map(label => ({
+    label,
+    box: label.getBoundingClientRect(),
+    matrix: label.getScreenCTM(),
+    chain: !!label.closest('[data-dimension-span]'),
+    priority: label.hasAttribute('data-opening-label') ? 0 : label.closest('[data-wall-opening-origin]') ? 1 : 2,
+  })).sort((a, b) => a.priority - b.priority);
+  const offsets = [
+    [0, 0],
+    [0, -16],
+    [0, 16],
+    [0, -32],
+    [0, 32],
+    [-36, 0],
+    [36, 0],
+    [-36, -18],
+    [36, -18],
+    [-58, 0],
+    [58, 0],
+    [0, -48],
+    [0, 48],
+  ];
+  for (const { label, box, matrix, chain } of entries) {
+    if (!matrix || !box.width) continue;
+    const { a, b, c, d } = matrix;
+    const determinant = a * d - b * c;
+    if (!determinant) continue;
+    let placed = false;
+    const side = Math.ceil(box.width / 2) + 13;
+    const horizontal = [[side, 0], [-side, 0]];
+    const vertical = [[0, -30], [0, 26]];
+    const orientation = label.dataset.openingLabel;
+    const candidates = !orientation ? offsets : orientation === 'vertical'
+      ? [...horizontal, ...vertical, [side, -22], [-side, -22]]
+      : [...vertical, ...horizontal, [0, -48], [0, 44]];
+    for (const [dx, dy] of candidates) {
+      if (chain && (dx || dy)) break;
+      const left = box.left + dx;
+      const right = box.right + dx;
+      const top = box.top + dy;
+      const bottom = box.bottom + dy;
+      if (left < canvas.left + RULER_SIZE + 2 || top < canvas.top + RULER_SIZE + 2 ||
+          right > canvas.right - 2 || bottom > canvas.bottom - 2) continue;
+      if (occupied.some(r => left < r.right + 3 && right > r.left - 3 && top < r.bottom + 3 && bottom > r.top - 3)) continue;
+      occupied.push(new DOMRect(left, top, box.width, box.height));
+      if (dx || dy) label.style.translate = ((d * dx - c * dy) / determinant) + 'px ' + ((a * dy - b * dx) / determinant) + 'px';
+      placed = true;
+      break;
+    }
+    label.style.visibility = placed ? '' : 'hidden';
+  }
+}
+
 export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds, onGroupChange, onMixedMove, selectAllRequest = 0, selectedModel, onSaveModel, modelBusy = false, lockedLevelIds = [], onToggleLock, visibleLevelIds, onChooseLevel, onMoveToLevel, movedLevelSelection, onToggleLevel, onOpenDetailsCard, contextActions = [], showObjectLabels, onShowObjectLabelsChange, showMeasurements, onShowMeasurementsChange, selectedModelId, modelImages = [], characters = [], selectedCharacterId, terrain, getElevationCamera, metersPerSceneUnit = 1, onModelSelect, measurementUnits = 'imperial', frameRequest, drawingActions, planView, onViewChange, toolbarHost, embedded = false, active: enabled = true, disabled = false, document: doc, displayDocument = doc, activeLevelId, selected, tool, gridSnap, onSelect, onCommit, onPreview, onMessage, onDrawComplete, cancelToken }: Props) {
   const [connectFloors, setConnectFloors] = useState(true);
   const [splitStart, setSplitStart] = useState<string | null>(null);
@@ -239,6 +311,9 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
   const editable = lockedLevelIds.length ? visibleLevelsDocument(doc, doc.levels.filter(level => !lockedLevelIds.includes(level.id)).map(level => level.id)) : doc;
   const editableIds = new Set([...editable.walls, ...editable.floors, ...editable.roofs, ...editable.openings, ...editable.roofOpenings, ...(editable.stairs ?? [])].map(item => item.id));
   const svg = useRef<SVGSVGElement>(null), patternId = useId();
+  useLayoutEffect(() => {
+    if (svg.current && enabled) arrangePlanLabels(svg.current);
+  });
   const [localView, setLocalView] = useState<PlanView>({ x: 80, y: 80, scale: 45 });
   const view = planView ?? localView;
   const viewRef = useRef(view); viewRef.current = view;
@@ -349,11 +424,27 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
     };
     element.addEventListener('wheel', wheel, { passive: false }); return () => element.removeEventListener('wheel', wheel);
   }, []);
-  useEffect(() => {
-    const active = gesture.current; gesture.current = null; setPoints([]); setHover(null); setWindowPlacementFeedback(''); onPreview(null);
+  // A commit changes the preview callback. Only the Wall just added may carry its endpoint forward.
+  const continuedWall = useRef<string | null>(null);
+  const resetDrawing = useEffectEvent(() => {
+    const active = gesture.current;
+    gesture.current = null;
+    setPoints([]);
+    setHover(null);
+    setWindowPlacementFeedback('');
+    onPreview(null);
     const element = svg.current;
     if (active && element?.hasPointerCapture(active.pointerId)) element.releasePointerCapture(active.pointerId);
-  }, [cancelToken, tool, activeLevelId, enabled, disabled, onPreview]);
+  });
+  useEffect(() => {
+    continuedWall.current = null;
+    resetDrawing();
+  }, [cancelToken, tool, activeLevelId, enabled, disabled]);
+  useEffect(() => {
+    const id = continuedWall.current;
+    continuedWall.current = null;
+    if (!id || doc.walls.at(-1)?.id !== id) resetDrawing();
+  }, [doc]);
   useEffect(() => {
     if (tool === 'cutout') {
       const draft = hover && !points.some(p => distance(p, hover) < .000001) ? [...points, hover] : points;
@@ -890,7 +981,16 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
       const hit = snapped(point, [], shiftKey);
       if ((isFloorTool(tool) || tool === 'roof') && points.length >= 3 && distance(hit, points[0]) < 10 / view.scale) { finishPolygon(); return; }
       if (tool === 'wall' && points.length) {
-        try { const next = validateDesign(addShape(doc, [points[0], hit], 'wall', activeLevelId, false, false, connectWalls)); onCommit(next); setPoints(connectWalls ? [{ ...hit, nodeId: next.walls[next.walls.length - 1].end }] : []); setHover(null); onPreview(null); onMessage(connectWalls ? 'Wall added. Click the next endpoint, or Escape to finish.' : 'Separate Wall added. Click the start of another Wall.'); }
+        try {
+          const next = validateDesign(addShape(doc, [points[0], hit], 'wall', activeLevelId, false, false, connectWalls));
+          const wall = next.walls[next.walls.length - 1];
+          continuedWall.current = connectWalls ? wall.id : null;
+          onCommit(next);
+          setPoints(connectWalls ? [{ ...hit, nodeId: wall.end }] : []);
+          setHover(null);
+          onPreview(null);
+          onMessage(connectWalls ? 'Wall added. Click the next endpoint, or Escape to finish.' : 'Separate Wall added. Click the start of another Wall.');
+        }
         catch (error) { onMessage((error as Error).message); }
       } else if (!points.some(existing => distance(existing, hit) < .000001)) { setActivePoint('draft:' + points.length); setPoints([...points, hit]); setHover(hit); onMessage(tool !== 'wall' ? 'Click corners, then Finish, Enter, or the first corner to save. Escape cancels the draft.' : 'Click an endpoint. Escape cancels.'); }
       return;
@@ -1384,7 +1484,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
       <span className="font-semibold">2D Plan · {doc.levels.find(level => level.id === activeLevelId)?.name ?? 'No active Level'} · X / Z · {measurementUnits === 'metric' ? `${Number((gridFeet * 12 * INCH).toFixed(4))} m` : `${gridFeet} ft`} grid</span>
       <div className="flex flex-wrap items-center gap-2"><span>{Number(view.scale.toFixed(2))} px/m</span>{groupControls}{duplicateButton}{assemblyButton}{moveLevelButton}{wallControls}{floorControls}{removeButton}{viewActions}</div>
     </div>}
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="threed-design-drawing-area relative flex min-h-0 min-w-0 flex-1 flex-col">
     <ContextMenu onOpenChange={open => { if (!open) { setMenuPoint(null); setMenuTarget(null); } }}><ContextMenuTrigger asChild><svg onContextMenuCapture={captureMenuTarget} ref={svg} data-testid="home-plan" aria-label="ThreeD Design 2D plan" tabIndex={0} width="100%" height="100%" className="block min-h-0 w-full flex-1 touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-cyan-400" style={{ cursor: tool === 'pan' ? 'grab' : tool === 'select' ? 'default' : 'crosshair' }}
       onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={() => { setMarquee(null); cancelModel(); gesture.current = null; setPoints([]); setHover(null); setWindowPlacementFeedback(''); onPreview(null); onMessage('Gesture cancelled.'); }}
       onLostPointerCapture={() => { setGroupOffset(null); setMarquee(null); if (gesture.current) { if (gesture.current.wallPress?.started) setPoints([]); gesture.current = null; setHover(null); onPreview(null); } }}
@@ -1402,7 +1502,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
         </pattern>)}<pattern id={patternId} width={grid} height={grid} patternUnits="userSpaceOnUse" x={view.x % grid} y={view.y % grid}><path d={`M ${grid} 0 L 0 0 0 ${grid}`} fill="none" stroke="#204259" strokeWidth=".7" /></pattern></defs>
       <rect width={size.width} height={size.height} fill={`url(#${patternId})`} />
       <g pointerEvents="none" stroke="#4d91a6" strokeWidth="1"><line x1={view.x} x2={view.x} y1={RULER_SIZE} y2={size.height}/><line y1={view.y} y2={view.y} x1={RULER_SIZE} x2={size.width}/></g>
-      <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
+      <g data-plan-geometry="" transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
         {terrain && terrainPaint && <g data-plan-terrain={terrain.placement.terrainId} pointerEvents="none" transform={`translate(${terrain.placement.centerXM} ${terrain.placement.centerZM}) rotate(${-terrain.placement.rotationYDeg}) scale(${terrain.placement.scale})`}>
           <title>{`${terrain.name} Terrain elevation plan`}</title>
           <rect x={-terrain.definition.widthM / 2} y={-terrain.definition.lengthM / 2} width={terrain.definition.widthM} height={terrain.definition.lengthM} fill={terrainPaint.base} fillOpacity={terrainPaint.opacity} />
@@ -1523,6 +1623,9 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
         {visible.openings.map(opening => {
           const footprint = openingFootprint(displayDocument, opening), host = displayDocument.walls.find(w => w.id === opening.wallId)!, frame = wallFrame(displayDocument, host);
           const a = frame.point(opening.offset), b = frame.point(opening.offset + opening.width), color = planObjectColor(opening);
+          const labelX = (a.x + b.x) / 2;
+          const labelY = (a.z + b.z) / 2;
+          const openingLabel = opening.name ?? (opening.kind === 'wall-cutout' ? 'Wall Cutout' : opening.kind === 'door' ? (opening.operation === 'garage' ? 'Garage Door' : 'Door') : 'Window');
           const width = opening.width;
           const hinged = doorIsHinged(opening);
           const swing = hinged ? hingedDoorSwing(opening) : null;
@@ -1539,7 +1642,18 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
               <line x1={0} x2={width/2} y1={-host.thickness/4} y2={-host.thickness/4} />
               <line x1={open ? 0 : width/2} x2={open ? width/2 : width} y1={host.thickness/4} y2={host.thickness/4} />
             </g>}
-          </g>}{labelsVisible && <text x={(a.x + b.x) / 2} y={(a.z + b.z) / 2 + .35} fill={color} fontSize={11 / view.scale} textAnchor="middle" pointerEvents="none">{opening.name ?? (opening.kind === 'wall-cutout' ? 'Wall Cutout' : opening.kind === 'door' ? (opening.operation === 'garage' ? 'Garage Door' : 'Door') : 'Window')}</text>}</g>;
+          </g>}
+          {(labelsVisible || measurementsVisible) && <text
+            data-opening-label={Math.abs(a.x - b.x) < Math.abs(a.z - b.z) ? 'vertical' : 'horizontal'}
+            data-measurement={measurementsVisible ? opening.id : undefined}
+            x={labelX} y={labelY} fill="#dde8f6" fontSize={11 / view.scale}
+            stroke="#091423" strokeWidth={2 / view.scale} paintOrder="stroke" textAnchor="middle" pointerEvents="none"
+          >
+            {labelsVisible && openingLabel}
+            {measurementsVisible && <tspan x={labelX} dy={labelsVisible ? 14 / view.scale : 0}>
+              {formatPlanLength(width, measurementUnits)} × {formatPlanLength(opening.height, measurementUnits)}
+            </tspan>}
+          </text>}</g>;
         })}
         {visible.roofOpenings.map(opening => {
           const points = roofOpeningFootprint(displayDocument, opening);
@@ -1567,13 +1681,12 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
             const points = entity.vertices.map(id => nodes.get(id)!);
             const xs = points.map(p => p.x), zs = points.map(p => p.z);
             const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
-            return <text key={entity.id} data-measurement={entity.id} x={(minX + maxX) / 2} y={maxZ + .3}>{formatPlanLength(maxX-minX, measurementUnits)} × {formatPlanLength(maxZ-minZ, measurementUnits)}</text>;
+            return <text key={entity.id} data-measurement={entity.id} x={(minX + maxX) / 2} y={(minZ + maxZ) / 2}>{formatPlanLength(maxX-minX, measurementUnits)} × {formatPlanLength(maxZ-minZ, measurementUnits)}</text>;
           })}
           {(visible.stairs ?? []).map(stair => {
             const points = stairEnvelope(displayDocument, stair);
             return <text key={stair.id} data-measurement={stair.id} x={(points[0].x + points[2].x) / 2} y={Math.max(...points.map(p => p.z)) + .3}>{formatPlanLength(stairLayout(stair).run, measurementUnits)} × {formatPlanLength(stair.width, measurementUnits)}</text>;
           })}
-          {visible.openings.map(opening => { const points = openingFootprint(displayDocument, opening); return <text key={opening.id} data-measurement={opening.id} x={points.reduce((sum,p)=>sum+p.x/points.length,0)} y={Math.max(...points.map(p=>p.z))+.65}>{formatPlanLength(opening.width, measurementUnits)} × {formatPlanLength(opening.height, measurementUnits)}</text>; })}
           {visible.roofOpenings.map(opening => { const points = roofOpeningFootprint(displayDocument, opening); return <text key={opening.id} data-measurement={opening.id} x={points.reduce((sum,p)=>sum+p.x/points.length,0)} y={Math.max(...points.map(p=>p.z))+.3}>{formatPlanLength(opening.width, measurementUnits)} × {formatPlanLength(opening.length, measurementUnits)}</text>; })}
           {modelImages.map(image => { const [a,b,c] = image.corners; return <text key={image.id} data-measurement={image.id} x={(b.x+c.x)/2*metersPerSceneUnit} y={Math.max(a.z,b.z,c.z,b.z+c.z-a.z)*metersPerSceneUnit+.3}>{formatPlanLength(distance(a,b)*metersPerSceneUnit,measurementUnits)} × {formatPlanLength(distance(a,c)*metersPerSceneUnit,measurementUnits)}</text>; })}
         </g>}
@@ -1719,7 +1832,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
     {tool === 'stairs' && !editingHidden && <p className="shrink-0 border-t px-3 py-2 text-xs">
       {points.length ? 'Click the end to set the direction and length. Escape cancels.' : 'Click the starting point of the Stairs.'}
     </p>}
-    {((isFloorTool(tool) || tool === 'roof' || tool === 'cutout') && !editingHidden) && <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#111a28] px-3 py-2 pb-6 text-xs" data-testid={`home-${tool}-draft`}>
+    {((isFloorTool(tool) || tool === 'roof' || tool === 'cutout') && !editingHidden) && <div className="threed-design-draft flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-[#111a28] px-3 py-2 pb-6 text-xs" data-testid={`home-${tool}-draft`}>
       <span>{points.length} corners. Shift-click a corner to remove it. Choose at least 3; Enter or the first corner finishes. Escape cancels.</span>
       {tool === 'patio' && <label className="flex items-center gap-2">Surface
         <select className="rounded border border-white/20 bg-[#111a28] px-2 py-1" value={paving} disabled={!enabled || disabled}

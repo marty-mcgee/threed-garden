@@ -14,6 +14,7 @@ Choose a guide for what you want to do. [Current project state](../CONTEXT.md) h
 ## Developers
 
 - [Schema-First, Top-Down Module Plan](plans/app-module-architecture.md): the App's established architecture and how to review changes against its existing schemas and relationships.
+- [First Room Experience](plans/first-room-experience.md) tracks the v0.53.x journey from one saved Wall to a complete, editable room.
 - [First Project Experience](plans/first-project-experience.md) records the completed v0.52.x journey from Home to a verified saved Wall.
 - [Save, Recovery & Project Continuity](plans/save-recovery-project-continuity.md) records the completed v0.51.x review sequence and acceptance checks.
 - [ThreeD App visual refinements](plans/threed-app-visual-refinements.md) records the accepted v0.50.x component reviews.

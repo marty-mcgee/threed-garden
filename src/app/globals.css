@@ -759,10 +759,22 @@
     min-height: 12rem;
   }
   .threed-design-plan-column {
+    --plan-height: clamp(16rem, 45dvh, 32rem);
     order: 2;
     flex: none;
-    height: clamp(16rem, 45dvh, 32rem);
+    height: var(--plan-height);
     width: 100%;
+  }
+  /* Keep the same drawing area when the polygon controls appear below it. */
+  .threed-design-plan-column:has(.threed-design-draft) {
+    height: auto;
+  }
+  .threed-design-plan-column > section:has(.threed-design-draft) {
+    flex: none;
+  }
+  .threed-design-plan-column .threed-design-drawing-area:has(~ .threed-design-draft) {
+    flex: none;
+    height: calc(var(--plan-height) - 2.75rem);
   }
   .threed-design-workspace[data-design-active] .threed-design-assets-dock {
     order: 3;

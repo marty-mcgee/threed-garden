@@ -1,5 +1,7 @@
 # Unreleased
 
+First Room Experience moved to the [v0.53.0 release record](v0.53.0.md).
+
 First Project Experience moved to the [v0.52.0 release record](v0.52.0.md).
 
 Save, Recovery & Project Continuity moved to the [v0.51.0 release record](v0.51.0.md).

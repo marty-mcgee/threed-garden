@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.52.0 - First Project Experience](docs/releases/v0.52.0.md) is the local candidate after Marty accepted the [roadmap](docs/plans/first-project-experience.md) journey on desktop and phone.
+[v0.53.0 - First Room Experience](docs/releases/v0.53.0.md) is the local production candidate. Marty accepted the desktop and phone workflows and revised screenshots.
+
+[v0.52.0 - First Project Experience](docs/releases/v0.52.0.md) was released to Production on December 28, 2026 at `68052988`. Marty accepted the [roadmap](docs/plans/first-project-experience.md) journey on desktop and phone.
 
 [v0.51.0 - Save, Recovery & Project Continuity](docs/releases/v0.51.0.md) was released to Production on December 28, 2026 at `f33040a1`. Marty accepted the [roadmap](docs/plans/save-recovery-project-continuity.md) and confirmed desktop and mobile Test journeys.
 

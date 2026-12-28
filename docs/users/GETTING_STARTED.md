@@ -23,6 +23,10 @@ Start at **Learn ThreeD** (`/learn`) for guided tasks, or open **Dashboard** (`/
 5. Choose **Save ThreeD Project** in the Project menu or use the toolbar Save icon. Wait for **ThreeD Project saved** before leaving.
 6. Return to the Dashboard and find your Project under **Recent Projects** or **My Projects**. If names match, check the Project number and ownership before choosing **Resume**. In **Design**, select the Wall under **Project Assets → Architecture** and check its saved height in DetailsCard.
 
+### Finish the Reading room
+
+Continue from your first Wall using [Draw a connected room](THREED_CONTROLS.md#draw-a-connected-room). With **Connect Wall Endpoints** on, choose each next corner once and close the outline at your starting point. Check **Show Dimensions** before adding the Floor, Door and Window. The sample asks for a 4 m by 3 m room. Check the numeric fields if the grid lands a little short or long.
+
 For a reminder while you work, open **Search workspace → First Project checklist**. Learn how to [recover a Project copy](DASHBOARD_GUIDE.md#recover-work-from-a-project-copy) before trying a different layout.
 
 The Home garden demo supports orbit and zoom; it is an illustration, not a saved Project editor. Viewing another person's public Project does not grant permission to change it.

@@ -77,6 +77,8 @@ function fixture(overrides = {}) {
     },
     useCallback(callback, dependencies) { const index = cursor++; if (!slots[index] || changed(slots[index].deps, dependencies)) slots[index] = { callback, deps: dependencies }; return slots[index].callback; },
     useMemo(factory, dependencies) { const index = cursor++; if (!slots[index] || changed(slots[index].deps, dependencies)) slots[index] = { value: factory(), deps: dependencies }; return slots[index].value; },
+    useLayoutEffect() {},
+    useEffectEvent(callback) { return callback; },
     useEffect(callback, dependencies) {
       const index = cursor++;
       if (!effects[index] || changed(effects[index].deps, dependencies)) { pending.push(() => { effects[index]?.cleanup?.(); effects[index] = { deps: dependencies, cleanup: callback() }; }); }
@@ -1267,6 +1269,10 @@ console.log('PASS: locked plan Models retain selection, suppress movement/resize
 
 {
   assert.equal(navigation.formatPlanLength(.357,'metric'), '36 cm');
+  assert.equal(navigation.formatPlanLength(3.9624, 'metric'), '3.96 m');
+  assert.equal(navigation.formatPlanLength(3.048, 'metric'), '3.05 m');
+  assert.equal(navigation.formatPlanLength(4, 'metric'), '4 m');
+  assert.equal(navigation.formatPlanLength(3, 'metric'), '3 m');
   assert.equal(navigation.formatPlanLength(.762,'imperial'), "2'6\"");
   assert.equal(navigation.formatPlanLength(.3048-.000001,'imperial'), "1'0\"");
   const f = fixture();
@@ -1277,7 +1283,7 @@ console.log('PASS: locked plan Models retain selection, suppress movement/resize
   assert(flatten(f.tree).some(node=>node.props?.['data-measurement']==='floor'));
   const toggle=flatten(f.tree).find(node=>node.type==='action'&&node.props.label==='Hide Dimensions');assert.equal(toggle.props['aria-pressed'],true);toggle.props.onClick();f.flush();
   assert.equal(flatten(f.tree).filter(node=>node.props?.['data-measurement']).length,0);assert.equal(f.calls.commit.length,0);
-  const metric=fixture({showMeasurements:true,measurementUnits:'metric'});assert.equal(flatten(metric.tree).find(node=>node.props?.['data-measurement']==='w0').props.children,'3 m');
+  const metric=fixture({showMeasurements:true,measurementUnits:'metric'});assert.equal(flatten(metric.tree).find(node=>node.props?.['data-measurement']==='w0').props.children,'3.05 m');
 }
 console.log('PASS: measurement labels default hidden, actual toolbar toggle and active state, compact Imperial inches carry, Metric labels and no geometry/history mutations.');
 

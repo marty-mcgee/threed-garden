@@ -1,6 +1,8 @@
 # ThreeD Garden release history
 
-[v0.52.0 - First Project Experience](v0.52.0.md) is the local candidate for manual release.
+[v0.53.0 - First Room Experience](v0.53.0.md) is the local production candidate.
+
+[v0.52.0 - First Project Experience](v0.52.0.md) was released to Production on December 28, 2026 at `68052988`.
 
 [v0.51.0 - Save, Recovery & Project Continuity](v0.51.0.md) was released to Production on December 28, 2026 at `f33040a1`.
 

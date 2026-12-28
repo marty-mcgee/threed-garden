@@ -29,7 +29,7 @@ export function rulerTicks(origin: number, scale: number, extent: number, units:
 export function formatPlanLength(metres: number, units: 'imperial' | 'metric'): string {
   if (units === 'metric') {
     if (metres !== 0 && Math.abs(metres) < 1) return Math.round(metres * 100) + ' cm';
-    return Math.round(metres) + ' m';
+    return Number(metres.toFixed(2)) + ' m';
   }
   const inches = Math.round(Math.abs(metres) / INCH);
   const feet = Math.floor(inches / 12), remainder = inches % 12;

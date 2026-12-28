@@ -8,7 +8,21 @@ Select a Planting to review its Bed, position, harvest dates and local Plant Gro
 
 For Walls, Roofs and indoor Floors, use **Appearance → Side finishes** to compare sides. Select paint, a built-in material or an available texture and inspect the sample. The Scene shows the lighting and shadows. Undo restores a draft edit. Save Project keeps the changes.
 
-In the Design toolbar, choose **Show Dimensions** beside the object Labels toggle to display measurements in Project units. The top and left dimension lines mark spans between visible Wall endpoints and Floor corners. An outer line gives the total when there are intermediate points. Zoom in to read closely spaced dimensions. Canvas dimensions round to whole inches or metres, with centimetres for metric spans under one metre. Design Properties retains editing precision.
+In the Design toolbar, choose **Show Dimensions** beside the object Labels toggle to display measurements in Project units. The top and left dimension lines mark spans between visible Wall endpoints and Floor corners. An outer line gives the total when there are intermediate points. Door and Window labels stay with their dimensions. The plan hides labels that cannot fit clear of other labels or controls. Zoom in or pan to make more room. Use Fit Plan if the room moves outside the visible area. Imperial spans round to whole inches. Metric spans of at least one metre show up to two decimal places. Shorter spans show whole centimetres. Use the numeric fields in Design Properties to check exact values.
+
+![The ruler button beside Labels in the Design toolbar with the Show Dimensions tooltip visible.](screenshots/design-show-dimensions.png)
+
+*Show Dimensions in the public Inglenook Project on localhost during v0.53.x development. On a phone, swipe the toolbar sideways to reach the ruler.*
+
+### Draw a connected room
+
+1. Open **Design settings** and choose **Project Measurement Units**. Metric editing fields use centimetres. Changing units leaves the geometry in place. The default six-inch grid can land near a target length. For example, 13 ft by 10 ft displays as 3.96 m by 3.05 m.
+2. Choose **Wall** with **Connect Wall Endpoints** enabled. Tap the four corners in order and return to the first corner. Each completed Wall starts the next segment. Switch to **Select** or press Escape to stop drawing. Completed Walls stay in place.
+3. To create a precise rectangle, select a Wall under **Project Assets ? Architecture**. Check the Corner X and Z fields in DetailsCard. Moving a shared corner moves both adjoining Walls. Changing Length alone resizes a Wall about its midpoint. Use Undo and Redo to review a correction.
+4. For a 4 m by 3 m example, use two X coordinates 400 cm apart and two Z coordinates 300 cm apart. Match both ends of each opposite Wall to those coordinates. The centerline rectangle covers 12 square metres. Usable interior space depends on Wall thickness.
+5. Choose **Floor** with **Connect Floor Corners** enabled. Trace the four existing corners and tap the first corner again to finish. For a Floor you want to edit independently, turn off **Connect Floor Corners** before tracing.
+6. Choose **Door** and tap near the center of a short Wall. Choose **Window** and tap a long Wall away from corners. If placement fails, switch to **Select**, then retry on a clear span. Inspect the openings in **3D View** and return to **ThreeD Design View**.
+7. Use **Save ThreeD Project** and wait for confirmation. Reopen the same Project number from Dashboard. Check all four Walls, one Floor, the Door and the Window under **Project Assets ? Architecture**.
 
 To match one Design object's finish to another, select the object and click the **Color** swatch under **Appearance** in Design Properties or its DetailsCard. Choose a swatch under **Colors in this Design**, or create a shade with the spectrum, sliders, or six-digit hex field. **Current** and **New** preview the change. **Apply color** updates the selected object in one Undo step. **Save Project** keeps the finish.
 
