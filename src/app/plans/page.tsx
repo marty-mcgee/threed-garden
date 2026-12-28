@@ -1,3 +1,4 @@
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import Link from 'next/link';
 import { SubscriptionSummary } from '@/components/billing/SubscriptionSummary';
 import { subscriptionOptions } from '@/libraries/services/billing/subscription-options';
@@ -14,7 +15,6 @@ import { readAccountTotals } from '@/libraries/services/account/usage';
 import { changePlanURL, checkoutContext, checkoutURL, currentOffers, currentSubscription, hasPaidCheckoutReceipt, logPlansFailure, ownCustomer } from '@/libraries/services/billing/checkout';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Plans + Pricing | ThreeD Garden' };
 
 async function choose(form: FormData) {
   'use server';
@@ -240,7 +240,7 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
       <main className="flex-1">
         <section id="rates" aria-labelledby="rates-title" className="mx-auto max-w-7xl scroll-mt-20 space-y-6 px-6 py-12 sm:py-16">
           <div className="space-y-3 text-center">
-            <h1 id="rates-title" className="text-4xl font-bold tracking-tight sm:text-6xl">Plans + Pricing</h1>
+            <h1 id="rates-title" className="text-4xl font-bold tracking-tight sm:text-6xl"><PageHeadingText>Plans + Pricing</PageHeadingText></h1>
           </div>
           {!user?.id && <p className="mx-auto max-w-lg text-center text-muted-foreground">Bring your garden or home design from a 2D plan into an interactive 3D Scene. Choose a subscription to get started.</p>}
           {comparingProjects && <section aria-label="Project usage" className="mx-auto max-w-2xl space-y-2 rounded-xl border bg-card p-4 text-sm">

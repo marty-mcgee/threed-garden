@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { signIn } from 'next-auth/react';
@@ -125,7 +126,7 @@ export default function SignUpForm({
 
   if (!registrationEnabled || unavailableMessage) {
     return (
-      <AuthPageLayout navigationLabel="Sign-up navigation">
+      <AuthPageLayout appHeader>
         <div className="flex flex-1 items-center justify-center py-10 md:py-16">
           <Card className="w-full max-w-md rounded-2xl border-border/60 border-t-emerald-500/50 bg-card/95 py-7 shadow-xl shadow-black/5 sm:py-8">
             <CardHeader className="items-center gap-3">
@@ -143,12 +144,12 @@ export default function SignUpForm({
   }
 
   return (
-    <AuthPageLayout navigationLabel="Sign-up navigation">
+    <AuthPageLayout appHeader>
       <div className="flex flex-1 items-center justify-center py-10 md:py-16">
         <Card className="w-full max-w-md rounded-2xl border-border/60 border-t-emerald-500/50 bg-card/95 py-7 shadow-xl shadow-black/5 sm:py-8">
           <CardHeader className="items-center gap-3">
             <AuthBrand />
-            <h1 className="text-center text-2xl font-semibold leading-none">Create New User</h1>
+            <h1 className="text-center text-2xl font-semibold leading-none"><PageHeadingText>Create New User</PageHeadingText></h1>
           </CardHeader>
           <CardContent>
             {error && (

@@ -9,6 +9,7 @@ const { buildSync } = require('esbuild');
 const fixture = `
   import * as THREE from 'three/webgpu';
   import { createRoot, extend, flushSync } from '@react-three/fiber';
+  import { exteriorLighting } from './src/libraries/services/threed/architectural-lighting';
   import { SceneLighting } from './src/components/map/presentation/SceneEnvironment';
   import { DesignSceneObjects } from './src/components/threed/design/DesignSceneObjects';
   import { sceneExposure } from './src/components/map/presentation/ground-photo-color';
@@ -168,7 +169,7 @@ const fixture = `
           shadows: { type: THREE.PCFShadowMap },
         },
       });
-      async function render(settings, name) {
+      async function render(settings, name, sunlight = DEFAULT_SCENE_SUNLIGHT) {
         const store = flushSync(() => root.render(<>
           <DesignSceneObjects
             document={doc}
@@ -179,11 +180,11 @@ const fixture = `
           />
           <SceneLighting
             preset={preset}
-            sunlight={DEFAULT_SCENE_SUNLIGHT}
+            sunlight={sunlight}
             settings={settings}
-            ambient={sceneVisualControls.ambient.initial}
-            sun={sceneVisualControls.sun.initial}
-            shadows={sceneVisualControls.shadow.initial}
+            ambient={settings.ambient ?? sceneVisualControls.ambient.initial}
+            sun={settings.sun ?? sceneVisualControls.sun.initial}
+            shadows={settings.shadow ?? sceneVisualControls.shadow.initial}
             layout={doc}
             centerX={0}
             centerZ={0}
@@ -194,7 +195,9 @@ const fixture = `
         await new Promise(requestAnimationFrame);
         renderer.render(scene, camera);
         const shadowLights = scene.children.filter(child => child.isLight && child.castShadow);
-        if (shadowLights.length !== 1 || shadowLights[0].shadow.map?.width !== 4096) {
+        if (settings.shadow === 0) {
+          if (shadowLights.length) throw new Error('Zero shadows must disable the sun shadow map.');
+        } else if (shadowLights.length !== 1 || shadowLights[0].shadow.map?.width !== 4096) {
           throw new Error('Expected the Scene sun to be the only shadow caster with a 4096 px map.');
         }
         pixels.drawImage(canvas, 0, 0);
@@ -225,8 +228,20 @@ const fixture = `
         const lighting = await render({ relief: before.relief });
         const enhanced = await render(after, name + '-after');
         const flat = await render({ relief: 0 }, name + '-no-relief');
+        const exterior = {};
+        if (name === 'house') {
+          for (const [key, option] of Object.entries(exteriorLighting)) {
+            const lit = await render(option.settings, key, option.sunlight);
+            const unshadowed = await render({
+              ...option.settings,
+              shadow: 0,
+            }, key + '-no-shadow', option.sunlight);
+            exterior[key] = changed(lit, unshadowed);
+          }
+        }
         const restored = await render(before);
         views[name] = {
+          exterior,
           lighting: changed(original, lighting),
           relief: changed(flat, enhanced),
           restored: changed(original, restored),
@@ -306,6 +321,10 @@ async function check() {
     }
     assert.deepEqual(errors, []);
     for (const [name, view] of Object.entries(views)) {
+      if (name === 'house') {
+        assert(view.exterior.daylight > 1000, 'Daylight must cast visible shadows: ' + view.exterior.daylight);
+        assert(view.exterior.afternoon > 1000, 'Late afternoon must cast visible shadows: ' + view.exterior.afternoon);
+      }
       assert(view.lighting > 1000, name + ' should respond to lighting');
       assert(view.relief > 100, name + ' should respond to relief');
       assert.equal(view.restored, 0, name + ' should return to its original appearance');

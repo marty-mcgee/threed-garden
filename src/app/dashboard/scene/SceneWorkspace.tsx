@@ -254,7 +254,7 @@ export default function UnifiedMapPage({ supportView }: { supportView?: SupportS
       <ThreeDProjectLoadingPresentation
         progress={5}
         label="Starting Project workspace…"
-        className="h-[calc(100dvh-48px)]"
+        className="threed-scene-height"
       />
     }>
       <SensorGroupsWorkspace><SceneTransformWorkspace><GroundMapInspectorWorkspace><UnifiedMapPageInner supportView={supportView} /></GroundMapInspectorWorkspace></SceneTransformWorkspace></SensorGroupsWorkspace>
@@ -3519,7 +3519,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
       <ThreeDProjectLoadingPresentation
         progress={20}
         label="Loading Project data…"
-        className="h-[calc(100dvh-48px)]"
+        className="threed-scene-height"
       />
     );
   }

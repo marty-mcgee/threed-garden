@@ -39,7 +39,7 @@ export const PROJECT_CAPTURES = [
     id: 20,
     title: 'Inglenook Home Design v003',
     featured_image: '/home/showcase/inglenook-project-20.webp',
-    alt: 'Blue gabled house with tall windows and a wooden deck against a woodland backdrop.',
+    alt: 'Blue gabled house with tall windows, a raised wooden deck and landscaping in the 3D Scene.',
   },
   {
     id: 21,

@@ -2,9 +2,11 @@
 
 ## Current checkpoint
 
-[v0.49.9 - Professional Workflows & Monetization](docs/releases/v0.49.9.md) is prepared for manual handoff. Marty confirmed both migrations on Test and Production and accepted desktop and mobile workflows. Pricing, quota enforcement and live analytics remain unchanged.
+[v0.50.9 - ThreeD App Visual Refinements](docs/releases/v0.50.9.md) is the local candidate. Marty accepted the [visual refinements](docs/plans/threed-app-visual-refinements.md). Production remains v0.49.9.
 
-Marty and GitHub confirmed [v0.48.9 - User Experience & Paid Accounts](docs/releases/v0.48.9.md#production-status) in Production on December 27, 2026. Main and the local Test checkout match `95aac05d`. Marty confirmed the organization and review migration on both Production and Test.
+[v0.49.9 - Professional Workflows & Monetization](docs/releases/v0.49.9.md) was released to Production on December 27, 2026 at `64da4990`. Marty confirmed both migrations on Test and Production and accepted desktop and mobile workflows. Pricing, quota enforcement and live analytics remain unchanged.
+
+Marty and GitHub confirmed [v0.48.9 - User Experience & Paid Accounts](docs/releases/v0.48.9.md#production-status) in Production on December 27, 2026. Marty confirmed the organization and review migration on both Production and Test.
 
 Marty and GitHub confirmed [v0.47.5 - Materials & Estimates](docs/releases/v0.47.5.md#production-status) in Production on December 26, 2026 at `66813994`. Marty reported Test synchronization. See the release record for the local Test checkout discrepancy. The [five walkthroughs](docs/users/materials-estimates/README.md) accompany private Learn drafts.
 

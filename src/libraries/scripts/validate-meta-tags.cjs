@@ -15,7 +15,7 @@ function load(file, modules, globals = {}) {
   return exports;
 }
 
-const contract=load('src/libraries/config/meta-tags.ts',{});
+const contract=load('src/libraries/config/meta-tags.ts', { './module-appearance': load('src/libraries/config/module-appearance.ts', {}) });
 const appLinks=load('src/libraries/config/app-links.ts',{});
 const discovery=load('src/libraries/config/public-discovery.ts',{'./app-links':appLinks,'./meta-tags':contract});
 const sitemap=load('src/app/sitemap.ts',{'@/libraries/config/public-discovery':discovery});
@@ -116,9 +116,110 @@ const request=(body,origin='https://example.test')=>new Request('https://example
  assert.equal((await route.PUT(request(input))).status,409);assert.equal(data.audits.length,1);
  const deletion={...saved,tags:[],enabled:false};failAudit=true;assert.equal((await route.PUT(request(deletion))).status,503);assert.deepEqual(clone(await service.readMetaTags()),saved);failAudit=false;
  assert.equal((await route.PUT(request(deletion))).status,200);assert.deepEqual(clone(contract.metaTagsMetadata(await service.readMetaTags())),clone(defaults));
+ const current = await service.readMetaTags();
+ const home = {
+   path: '/',
+   title: 'Map & Grow',
+   h1: 'Design your garden',
+ };
+ const plans = {
+   path: '/plans',
+   title: 'Compare plans',
+   h1: '',
+ };
+ const branded = {
+   ...current,
+   enabled: true,
+   headerName: ' Garden Studio ',
+   appIcon: {
+     icon: 'Leaf',
+     shape: 'circle',
+     light: '#116633',
+     dark: '#94ffbb',
+   },
+   pages: [home, plans],
+ };
+ for (const pages of [
+   [home, home],
+   [{ ...home, path: '/dashboard/projects/12' }],
+   [{ ...home, h1: '<script>alert(1)</script>' }],
+   [{ ...home, title: 'x'.repeat(161) }],
+   [{ ...home, html: true }],
+ ]) assert.equal((await route.PUT(request({ ...branded, pages }))).status, 400);
+ for (const patch of [
+   { icon: 'constructor' },
+   { shape: 'square' },
+   { dark: 'url(https://example.test)' },
+   { light: '#12' },
+   { svg: '<svg/>' },
+ ]) {
+   const invalid = { ...branded, appIcon: { ...branded.appIcon, ...patch } };
+   assert.equal((await route.PUT(request(invalid))).status, 400);
+ }
+ assert.equal((await route.PUT(request(branded))).status, 200);
+ const customCopy = await service.readMetaTags();
+ assert.equal(customCopy.headerName, 'Garden Studio');
+ assert.deepEqual(clone(customCopy.appIcon), branded.appIcon);
+ assert.deepEqual(clone(customCopy.pages), [home, plans]);
+ assert.equal((await route.PUT(request(branded))).status, 409);
+ const update = {
+   ...customCopy,
+   headerName: '',
+   appIcon: undefined,
+   pages: [{ ...home, h1: 'A new heading' }],
+ };
+ assert.equal((await route.PUT(request(update))).status, 200);
+ const updated = await service.readMetaTags();
+ assert.equal(updated.headerName, undefined);
+ assert.equal(updated.appIcon, undefined);
+ assert.deepEqual(clone(updated.pages), update.pages);
+ assert.equal((await route.PUT(request({ ...updated, pages: [] }))).status, 200);
+ assert.equal((await service.readMetaTags()).pages, undefined);
  const React=require('react'),{renderToStaticMarkup}=require('react-dom/server');const html=renderToStaticMarkup(React.createElement('meta',{name:'description',content:input.tags[0].content}));assert(html.includes('&lt;script&gt;'));assert(!html.includes('<script>'));
- let draft=clone(initial);const jsx=(type,props)=>({type,props});const ui=load('src/components/settings/MetaTagsSettings.tsx',{'react/jsx-runtime':{jsx,jsxs:jsx},react:{},'lucide-react':new Proxy({},{get:(_,k)=>k}),'@/components/ui/button':{Button:'button'},'./SettingsSection':{SettingsSection:'section'},'@/libraries/config/meta-tags':contract});
+ const pageUI = load('src/components/layout/AppPageTitle.tsx', {
+   'next/navigation': { usePathname: () => currentPath },
+ });
+ let currentPath = '/';
+ function Preview() {
+   return React.createElement('main', null,
+     React.createElement('span', null, pageUI.useHeaderName()),
+     React.createElement('h1', null, React.createElement(pageUI.PageHeadingText, null, 'Original')));
+ }
+ const render = () => renderToStaticMarkup(React.createElement(pageUI.default, {
+   headerName: customCopy.headerName,
+   pages: customCopy.pages,
+ }, React.createElement(Preview)));
+ assert.match(render(), /<title>Map &amp; Grow<\/title>/);
+ assert.match(render(), /Garden Studio/);
+ assert.match(render(), /Design your garden/);
+ currentPath = '/plans';
+ assert.match(render(), /<title>Compare plans<\/title>/);
+ assert.match(render(), /<h1>Original<\/h1>/);
+ currentPath = '/admin/projects/42';
+ assert.match(render(), /ThreeD Garden - Admin - Projects - #42/);
+ for (const path of contract.editablePagePaths) {
+   assert(fs.existsSync('src/app' + (path === '/' ? '' : path) + '/page.tsx'), path);
+ }
+ let draft=clone(initial);const jsx=(type,props)=>({type,props});const ui=load('src/components/settings/MetaTagsSettings.tsx', { './AppIconFields': { AppIconFields: 'app-icon-fields' }, 'react/jsx-runtime':{jsx,jsxs:jsx},react:{useState: initial => [initial, () => {}]},'lucide-react':new Proxy({},{get:(_,k)=>k}),'@/components/ui/button':{Button:'button'},'./SettingsSection':{SettingsSection:'section'},'@/libraries/config/meta-tags':contract});
  const editor={allowed:true,draft,disabled:false,dirty:true,setDraft:v=>{draft=v},snapshot:initial};const nodes=v=>Array.isArray(v)?v.flatMap(nodes):v&&typeof v==='object'?[v,...nodes(v.props?.children)]:[];const text=v=>Array.isArray(v)?v.map(text).join(''):typeof v==='string'?v:text(v?.props?.children??[]);
  let tree=nodes(ui.MetaTagsSettings({editor}));tree.find(n=>n.type==='button'&&text(n)==='Add Meta Tag').props.onClick();assert.equal(draft.tags.length,1);editor.draft=draft;tree=nodes(ui.MetaTagsSettings({editor}));tree.find(n=>n.props?.['aria-label']==='Meta tag 1').props.onChange({target:{value:'description'}});editor.draft=draft;tree=nodes(ui.MetaTagsSettings({editor}));tree.find(n=>n.props?.['aria-label']==='Content for description').props.onChange({target:{value:'New description'}});assert.equal(draft.tags[0].content,'New description');editor.draft=draft;tree=nodes(ui.MetaTagsSettings({editor}));tree.find(n=>n.props?.['aria-label']==='Remove description').props.onClick();assert.equal(draft.tags.length,0);
+ const controls = () => nodes(ui.MetaTagsSettings({ editor: { ...editor, draft } }));
+ for (const [placeholder, value] of [
+   ['ThreeD Garden', 'New Brand'],
+   ['Default browser title', 'Custom Title'],
+   ['Default heading', 'Custom Heading'],
+ ]) controls().find(n => n.props?.placeholder === placeholder).props.onChange({ target: { value } });
+ assert.deepEqual(clone(draft.pages), [{ path: '/', title: 'Custom Title', h1: 'Custom Heading' }]);
+ controls().find(n => n.type === 'button' && text(n) === 'Reset This Page').props.onClick();
+ assert.equal(draft.pages.length, 0);
+ assert.equal(draft.headerName, 'New Brand');
+ const iconFields = () => controls().find(n => n.type === 'app-icon-fields').props;
+ iconFields().onChange(branded.appIcon);
+ assert.deepEqual(iconFields().value, branded.appIcon);
+ controls().find(n => n.type === 'button' && text(n) === 'Clear Meta Tags').props.onClick();
+ assert.deepEqual(iconFields().value, branded.appIcon);
+ iconFields().onChange();
+ assert.equal(draft.appIcon, undefined);
+ assert.equal(draft.headerName, 'New Brand');
  console.log('PASS meta-tag contracts, metadata mapping/escaping, actual CRUD controls, owner gates, origin/size bounds, audited save/removal, stale revisions and audit rollback (mock DB).');
 })().catch(error=>{console.error(error);process.exitCode=1});

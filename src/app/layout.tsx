@@ -31,7 +31,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const storedTheme = (await cookies()).get('threed-theme')?.value;
-  const titlePrefix = appTitlePrefix(await readPageMetaTags());
+  const settings = await readPageMetaTags();
   const initialTheme = storedTheme === 'light' || storedTheme === 'dark' || storedTheme === 'system'
     ? storedTheme
     : 'dark';
@@ -46,13 +46,18 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <body>
-        <AppPageTitle titlePrefix={titlePrefix}>
-        <Providers initialTheme={initialTheme} initialResolvedTheme={initialResolvedTheme}>
-          {children}
+        <AppPageTitle
+          titlePrefix={appTitlePrefix(settings)}
+          appIcon={settings.enabled ? settings.appIcon : undefined}
+          headerName={settings.enabled ? settings.headerName : undefined}
+          pages={settings.enabled ? settings.pages : undefined}
+        >
+          <Providers initialTheme={initialTheme} initialResolvedTheme={initialResolvedTheme}>
+            {children}
 
-          {/* Global player - always visible */}
-          {/* <NowPlayingBar /> */}
-        </Providers>
+            {/* Global player - always visible */}
+            {/* <NowPlayingBar /> */}
+          </Providers>
         </AppPageTitle>
       </body>
     </html>

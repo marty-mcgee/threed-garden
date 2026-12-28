@@ -1,3 +1,4 @@
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { FinishSetupForm } from './FinishSetupForm';
@@ -15,7 +16,6 @@ import { INSTALL_HREF, INSTALL_SIGN_IN_HREF, INSTALL_SIGN_UP_HREF } from '@/libr
 
 export const dynamic = 'force-dynamic';
 export const metadata = {
-  title: 'ThreeD App Setup | ThreeD Garden',
   robots: { index: false, follow: false },
 };
 
@@ -52,7 +52,7 @@ export default async function InstallPage({ searchParams }: { searchParams: Prom
         <Card className="w-full max-w-md rounded-2xl border-border/60 border-t-emerald-500/50 bg-card/95 py-7 shadow-xl shadow-black/5 sm:py-8">
           <CardHeader className="items-center gap-3">
             <AuthBrand />
-            <h1 className="text-center text-2xl font-semibold tracking-tight">ThreeD App Setup</h1>
+            <h1 className="text-center text-2xl font-semibold tracking-tight"><PageHeadingText>ThreeD App Setup</PageHeadingText></h1>
           </CardHeader>
           <CardContent className="space-y-4 text-sm">
             {(status === 'unavailable' || notice === 'unavailable') && (

@@ -28,7 +28,7 @@ const [workspaceMode,setWorkspaceMode]=React.useState('Advanced');
 window.__open=setOpened;window.__ready=true;
 const presets=Array.from({length:8},(_,i)=>({id:String(i),name:'Saved view '+i}));
 const layers=['models','characters','terrains','beds','plants','plantings','farmbots','waterings','designs','environments'];
-return <><header style={{height:48}}>App Header</header><div className="bg-background/50 backdrop-blur-sm"><main className="relative h-[calc(100dvh-48px)]">
+return <><header style={{height:'var(--threed-app-header-height)'}}>App Header</header><div className="bg-background/50 backdrop-blur-sm"><main className="relative threed-scene-height">
 <div className="threed-project-toolbar flex flex-wrap items-center justify-between gap-2 px-1 py-1">
 <ProjectHeaderMenu selectedProjectId="17" projectName="ThreeD Plan Demo: Fun House" isOpen={opened==='title'} onTrigger={()=>setOpened('title')} onDismiss={()=>setOpened('')} environments={[]} />
 <div className="flex flex-wrap items-center gap-1"><ProjectSceneToolbar selectedProjectId="17" canEditProject={true} viewMode="design" presentationComplete={true} hasThreeDModule={true} projectAssetCount={64} sceneAddMenuOpen={opened==='add'} onToggleSceneAddMenu={()=>setOpened('add')} setupMenuOpen={false} onSetupMenuOpenChange={()=>{}} onViewModeChange={()=>{}}

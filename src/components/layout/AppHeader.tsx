@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { Carrot, Moon, Sun } from 'lucide-react';
+import { AppIcon } from '@/components/settings/AppIcon';
+import { DollarSign, LogIn, Moon, Sun, UserRound } from 'lucide-react';
 import { SignOutButton } from '@/components/auth/SignOutButton';
 import NavDropdown from '@/components/navigation/NavDropdown';
 import { useTheme } from '@/components/themes/provider';
@@ -17,9 +18,16 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/libraries/utils';
-import { WorkspaceSurfaceNav } from './WorkspaceSurfaceNav';
+import { useHeaderIcon, useHeaderName } from './AppPageTitle';
+import { HeaderSeparator, PlansHeaderLink, WorkspaceSurfaceNav } from './WorkspaceSurfaceNav';
 
-export function AppHeader({ surface }: { surface: 'dashboard' | 'admin' }) {
+const showHamburgerMenu = false;
+
+export function AppHeader({ surface }: { surface: 'dashboard' | 'admin' | 'auth' }) {
+  const isAuthPage = surface === 'auth';
+  const prefetch = isAuthPage ? false : undefined;
+  const appIcon = useHeaderIcon();
+  const headerName = useHeaderName();
   const { data: session, status } = useSession();
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
@@ -40,7 +48,7 @@ export function AppHeader({ surface }: { surface: 'dashboard' | 'admin' }) {
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!userEmail || status !== 'authenticated') return;
+    if (isAuthPage || !userEmail || status !== 'authenticated') return;
     let cancelled = false;
     const email = userEmail;
     const loadGravatar = async () => {
@@ -50,44 +58,38 @@ export function AppHeader({ surface }: { surface: 'dashboard' | 'admin' }) {
     };
     void loadGravatar().catch(() => { /* Initials remain available if hashing is unavailable. */ });
     return () => { cancelled = true; };
-  }, [userEmail, status]);
-  const avatarUrl = mounted && status === 'authenticated' && gravatar?.email === userEmail
+  }, [isAuthPage, userEmail, status]);
+  const avatarUrl = !isAuthPage && mounted && status === 'authenticated' && gravatar?.email === userEmail
     ? gravatar?.url : undefined;
 
   return (
-    <header className="threed-app-header sticky top-0 z-40 h-12 border-b border-foreground/10">
-      <div className="grid h-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-1 sm:px-1">
-        <div className="flex min-w-0 items-center gap-2">
-          <NavDropdown />
-          {surface === 'dashboard' && (
-            <Link href="/" aria-label="ThreeD Garden" className="flex w-fit min-w-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-green-600 shadow-sm">
-                <Carrot className="size-4 text-white" />
-              </span>
+    <header className="threed-app-header sticky top-0 z-40 border-b border-foreground/10">
+      <div className="grid h-full grid-cols-[minmax(0,1fr)_auto] items-center gap-1 px-1">
+        <div className="flex min-w-0 items-center gap-1">
+          {surface !== 'admin' && (
+            <Link prefetch={prefetch} href="/" aria-label={headerName} title={headerName} className="flex w-fit min-w-0 items-center gap-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <AppIcon value={appIcon} />
               <span className="hidden min-w-0 sm:block">
-                <span className="block truncate text-sm font-semibold leading-4 text-foreground">ThreeD Garden</span>
+                <span className="block truncate text-sm font-semibold leading-4 text-foreground">{headerName}</span>
               </span>
             </Link>
           )}
         </div>
 
-        {/* Optical spacing: the 24px avatar needs 4px more separation than the 16px icons. */}
         <div className="flex items-center justify-self-end gap-0">
-          <div className="mr-2"><WorkspaceSurfaceNav /></div>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
-            onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
-            aria-label={`Use ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
-            title={`Use ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
-          >
-            {resolvedTheme === 'dark' ? <Sun className="text-yellow-400" /> : <Moon />}
-          </Button>
-
+          <WorkspaceSurfaceNav prefetch={prefetch} />
+          <HeaderSeparator />
+          <PlansHeaderLink prefetch={prefetch} />
+          <HeaderSeparator />
+          {showHamburgerMenu && (
+            <>
+              <NavDropdown />
+              <HeaderSeparator />
+            </>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" className="relative mx-1 shrink-0 rounded-full p-1 text-xs text-foreground hover:bg-foreground/15" aria-label={`Account menu — ${loginStatus}`} title={loginStatus}>
+              <Button variant="ghost" size="icon-sm" className="relative shrink-0 rounded-full p-1 text-xs text-foreground hover:bg-foreground/15" aria-label={`Account menu — ${loginStatus}`} title={loginStatus}>
                 {avatarUrl && avatarUrl !== failedAvatarUrl
                   ? <img src={avatarUrl} alt="" width={24} height={24} className="size-6 rounded-full object-cover" referrerPolicy="no-referrer" onError={() => setFailedAvatarUrl(avatarUrl)} />
                   : <span className="flex size-6 items-center justify-center rounded-full bg-foreground/10">{userInitials}</span>}
@@ -104,14 +106,25 @@ export function AppHeader({ surface }: { surface: 'dashboard' | 'admin' }) {
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               {mounted && status === 'authenticated' && (
-                <DropdownMenuItem asChild><Link href="/dashboard/account">My Account</Link></DropdownMenuItem>
+                <DropdownMenuItem asChild><Link prefetch={prefetch} href="/dashboard/account"><UserRound aria-hidden="true" />My Account</Link></DropdownMenuItem>
               )}
+              <DropdownMenuItem asChild><Link prefetch={prefetch} href="/plans"><DollarSign aria-hidden="true" />Plans</Link></DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>
+                {resolvedTheme === 'dark' ? (
+                  <><Sun aria-hidden="true" className="text-yellow-400" /> Use Light Theme</>
+                ) : (
+                  <><Moon aria-hidden="true" /> Use Dark Theme</>
+                )}
+              </DropdownMenuItem>
               {mounted && status === 'authenticated' ? (
                 <DropdownMenuItem className="p-0" onSelect={event => event.preventDefault()}>
-                  <SignOutButton variant="ghost" className="w-full justify-start text-red-700 dark:text-red-300 hover:bg-red-950/40 hover:text-red-200" />
+                  <SignOutButton variant="ghost" className="w-full justify-start has-[>svg]:px-2 text-red-700 dark:text-red-300 hover:bg-red-950/40 hover:text-red-200" />
                 </DropdownMenuItem>
               ) : status === 'unauthenticated' && (
-                <DropdownMenuItem asChild><Link href="/auth/sign-in">Sign In</Link></DropdownMenuItem>
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild><Link prefetch={prefetch} href="/auth/sign-in"><LogIn aria-hidden="true" />Sign In</Link></DropdownMenuItem>
+                </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>

@@ -1,9 +1,11 @@
 'use client';
 
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import Link from 'next/link';
 import Image from 'next/image';
-import { APP_DEMO_HREF, FIRST_PROJECT_START_HREF, FIRST_PROJECT_VIDEO_POSTER, FIRST_PROJECT_WALKTHROUGH_HREF } from '@/libraries/config/app-links';
-import { ArrowRight } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { APP_DEMO_HREF, FIRST_PROJECT_START_HREF, FIRST_PROJECT_WALKTHROUGH_HREF } from '@/libraries/config/app-links';
+import { ArrowLeftRight, ArrowRight, Play } from 'lucide-react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { ModuleIcon } from '@/components/settings/ModuleAppearanceProvider';
@@ -13,6 +15,98 @@ import { Button } from '@/components/ui/button';
 
 const largeActionClassName = 'h-auto min-h-14 whitespace-normal rounded-xl px-7 py-4 text-base [&_svg]:size-5';
 const greenOutlineClassName = 'border-emerald-700/25 bg-emerald-500/10 text-emerald-800 hover:bg-emerald-500/20 hover:text-emerald-950 dark:border-emerald-400/25 dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/20 dark:hover:text-emerald-100';
+
+function HomeProjectPreview() {
+  const video = useRef<HTMLVideoElement>(null);
+  const [split, setSplit] = useState(50);
+  const [started, setStarted] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function playPreview() {
+    const player = video.current;
+    if (!player) return;
+    try {
+      await player.play();
+      player.focus({ preventScroll: true });
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  return (
+    <figure className="relative aspect-video min-w-0 overflow-hidden rounded-2xl border border-foreground/15 bg-black shadow-xl">
+      <video
+        ref={video}
+        className={`absolute inset-0 size-full origin-center focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-emerald-400 ${started ? '' : 'scale-125'}`}
+        aria-label="Inglenook Home Design switches from a split floor plan and Scene to a full 3D view of the house and deck"
+        src="/learn/videos/inglenook-design-to-3d.mp4"
+        poster="/learn/videos/inglenook-design-to-3d.webp"
+        preload="none"
+        playsInline
+        controls={started && !failed}
+        tabIndex={started && !failed ? 0 : -1}
+        onPlay={() => setStarted(true)}
+        onEnded={event => {
+          event.currentTarget.load();
+          setStarted(false);
+        }}
+        onError={() => setFailed(true)}
+      />
+      {(!started || failed) && (
+        <figcaption className="absolute inset-0 flex flex-col justify-end p-3 sm:p-5">
+          <div className="absolute inset-0" style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}>
+            <Image
+              src="/home/showcase/inglenook-home-concept.webp"
+              alt="Concept model of Inglenook Home Design in natural wood"
+              fill
+              unoptimized
+              loading="eager"
+              className="object-cover"
+            />
+          </div>
+          <div className="pointer-events-none absolute inset-0 flex items-start justify-between bg-gradient-to-t from-black/60 via-transparent to-transparent p-3 text-xs font-medium text-white sm:p-5">
+            <span className={`rounded-full bg-black/75 px-3 py-1 ${split < 38 ? 'invisible' : ''}`}>Concept</span>
+            <span className={`rounded-full bg-black/75 px-3 py-1 ${split > 56 ? 'invisible' : ''}`}>Project 20 · 3D</span>
+          </div>
+          <input
+            type="range"
+            aria-label="Compare the Inglenook concept with the ThreeD Project 20 screenshot"
+            aria-valuetext={`${split}% concept, ${100 - split}% ThreeD screenshot`}
+            value={split}
+            onChange={event => setSplit(event.currentTarget.valueAsNumber)}
+            className="peer absolute inset-0 m-0 size-full cursor-ew-resize touch-pan-y appearance-none opacity-0 [&::-webkit-slider-thumb]:size-0 [&::-webkit-slider-thumb]:appearance-none"
+          />
+          <span
+            aria-hidden="true"
+            style={{ left: `${split}%` }}
+            className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-md peer-focus-visible:[&>span]:ring-4 peer-focus-visible:[&>span]:ring-emerald-500"
+          >
+            <span className="absolute top-1/2 left-1/2 grid size-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white text-emerald-950 shadow-lg">
+              <ArrowLeftRight className="size-5" />
+            </span>
+          </span>
+          {failed ? (
+            <Link href={FIRST_PROJECT_WALKTHROUGH_HREF} className="relative rounded-lg bg-black/80 p-3 text-sm text-white underline">
+              Preview unavailable. Watch the First Project walkthrough.
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={playPreview}
+              className="group relative flex min-h-11 items-center gap-3 self-start rounded-full bg-white py-1.5 pr-4 pl-1.5 text-sm font-semibold text-emerald-950 shadow-lg hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+            >
+              <span className="grid size-8 place-items-center rounded-full bg-emerald-700 text-white group-hover:bg-emerald-800">
+                <Play aria-hidden="true" className="size-4 fill-current" />
+              </span>
+              Play Design to 3D
+              <span className="border-l border-emerald-950/20 pl-3 text-xs tabular-nums">0:06</span>
+            </button>
+          )}
+        </figcaption>
+      )}
+    </figure>
+  );
+}
 
 export default function HomePage() {
   const features = [
@@ -98,24 +192,17 @@ export default function HomePage() {
       <AppHeader surface="dashboard" />
       <main>
         <section aria-labelledby="home-title" className="threed-presentation-surface threed-presentation-featured overflow-hidden border-b">
-          <div className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-12 lg:grid-cols-[.85fr_1.15fr] lg:gap-14 lg:py-20">
+          <div className="mx-auto grid max-w-7xl items-center gap-7 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[.85fr_1.15fr] lg:gap-10 lg:py-16">
             <div className="min-w-0">
-              <p className="mb-5 text-sm font-semibold uppercase tracking-[.16em] text-emerald-800 dark:text-emerald-200">ThreeD Garden &middot; An open-source workspace</p>
-              <h1 id="home-title" className="max-w-xl text-4xl font-bold leading-tight tracking-tight text-foreground sm:text-5xl lg:text-6xl">Plan your space.<br /><span className="text-emerald-800 dark:text-emerald-200">Build your world.</span></h1>
-              <p className="mt-6 max-w-lg text-lg leading-relaxed text-foreground/85">Draw a garden layout in 2D and explore the same space in 3D. Save your Project and pick up where you left off.</p>
-              <div className="mt-8 flex flex-wrap gap-3">
+              <p className="mb-5 text-xs font-semibold uppercase xl:text-sm tracking-[.16em] text-emerald-800 dark:text-emerald-200">ThreeD Garden &middot; An open-source workspace</p>
+              <h1 id="home-title" className="max-w-xl text-4xl font-bold leading-tight tracking-tight text-foreground sm:text-5xl xl:text-6xl"><PageHeadingText>Plan your space.<br /><span className="text-emerald-800 dark:text-emerald-200">Build your world.</span></PageHeadingText></h1>
+              <p className="mt-6 max-w-lg text-lg leading-relaxed text-foreground/85">Sketch a floor plan, add a deck or lay out a garden. Switch to 3D to explore your design from every angle.</p>
+              <div className="mt-6 flex flex-wrap gap-3 max-sm:[&>a]:w-full lg:max-xl:[&>a]:w-full">
                 <Button asChild variant="success" className={largeActionClassName}><Link href={FIRST_PROJECT_START_HREF}>Create Your First Project<ArrowRight aria-hidden="true" /></Link></Button>
                 <Button asChild variant="outline" className={largeActionClassName + ' ' + greenOutlineClassName}><Link href={FIRST_PROJECT_WALKTHROUGH_HREF}>Watch the Walkthrough</Link></Button>
               </div>
             </div>
-            <Link href={FIRST_PROJECT_WALKTHROUGH_HREF} className="group min-w-0 overflow-hidden rounded-2xl border bg-card shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-500">
-              <div className="relative aspect-video">
-                <Image src={FIRST_PROJECT_VIDEO_POSTER} alt="A starter garden Project in the ThreeD workspace" fill sizes="(min-width: 1024px) 52vw, 100vw" loading="eager" className="object-cover" />
-              </div>
-              <span className="flex items-center justify-between gap-3 px-4 py-3 text-sm font-medium">
-                First Project Video · 46 seconds <ArrowRight aria-hidden="true" className="size-4" />
-              </span>
-            </Link>
+            <HomeProjectPreview />
           </div>
         </section>
         <section aria-labelledby="explore-title" className="mx-auto max-w-7xl px-6 py-12 sm:py-16">

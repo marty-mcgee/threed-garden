@@ -1,3 +1,4 @@
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight, BookOpen, Rocket } from 'lucide-react';
@@ -7,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 
 export const metadata = {
-  title: 'Your first Project',
   description: 'Create a ThreeD Project from a template, make a change, save and reopen it.',
 };
 const actionClassName = 'h-auto min-h-12 w-full whitespace-normal rounded-xl px-5 py-3 text-base sm:w-auto [&_svg]:size-5';
@@ -15,7 +15,7 @@ const actionClassName = 'h-auto min-h-12 w-full whitespace-normal rounded-xl px-
 export default function FirstProjectPage() {
   return <main className="threed-presentation mx-auto max-w-7xl space-y-6 px-6 py-10 text-base leading-relaxed">
     <Link href="/learn" className="inline-flex min-h-11 items-center underline underline-offset-4">Back to Learn ThreeD</Link>
-    <Card className="threed-workspace-panel threed-presentation-surface threed-presentation-featured mx-auto max-w-5xl scroll-mt-24 gap-0 rounded-2xl shadow-sm"><CardContent className="space-y-5 p-6 sm:p-10"><h1 className="flex items-center gap-2 text-2xl font-semibold"><Rocket aria-hidden="true" className="size-4 text-emerald-600 dark:text-emerald-400" />Your first Project</h1>
+    <Card className="threed-workspace-panel threed-presentation-surface threed-presentation-featured mx-auto max-w-5xl scroll-mt-24 gap-0 rounded-2xl shadow-sm"><CardContent className="space-y-5 p-6 sm:p-10"><h1 className="flex items-center gap-2 text-2xl font-semibold"><Rocket aria-hidden="true" className="size-4 text-emerald-600 dark:text-emerald-400" /><PageHeadingText>Your first Project</PageHeadingText></h1>
       <p>Start with a flat garden surface, place an object and a Character, then save and reopen your Project.</p>
       <Button asChild variant="success" size="lg" className={actionClassName}><Link href={FIRST_PROJECT_START_HREF}>Create Your First Project<ArrowRight aria-hidden="true" /></Link></Button>
       <figure id="walkthrough" className="scroll-mt-24 space-y-2">

@@ -1,6 +1,7 @@
 // src/app/dashboard/511org/511orgContent.tsx
 'use client';
 
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import React, { useEffect, useState, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { RefreshCw, AlertTriangle, MapPin, Radio, Construction, Car, Filter, X, Calendar, Clock, Route, Info, Activity, CheckCircle, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -210,7 +211,7 @@ export default function BayArea511Content() {
       
       <div className="flex flex-wrap justify-between items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Bay Area 511 Traffic Events</h1>
+          <h1 className="text-2xl font-bold text-foreground"><PageHeadingText>Bay Area 511 Traffic Events</PageHeadingText></h1>
           <p className="text-sm text-muted-foreground">
             {totalRecords} total events • {currentPageData.length} on this page • {currentPageWithCoords.length} on map
             {lastUpdated && ` • Updated ${lastUpdated.toLocaleTimeString()}`}

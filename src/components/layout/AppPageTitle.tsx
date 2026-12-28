@@ -3,6 +3,36 @@
 import { usePathname } from 'next/navigation';
 import { createContext, useContext, useEffect, useState, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 
+import type { AppIconStyle, PageCopy } from '@/libraries/config/meta-tags';
+
+const HeaderIcon = createContext<AppIconStyle | undefined>(undefined);
+export function useHeaderIcon() {
+  return useContext(HeaderIcon);
+}
+
+const HeaderName = createContext('ThreeD Garden');
+const Heading = createContext('');
+export function useHeaderName() {
+  return useContext(HeaderName);
+}
+
+export function PageHeadingText({ children }: { children: ReactNode }) {
+  const heading = useContext(Heading);
+  return heading ? <span className="min-w-0 [overflow-wrap:anywhere]">{heading}</span> : children;
+}
+
+// Preserve the former standalone Next metadata titles under one document title owner.
+const standaloneTitles: Record<string, string> = {
+  '/admin/billing': 'Billing | Admin | ThreeD Garden',
+  '/admin/billing/plans': 'Plans | Billing | ThreeD Garden',
+  '/app/install': 'ThreeD App Setup | ThreeD Garden',
+  '/dashboard/account': 'My Account | ThreeD Garden',
+  '/dashboard/billing': 'Billing Reports | ThreeD Garden',
+  '/learn/data-structure': 'Data Structure | Learn ThreeD',
+  '/learn/first-project': 'Your first Project',
+  '/plans': 'Plans + Pricing | ThreeD Garden',
+};
+
 type ProjectTitle = { pathname: string; name: string; id: string } | null;
 const ProjectTitleContext = createContext<Dispatch<SetStateAction<ProjectTitle>> | null>(null);
 type AssemblyTitle = {
@@ -70,15 +100,33 @@ export function getAppPageTitle(pathname: string | null, titlePrefix = 'ThreeD G
 }
 
 /** One title owner for server rendering and client-side route transitions. */
-export default function AppPageTitle({ children, titlePrefix = 'ThreeD Garden' }: { children: ReactNode; titlePrefix?: string }) {
+export default function AppPageTitle({
+  children,
+  titlePrefix = 'ThreeD Garden',
+  headerName = 'ThreeD Garden',
+  appIcon,
+  pages,
+}: {
+  children: ReactNode;
+  titlePrefix?: string;
+  headerName?: string;
+  appIcon?: AppIconStyle;
+  pages?: PageCopy[];
+}) {
   const pathname = usePathname();
   const [project, setProject] = useState<ProjectTitle>(null);
   const [assembly, setAssembly] = useState<AssemblyTitle>(null);
   const suffix = project?.pathname === pathname ? ` - ${project.name} [${project.id}]` : '';
+  const page = pages?.find(row => row.path === pathname);
+  const title = page?.title || standaloneTitles[pathname] || getAppPageTitle(pathname, titlePrefix, assembly?.pathname === pathname ? assembly.name : undefined) + suffix;
   return <ProjectTitleContext.Provider value={setProject}>
     <AssemblyTitleContext.Provider value={setAssembly}>
-      <title>{getAppPageTitle(pathname, titlePrefix, assembly?.pathname === pathname ? assembly.name : undefined) + suffix}</title>
-      {children}
+      <title>{title}</title>
+      <HeaderName.Provider value={headerName}>
+        <HeaderIcon.Provider value={appIcon}>
+          <Heading.Provider value={page?.h1 ?? ''}>{children}</Heading.Provider>
+        </HeaderIcon.Provider>
+      </HeaderName.Provider>
     </AssemblyTitleContext.Provider>
   </ProjectTitleContext.Provider>;
 }

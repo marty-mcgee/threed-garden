@@ -7,12 +7,14 @@ const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const root = path.resolve(__dirname, '../../..');
-function load(file) {
+function load(file, overrides = {}) {
   const exports = {};
   const block = ({ children, ...props }) => React.createElement('div', props, children);
-  const Link = ({ children, ...props }) => React.createElement('a', props, children);
+  const Link = ({ children, prefetch, ...props }) => React.createElement('a', props, children);
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, {
-    exports, require(name) {
+    exports, process: { env: { NODE_ENV: 'production' } }, require(name) {
+      if (Object.hasOwn(overrides, name)) return overrides[name];
+      if (name === '@/components/layout/AppPageTitle') return { PageHeadingText: ({ children }) => children };
       if (name === '@/libraries/config/app-links') return require('../config/app-links.ts');
       if (name === '@/libraries/utils/input-validation') return require('../utils/input-validation.ts');
       if (name === 'next/navigation') return {usePathname:()=>'/admin/threed'};
@@ -20,7 +22,7 @@ function load(file) {
       if (name === '@/components/settings/module-icons') return {moduleIcons:{}};
       if (name === '@/libraries/config/module-appearance') return {moduleForPath:()=>undefined,moduleColors:{green:'text-green-500'}};
       if (name === 'next/link') return { default: Link };
-      if (name === 'next/image') return { default: 'img' };
+      if (name === 'next/image') return { default: ({ preload, unoptimized, fill, ...props }) => React.createElement('img', props) };
       if (name === 'react') return React;
       if (name === '@/components/home/WhyThreeDApp') return load('src/components/home/WhyThreeDApp.tsx');
       if (name === '@/components/learn/guide-illustrations') return load('src/components/learn/guide-illustrations.ts');
@@ -64,8 +66,54 @@ const learnLayout=fs.readFileSync(path.join(root, 'src/app/learn/layout.tsx'),'u
 assert.match(learnLayout, /import DashboardLayout from/); assert.doesNotMatch(learnLayout, /redirect\(|useSession\(/);
 const dashboardLayout=fs.readFileSync(path.join(root,'src/app/dashboard/layout.tsx'),'utf8');
 assert.doesNotMatch(dashboardLayout,/redirect\(|useSession\(/);
+function renderWorkspace(pathname) {
+  const navigation = { usePathname: () => pathname };
+  const footer = load('src/components/layout/PublicFooter.tsx', {
+    'next/navigation': navigation,
+    './AppPageTitle': {
+      useHeaderName: () => 'Studio Garden',
+      useHeaderIcon: () => ({ icon: 'Leaf' }),
+    },
+    '@/components/settings/AppIcon': { AppIcon: ({ value }) => React.createElement('svg', { 'data-icon': value.icon }) },
+    '@/components/ui/separator': { Separator: () => null },
+  });
+  const { AdminFooter } = load('src/components/admin/layout/AdminFooter.tsx', {
+    '@/components/layout/PublicFooter': footer,
+  });
+  assert.equal(AdminFooter, footer.PublicFooter);
+  const { default: Standalone } = load('src/components/layout/StandalonePageLayout.tsx', {
+    './PublicFooter': footer,
+  });
+  assert.equal(renderToStaticMarkup(React.createElement(Standalone)).split('<footer')[1].split('</footer>')[0],
+    renderToStaticMarkup(React.createElement(AdminFooter)).split('<footer')[1].split('</footer>')[0]);
+  const { default: Layout } = load('src/app/dashboard/layout.tsx', {
+    'next/navigation': navigation,
+    '@/components/layout/AppHeader': { AppHeader: () => null },
+    '@/components/layout/PublicFooter': footer,
+    '@/components/map/presentation/ThreeDProjectLoadingPresentation': load('src/components/map/presentation/ThreeDProjectLoadingPresentation.tsx'),
+  });
+  return renderToStaticMarkup(React.createElement(Layout));
+}
+for (const route of ['/dashboard', '/dashboard/scene', '/dashboard/account', '/dashboard/billing']) {
+  const html = renderWorkspace(route);
+  assert.equal((html.match(/<footer/g) || []).length, 1);
+  assert.match(html, /data-icon="Leaf"/);
+  assert.match(html, /Studio Garden/);
+  assert.doesNotMatch(html, /Built by|Drizzle ORM/);
+  const nav = html.split('aria-label="Footer"')[1].split('</nav>')[0];
+  assert.deepEqual(Array.from(nav.matchAll(/href="([^"]+)"/g), match => match[1]), [
+    '/plans',
+    '/dashboard',
+    '/dashboard/multimedia',
+    '/dashboard/traffic',
+    '/learn',
+  ]);
+  assert.doesNotMatch(html, /100dvh-var\(--threed-app-header-height\)-\d+px/);
+}
 const learn = renderToStaticMarkup(React.createElement(load('src/app/learn/page.tsx').default));
 for (const id of ['first-project', 'how-to', 'troubleshooting', 'about']) assert.match(learn, new RegExp(`id="${id}"`));
+assert.equal(learn.split('href="https://github.com/marty-mcgee/threed-garden"').length, 2);
+assert.match(learn, /View source on GitHub/);
 assert.match(learn, /Sign in and open a Project you own/);
 assert.match(learn, /href="\/learn\/first-project"/);
 assert.match(learn, /data-learn-library="true"/);

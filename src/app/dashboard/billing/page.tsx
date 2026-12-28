@@ -1,3 +1,4 @@
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
@@ -5,7 +6,6 @@ import { auth } from '@/libraries/auth';
 import { readBillingReports } from '@/libraries/services/billing/reports';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Billing Reports | ThreeD Garden' };
 
 function ReportTable({ headers, children }: { headers: string[]; children: ReactNode }) {
   return <div className="overflow-x-auto rounded-lg border"><table className="w-full text-left text-sm [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2">
@@ -38,7 +38,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
 
   return <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-8 [&_section]:scroll-mt-20 [&_section]:space-y-3 [&_section]:rounded-2xl [&_section]:border [&_section]:bg-card [&_section]:p-4 sm:[&_section]:p-6 [&_h2]:text-lg [&_h2]:font-semibold">
     <header className="threed-presentation-surface threed-presentation-featured rounded-2xl border p-5 sm:p-7"><Link className="text-sm underline underline-offset-4" href="/dashboard/account">My Account</Link>
-      <h1 className="mt-2 text-3xl font-bold tracking-tight">Billing Reports</h1>
+      <h1 className="mt-2 text-3xl font-bold tracking-tight"><PageHeadingText>Billing Reports</PageHeadingText></h1>
       <p className="text-sm text-muted-foreground">Lifetime usage for your account</p>
       <Link className="text-sm underline" href="/plans">Plans and Subscription</Link></header>
     <nav aria-label="Usage report sections" className="grid grid-cols-2 gap-3 lg:grid-cols-4">

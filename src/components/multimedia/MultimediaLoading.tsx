@@ -1,3 +1,4 @@
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export function MultimediaPlayerSkeleton() {
@@ -25,7 +26,7 @@ export function MultimediaPlayerSkeleton() {
 
 export function MultimediaPageSkeleton() {
   return <div className="min-h-screen bg-background px-4 py-4 text-foreground">
-    <header className="mb-4 flex min-h-9 items-center gap-2 border-b pb-2"><h1 className="text-sm font-semibold">Multimedia</h1></header>
+    <header className="mb-4 flex min-h-9 items-center gap-2 border-b pb-2"><h1 className="text-sm font-semibold"><PageHeadingText>Multimedia</PageHeadingText></h1></header>
     <MultimediaPlayerSkeleton />
     <div aria-hidden="true" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
       {Array.from({ length: 5 }, (_, index) => <div key={index} className="space-y-3 rounded-lg border p-3">

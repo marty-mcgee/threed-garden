@@ -1,6 +1,8 @@
 # ThreeD Garden release history
 
-[v0.49.9 - Professional Workflows & Monetization](v0.49.9.md) is prepared for manual handoff.
+[v0.50.9 - ThreeD App Visual Refinements](v0.50.9.md) is a local candidate awaiting manual release.
+
+[v0.49.9 - Professional Workflows & Monetization](v0.49.9.md) was released to Production on December 27, 2026 at `64da4990`.
 
 Marty and GitHub confirmed [v0.48.9 - User Experience & Paid Accounts](v0.48.9.md#production-status) in Production on December 27, 2026. It combines all ten roadmap milestones.
 

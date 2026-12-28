@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import { Suspense, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { signIn } from 'next-auth/react';
@@ -66,11 +67,11 @@ export default function SignInPage() {
   };
 
   return (
-    <AuthPageLayout navigationLabel="Sign-in navigation">
+    <AuthPageLayout appHeader>
       <div className="grid flex-1 items-center gap-8 py-10 md:grid-cols-2 md:gap-14 md:py-16">
         <section aria-labelledby="welcome-heading" className="space-y-5">
           <AuthBrand />
-          <h1 id="welcome-heading" className="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">Welcome back.<br /><span className="text-emerald-700 dark:text-emerald-400">Make room for your ideas.</span></h1>
+          <h1 id="welcome-heading" className="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl"><PageHeadingText>Welcome back.<br /><span className="text-emerald-700 dark:text-emerald-400">Make room for your ideas.</span></PageHeadingText></h1>
           <p className="max-w-sm text-base leading-relaxed text-muted-foreground">Your Projects, gardens, and Multimedia. All in one place.</p>
           <div className="flex flex-wrap gap-3 text-sm text-muted-foreground">
             <span className="inline-flex items-center gap-2"><Sprout aria-hidden="true" className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />Grow</span>
@@ -114,7 +115,6 @@ export default function SignInPage() {
           </CardContent>
         </Card>
       </div>
-      <footer className="text-center text-xs text-muted-foreground">ThreeD Garden · Powered by ThreeD App</footer>
     </AuthPageLayout>
   );
 }

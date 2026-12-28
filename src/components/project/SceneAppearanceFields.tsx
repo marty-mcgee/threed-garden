@@ -30,6 +30,7 @@ type Appearance = Record<Toggle, boolean> & {
 // Only the Scene has a renderer and the full snapshot Save. Admin can inspect
 // these values without introducing them into the Project configuration draft.
 interface LiveControls {
+  exteriorOptions: ReactNode;
   settings: SceneVisualSettings;
   onAdjustment: (key: keyof SceneVisualSettings, value: number) => void;
   reducedGraphics: boolean;
@@ -277,6 +278,10 @@ export function SceneAppearanceFields(props: SceneAppearanceProps) {
     <fieldset className={panel} disabled={unavailable} aria-label="Lighting">
       {section('lighting', 'Lighting', <Sun aria-hidden="true" className="size-4 text-amber-600 dark:text-amber-400" />,
         'Sun direction and elevation set the light angle. Shadows need sunlight. Image presets supply environment light. Terrain lighting applies to an assigned Terrain. Reset lighting keeps the preset, camera and Terrain.')}
+      {live && !unavailable && <>
+        {live.exteriorOptions}
+        <p className="text-xs text-muted-foreground">Choose a starting point for sun angle, intensity, ambient light and shadows. Lower sun angles cast longer shadows and warm the light.</p>
+      </>}
       {angle('azimuth', 'Sun Direction (°)', 0, 360)}
       {angle('elevation', 'Sun Elevation (°)', 5, 90)}
       {!unavailable && <>

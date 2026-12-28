@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { ArrowDown, ArrowUp, Box, Folder, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Box, Folder, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { AdminWorkspaceHeader } from '@/components/admin/layout/AdminWorkspaceHeader';
 import { useAdminListQueryState } from '@/components/admin/shared/use-admin-list-query-state';
 import { Button } from '@/components/ui/button';
@@ -92,17 +92,26 @@ function ProjectInventory({ owner }: { owner: string }) {
       <button className="inline-flex items-center gap-1" onClick={() => { setPage(0); setSort({ key, direction: selected && sort.direction === 'asc' ? 'desc' : 'asc' }); }}>{label}{selected && <Arrow className="size-3" />}</button>
     </TableHead>;
   }
-  return <div className="space-y-3">
+  return <div className="space-y-2">
     <AdminWorkspaceHeader title="Projects" description="Manage Projects and their assigned Modules" icon={Folder} iconColor="blue" showModuleAlbums={false}>
-      <Button asChild variant="success" size="sm" className="ml-auto h-7 text-xs"><Link href={root + '/new'}><Plus className="size-3.5" />Add Project</Link></Button>
+      <Badge variant="secondary" className="text-xs" aria-label={busy || error ? 'Project count unavailable' : matches.length + ' matching Projects'}>
+        {busy || error ? '\u2014' : matches.length}
+      </Badge>
+      <div className="relative min-w-0 grow basis-48">
+        <Search aria-hidden="true" className="absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input aria-label="Search Projects" placeholder="Search name, description or ID" maxLength={200}
+          className="h-7 pl-7 text-xs" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} />
+      </div>
+      <select aria-label="Project activity" className="h-7 rounded-md border bg-background px-2 text-[11px]" value={active} onChange={e => { setActive(e.target.value); setPage(0); }}><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
+      <select aria-label="Project visibility" className="h-7 rounded-md border bg-background px-2 text-[11px]" value={visibility} onChange={e => { setVisibility(e.target.value); setPage(0); }}><option value="all">All visibility</option><option value="public">Public</option><option value="private">Private</option></select>
+      <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={!search && active === 'all' && visibility === 'all'} onClick={() => { setSearch(''); setActive('all'); setVisibility('all'); setPage(0); }}>Reset filters</Button>
+      <Button asChild variant="success" size="sm" className="h-7 text-xs">
+        <Link href={root + '/new'}><Plus aria-hidden="true" className="mr-1 size-3" />Add Project</Link>
+      </Button>
+      <Button size="sm" variant="outline" className="h-7 text-xs" disabled={busy} onClick={refresh}>
+        <RefreshCw aria-hidden="true" className="mr-1 size-3" />Refresh
+      </Button>
     </AdminWorkspaceHeader>
-    <div className="flex flex-wrap items-center gap-2 text-xs">
-      <Input aria-label="Search Projects" placeholder="Search name, description or ID" maxLength={200} className="h-8 w-56 text-xs" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} />
-      <select aria-label="Project activity" className="h-8 rounded-md border bg-background px-2" value={active} onChange={e => { setActive(e.target.value); setPage(0); }}><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
-      <select aria-label="Project visibility" className="h-8 rounded-md border bg-background px-2" value={visibility} onChange={e => { setVisibility(e.target.value); setPage(0); }}><option value="all">All visibility</option><option value="public">Public</option><option value="private">Private</option></select>
-      <Button size="sm" variant="ghost" disabled={!search && active === 'all' && visibility === 'all'} onClick={() => { setSearch(''); setActive('all'); setVisibility('all'); setPage(0); }}>Reset filters</Button>
-      <Button size="sm" variant="outline" className="ml-auto h-8" disabled={busy} onClick={refresh}><RefreshCw className="size-3.5" />Refresh</Button>
-    </div>
     {notice && <p role="status" className="text-xs">{notice}</p>}
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : busy ? <p role="status">Loading Projects…</p> : <>
       <p className="text-xs text-muted-foreground">{data.length} Projects · {data.filter(p => p.isActive).length} active · {data.filter(p => p.isPublic).length} public · {data.reduce((n,p) => n+p.threed+p.multimedia+p.traffic,0)} active Module assignments</p>

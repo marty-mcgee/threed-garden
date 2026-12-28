@@ -162,7 +162,7 @@ window.changeViewer(null);`;
       await evaluate(`document.documentElement.className=${JSON.stringify(theme)};window.__page(${JSON.stringify(page)})`);await delay(150);
       const metrics=await evaluate(`(()=>{const h=document.querySelector('h1'),header=document.querySelector('.threed-app-header');const overflow=[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>innerWidth+1||r.left< -1)}).slice(0,8).map(e=>({tag:e.tagName,text:e.textContent.slice(0,60)}));return {width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth,offenders:overflow,title:h?.textContent,headerHeight:header?.getBoundingClientRect().height,buttons:[...document.querySelectorAll('button')].filter(b=>b.textContent==='Create Project').length,background:getComputedStyle(document.body).backgroundColor}})()`);
       assert.equal(await evaluate('window.fixtureError'), undefined);
-      console.log(page,theme,width,JSON.stringify(metrics));assert(!metrics.overflow,'No page overflow: '+JSON.stringify(metrics));assert.equal(metrics.headerHeight,48);assert(metrics.title);
+      console.log(page,theme,width,JSON.stringify(metrics));assert(!metrics.overflow,'No page overflow: '+JSON.stringify(metrics));assert.equal(metrics.headerHeight,40);assert(metrics.title);
       const appearance=await evaluate(`(()=>{
         const h=document.querySelector('h1');
         const panel=h.closest('section,.threed-workspace-panel');

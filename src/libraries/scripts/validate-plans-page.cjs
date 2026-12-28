@@ -96,6 +96,7 @@ async function show({ billing = {}, query = {}, signedIn = false, stripe = {}, p
   const exports = {};
   const placeholder = () => null;
   const bindings = {
+    '@/components/layout/AppPageTitle': { PageHeadingText: ({ children }) => children },
     '@/libraries/services/billing/plan-benefits': {
       compareBenefits: benefits.compareBenefits,
       subscriptionBenefits: (environment, current) => benefits.subscriptionBenefits(environment, current, rules),

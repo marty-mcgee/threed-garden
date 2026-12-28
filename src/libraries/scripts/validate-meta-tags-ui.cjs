@@ -10,7 +10,7 @@ function load(file, modules, globals = {}) {
   });
   return exports;
 }
-const contract = load('src/libraries/config/meta-tags.ts', {}, {URL});
+const contract = load('src/libraries/config/meta-tags.ts', { './module-appearance': load('src/libraries/config/module-appearance.ts', {}) }, {URL});
 function harness() {
   const slots = []; let index = 0, dirty = false, component, tree;
   const changed = (a, b) => !a || a.length !== b.length || a.some((value, i) => !Object.is(value, b[i]));
@@ -46,7 +46,7 @@ const find = (node, predicate) => {
 const text = node => Array.isArray(node) ? node.map(text).join('') : node && typeof node === 'object' ? text(node.props?.children) : typeof node === 'string' ? node : '';
 (async()=>{
  const uiHarness = harness();
- const loadingUi = load('src/components/settings/MetaTagsSettings.tsx', { react: uiHarness.react, 'react/compiler-runtime': { c: size => Array(size).fill(Symbol.for('react.memo_cache_sentinel')) }, 'react/jsx-runtime': { jsx: element, jsxs: element }, 'lucide-react': {}, '@/components/ui/button': { Button: 'Button' }, './SettingsSection': { SettingsSection: 'section' }, '@/libraries/config/meta-tags': contract });
+ const loadingUi = load('src/components/settings/MetaTagsSettings.tsx', { './AppIconFields': { AppIconFields: 'app-icon-fields' },  react: uiHarness.react, 'react/compiler-runtime': { c: size => Array(size).fill(Symbol.for('react.memo_cache_sentinel')) }, 'react/jsx-runtime': { jsx: element, jsxs: element }, 'lucide-react': {}, '@/components/ui/button': { Button: 'Button' }, './SettingsSection': { SettingsSection: 'section' }, '@/libraries/config/meta-tags': contract });
  const loadingEditor = { allowed: true, snapshot: null, draft: null, disabled: true, busy: true, setDraft() { throw Error('Loading state cannot clear'); } };
  const loadingTree = loadingUi.MetaTagsSettings({ editor: loadingEditor });
  const clear = find(loadingTree, node => node.type === 'Button' && text(node) === 'Clear Meta Tags');
@@ -68,10 +68,44 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  const legacyTree = loadingUi.MetaTagsSettings({ editor: { ...suggestionEditor, draft: { ...suggestionEditor.draft, tags: [{ name: 'twitter:title', content: 'Retained value' }] } } });
  assert(find(legacyTree, node => node.type === 'option' && node.props.value === 'twitter:title'), 'Existing saved tags remain editable and removable');
  const h=harness();let status=200,stored=contract.defaultMetaTags(),fail=false;
- const ui=load('src/components/settings/MetaTagsSettings.tsx',{react:h.react,'react/jsx-runtime':{jsx:element,jsxs:element},'lucide-react':{},'@/components/ui/button':{Button:'Button'},'./SettingsSection':{SettingsSection:'section'},'@/libraries/config/meta-tags':contract},{fetch:async(url,options)=>{assert.equal(url,'/api/settings/meta-tags');if(options?.method==='PUT'){if(fail)return {ok:false,json:async()=>({error:'Conflict. Draft retained.'})};stored={...JSON.parse(options.body),revision:'12345678-1234-1234-1234-123456789abc'}}return {status,ok:status===200,json:async()=>stored}}});
+ const ui=load('src/components/settings/MetaTagsSettings.tsx', { './AppIconFields': { AppIconFields: 'app-icon-fields' }, react:h.react,'react/jsx-runtime':{jsx:element,jsxs:element},'lucide-react':{},'@/components/ui/button':{Button:'Button'},'./SettingsSection':{SettingsSection:'section'},'@/libraries/config/meta-tags':contract},{fetch:async(url,options)=>{assert.equal(url,'/api/settings/meta-tags');if(options?.method==='PUT'){if(fail)return {ok:false,json:async()=>({error:'Conflict. Draft retained.'})};stored={...JSON.parse(options.body),revision:'12345678-1234-1234-1234-123456789abc'}}return {status,ok:status===200,json:async()=>stored}}});
  let editor=h.render(()=>ui.useMetaTagsEditor());await flush();editor=h.render();assert(editor.allowed);assert(!editor.dirty);
  editor.setDraft({...editor.draft,enabled:true,tags:[{name:'author',content:'Developer'}]});editor=h.render();assert(editor.dirty);fail=true;await assert.rejects(editor.save());editor=h.render();assert(editor.dirty);assert.equal(editor.draft.tags[0].content,'Developer');
  fail=false;await editor.save();editor=h.render();assert(!editor.dirty);assert(editor.snapshot.revision);editor.setDraft({...editor.draft,tags:[]});editor=h.render();editor.discard();editor=h.render();assert.equal(editor.draft.tags.length,1);
+ const setColor = light => {
+   editor.setDraft({
+     ...editor.draft,
+     appIcon: {
+       ...contract.defaultAppIcon,
+       light,
+     },
+   });
+   editor = h.render();
+ };
+ setColor('#FF7700');
+ assert(editor.dirty);
+ fail = true;
+ await assert.rejects(editor.save());
+ editor = h.render();
+ assert(editor.dirty);
+ assert.equal(editor.draft.appIcon.light, '#FF7700');
+ fail = false;
+ await editor.save();
+ editor = h.render();
+ assert(!editor.dirty);
+ await editor.reload();
+ editor = h.render();
+ assert.equal(editor.draft.appIcon.light, '#ff7700');
+ setColor('#FF7700');
+ assert(!editor.dirty, 'Equivalent hex colors are already saved');
+ setColor('#FF');
+ assert(editor.dirty);
+ await assert.rejects(editor.save());
+ editor = h.render();
+ assert(editor.dirty);
+ editor.discard();
+ editor = h.render();
+ assert(!editor.dirty);
  status=403;await editor.reload();editor=h.render();assert(!editor.allowed);assert(editor.disabled);
  const rootSource=fs.readFileSync('src/app/layout.tsx','utf8');let unavailable=false;
  const titles = load('src/components/layout/AppPageTitle.tsx', { react: { createContext: () => ({}) }, 'next/navigation': {}, 'react/jsx-runtime': { jsx: element, jsxs: element } });

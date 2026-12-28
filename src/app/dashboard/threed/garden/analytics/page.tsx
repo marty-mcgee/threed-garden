@@ -1,6 +1,7 @@
 // src/app/dashboard/threed/garden/analytics/page.tsx
 'use client';
 
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import { useEffect, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { TrendingUp, TrendingDown, Activity, BarChart3, Calendar, DollarSign, Loader2 } from 'lucide-react';
@@ -58,7 +59,7 @@ export default function AnalyticsPage() {
       {ToastComponent}
       
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Garden Analytics</h1>
+        <h1 className="text-2xl font-bold text-foreground"><PageHeadingText>Garden Analytics</PageHeadingText></h1>
         <p className="text-sm text-muted-foreground">Track your garden's performance and harvest trends</p>
       </div>
       

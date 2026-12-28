@@ -9,16 +9,4 @@ export const metadata: Metadata = {
   description: "Track Dragon: Music Management • Real-time Traffic • ThreeD Integration",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
-  return (
-    <html lang="en" suppressHydrationWarning>
-      <body>
-          {children}
-      </body>
-    </html>
-  );
-}
+export { default } from '@/components/layout/StandalonePageLayout';

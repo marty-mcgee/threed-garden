@@ -1,6 +1,7 @@
 // src/app/dashboard/chp-live/chpLiveContent.tsx
 'use client';
 
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import React, { useEffect, useState, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { RefreshCw, AlertTriangle, MapPin, Filter, X, Calendar, Clock, Route, Info, Activity, Radio, Phone, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -162,7 +163,7 @@ export default function CHPLiveContent() {
       
       <div className="flex flex-wrap justify-between items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">CHP Live Incidents</h1>
+          <h1 className="text-2xl font-bold text-foreground"><PageHeadingText>CHP Live Incidents</PageHeadingText></h1>
           <p className="text-sm text-muted-foreground">
             {totalRecords} total incidents • {currentPageData.length} on this page • {currentPageWithCoords.length} on map
             {lastUpdated && ` • Updated ${lastUpdated.toLocaleTimeString()}`}

@@ -1,7 +1,8 @@
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense } from 'react';
-import { ArrowRight, BookOpen, ChevronDown, ExternalLink, Focus, HardDriveDownload, PencilRuler } from 'lucide-react';
+import { ArrowRight, BookOpen, ChevronDown, ExternalLink, Focus, Github, HardDriveDownload, PencilRuler } from 'lucide-react';
 import { WhyThreeDApp } from '@/components/home/WhyThreeDApp';
 import { LearnGuideLibrary } from '@/components/learn/LearnGuideLibrary';
 import { LearnPreview } from '@/components/learn/LearnPreview';
@@ -80,9 +81,9 @@ export default function LearnPage() {
       <section id="first-project" aria-labelledby="learn-title" className="scroll-mt-24 border-b border-emerald-300/15 bg-[#091c16] text-white">
         <div className="mx-auto grid max-w-[88rem] items-center gap-8 px-4 py-10 sm:px-8 sm:py-14 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-12 lg:py-16">
           <div className="min-w-0">
-            <h1 id="learn-title" className="text-[clamp(2.75rem,6vw,5rem)] leading-none font-bold tracking-tight">
+            <h1 id="learn-title" className="text-[clamp(2.75rem,6vw,5rem)] leading-none font-bold tracking-tight"><PageHeadingText>
               Learn <span className="text-emerald-300">ThreeD</span>
-            </h1>
+            </PageHeadingText></h1>
             <p className="mt-5 max-w-md text-lg leading-relaxed text-emerald-50/85 sm:text-xl">
               Start a Project, draw a plan in 2D, and see it take shape in the 3D Scene.
             </p>
@@ -159,7 +160,7 @@ export default function LearnPage() {
           <div className="flex flex-wrap gap-3">
             <Link href="/learn/data-structure" className={resourceAction}>Explore Data Structure<ArrowRight aria-hidden="true" className="size-4" /></Link>
             <a href={`${documentationRoot}/blob/main/docs/README.md`} target="_blank" rel="noopener noreferrer" className={resourceAction}>Read documentation<ExternalLink aria-hidden="true" className="size-4" /><span className="sr-only"> (opens in a new tab)</span></a>
-            <a href={documentationRoot} target="_blank" rel="noopener noreferrer" className={resourceAction}>View source on GitHub<ExternalLink aria-hidden="true" className="size-4" /><span className="sr-only"> (opens in a new tab)</span></a>
+            <a href={documentationRoot} target="_blank" rel="noopener noreferrer" className={resourceAction}><Github aria-hidden="true" className="size-4 shrink-0" />View source on GitHub<ExternalLink aria-hidden="true" className="size-4" /><span className="sr-only"> (opens in a new tab)</span></a>
           </div>
         </section>
         <WhyThreeDApp />

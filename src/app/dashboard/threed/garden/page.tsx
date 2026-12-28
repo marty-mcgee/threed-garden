@@ -2,6 +2,7 @@
 // Now uses the same rich ThreeDScene rendering engine as the Unified Map page
 'use client';
 
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import { useState, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { useToast } from '@/components/ui/toast';
@@ -195,7 +196,7 @@ export default function Garden3DPage() {
       <div className="flex flex-wrap justify-between items-center gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold text-foreground">3D Garden Explorer</h1>
+            <h1 className="text-2xl font-bold text-foreground"><PageHeadingText>3D Garden Explorer</PageHeadingText></h1>
             {selectedProjectId && (
               <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
                 Project #{selectedProjectId}

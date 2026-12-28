@@ -1,6 +1,7 @@
 // components/admin/dashboard/AdminDashboard.tsx
 'use client';
 
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import { useState, type ReactNode } from 'react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useRouter } from 'next/navigation';
@@ -150,7 +151,7 @@ export function AdminDashboard({ data }: AdminDashboardProps) {
       {/* Welcome Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Overview</h1>
+          <h1 className="text-3xl font-bold tracking-tight"><PageHeadingText>Overview</PageHeadingText></h1>
           <p className="text-muted-foreground">
             Welcome back, {data.user.name || 'User'}!
           </p>

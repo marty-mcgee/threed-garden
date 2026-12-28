@@ -10,6 +10,7 @@ function load(file, modules, globals = {}) {
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText, { exports, ...globals, require(name) {
+      if (name === '@/components/layout/AppPageTitle') return { PageHeadingText: ({ children }) => children };
     assert(name in modules, `Unexpected dependency: ${name}`);
     return modules[name];
   } });
@@ -116,12 +117,17 @@ async function main() {
 
   const link = ({ children, ...props }) => React.createElement('a', props, children);
   const modules = {
+    react: React,
     '@/libraries/config/project-showcase': load('src/libraries/config/project-showcase.ts', {}),
     '@/libraries/config/app-links': load('src/libraries/config/app-links.ts', {}),
     'react/jsx-runtime': require('react/jsx-runtime'),
     'next/link': { default: link },
-    'next/image': { default: ({ fill, sizes, ...props }) => React.createElement('img', props) },
-    'lucide-react': { ArrowRight: () => null },
+    'next/image': { default: ({ fill, sizes, unoptimized, ...props }) => React.createElement('img', props) },
+    'lucide-react': require('lucide-react'),
+    'next/navigation': { usePathname: () => '/' },
+    './AppPageTitle': { useHeaderName: () => 'ThreeD Garden', useHeaderIcon: () => undefined },
+    '@/components/settings/AppIcon': { AppIcon: () => null },
+    '@/components/ui/separator': { Separator: () => null },
     '@/components/ui/button': { Button: ({ children }) => children },
     '@/components/layout/AppHeader': { AppHeader: () => null },
     '@/components/home/GardenHero': { default: () => null },
@@ -149,13 +155,29 @@ async function main() {
     assert.equal(find(card, node => Boolean(node.props?.src)).props.src,
       featured_image ?? '/learn/screenshots/inglenook-home-design-project-20.webp');
   }
-  modules['@/components/layout/PublicFooter'] = load('src/components/layout/PublicFooter.tsx', modules);
+  modules['@/components/layout/PublicFooter'] = load('src/components/layout/PublicFooter.tsx', modules, { process: { env: { NODE_ENV: 'production' } } });
   const intro = load('src/components/home/HomeIntroduction.tsx', modules);
   const html = renderToStaticMarkup(React.createElement(load('src/app/page.tsx', { ...modules, '@/components/home/HomeIntroduction': intro }).default));
   for (const phrase of ['Plan your space.', 'Real Projects.', 'A simple place to start.', 'Before you get started.']) assert(html.includes(phrase), 'Initial HTML includes '+phrase);
   assert.match(html, /href="\/dashboard\?start=first-project"[^>]*>Create Your First Project/);
   assert.match(html, /href="\/learn\/first-project#walkthrough"[^>]*>Watch the Walkthrough/);
-  assert.match(html, /aria-label="Footer"[\s\S]*href="\/plans"[^>]*>Plans \+ Pricing<\/a>/);
+  assert.match(html, /type="range" aria-label="Compare the Inglenook concept/);
+  assert(html.includes('/home/showcase/inglenook-home-concept.webp'));
+  assert(fs.existsSync('public/home/showcase/inglenook-home-concept.webp'));
+  const preview = html.match(/<video[^>]*>/)?.[0];
+  assert(preview && preview.includes('preload="none"') && !preview.includes('autoplay'));
+  for (const asset of ['/learn/videos/inglenook-design-to-3d.webp', '/learn/videos/inglenook-design-to-3d.mp4']) {
+    assert(preview.includes(asset) && fs.existsSync('public' + asset));
+  }
+  const footer = html.split('aria-label="Footer"')[1].split('</nav>')[0];
+  assert.deepEqual(Array.from(footer.matchAll(/href="([^"]+)"/g), match => match[1]), [
+    '/plans',
+    '/dashboard',
+    '/dashboard/multimedia',
+    '/dashboard/traffic',
+    '/learn',
+  ]);
+  assert(footer.includes('Plans + Pricing'));
   assert.equal((html.match(/<details/g) || []).length, 4);
   for (const id of [5, 15, 17]) assert(html.includes(`projectId=${id}&amp;view=design`));
   for (const name of ['garden-project', 'project-design', 'soccer-project']) assert(fs.existsSync(`public/home/showcase/${name}.png`));

@@ -43,7 +43,14 @@ export function SettingsManager() {
   useEffect(() => { setDraft(snapshot?.preferences ?? null); setMessage(null); }, [snapshot]);
   const workspaceDirty = !!draft && !!snapshot && JSON.stringify(draft) !== JSON.stringify(snapshot.preferences);
   const opacityDirty = !!opacityDraft && !!panelAppearance && JSON.stringify(opacityDraft) !== JSON.stringify(panelAppearance.value);
-  const dirty = workspaceDirty || opacityDirty || moduleAppearance.dirty || metaTags.dirty;
+  const pendingSections = [
+    metaTags.dirty && 'Header and metadata',
+    moduleAppearance.dirty && 'Module colors and icons',
+    workspaceDirty && 'Workspace',
+    opacityDirty && 'Scene appearance',
+  ].filter(Boolean);
+  const dirty = pendingSections.length > 0;
+  const hasSavedSettings = snapshot?.revision || metaTags.snapshot?.revision || moduleAppearance.context?.snapshot.revision;
   const unavailable = loading || saving || !snapshot || !!error;
   const busy = saving || !!moduleAppearance.context?.busy || metaTags.busy;
   const saveUnavailable = busy || ((workspaceDirty || opacityDirty) && unavailable)
@@ -84,13 +91,13 @@ export function SettingsManager() {
       <AdminWorkspaceHeader icon={Settings} title="Settings" description="Your personal workspace appearance and navigation preferences.">
         <span className="text-xs text-muted-foreground">My workspace</span>
         <span role="status" aria-live="polite" className={`rounded-full border px-2 py-0.5 text-[11px] ${error ? 'border-destructive/30 text-destructive' : dirty ? 'border-amber-500/30 text-amber-600 dark:text-amber-400' : 'border-emerald-500/20 text-emerald-600 dark:text-emerald-400'}`}>
-          {busy ? 'Saving…' : loading ? 'Loading…' : error ? 'Unavailable' : dirty ? 'Unsaved changes' : snapshot?.revision ? 'Saved' : 'Defaults'}
+          {busy ? 'Saving…' : loading ? 'Loading…' : error ? 'Unavailable' : dirty ? 'Unsaved changes' : hasSavedSettings ? 'Saved' : 'Defaults'}
         </span>
       </AdminWorkspaceHeader>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1 pb-2">
       <ModuleAppearanceSettings editor={moduleAppearance} />
       <MetaTagsSettings editor={metaTags} />
-      {(error || message) && <p role="alert" className="rounded-md border border-destructive/40 p-2 text-sm text-destructive">{error || message}</p>}
+      {error && <p role="alert" className="rounded-md border border-destructive/40 p-2 text-sm text-destructive">{error}</p>}
       {loading && !draft && <p role="status" className="p-2 text-sm text-muted-foreground">Loading your Settings…</p>}
       {draft && <div className="space-y-2">
         {opacityDraft && <PanelAppearanceSettings value={opacityDraft} onChange={setOpacityDraft} disabled={unavailable || !panelAppearance?.ready} />}
@@ -143,8 +150,10 @@ export function SettingsManager() {
         </div>
       </div>}
       </div>
+      {dirty && !busy && <p role="status" className="text-xs text-muted-foreground">Pending edits in {pendingSections.join(', ')}</p>}
+      {dirty && message && <p role="alert" className="rounded-md border border-destructive/40 p-2 text-sm text-destructive">{message}</p>}
       <div className="admin-editor-actions rounded-md border border-emerald-500/20 bg-emerald-500/5 p-2" aria-label="Settings actions">
-        <Button size="sm" className={control} disabled={saveUnavailable || !dirty} onClick={handleSave}><Save aria-hidden="true" className="h-3.5 w-3.5" />Save Changes</Button>
+        <Button variant="success" size="sm" className={control} disabled={saveUnavailable || !dirty} onClick={handleSave}><Save aria-hidden="true" className="h-3.5 w-3.5" />Save Changes</Button>
         <Button variant="outline" size="sm" className={control} disabled={busy || !dirty} onClick={() => { setDraft(snapshot?.preferences ?? null); setOpacityDraft(panelAppearance?.value ?? null); moduleAppearance.discard(); metaTags.discard(); setMessage(null); }}><RotateCcw aria-hidden="true" className="h-3.5 w-3.5 text-amber-500" />Discard</Button>
         <Button variant="outline" size="sm" className={control} disabled={loading || busy} onClick={handleRefresh}><RefreshCw aria-hidden="true" className="h-3.5 w-3.5 text-sky-500" />Refresh</Button>
       </div>

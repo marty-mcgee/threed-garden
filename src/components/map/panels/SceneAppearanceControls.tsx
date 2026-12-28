@@ -4,6 +4,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { Palette } from 'lucide-react';
 import { ModelFieldHelp } from '@/components/admin/threed/models/ModelFieldHelp';
 import { SceneAdjustment, SceneAppearanceFields, type SceneAppearanceProps } from '@/components/project/SceneAppearanceFields';
+import { exteriorLighting } from '@/libraries/services/threed/architectural-lighting';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_THREE_D_ENVIRONMENT_PRESET_KEY } from '@/libraries/services/threed/environment-presets';
 import {
@@ -81,6 +82,22 @@ export function SceneAppearanceControls(props: Props) {
       live={{
         settings,
         onAdjustment: update,
+        exteriorOptions: (
+          <div role="group" aria-label="Exterior lighting" className="flex flex-wrap gap-2">
+            {Object.values(exteriorLighting).map(({ label, sunlight, settings: adjustments }) => (
+              <Button key={label} type="button" size="sm" variant="outline" disabled={props.disabled}
+                onClick={() => {
+                  onSunlight({ ...sunlight });
+                  setSettings(current => ({
+                    ...current,
+                    ...adjustments,
+                  }));
+                }}>
+                {label}
+              </Button>
+            ))}
+          </div>
+        ),
         reducedGraphics,
         showGraphicsBackend,
         onShowGraphicsBackend,

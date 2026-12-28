@@ -1,5 +1,7 @@
 # Unreleased
 
+ThreeD App Visual Refinements moved to the [v0.50.9 release record](v0.50.9.md).
+
 Professional Workflows & Monetization moved to the [v0.49.9 release record](v0.49.9.md).
 
 User Experience & Paid Accounts moved to the [v0.48.9 release record](v0.48.9.md).

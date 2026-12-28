@@ -164,7 +164,8 @@ export function TrafficMapDashboard() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-1 rounded-lg bg-muted p-[3px]">
+      {/* Clip the leading divider on each wrapped row outside the 3px focus gutter. */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 overflow-clip rounded-lg bg-muted p-[3px]">
         {trafficSources.map((source) => {
           const enabled = enabledSources.has(source.name);
           const count = incidents.filter((incident) => incident.source === source.name).length;
@@ -175,6 +176,7 @@ export function TrafficMapDashboard() {
               type="button"
               variant={enabled ? 'secondary' : 'ghost'}
               size="sm"
+              className="relative before:pointer-events-none before:absolute before:-left-[5px] before:top-1/2 before:h-5 before:w-px before:-translate-y-1/2 before:bg-foreground/15"
               onClick={() => toggleSource(source.name)}
               aria-pressed={enabled}
               title={`${enabled ? 'Hide' : 'Show'} ${source.label} layer`}

@@ -1,9 +1,29 @@
+import { AppHeader } from '@/components/layout/AppHeader';
+import { PublicFooter } from '@/components/layout/PublicFooter';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Sprout } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
-export function AuthPageLayout({ navigationLabel, children }: { navigationLabel: string; children: ReactNode }) {
+type AuthLayoutProps = {
+  children: ReactNode;
+} & ({ appHeader: true; navigationLabel?: never } | { appHeader?: false; navigationLabel: string });
+
+export function AuthPageLayout({ appHeader, navigationLabel, children }: AuthLayoutProps) {
+  if (appHeader) {
+    return (
+      <div className="flex min-h-dvh flex-col">
+        <AppHeader surface="auth" />
+        <main className="flex flex-1 flex-col bg-gradient-to-br from-emerald-500/10 via-background to-blue-500/10 text-foreground">
+          <div className="mx-auto flex flex-1 w-full max-w-5xl flex-col px-4 py-6 sm:px-8 sm:py-10">
+            {children}
+          </div>
+        </main>
+        <PublicFooter prefetch={false} />
+      </div>
+    );
+  }
+
   return (
     <main className="min-h-svh bg-gradient-to-br from-emerald-500/10 via-background to-blue-500/10 text-foreground">
       <div className="mx-auto flex min-h-svh w-full max-w-5xl flex-col px-4 py-6 sm:px-8 sm:py-10">

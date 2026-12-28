@@ -5,6 +5,34 @@ export const SKY_COLOR = '#dcecff';
 export const GROUND_COLOR = '#ffe0bc';
 export const ACCENT_COLOR = '#fff1dc';
 
+// These are shortcuts for existing Project sliders, not additional saved state.
+export const exteriorLighting = {
+  daylight: {
+    label: 'Daylight',
+    sunlight: {
+      azimuth: 330,
+      elevation: 52,
+    },
+    settings: {
+      sun: 2.1,
+      ambient: 0.85,
+      shadow: 0.85,
+    },
+  },
+  afternoon: {
+    label: 'Late afternoon',
+    sunlight: {
+      azimuth: 72,
+      elevation: 22,
+    },
+    settings: {
+      sun: 2.6,
+      ambient: 0.8,
+      shadow: 1,
+    },
+  },
+} as const;
+
 /** Split ThreeD Default's ambient light between uniform fill, sky bounce and a low accent. */
 export function architecturalLighting(
   ambient: number,

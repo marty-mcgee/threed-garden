@@ -1,6 +1,7 @@
 // src/app/dashboard/chp-historical/chpHistoricalContent.tsx
 'use client';
 
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import React, { useEffect, useState, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { RefreshCw, AlertTriangle, MapPin, Filter, X, Calendar, Clock, Car, Info, Activity, TrendingUp, TrendingDown, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -202,7 +203,7 @@ export default function CHPHistoricalContent() {
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">CHP Historical Collisions</h1>
+          <h1 className="text-2xl font-bold text-foreground"><PageHeadingText>CHP Historical Collisions</PageHeadingText></h1>
           <p className="text-sm text-muted-foreground">
             {totalRecords} total collisions • {currentPageData.length} on this page • {currentPageWithCoords.length} on map
             {lastUpdated && ` • Updated ${lastUpdated.toLocaleTimeString()}`}

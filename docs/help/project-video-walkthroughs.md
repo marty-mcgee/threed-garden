@@ -1,9 +1,16 @@
 ## Switch from Design to the 3D Scene
 
-[![Inglenook Home Design showing the house above its 2D floor plan](../../public/learn/videos/inglenook-design-to-3d.webp)](../../public/learn/videos/inglenook-design-to-3d.mp4)
+[![Inglenook Home Design switching from the floor plan to a full 3D view of the house and deck](../../public/learn/videos/inglenook-design-to-3d.webp)](../../public/learn/videos/inglenook-design-to-3d.mp4)
 
 1. [Open Inglenook Home Design in Design view](/dashboard/scene?projectId=20&view=design). The 2D floor plan appears below the 3D Scene.
-2. Choose **3D View** in the workspace toolbar. The 3D Scene fills the workspace so you can inspect the same house and deck from the saved viewpoint.
+2. Choose **3D View** in the workspace toolbar. The 3D Scene fills the workspace so you can inspect the same house and deck from a closer viewpoint.
+
+## Inspect the Inglenook exterior
+
+[![Camera moving around the Inglenook deck, stairs and roof shadows](../../public/learn/videos/inglenook-exterior.webp)](../../public/learn/videos/inglenook-exterior.mp4)
+
+1. In **3D View**, zoom toward the front deck.
+2. Drag across the Scene to orbit the house. Compare the shaded front wall with the sunlit stairs and side wall.
 
 ## Run the Soccer Run + Kick Scenario
 

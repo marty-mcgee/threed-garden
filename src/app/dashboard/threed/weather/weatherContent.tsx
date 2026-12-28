@@ -1,6 +1,7 @@
 // src/app/dashboard/threed/weather/weatherContent.tsx
 'use client';
 
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import React, { useEffect, useState, useCallback } from 'react';
 import { RefreshCw, Thermometer, Droplets, Wind, CloudRain, Sun, Snowflake, AlertTriangle, ChevronLeft, ChevronRight, Calendar, Activity, TrendingUp, TrendingDown } from 'lucide-react';
 import { useToast } from '@/components/ui/toast';
@@ -149,7 +150,7 @@ export default function WeatherContent() {
       
       <div className="flex flex-wrap justify-between items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Your Weather Logs</h1>
+          <h1 className="text-2xl font-bold text-foreground"><PageHeadingText>Your Weather Logs</PageHeadingText></h1>
           <p className="text-sm text-muted-foreground">
             {totalRecords} total records • {currentPageData.length} on this page
           </p>

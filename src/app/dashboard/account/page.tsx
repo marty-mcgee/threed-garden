@@ -1,3 +1,4 @@
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { AccountSubscription } from './AccountSubscription';
@@ -7,7 +8,6 @@ import { auth } from '@/libraries/auth';
 import { accountCollections, readAccountUsage, type AccountCollection } from '@/libraries/services/account/usage';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'My Account | ThreeD Garden' };
 
 const collectionColors = [
   'border-emerald-500/35 from-emerald-100/90 dark:from-emerald-950/70',
@@ -35,7 +35,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
     <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-8">
       <header className="threed-presentation-surface threed-presentation-featured flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5 sm:p-7">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">My Account</h1>
+          <h1 className="text-3xl font-bold tracking-tight"><PageHeadingText>My Account</PageHeadingText></h1>
           <p className="mt-1 text-sm text-muted-foreground">{session.user.email}</p>
         </div>
         {canManageAppSettings(session.user.role) && (

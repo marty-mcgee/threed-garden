@@ -1,5 +1,7 @@
 # Admin ThreeD workspace blueprint
 
+App Settings uses the shared green success variant for Save Changes and Save Meta Tags. The shared action lists pending sections so a successful icon save remains distinguishable from unrelated drafts.
+
 In Models, Characters and Terrains, the list row offers a Duplicate icon beside Edit. The saved record’s editor also offers a labeled Duplicate action in the workspace header.
 
 The standalone Model, Character and Terrain edit routes share the [saved-record duplication action](../releases/v0.38.1.md). It operates on one owner-scoped record and leaves the current editor open.

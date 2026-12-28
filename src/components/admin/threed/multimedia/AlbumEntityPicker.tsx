@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { EntityAlbumsSection } from './EntityAlbumsSection';
@@ -38,7 +39,7 @@ export function AlbumEntityPicker({ fixedKind, contextual = false }: { fixedKind
   }, [status, kind, search, offset, key]);
   const current = result?.key === key ? result : null;
   return <section className="space-y-3">
-    <h1 className="text-sm font-semibold">ThreeD Multimedia Albums</h1>
+    <h1 className="text-sm font-semibold"><PageHeadingText>ThreeD Multimedia Albums</PageHeadingText></h1>
     <p className="text-sm text-muted-foreground">Find a saved item by name, then edit its Albums. Album editing is also available inside saved Module editors.</p>
     {!fixedKind && <label className="block text-xs">ThreeD Sub-Module
       <select className="ml-2 rounded border bg-background p-2" value={kind} onChange={event => { setKind(event.target.value as AlbumModuleType); setOffset(0); }}>

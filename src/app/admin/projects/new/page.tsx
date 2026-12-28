@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -74,7 +75,7 @@ export default function NewProjectPage() {
 
   return <div className="space-y-3">
     {ToastComponent}
-    <div className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-3xl font-bold">New Project</h1><p className="mt-1 text-muted-foreground">Set up Project details, access, coordinates, workspace, appearance and meta tags. Choose which Modules to install when you create the Project.</p></div><Button variant="outline" asChild><Link href="/admin/projects"><FolderOpen aria-hidden="true" className="mr-2 h-4 w-4" />All Projects</Link></Button></div>
+    <div className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-3xl font-bold"><PageHeadingText>New Project</PageHeadingText></h1><p className="mt-1 text-muted-foreground">Set up Project details, access, coordinates, workspace, appearance and meta tags. Choose which Modules to install when you create the Project.</p></div><Button variant="outline" asChild><Link href="/admin/projects"><FolderOpen aria-hidden="true" className="mr-2 h-4 w-4" />All Projects</Link></Button></div>
     <Tabs defaultValue="setup" className="gap-2">
       <TabsList><TabsTrigger value="setup">Setup</TabsTrigger><TabsTrigger value="modules" disabled>Modules and Assets</TabsTrigger></TabsList>
       <TabsContent value="setup" className="space-y-4">

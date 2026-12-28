@@ -62,7 +62,7 @@ export function SignUpTurnstile({ siteKey, onToken }: { siteKey: string; onToken
     <div>
       <Script id="signup-turnstile" src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
         strategy="afterInteractive" onReady={() => setReady(true)} onError={() => setError(true)} />
-      <div ref={container} aria-label="Signup Security Check" />
+      <div ref={container} aria-label="Signup Security Check" className="flex justify-center" />
       {error && <p role="alert" className="text-sm text-destructive">The security check could not load. Reload the page to try again.</p>}
     </div>
   );

@@ -1,6 +1,7 @@
 // app/admin/traffic/page.tsx
 'use client';
 
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -36,7 +37,7 @@ export default function TrafficAdminPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Traffic Module</h1>
+        <h1 className="text-3xl font-bold tracking-tight"><PageHeadingText>Traffic Module</PageHeadingText></h1>
         <p className="text-muted-foreground">
           Manage traffic data sources and incidents
         </p>

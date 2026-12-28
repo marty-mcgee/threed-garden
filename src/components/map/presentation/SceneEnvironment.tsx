@@ -270,7 +270,10 @@ export function ShadowLight({ centerX, centerZ, azimuth, elevation, layout, inte
     camera.far = radius * 4;
     camera.updateProjectionMatrix();
   }, [scene, shadowLayout, centerX, centerZ, azimuth, elevation, shadowsEnabled]);
-  return <directionalLight ref={lightRef} intensity={intensity} shadow-intensity={strength} shadow-normalBias={0.02} shadow-bias={-0.00005} castShadow={shadowsEnabled} shadow-mapSize-width={4096} shadow-mapSize-height={4096} />;
+  // Warm the direct beam near the horizon while keeping indirect sky light independent.
+  const warmth = 1 - THREE.MathUtils.smoothstep(elevation, 5, 40);
+  const sunColor = new THREE.Color(0xffffff).lerp(new THREE.Color(0xffb568), warmth);
+  return <directionalLight ref={lightRef} color={sunColor} intensity={intensity} shadow-intensity={strength} shadow-normalBias={0.02} shadow-bias={-0.00005} castShadow={shadowsEnabled} shadow-mapSize-width={4096} shadow-mapSize-height={4096} />;
 }
 
 // Interactive Ground with shadow catching + left-click deselect

@@ -4,7 +4,7 @@ const element = (type, props) => ({ type, props });
 function load(file, modules, globals = {}) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
-    exports, Error, require: key => key === '@/libraries/auth/registration-policy' ? registrationPolicy : key === '@/libraries/config/app-links' ? appLinks : key === '@/libraries/utils/input-validation' ? require('../utils/input-validation.ts') : key === '@/components/settings/SettingsSection' ? {SettingsSection:'settings-section'} : modules[key] ?? require(key), ...globals,
+    exports, Error, require: key => key === '@/components/layout/AppPageTitle' ? { PageHeadingText: 'heading-text' } : key === '@/libraries/auth/registration-policy' ? registrationPolicy : key === '@/libraries/config/app-links' ? appLinks : key === '@/libraries/utils/input-validation' ? require('../utils/input-validation.ts') : key === '@/components/settings/SettingsSection' ? {SettingsSection:'settings-section'} : modules[key] ?? require(key), ...globals,
   });
   return exports;
 }
@@ -56,15 +56,20 @@ const { AuthPageLayout } = load('src/components/auth/AuthPageLayout.tsx', {
   'lucide-react': {},
   'next/link': { default: 'link' },
   '@/components/ui/button': { Button: 'nav-button' },
+  '@/components/layout/AppHeader': { AppHeader: 'app-header' },
+  '@/components/layout/PublicFooter': { PublicFooter: 'public-footer' },
 });
 
 function assertSignupNavigation(tree) {
   assert.equal(tree.type, AuthPageLayout);
-  const nav = find(AuthPageLayout(tree.props), node => node.type === 'nav');
-  assert.equal(nav.props['aria-label'], 'Sign-up navigation');
-  assert.equal(find(nav, node => node.type === 'link' && text(node) === 'ThreeD Garden').props.href, '/');
-  assert.equal(find(nav, node => node.type === 'link' && text(node) === 'Back to Home').props.href, '/');
-  assert.equal(find(nav, node => node.type === 'link' && text(node) === 'Plans + Pricing').props.href, '/plans');
+  const page = AuthPageLayout(tree.props);
+  assert.equal(find(page, node => node.type === 'app-header').props.surface, 'auth');
+  assert.equal(find(page, node => node.type === 'public-footer').props.prefetch, false);
+  assert(!find(page, node => node.type === 'nav'));
+  const setup = AuthPageLayout({ navigationLabel: 'Setup navigation' });
+  assert(!find(setup, node => node.type === 'app-header'));
+  assert(!find(setup, node => node.type === 'public-footer'));
+  assert.equal(find(setup, node => node.type === 'nav').props['aria-label'], 'Setup navigation');
 }
 
 (async()=>{

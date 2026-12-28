@@ -62,7 +62,7 @@ export default function NavDropdown() {
           </svg>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" sideOffset={8} collisionPadding={8} aria-label="ThreeD App navigation" className="threed-app-menu-surface w-72 max-w-[calc(100vw-1rem)] overscroll-contain rounded-xl p-2 shadow-lg">
+      <DropdownMenuContent align="end" sideOffset={8} collisionPadding={8} aria-label="ThreeD App navigation" className="threed-app-menu-surface w-72 max-w-[calc(100vw-1rem)] overscroll-contain rounded-xl p-2 shadow-lg">
         <DropdownMenuLabel className="px-3 py-2 text-xs font-semibold tracking-wide text-muted-foreground">Explore ThreeD</DropdownMenuLabel>
         {primaryLinks.map(item => (
           <DropdownMenuItem key={item.path} asChild>

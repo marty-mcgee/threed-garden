@@ -2,6 +2,24 @@
 
 Dashboard helps you find available Projects and open their workspaces. **Learn ThreeD** at `/learn` offers guided tasks; [Getting Started](GETTING_STARTED.md) covers your first Project.
 
+## Navigate the App
+
+Use **Dashboard**, **Admin** or **Learn** in the Header to switch workspaces. The active mode turns green. On screens narrower than 420px, the same controls show icons only. Sign In and Sign Up highlight Admin. Access still depends on your account.
+
+Open the Account menu at the far right to switch themes, view Plans or sign in. When signed in, choose **My Account** or **Sign Out** here.
+
+![Mobile Header with the guest Account menu open, showing Plans, Use Light Theme and Sign In](screenshots/account-menu-mobile.png)
+
+The Footer links to **Plans + Pricing**, **ThreeD**, **Multimedia**, **Traffic** and **Learn**. The current destination has an underline. In a Scene, scroll below the workspace to reach it. For the source repository, open **Learn ? ThreeD resources ? View source on GitHub**.
+
+![Mobile Footer with Plans and ThreeD above Multimedia, Traffic and Learn](screenshots/footer-links-mobile.png)
+
+## Filter the Traffic map
+
+Open **Traffic** in the Footer. Use the eye buttons below **Traffic Dashboard** to show or hide individual sources. Tab moves between sources. Press Enter or Space to toggle the focused source. The numbers reflect the loaded reports and can change.
+
+![Traffic Dashboard with separate visibility buttons for CHP Incidents, CHP Historical, Caltrans, CalFire and Bay Area 511](screenshots/traffic-filter-toolbar.png)
+
 ## My Account and plans
 
 Open **My Account** to see your saved work and subscription status. **Plans and Subscription** opens the current offers. The older Dashboard pricing address also opens this comparison. When a previous price is no longer offered, check the subscription summary for your current plan.

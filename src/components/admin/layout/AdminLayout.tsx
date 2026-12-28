@@ -72,7 +72,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
           <main className={cn("flex-1 p-2", fixedWorkspace && "min-h-0 overflow-hidden")}>
             {children}
           </main>
-          <div className="border-t p-2" />
+          <AdminFooter />
         </div>
       </div>
     );
@@ -109,7 +109,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
           {children}
         </main>
         
-        {fixedWorkspace ? <div className="shrink-0"><AdminFooter /></div> : <AdminFooter />}
+        <AdminFooter />
       </div>
     </div>
   );

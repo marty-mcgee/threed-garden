@@ -4,7 +4,7 @@ const element = (type, props) => ({ type, props });
 function load(file, modules, globals = {}) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
-    exports, Error, require: key => key === '@/libraries/utils/input-validation' ? require('../utils/input-validation.ts') : key === '@/components/settings/SettingsSection' ? {SettingsSection:'settings-section'} : modules[key] ?? require(key), ...globals,
+    exports, Error, require: key => key === '@/components/layout/AppPageTitle' ? { PageHeadingText: 'heading-text' } : key === '@/libraries/utils/input-validation' ? require('../utils/input-validation.ts') : key === '@/components/settings/SettingsSection' ? {SettingsSection:'settings-section'} : modules[key] ?? require(key), ...globals,
   });
   return exports;
 }
@@ -71,7 +71,7 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  }, {window:{location:{search}}, URLSearchParams});
  const render=()=>h.render(()=>form.default());let tree=render();
  assert.equal(tree.type, 'auth-page-layout');
- assert.equal(tree.props.navigationLabel, 'Sign-in navigation');
+ assert.equal(tree.props.appHeader, true);
  assert(find(tree,n=>n.type==='auth-brand'));
  for(const [id,value] of Object.entries({email:'me@example.test',password:'secret123'})){find(tree,n=>n.type==='input'&&n.props.id===id).props.onChange({target:{value}});tree=render();}
  find(tree,n=>n.props?.['aria-label']==='Show password').props.onClick();tree=render();assert.equal(find(tree,n=>n.props?.id==='password').props.type,'text');

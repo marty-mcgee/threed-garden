@@ -45,7 +45,7 @@ function load(file, imports) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-  }).outputText, { exports, require: name => {
+  }).outputText, { exports, require: name => {if(name==='@/components/layout/AppPageTitle')return {PageHeadingText:({children})=>children};
     if (name in imports) return imports[name];
     throw new Error(`Unexpected dependency ${name}`);
   }, AbortController, URL, URLSearchParams, Audio: AudioMock, window: browser, console,

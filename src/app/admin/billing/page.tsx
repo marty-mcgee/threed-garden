@@ -6,7 +6,6 @@ import { InputValidationError } from '@/libraries/utils/input-validation';
 import { BillingWorkspace } from '@/components/admin/users/billing/BillingWorkspace';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Billing | Admin | ThreeD Garden' };
 
 export default async function BillingPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const actor = (await auth())?.user?.id;

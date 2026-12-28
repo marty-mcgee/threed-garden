@@ -142,7 +142,9 @@ async function verify(pg) {
   const html = await render();
   assert(html.includes('/admin/threed/simulation-results/' + resultRunIds[1]));
   assert(html.includes('simultaneous with previous') && html.includes('Unsaved Scenario'));
-  assert(html.includes('100 bytes') && !html.includes('9999'));
+  // Run UUIDs in result links can contain 9999. Check the rendered byte values.
+  assert(html.includes('Total recorded size is 100 bytes.'));
+  assert.doesNotMatch(html, />\s*9,?999\s*<\/td>|\b9,?999 bytes\b/);
   assert(html.includes('/admin/threed/models/11/files/1') && !html.includes('Hidden'));
   await pg.exec(`
     INSERT INTO project VALUES (22,'a','Garden');

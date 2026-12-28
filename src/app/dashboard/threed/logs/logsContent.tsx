@@ -1,6 +1,7 @@
 // src/app/dashboard/threed/logs/logsContent.tsx
 'use client';
 
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import React, { useEffect, useState, useCallback } from 'react';
 import { RefreshCw, Search, Filter, X, Trash2, ChevronLeft, ChevronRight, Info, AlertCircle, CheckCircle, AlertTriangle, Info as InfoIcon, Calendar, Database, Clock } from 'lucide-react';
 import { useToast } from '@/components/ui/toast';
@@ -207,7 +208,7 @@ export default function LogsContent() {
       
       <div className="flex flex-wrap justify-between items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">System Logs</h1>
+          <h1 className="text-2xl font-bold text-foreground"><PageHeadingText>System Logs</PageHeadingText></h1>
           <p className="text-sm text-muted-foreground">
             {totalRecords} total logs • {currentPageData.length} on this page
           </p>

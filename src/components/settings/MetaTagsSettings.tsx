@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Code, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { AppIconFields } from './AppIconFields';
 import { SettingsSection } from './SettingsSection';
-import { defaultMetaTags, defaultSocialImage, metaTagNames, parseMetaTags, type AppMetaTags, type MetaTagName } from '@/libraries/config/meta-tags';
+import { defaultMetaTags, defaultSocialImage, editablePagePaths, type PageCopy, metaTagNames, parseMetaTags, type AppMetaTags, type MetaTagName } from '@/libraries/config/meta-tags';
 
 const availableMetaTagNames = [
   'title',
@@ -64,6 +65,21 @@ const metaTagGuidance: Partial<Record<MetaTagName, { label: string; help: string
   },
 };
 
+function hasOverrides(value: AppMetaTags) {
+  return !!(value.tags.length || value.appIcon || value.headerName || value.pages?.length);
+}
+
+function hasPendingEdits(draft: AppMetaTags | null, snapshot: AppMetaTags | null) {
+  if (!draft || draft === snapshot) return false;
+  try {
+    // Compare the same normalized fields and colors that Save submits.
+    return JSON.stringify(parseMetaTags(draft)) !== JSON.stringify(snapshot);
+  } catch {
+    // Incomplete inputs still need validation and must survive failed saves.
+    return true;
+  }
+}
+
 export function useMetaTagsEditor() {
   const [snapshot, setSnapshot] = useState<AppMetaTags | null>(null);
   const [draft, setDraft] = useState<AppMetaTags | null>(null);
@@ -72,7 +88,7 @@ export function useMetaTagsEditor() {
   const [message, setMessage] = useState<string | null>(null);
   const [allowed, setAllowed] = useState(false);
   const request = useRef(0);
-  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(snapshot);
+  const dirty = hasPendingEdits(draft, snapshot);
   const reload = async () => {
     const id = ++request.current;
     setBusy(true);
@@ -117,9 +133,9 @@ export function useMetaTagsEditor() {
       setSnapshot(saved);
       setDraft(saved);
       setError(null);
-      setMessage(saved.enabled && saved.tags.length > 0
+      setMessage(saved.enabled && hasOverrides(saved)
         ? 'Meta tags saved and enabled. Reload a page to view its updated HTML metadata.'
-        : saved.tags.length > 0
+        : hasOverrides(saved)
           ? 'Overrides saved but disabled. Built-in metadata defaults remain active.'
           : 'No overrides are configured. Built-in metadata defaults remain active.');
     } catch (failure) {
@@ -145,6 +161,23 @@ export function useMetaTagsEditor() {
 
 export function MetaTagsSettings({ editor }: { editor: ReturnType<typeof useMetaTagsEditor> }) {
   const { draft, setDraft, disabled } = editor;
+  const [path, setPath] = useState<PageCopy['path']>('/');
+  const page = draft?.pages?.find(row => row.path === path);
+  const changePage = (patch: Partial<Pick<PageCopy, 'title' | 'h1'>>) => {
+    if (!draft || disabled) return;
+    const next = {
+      path,
+      title: page?.title ?? '',
+      h1: page?.h1 ?? '',
+      ...patch,
+    };
+    const pages = (draft.pages ?? []).filter(row => row.path !== path);
+    if (next.title || next.h1) pages.push(next);
+    setDraft({
+      ...draft,
+      pages,
+    });
+  };
   const snapshot = editor.snapshot;
   if (!editor.allowed && !editor.error) return null;
   const control = 'min-h-8 w-full min-w-0 rounded-md border bg-background px-2 py-1 text-xs [@media(pointer:coarse)]:min-h-11';
@@ -159,11 +192,48 @@ export function MetaTagsSettings({ editor }: { editor: ReturnType<typeof useMeta
     <div className="space-y-2 px-3 pb-3">
       <p className="text-xs text-muted-foreground">App-wide defaults managed by Super Admins. Title sets the browser title prefix; existing page and Project suffixes remain. Page-specific metadata takes precedence. Disabling preserves saved rows and restores built-in metadata defaults. Access permissions and Project privacy are unchanged.</p>
       <p className="text-xs text-muted-foreground">Built-in description, author, keywords, robots and Open Graph tags always apply when overrides are missing or blank. The default sharing image is an actual App screenshot: <a className="underline" href={defaultSocialImage} target="_blank" rel="noopener noreferrer">View default preview image</a>.</p>
-      {draft && <p role="status" className="rounded-md border px-2 py-1 text-xs">Saved overrides: <strong>{draft.enabled && draft.tags.length > 0 ? 'Enabled' : 'Disabled'}</strong>{editor.dirty ? ' (unsaved changes)' : ' (saved setting)'}. {!draft.enabled && draft.tags.length > 0 ? 'Your overrides are stored; built-in defaults apply until enabled and saved.' : 'Reload a page after saving to inspect the resulting document.'}</p>}
+      {draft && <p role="status" className="rounded-md border px-2 py-1 text-xs">Saved overrides: <strong>{draft.enabled && hasOverrides(draft) ? 'Enabled' : 'Disabled'}</strong>{editor.dirty ? ' (unsaved changes)' : ' (saved setting)'}. {!draft.enabled && hasOverrides(draft) ? 'Your overrides are stored; built-in defaults apply until enabled and saved.' : 'Reload a page after saving to inspect the resulting document.'}</p>}
       {editor.error && <p role="alert" className="text-xs text-destructive">{editor.error}</p>}
       <fieldset disabled={disabled} className="min-w-0 space-y-2">
         {draft && <>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={draft.enabled} onChange={event => setDraft({ ...draft, enabled: event.target.checked })} />Enable App-wide overrides</label>
+          <section className="grid min-w-0 gap-3 rounded-md border p-3 text-xs" aria-labelledby="app-page-copy">
+            <h3 id="app-page-copy" className="text-sm font-semibold">Header and Page Titles</h3>
+            <label className="grid gap-1">App Header Name
+              <input className={control} maxLength={64} placeholder="ThreeD Garden" value={draft.headerName ?? ''}
+                onChange={event => setDraft({
+                  ...draft,
+                  headerName: event.target.value,
+                })} />
+            </label>
+            <AppIconFields value={draft.appIcon} onChange={appIcon => setDraft({
+              ...draft,
+              appIcon,
+            })} />
+            <label className="grid min-w-0 gap-1">Page
+              <select className={control} value={path} onChange={event => setPath(event.target.value as PageCopy['path'])}>
+                {editablePagePaths.map(route => <option key={route} value={route}>
+                  {route === '/' ? 'Home (/)' : route}{draft.pages?.some(row => row.path === route) ? ' (custom)' : ''}
+                </option>)}
+              </select>
+            </label>
+            <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+              <label className="grid min-w-0 gap-1">HTML Title
+                <input className={control} maxLength={160} value={page?.title ?? ''} placeholder="Default browser title"
+                  onChange={event => changePage({ title: event.target.value })} />
+              </label>
+              <label className="grid min-w-0 gap-1">Page Heading (H1)
+                <input className={control} maxLength={120} value={page?.h1 ?? ''} placeholder="Default heading"
+                  onChange={event => changePage({ h1: event.target.value })} />
+              </label>
+            </div>
+            <p className="text-muted-foreground">Use public, plain text only. The HTML title replaces the entire browser title for this page. Clear any field to restore its default. Enable overrides, save and reload to see changes.</p>
+            <Button type="button" className="justify-self-start" size="sm" variant="outline" disabled={!page}
+              onClick={() => changePage({
+                title: '',
+                h1: '',
+              })}>Reset This Page</Button>
+          </section>
           {draft.tags.map((tag, index) => <div key={index} className="grid min-w-0 gap-2 rounded-md border p-2 sm:grid-cols-[minmax(9rem,1fr)_minmax(0,3fr)_auto]">
             <select aria-label={`Meta tag ${index + 1}`} className={control} value={tag.name} onChange={event => update(index, { name: event.target.value as MetaTagName, content: '' })}>
               {(tag.name.startsWith('twitter:') ? [...availableMetaTagNames, tag.name] : availableMetaTagNames).map(name => <option key={name} value={name} disabled={draft.tags.some((row, i) => i !== index && row.name === name)}>{metaTagGuidance[name]?.label ?? `${name} (saved legacy tag)`} — {name}</option>)}
@@ -185,17 +255,21 @@ export function MetaTagsSettings({ editor }: { editor: ReturnType<typeof useMeta
             const name = availableMetaTagNames.find(name => !draft.tags.some(tag => tag.name === name));
             if (name) setDraft({ ...draft, tags: [...draft.tags, { name, content: '' }] });
           }}><Plus className="h-3.5 w-3.5" />Add Meta Tag</Button>
-          <details className="text-xs"><summary className="cursor-pointer">Configured override preview{!draft.enabled ? ' (overrides disabled)' : ''}</summary><pre className="overflow-x-auto whitespace-pre-wrap break-all rounded border p-2">{draft.tags.filter(tag => tag.content.trim()).map(tag => tag.name === 'title' ? `<title>${tag.content.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')} - [page / Project suffix]</title>` : `<meta ${tag.name.startsWith('og:') || tag.name.startsWith('fb:') ? 'property' : 'name'}="${tag.name}" content="${tag.content.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}" />`).join('\n') || 'No overrides configured; built-in metadata defaults apply.'}</pre></details>
+          <details className="text-xs"><summary className="cursor-pointer">Configured override preview{!draft.enabled ? ' (overrides disabled)' : ''}</summary><pre className="overflow-x-auto whitespace-pre-wrap break-all rounded border p-2">{draft.tags.filter(tag => tag.content.trim()).map(tag => tag.name === 'title' ? `<title>${tag.content.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')} - [page / Project suffix]</title>` : `<meta ${tag.name.startsWith('og:') || tag.name.startsWith('fb:') ? 'property' : 'name'}="${tag.name}" content="${tag.content.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}" />`).join('\n') || 'No meta tag rows configured.'}</pre></details>
           <p className="text-xs text-muted-foreground">Robots directives are App-wide crawler instructions, not privacy controls. Social images require absolute HTTPS URLs. Saved values render as escaped metadata, never executable HTML.</p>
         </>}
       </fieldset>
       <div className="admin-editor-actions flex flex-wrap gap-2 border-t pt-2">
-        <Button size="sm" disabled={disabled || !editor.dirty} onClick={() => void editor.save().catch(() => {})}>Save Meta Tags</Button>
+        <Button variant="success" size="sm" disabled={disabled || !editor.dirty} onClick={() => void editor.save().catch(() => {})}>Save Meta Tags</Button>
         <Button size="sm" variant="outline" disabled={editor.busy || !editor.dirty} onClick={editor.discard}>Discard</Button>
         <Button size="sm" variant="outline" disabled={disabled || !snapshot} onClick={() => {
           if (!snapshot || disabled) return;
           setDraft({
             ...defaultMetaTags(),
+            appIcon: draft?.appIcon,
+            headerName: draft?.headerName,
+            pages: draft?.pages,
+            ...(draft && (draft.appIcon || draft.headerName || draft.pages?.length) ? { enabled: draft.enabled } : {}),
             revision: snapshot.revision,
           });
         }}>Clear Meta Tags</Button>

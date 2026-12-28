@@ -1,3 +1,4 @@
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import Link from 'next/link';
 import { APP_DEMO_HREF } from '@/libraries/config/app-links';
 import { Box, Flower2, PencilRuler } from 'lucide-react';
@@ -17,7 +18,7 @@ export function DashboardWelcome({ loading, failed, onCreate, creationPending = 
     : 'Explore the Public Projects below, or sign in to create and save your own.';
   return <Card className="threed-workspace-panel threed-presentation-surface threed-presentation-featured gap-0 rounded-lg shadow-sm"><CardContent className="space-y-3 p-4 sm:p-5">
     <div className="flex items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-300"><PencilRuler aria-hidden="true" className="size-4" />Your ThreeD workspace</div>
-    <h1 id="welcome-title" className="text-2xl font-semibold tracking-tight">Bring your space to life.</h1>
+    <h1 id="welcome-title" className="text-2xl font-semibold tracking-tight"><PageHeadingText>Bring your space to life.</PageHeadingText></h1>
     <p className="max-w-xl text-sm text-muted-foreground">Draw a room, plan a garden, or arrange an interactive scene in one Project.</p>
     <div className="flex flex-wrap items-center gap-2 py-1">
       <Button variant="success" size="lg" className="shadow-sm shadow-emerald-950/15 focus-visible:ring-emerald-500/50" disabled={creationPending} onClick={onCreate}><PencilRuler aria-hidden="true" />Create Project</Button>

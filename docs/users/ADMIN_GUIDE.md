@@ -1,5 +1,17 @@
 # Admin Guide
 
+## Customize the Header and Page Titles
+
+After installation, sign in as an active Super Admin and open **Admin → Settings → HTML & SEO: Meta Tags → Header and Page Titles**.
+
+1. Set **App Header Name** to change the shared brand link and its accessible name wherever the link appears.
+   Under **App Header Icon**, select an icon and choose **Transparent**, **Rounded Square** or **Circle**. Use the color pickers or enter six-digit hex colors for the light and dark themes. Check both previews for contrast. **Reset App Icon** restores the transparent green Carrot without changing the Header name or page titles. These settings apply to everyone who sees the brand link. Surface Modes and browser favicons keep their own icons.
+2. Select a **Page**. Set **HTML Title** for the browser tab, **Page Heading (H1)** for the visible heading, or both. The title replaces the entire tab title on that page. For a common prefix on automatically named pages, use **Add Meta Tag** and choose **title**.
+3. Select **Enable App-wide overrides**, review any existing overrides this will also enable, then choose **Save Meta Tags**. Reload the target page. Use only public plain text, including for Admin labels.
+4. To remove one override, clear its field. **Reset This Page** clears the selected title and heading together. Save and reload to restore the defaults. **Discard** abandons unsaved edits. **Clear Meta Tags** clears the separate metadata rows while preserving Header and page text.
+
+The selector lists static routes with an existing heading. Some headings only appear in specific states, such as the Dashboard welcome panel. Project, Scene and record-specific names retain their own rules.
+
 In **Projects → Modules and Assets → Manage Assigned Assets**, choose a ThreeD asset type and use grid or list view. Filter by category, source or assignment where available. Add and Remove change the Module assignment immediately. Removing a link keeps the original record. Pending Setup edits stay in the form.
 
 In **Projects → Setup**, expand Architectural appearance to inspect saved finishes by Level and object. Open Design to edit them in Dashboard. For Plants and Plantings, expand the linked Model image or preview maturity. Admin saves quantity on a single Planting. In Simulation Results, the Action order and Sensor readings come from the captured run. A missing report means the outcome is unknown.
@@ -71,6 +83,12 @@ In a standalone Model, Character or Terrain editor, choose **Duplicate saved Mod
 Use Admin at `/admin` to manage your Projects and reusable content. Users can sign in at `/auth/sign-in` or register at `/auth/sign-up`. New accounts start with the **User** role, including public signups and accounts created by a Super Admin through **Add User**. Managing Users and global Module appearance requires an active, non-deleted **Super Admin** account with a verified email.
 
 ## Find your workspace
+
+A green bar marks the current destination in the Admin sidebar. When the sidebar is collapsed, the bar marks its section icon. Choose that icon to expand the section. The keyboard focus ring follows Tab independently of the green bar.
+
+In **Projects ? All Projects**, the badge beside **Projects** counts matching records across pages. Search by name, description or ID and filter by activity and visibility. **Reset filters** restores the full list. The summary below the toolbar always describes the full inventory available to you. Use **Previous** and **Next** below the table to page through matches.
+
+See [App navigation](DASHBOARD_GUIDE.md#navigate-the-app) for the shared Account menu and Footer.
 
 In **Admin → ThreeD → Characters**, choose **Animations & Preview** on a Character’s row. Use **Preview any animation** to try an active clip from your library, or choose **T-Pose** to inspect the Character at rest. Previewing a clip leaves the Character’s saved Action assignments intact.
 
@@ -267,6 +285,8 @@ Apply the [Billing Plans Stripe ID migration](../developers/sql/billing-plans-st
 The **Lyrics** tab on an Admin Track player shows active Lyrics directly assigned to that Track. The Dashboard Album player and Home featured player show eligible active Lyrics assigned to the Album or its active Tracks, with duplicate records shown once. Public display requires a Public, Published Album and Lyrics owned by the same User. Project-only assignments do not publish Lyrics. The older Track Lyrics field remains separate; it does not synchronize with these records. See the [Lyrics workflow](../developers/MULTIMEDIA_LYRICS.md).
 
 ## Adjust App Settings
+
+The green **Save Changes** button saves pending sections. If **Unsaved changes** remains, check the section names and any error beside the actions. A saved Header icon can coexist with pending edits elsewhere. Enable App-wide overrides to display the saved icon, then reload the page.
 
 Open **Settings > App Settings** at `/admin/settings`. Super Admins can change shared Module icons/colors through **Save Module appearance**. Personal **Appearance**, **Module Navigation** and **Dashboard Menu Links** use **Save Changes**. Scene appearance and Model PNG defaults belong to this browser. See [App Settings: global and personal](SETTINGS.md) for save, reset and conflict handling.
 

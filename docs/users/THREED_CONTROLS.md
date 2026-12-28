@@ -20,6 +20,14 @@ In the Scene menu, **Show Design Transparency** enables the transparency slider 
 
 If the Scene shows **Project Unavailable**, check the Project link. If you were invited to a private Project, sign in with the invited email and open [Project Invitations](/admin/projects/invitations). Temporary Support opens from its own Support View link.
 
+## Find Project Assets in Design
+
+Open **Design** and look for **Project Assets** beside the workspace. On narrow screens, scroll below the canvas. The divider separates the heading from the search and category controls. Search by name or type, or expand a category to inspect placed items. Use the chevron beside the heading to collapse or reopen the panel.
+
+![Docked Project Assets in Inglenook Home Design showing the heading, search field, category selector and asset groups](screenshots/design-project-assets.png)
+
+*Project 20 in Design view, December 28, 2026. Available groups and counts vary by Project.*
+
 ## Dashboard workspace header
 
 ![Design combines Scene and editable plan; 3D shows the Scene; 2D shows a map; Combined shows Scene and map.](../../public/learn/illustrations/view-modes.svg)
@@ -27,7 +35,7 @@ If the Scene shows **Project Unavailable**, check the Project link. If you were 
 *Conceptual illustration: Design contains the editable plan. The 2D surface is the geographic map.*
 
 - Select the Project name to view status, save the complete Project, change Projects, or open its Admin page.
-- Use the view buttons in their displayed order: **3D, Design, 2D, Combined**. Design contains the editable architectural plan; 2D is the geographic Map.
+- Use the view buttons in their displayed order: **Design, 3D, 2D, Combined**. Design contains the editable architectural plan; 2D is the geographic Map.
 - In **Tools → Project Tour**, start with **Flat Grass**, **Flat Soil**, or a **Terrain**. **Flat Garden** is 24 m square and level. **Gentle Meadow** is 32 m square with low relief. Use **Browse Environment Models** for imported maps. The next step opens the Model Library with **All Models** selected. Choose **Starter Objects** in the **Model Category** dropdown for a lightweight first Model. This category shows ready, public Library Models assigned to an active **Starter Objects** Model Category owned by a verified Super Admin. Use [Model Categories](/admin/threed/model-categories) to manage the category (slug `starter-objects`) and the Model editor to assign Models. The approved starter Model is **Synty: Prop Watering Can 01**. To place a full-size building, select **All Models** under **Model Category**.
 - The Project Tour frames the full Model you just placed once the Scene has loaded it. Use **Frame Placed Model** during **Add a Character** to return to that view. In **Review Your Scene**, use **Frame Scene** to bring the starter ground and placed assets into view, then select **Save Project**. The Review card shows Save progress and any error. Taking control of the Character is optional. In Design view, **Fit Plan** and **Zoom to Selection** include placed Characters. **Watch Project Walkthroughs** opens the Inglenook and Soccer demos in a new tab.
 - Open **Scene → Scene Setup** for **Scene Appearance**. The panel starts with the same sections as [Admin Project Setup](ADMIN_GUIDE.md#review-scene-appearance). Scroll past **Scene Visibility** for Terrain colors, Grass materials, Measurements, Ground Map and Environment Model.
@@ -84,7 +92,9 @@ Under **Canvas**, choose an **Environment preset** and check **Graphics backend 
 
 Each reset applies to its own section. Choose **Save Project** to keep the changes when you reopen the Project. **Reduced Graphics** stays with this browser.
 
-Under **Lighting**, drag a slider or enter a number. With **ThreeD Default**, setting both **Sun intensity** and **Ambient light** to zero turns off both lights. Choose **Reset lighting** to bring them back. Presets such as **Default Daylight** and **Forest** also provide **Environment light**, which can keep materials bright when those two lights are off.
+Under **Lighting**, try **Daylight** for a high sun or **Late afternoon** for warm side light and long shadows. Each button sets Sun Direction, Sun Elevation, Sun intensity, Ambient light and Sun shadows. It keeps your environment, camera, material settings and Terrain lighting. Rotate **Sun Direction** to move the shadow across the ground. **Reset lighting** restores the standard light settings. Choose **Save Project** to keep your adjustments.
+
+To fine-tune lighting, drag a slider or enter a number. With **ThreeD Default**, setting both **Sun intensity** and **Ambient light** to zero turns off both lights. Choose **Reset lighting** to bring them back. Presets such as **Default Daylight** and **Forest** also provide **Environment light**, which can keep materials bright when those two lights are off.
 
 To see sun shadows, raise **Sun intensity** and **Sun shadows** and turn off **Reduced Graphics**. At 90° the sun is directly overhead, so lower **Sun Elevation** to see a change in direction.
 

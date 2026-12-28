@@ -166,7 +166,8 @@ const creationItems=nav.navSections.flatMap(section=>section.items.flatMap(item=
 assert.equal(creationItems.map(item=>item.title).join(','),'Add User,Add Project,Add Model,Add Simulation,Add Speech,Add Guide');
 for(const item of creationItems)assert.equal(nav.activeAdminHref(item.href),item.href);
 const selectedButton=all(tree,n=>n.type==='button'&&text(n)==='Add User')[0];
-assert.equal(selectedButton.props.variant,'secondary');assert(selectedButton.props.className.includes('ring-primary/40'));
+assert.equal(selectedButton.props.variant,'secondary');assert(selectedButton.props.className.includes('before:bg-green-700'));
+assert(selectedButton.props.className.includes('dark:before:bg-green-400'));
 pathname='/admin/users';tree=render();
 assert.equal(all(tree,n=>n.type==='button'&&text(n)==='Add User')[0].props.variant,'ghost');
 assert.equal(all(tree,n=>n.type==='link'&&text(n)==='Add User')[0].props['aria-current'],undefined);
@@ -207,6 +208,9 @@ console.log('PASS: Saved module icons/colors, explicit module ownership, collaps
 
 // Surface buttons resolve all three saved identities through the actual ModuleIcon.
 const surface=load('src/components/layout/WorkspaceSurfaceNav.tsx',{
+ react: { Fragment: 'fragment' },
+ 'lucide-react': { DollarSign: 'dollar-sign' },
+ '@/components/ui/separator': { Separator: 'separator' },
  '@/libraries/config/module-appearance':contract,
  'react/jsx-runtime':{jsx,jsxs:jsx},'next/link':{default:'link'},'next/navigation':{usePathname:()=>pathname},
  '@/components/ui/button':{Button:'button'},'@/components/settings/ModuleAppearanceProvider':{ModuleIcon},
@@ -214,11 +218,26 @@ const surface=load('src/components/layout/WorkspaceSurfaceNav.tsx',{
 });
 appearance.styles.dashboard={icon:'Sun',color:'amber'};
 appearance.styles.admin={icon:'Leaf',color:'cyan'};
-for(const [path,active] of [['/dashboard/scene','Dashboard'],['/admin/learn','Admin'],['/learn/guides/draw-room','Learn'],['/dashboard-extra',null],['/administrator',null],['/learning',null]]) {
+for(const [path,active] of [
+ ['/auth/sign-in', 'Admin'],
+ ['/auth/sign-up', 'Admin'],
+ ['/auth/sign-out', null],
+ ['/auth/error', null],
+ ['/dashboard/scene','Dashboard'],['/admin/learn','Admin'],['/learn/guides/draw-room','Learn'],['/plans','Plans + Pricing'],['/plans-extra',null],['/dashboard-extra',null],['/administrator',null],['/learning',null]]) {
  pathname=path;const view=surface.WorkspaceSurfaceNav();const links=all(view,n=>n.type==='link');
+ assert.equal(all(view,n=>n.type===surface.HeaderSeparator).length,2);
  assert.deepEqual(links.map(n=>n.props['aria-label']),['Dashboard','Admin','Learn']);
+ const plans = all(surface.PlansHeaderLink(), n => n.type === 'link')[0];
+ assert.equal(plans.props.href, '/plans');
+ assert.equal(all(plans,n=>n.type==='dollar-sign').length,1);
+ assert.equal(all(plans,n=>n.type==='span')[0].props.children, 'Plans + Pricing');
+ assert.equal(plans.props.title, 'Plans + Pricing');
+ links.push(plans);
  assert.deepEqual(links.filter(n=>n.props['aria-current']==='page').map(n=>n.props['aria-label']),active?[active]:[]);
  for(const [index,key] of ['dashboard','admin','learn'].entries()) {
+  assert.equal(links[index].props.title, links[index].props['aria-label']);
+  const label = all(links[index], n => n.type === 'span')[0];
+  assert.equal(label.props.children, links[index].props['aria-label']);
   const node=all(links[index],n=>n.type===ModuleIcon)[0];assert.equal(node.props.moduleKey,key);
   const icon=ModuleIcon(node.props);assert.equal(icon.type,appearance.styles[key].icon);
   assert.equal(node.props.inheritColor,true);
@@ -226,7 +245,7 @@ for(const [path,active] of [['/dashboard/scene','Dashboard'],['/admin/learn','Ad
   assert(!icon.props.className.includes(contract.moduleColors[appearance.styles[key].color]));
  }
 }
-console.log('PASS: Dashboard/Admin/Learn shared surface buttons use saved Module icons with inherited neutral color and consistent exact-or-descendant active states.');
+console.log('PASS: Dashboard/Admin/Learn shared surface buttons use saved Module icons with inherited color and Admin highlighted on Sign In and Sign Up.');
 
 (async () => {
   let session;

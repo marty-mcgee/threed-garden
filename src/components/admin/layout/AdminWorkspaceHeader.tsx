@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import { ModuleAlbumsButton } from '../threed/multimedia/ModuleAlbumsButton';
 import { usePathname } from 'next/navigation';
 import { useModuleAppearance } from '@/components/settings/ModuleAppearanceProvider';
@@ -38,9 +39,9 @@ export function AdminWorkspaceHeader({
   const Icon = style ? moduleIcons[style.icon] : DefaultIcon;
   return (
     <header className={cn('flex min-h-9 flex-wrap items-center gap-2 border-b pb-2', className)}>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex min-w-0 max-w-full items-center gap-2">
         <Icon aria-hidden="true" className={cn('h-4 w-4', iconColors[style?.color ?? iconColor])} />
-        <h1 className="text-sm font-semibold">{title}</h1>
+        <h1 className="break-words text-sm font-semibold"><PageHeadingText>{title}</PageHeadingText></h1>
       </div>
       <p className="sr-only">{description}</p>
       {children}

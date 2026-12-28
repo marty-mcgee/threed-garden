@@ -1,6 +1,7 @@
 // src/app/dashboard/caltrans/caltransContent.tsx
 'use client';
 
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import React, { useEffect, useState, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { RefreshCw, AlertTriangle, MapPin, Construction, Car, Filter, X, Calendar, Clock, Route, Info, Activity, Map, CheckCircle, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -204,7 +205,7 @@ export default function CaltransContent() {
       
       <div className="flex flex-wrap justify-between items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Caltrans Lane Closures</h1>
+          <h1 className="text-2xl font-bold text-foreground"><PageHeadingText>Caltrans Lane Closures</PageHeadingText></h1>
           <p className="text-sm text-muted-foreground">
             {totalRecords} total closures • {currentPageData.length} on this page • {currentPageWithCoords.length} on map
             {lastUpdated && ` • Updated ${lastUpdated.toLocaleTimeString()}`}

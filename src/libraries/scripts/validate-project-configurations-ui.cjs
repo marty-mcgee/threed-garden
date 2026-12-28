@@ -4,7 +4,7 @@ const cache=new Map();
 function load(file,overrides={}){
  file=path.resolve(file);if(!Object.keys(overrides).length&&cache.has(file))return cache.get(file);
  const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,
- {exports,console,Date,Error,TextEncoder,AbortController,crypto:require('node:crypto').webcrypto,fetch:(...args)=>transport(...args),window:{confirm:()=>false},require(name){if(name in overrides)return overrides[name];if(name.startsWith('.')||name.startsWith('@/')){let target=name.startsWith('@/')?path.resolve('src',name.slice(2)):path.resolve(path.dirname(file),name);if(!path.extname(target))target+='.ts';return load(target);}throw Error('Unexpected dependency '+name);}});
+ {exports,console,Date,Error,TextEncoder,AbortController,crypto:require('node:crypto').webcrypto,fetch:(...args)=>transport(...args),window:{confirm:()=>false},require(name){if(name==='@/components/layout/AppPageTitle')return {PageHeadingText:({children})=>children};if(name in overrides)return overrides[name];if(name.startsWith('.')||name.startsWith('@/')){let target=name.startsWith('@/')?path.resolve('src',name.slice(2)):path.resolve(path.dirname(file),name);if(!path.extname(target))target+='.ts';return load(target);}throw Error('Unexpected dependency '+name);}});
  if(!Object.keys(overrides).length)cache.set(file,exports);return exports;
 }
 let states=[],refs=[],cursor=0,refCursor=0,transport=()=>{throw Error('No mocked request expected');};
@@ -230,6 +230,16 @@ function checkArchitecturalLighting(admin) {
   ).props;
   const lightingGroup = tree => one(tree, n => n.type === 'details' &&
     all(n, child => child.type === 'summary' && text(child).trim() === 'Architectural lighting').length);
+  for (const [label, azimuth, elevation, sun, ambient, shadow] of [
+    ['Daylight', 330, 52, 2.1, 0.85, 0.85],
+    ['Late afternoon', 72, 22, 2.6, 0.8, 1],
+  ]) {
+    const matches = n => n.type === 'button' && text(n).trim() === label;
+    assert.equal(all(admin, matches).length, 0);
+    one(preview(), matches).props.onClick();
+    assert.deepEqual({ ...sunlight }, { azimuth, elevation });
+    assert.deepEqual({ ...settings }, { grassScale: 6.2, roughness: 0.85, sun, ambient, shadow });
+  }
   const group = lightingGroup(preview());
   assert.equal(group.props.open, true, 'Dashboard shows Architectural lighting by default.');
   assert.equal(lightingGroup(admin).props.open, true, 'Admin shows Architectural lighting by default.');

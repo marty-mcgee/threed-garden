@@ -249,8 +249,19 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
   console.log('PASS Shared Settings Save: actual Learn color edits activate Save Changes, persist through the Module owner, retain failed drafts/permissions and honor Discard/Refresh.');
   metaEditor.dirty = true; tree = renderForm();
   assert(!button(tree, 'Save Changes').props.disabled, 'Meta-tag-only edits activate shared Save');
+  assert.equal(button(tree, 'Save Changes').props.variant, 'success');
+  assert(text(tree).includes('Pending edits in Header and metadata'));
   await button(tree, 'Save Changes').props.onClick(); tree = renderForm();
   assert.equal(metaSaves, 1);
+  assert(button(tree, 'Save Changes').props.disabled);
+  assert(!text(tree).includes('Unsaved changes'));
+  context.snapshot = {
+    ...context.snapshot,
+    revision: null,
+  };
+  metaEditor.snapshot = { revision };
+  tree = renderForm();
+  assert.equal(text(find(tree, node => node.props?.role === 'status')), 'Saved');
   metaEditor.dirty = true; tree = renderForm();
   const beforeMetaDiscard = metaDiscards;
   button(tree, 'Discard').props.onClick(); tree = renderForm();

@@ -249,6 +249,14 @@ assert.equal(caster.geometry.boundingBox, null, 'A sun with zero intensity must 
 assert.equal(sun.render({ ...sunSettings, strength: 1 }).props.castShadow, true);
 assert(caster.geometry.boundingBox, 'Enabling shadows must update caster bounds');
 assert(light.position.clone().sub(light.target.position).normalize().distanceTo(direction) < 1e-10);
+assert.equal(noShadow.props.color.getHex(), 0xffffff, 'Default 45 degree sun stays neutral');
+const lowSun = sun.render({
+  ...sunSettings,
+  elevation: 22,
+  strength: 1,
+});
+assert(lowSun.props.color.r > lowSun.props.color.g && lowSun.props.color.g > lowSun.props.color.b,
+  'Low direct light should warm without tinting the whole Scene');
 sun.unmount();
 light.dispose();
 caster.geometry.dispose();

@@ -1,3 +1,4 @@
+import { moduleIconNames } from './module-appearance';
 import type { Metadata } from 'next';
 import { InputValidationError, readArray, readBoolean, readChoice, readGuid, readStrictObject, readString } from '@/libraries/utils/input-validation';
 
@@ -19,7 +20,157 @@ export const metaTagNames = [
   'fb:app_id',
 ] as const;
 export type MetaTagName = typeof metaTagNames[number];
+
+export const editablePagePaths = [
+  '/',
+  '/admin',
+  '/admin/billing',
+  '/admin/billing/plans',
+  '/admin/learn',
+  '/admin/learn/categories',
+  '/admin/learn/new',
+  '/admin/multimedia',
+  '/admin/multimedia/albums',
+  '/admin/multimedia/albums/new',
+  '/admin/multimedia/links',
+  '/admin/multimedia/links/new',
+  '/admin/multimedia/lyrics',
+  '/admin/multimedia/media',
+  '/admin/multimedia/media/new',
+  '/admin/multimedia/speech',
+  '/admin/multimedia/speech/new',
+  '/admin/multimedia/tracks',
+  '/admin/multimedia/tracks/new',
+  '/admin/projects',
+  '/admin/projects/invitations',
+  '/admin/projects/new',
+  '/admin/settings',
+  '/admin/threed',
+  '/admin/threed/album-associations',
+  '/admin/threed/animation-categories',
+  '/admin/threed/animation-slots',
+  '/admin/threed/animations',
+  '/admin/threed/assembly-groups',
+  '/admin/threed/assembly-groups/new',
+  '/admin/threed/beds',
+  '/admin/threed/characters',
+  '/admin/threed/characters/new',
+  '/admin/threed/designs',
+  '/admin/threed/farmbots',
+  '/admin/threed/harvests',
+  '/admin/threed/model-categories',
+  '/admin/threed/model-files',
+  '/admin/threed/model-textures',
+  '/admin/threed/models',
+  '/admin/threed/models/builder',
+  '/admin/threed/models/new',
+  '/admin/threed/plantings',
+  '/admin/threed/plants',
+  '/admin/threed/scenarios',
+  '/admin/threed/scenarios/new',
+  '/admin/threed/simulation-results',
+  '/admin/threed/simulations',
+  '/admin/threed/simulations/new',
+  '/admin/threed/tasks',
+  '/admin/threed/terrains',
+  '/admin/threed/terrains/new',
+  '/admin/threed/watering-schedules',
+  '/admin/traffic',
+  '/admin/traffic/bay-area-511',
+  '/admin/traffic/calfire',
+  '/admin/traffic/caltrans',
+  '/admin/traffic/caltrans-cctv',
+  '/admin/traffic/caltrans-districts',
+  '/admin/traffic/chp-cad',
+  '/admin/traffic/chp-cases',
+  '/admin/traffic/chp-centers',
+  '/admin/users',
+  '/admin/users/new',
+  '/app/install',
+  '/auth/sign-in',
+  '/auth/sign-up',
+  '/dashboard',
+  '/dashboard/account',
+  '/dashboard/billing',
+  '/dashboard/multimedia',
+  '/dashboard/threed/garden',
+  '/dashboard/threed/garden/analytics',
+  '/dashboard/threed/logs',
+  '/dashboard/threed/weather',
+  '/dashboard/traffic',
+  '/dashboard/traffic/511org',
+  '/dashboard/traffic/calfire',
+  '/dashboard/traffic/caltrans',
+  '/dashboard/traffic/chp-historical',
+  '/dashboard/traffic/chp-live',
+  '/learn',
+  '/learn/data-structure',
+  '/learn/first-project',
+  '/plans',
+] as const;
+
+export interface PageCopy {
+  path: typeof editablePagePaths[number];
+  title: string;
+  h1: string;
+}
+
+function plainText(value: unknown, limit: number) {
+  const text = readString(value, 0, limit, true);
+  if (/[\u0000-\u001f\u007f<>]/.test(text)) throw new InputValidationError('Use plain text without HTML tags or control characters.');
+  return text;
+}
+
+function parsePageCopy(value: unknown): PageCopy[] {
+  const seen = new Set<string>();
+  return readArray(value, editablePagePaths.length).map(item => {
+    const row = readStrictObject(item, ['path', 'title', 'h1']);
+    const path = readChoice(row.path, editablePagePaths);
+    if (seen.has(path)) throw new InputValidationError('Use one override per page.');
+    seen.add(path);
+    return {
+      path,
+      title: plainText(row.title, 160),
+      h1: plainText(row.h1, 120),
+    };
+  }).filter(row => row.title || row.h1);
+}
+
+export interface AppIconStyle {
+  icon: typeof moduleIconNames[number];
+  shape: 'plain' | 'rounded' | 'circle';
+  light: string;
+  dark: string;
+}
+
+export const defaultAppIcon: AppIconStyle = {
+  icon: 'Carrot',
+  shape: 'plain',
+  light: '#008236',
+  dark: '#05df72',
+};
+
+function iconColor(value: unknown) {
+  if (typeof value !== 'string' || !/^#[a-f0-9]{6}$/i.test(value)) {
+    throw new InputValidationError('Use a six-digit hex color such as #008236.');
+  }
+  return value.toLowerCase();
+}
+
+function parseAppIcon(value: unknown): AppIconStyle {
+  const input = readStrictObject(value, ['icon', 'shape', 'light', 'dark']);
+  return {
+    icon: readChoice(input.icon, moduleIconNames),
+    shape: readChoice(input.shape, ['plain', 'rounded', 'circle'] as const),
+    light: iconColor(input.light),
+    dark: iconColor(input.dark),
+  };
+}
+
 export interface AppMetaTags {
+  appIcon?: AppIconStyle;
+  headerName?: string;
+  pages?: PageCopy[];
   version: 1;
   enabled: boolean;
   tags: { name: MetaTagName; content: string }[];
@@ -47,7 +198,7 @@ export function defaultMetaTags(): AppMetaTags {
   };
 }
 export function parseMetaTags(value: unknown): AppMetaTags {
-  const input = readStrictObject(value, ['version', 'enabled', 'tags', 'revision']);
+  const input = readStrictObject(value, ['version', 'enabled', 'tags', 'revision', 'headerName', 'pages', 'appIcon']);
   if (input.version !== 1) throw new InputValidationError('Unsupported meta-tag version.');
   const seen = new Set<string>();
   const tags = readArray(input.tags, metaTagNames.length).map(value => {
@@ -66,7 +217,12 @@ export function parseMetaTags(value: unknown): AppMetaTags {
     if (content && name === 'twitter:card' && !['summary', 'summary_large_image'].includes(content)) throw new InputValidationError('Choose a supported Twitter card.');
     return { name, content };
   });
+  const headerName = input.headerName === undefined ? '' : plainText(input.headerName, 64);
+  const pages = input.pages === undefined ? [] : parsePageCopy(input.pages);
   return {
+    ...(input.appIcon !== undefined && { appIcon: parseAppIcon(input.appIcon) }),
+    ...(headerName && { headerName }),
+    ...(pages.length && { pages }),
     version: 1,
     enabled: readBoolean(input.enabled),
     tags,

@@ -114,8 +114,12 @@ const respond = (request, body, status = 200) => request.resolve({ ok: status >=
   const walkthrough = fs.readFileSync('docs/help/project-video-walkthroughs.md', 'utf8')
     .replaceAll('../../public/learn/videos/', '/learn/videos/');
   const walkthroughHtml = renderToStaticMarkup(React.createElement(markdown.LearnMarkdown, { content: walkthrough }));
-  assert.equal((walkthroughHtml.match(/<video\b/g) ?? []).length, 2);
-  for (const clip of ['inglenook-design-to-3d', 'soccer-run-and-kick']) {
+  assert.equal((walkthroughHtml.match(/<video\b/g) ?? []).length, 3);
+  for (const clip of [
+    'inglenook-design-to-3d',
+    'inglenook-exterior',
+    'soccer-run-and-kick',
+  ]) {
     assert(walkthroughHtml.includes(`src="/learn/videos/${clip}.mp4"`));
     assert(walkthroughHtml.includes(`poster="/learn/videos/${clip}.webp"`));
     assert(fs.readFileSync(`public/learn/videos/${clip}.mp4`).length > 0);

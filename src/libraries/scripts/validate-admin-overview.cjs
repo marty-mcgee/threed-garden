@@ -1,7 +1,7 @@
 // Actual Overview lifecycle with mocked React/auth/network; no live requests.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
 const jsx=(type,props)=>({type,props});
-function load(file,deps,extra={}){const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,{exports,AbortController,console,Date,require:n=>{if(n==='react/jsx-runtime')return {jsx,jsxs:jsx};assert(n in deps,n);return deps[n]},...extra});return exports;}
+function load(file,deps,extra={}){const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,{exports,AbortController,console,Date,require:n=>{if(n==='@/components/layout/AppPageTitle')return {PageHeadingText:({children})=>children};if(n==='react/jsx-runtime')return {jsx,jsxs:jsx};assert(n in deps,n);return deps[n]},...extra});return exports;}
 let slots=[],cursor=0,effects=[],dirty=false,tree,session={user:{id:'a'}},status='authenticated',requests=[],destinations=[];
 const router={push:p=>destinations.push(p)},icons=new Proxy({},{get:()=>()=>null}),Button=()=>null,Dashboard=()=>null;
 const react={useState(initial){const i=cursor++;if(!(i in slots))slots[i]=initial;return [slots[i],v=>{slots[i]=typeof v==='function'?v(slots[i]):v;dirty=true}]},useEffect(fn,deps){const i=cursor++,old=slots[i];if(!old||deps.some((d,j)=>!Object.is(d,old.deps[j])))effects.push(()=>{old?.cleanup?.();slots[i]={deps,cleanup:fn()}})}};

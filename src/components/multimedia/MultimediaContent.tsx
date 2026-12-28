@@ -1,6 +1,7 @@
 // Dashboard Album browsing and playback.
 'use client';
 
+import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { AlbumGrid } from '@/components/multimedia/AlbumGrid';
 import { MultimediaPlayer } from '@/components/multimedia/MultimediaPlayer';
@@ -302,7 +303,7 @@ export default function MultimediaContent() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <div className="w-full px-4 py-4">
-        <header className="mb-4 flex min-h-9 flex-wrap items-center gap-2 border-b pb-2"><h1 className="text-sm font-semibold">Multimedia</h1><span className="rounded border px-1.5 py-0.5 text-xs">{albums.length} Albums loaded</span></header>
+        <header className="mb-4 flex min-h-9 flex-wrap items-center gap-2 border-b pb-2"><h1 className="text-sm font-semibold"><PageHeadingText>Multimedia</PageHeadingText></h1><span className="rounded border px-1.5 py-0.5 text-xs">{albums.length} Albums loaded</span></header>
 
         {loadingAlbum && <MultimediaPlayerSkeleton />}
 
