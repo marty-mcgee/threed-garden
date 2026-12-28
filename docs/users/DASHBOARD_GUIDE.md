@@ -50,6 +50,10 @@ Choose **Recover as new Project**, give the copy a name and confirm. The origina
 
 ### Discuss a Project
 
+![Blank Project comment editor showing who can read comments and the Post comment button](../../public/learn/workflows/project-comment-audience.png)
+
+*Dashboard on localhost with Test, December 28, 2026, v0.51.x development build. Project comments are excluded from client reviews.*
+
 Open **Project comments** on an owned or shared Dashboard card. Owners, contributors and editors can see the discussion. A public link or a client review invitation does not grant access. Keep private client details out of comments.
 
 Check the version shown above the text box, then choose **Post comment**. Comments made before the first version are labeled **Project discussion**. If a new version arrives while you type, review your draft before selecting **Use latest version for draft**. A comment stays attached to the version you posted it against.
@@ -91,6 +95,8 @@ Open **My Account → Review storage** to see recorded Model File sizes by type.
 Under **Billing Reports → Projects**, each owned File counts once per Project with a direct Model assignment to an active ThreeD Module. Two Projects that use the same Model can each show its size. The account total counts the File once and includes unassigned Files. Missing or negative sizes appear as unknown. These figures describe recorded File sizes and do not establish billable usage or remaining capacity.
 
 ## Open or create a Project
+
+If names match, compare the Project number on the recent link with the number on the full card. **Owned by you** and **Shared with you** distinguish your own Projects from shared work.
 
 At `/dashboard`, use **Create Project** to start from a template, or open an existing Project. **Recent Projects** shows up to three Projects you own in order of last update. When a Project has no recorded update, Dashboard uses its creation date and labels it **Created**. Choose **Resume** to open the first Project. **Clear Filters** restores the shortcuts. Shared and public Projects keep their creation-date order.
 
@@ -172,7 +178,9 @@ Manage reusable Model Files, required dependencies, Materials and preview images
 
 Choose **Save ThreeD Project** in the Project menu or the Save icon at the right of the toolbar. A green ring and yellow dot indicate unsaved workspace changes. Wait for **ThreeD Project saved** before leaving.
 
-Save retains supported Scene content, architecture and workspace preferences together. Camera or inspector changes can be captured by explicit Save without independently changing the unsaved badge. Edits made while a Save is pending may still need another Save.
+Save retains supported Scene content, architecture and workspace preferences together. If the blue notice says there are newer edits, save again to include them. Choose **Cancel** in the leave prompt to stay in the Scene. Finish a pending save before switching Projects.
+
+If confirmation is missing, keep the current tab open. Reconnect if needed and open the saved Project in another tab to compare it with the draft. If your session expired, sign in with the same account in another tab. If a newer revision exists, preserve your changes before reloading. The App does not automatically repeat the write.
 
 If saving fails, keep the page open and read the error before retrying. Reopen the same Project and inspect your change: a saved architectural object should remain editable. Architectural Export JSON can preserve that part of your work, but is not a complete Project backup.
 

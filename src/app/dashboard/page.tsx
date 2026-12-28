@@ -182,7 +182,10 @@ function DashboardProjects() {
           {recent.map((project, index) => <Link key={project.id} href={`/dashboard/scene?projectId=${project.id}`}
             className="threed-workspace-panel threed-presentation-surface min-w-0 rounded-lg border p-3 text-sm hover:border-primary focus-visible:outline-2 focus-visible:outline-ring">
             <span className="block break-words font-medium">{index === 0 ? 'Resume' : 'Open'} · {project.name}</span>
-            <ProjectActivityTime project={project} />
+            <span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+              <span>Project #{project.id}</span>
+              <ProjectActivityTime project={project} />
+            </span>
           </Link>)}
         </div>
       </section>}
@@ -280,6 +283,9 @@ function DashboardProjects() {
                   <div className="flex items-start justify-between mb-3">
                     <div className="min-w-0 flex-1">
                       <h3 className="font-semibold text-sm break-words">{project.name}</h3>
+                      {signedIn && (project.isOwned || project.isShared) && (
+                        <p className="text-xs text-muted-foreground">Project #{project.id} · {project.isOwned ? 'Owned by you' : 'Shared with you'}</p>
+                      )}
                       {project.description && (
                         <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5">
                           {project.description}
@@ -352,7 +358,9 @@ function DashboardProjects() {
                       <Link href={`/dashboard/projects/${project.id}/copies`} aria-label={`Project copies: ${project.name}`}>Project copies</Link>
                     </Button>}
                     <Button asChild variant="outline" size="sm" className={`flex-1 border-emerald-600/35 bg-emerald-500/10 text-emerald-800 shadow-none hover:bg-emerald-500/20 hover:text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/20 dark:hover:text-emerald-100 ${touchControl}`}>
-                      <Link href={`/dashboard/scene?projectId=${project.id}`} aria-label={`Open Project: ${project.name}`}>
+                      <Link href={`/dashboard/scene?projectId=${project.id}`} aria-label={signedIn && (project.isOwned || project.isShared)
+                        ? `Open Project: ${project.name}, #${project.id}, ${project.isOwned ? 'owned by you' : 'shared with you'}`
+                        : `Open Project: ${project.name}`}>
                         <Map className="w-3.5 h-3.5 mr-1" />
                         Open Project
                       </Link>

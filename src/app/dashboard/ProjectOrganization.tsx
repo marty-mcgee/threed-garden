@@ -70,7 +70,10 @@ export function ReviewManager({ projectId }: { projectId: number }) {
   const [open, setOpen] = useState(false);
   return <details className="mb-3 rounded-md border p-2 text-xs" onToggle={event => setOpen(event.currentTarget.open)}>
     <summary className="cursor-pointer py-2">Client reviews</summary>
-    {open && <ReviewHistory projectId={projectId} />}
+    {open && <>
+      <p className="mb-2 text-muted-foreground">Each link shows a saved proposal. It excludes later Project edits and Project comments.</p>
+      <ReviewHistory projectId={projectId} />
+    </>}
   </details>;
 }
 

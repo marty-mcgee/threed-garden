@@ -5,6 +5,7 @@ import { confirmsProjectMarkerSnapshot } from '@/libraries/services/threed/marke
 import type { ProjectTourFrameRequest, ProjectTourSceneReadiness } from '@/libraries/services/project/project-tour-core';
 import type { ProjectConfigurationStamp } from '@/libraries/services/project/configuration';
 import { useWorkspaceSaveFeedback } from '@/components/map/hooks/useWorkspaceSaveFeedback';
+import { guardProjectNavigation } from '@/components/map/hooks/projectNavigation';
 import { ProjectWeatherOverlay } from '@/components/map/panels/ProjectWeatherOverlay';
 import { ProjectMultimediaOverlay } from '@/components/map/panels/ProjectMultimediaOverlay';
 import { ProjectOverlayLayoutContext } from '@/components/map/panels/ProjectOverlayLayout';
@@ -15,7 +16,7 @@ import { GroundMapInspectorWorkspace, GroundMapInspector, useGroundMapInspector 
 import { ProjectSensorPicker } from '@/components/map/panels/ProjectSensorPicker';
 import { SensorGroupInspector } from '@/components/map/details/SensorGroupInspector';
 
-import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
+import { useState, useEffect, useEffectEvent, useCallback, useMemo, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { PROJECT_INVITATIONS_PATH } from '@/libraries/services/project/sharing-contract';
@@ -309,6 +310,8 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   const dismissProjectSummary = useCallback(() => setIsProjectSummaryOpen(false), []);
   const [data, setData] = useState<UnifiedMapData>(getDefaultMapData());
   const [projectTerrain, setProjectTerrain] = useState<ProjectTerrainSurface | null>(null);
+  const latestTerrain = useRef(projectTerrain);
+  useEffect(() => { latestTerrain.current = projectTerrain; }, [projectTerrain]);
   const [metersPerSceneUnit, setMetersPerSceneUnit] = useState(0.3048);
   const displayTerrain = useMemo(() => projectTerrain && savedTerrainSurface(projectTerrain), [projectTerrain]);
   const [savedProjectTerrain, setSavedProjectTerrain] = useState<ProjectTerrainSurface | null>(null);
@@ -732,16 +735,6 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   }, [selectedProjectId, architectureDraft.selected]);
   const showArchitecture = useCallback((levelId: string | string[] | undefined, showRoofs: boolean) => setArchitectureVisibility(current => current.levelId === levelId && current.showRoofs === showRoofs ? current : { levelId, showRoofs }), []);
   useEffect(() => { setArchitectureFrame(null); setArchitecturePreview(null); setArchitectureSaveError(''); setLastProjectSaveId(null); projectSaveBusy.current = false; }, [selectedProjectId]);
-  useEffect(() => {
-    const unload = (event: BeforeUnloadEvent) => { if ([...architectureDrafts.current.values()].some(architectureIsDirty) || projectSaveBusy.current) { event.preventDefault(); event.returnValue = ''; } };
-    const navigate = (event: MouseEvent) => {
-      const link = (event.target as Element)?.closest?.('a[href]');
-      if (!(link instanceof HTMLAnchorElement) || link.target === '_blank' || link.hasAttribute('download') || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      if (projectSaveBusy.current || ([...architectureDrafts.current.values()].some(architectureIsDirty) && !window.confirm('Leave with unsaved Project edits? Use Save Project to retain architecture and estimates.'))) { event.preventDefault(); event.stopImmediatePropagation(); }
-    };
-    window.addEventListener('beforeunload', unload); document.addEventListener('click', navigate, true);
-    return () => { window.removeEventListener('beforeunload', unload); document.removeEventListener('click', navigate, true); };
-  }, []);
   const [designVisited, setDesignVisited] = useState(routeViewMode === 'design');
   function openDesignDetailsCard(id: string, side?: 'front' | 'back') {
     if (!selectedProjectId || loading || transform.session || activeSceneOperation || selectArchitecture(id) !== true) return;
@@ -1334,6 +1327,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
       if (saveRequestRef.current !== requestId) return;
       const { capturedDraft, groups, snapshot } = captureProjectSnapshot();
       const { architecture, viewState } = snapshot;
+      const unconfirmed = 'Save unconfirmed. Keep this tab open and check the Project in another tab before retrying.';
       const response = await fetch('/api/project/threed-markers', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -1341,18 +1335,29 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
           projectId: Number(selectedProjectId),
           ...snapshot,
         }),
+      }).catch(() => {
+        throw new Error(typeof navigator !== 'undefined' && navigator.onLine === false
+          ? 'You appear offline. Keep this tab open. Reconnect and check the saved Project before retrying.'
+          : unconfirmed);
       });
       const result = await response.json().catch(() => null);
       if (saveRequestRef.current !== requestId) return;
-      if (!response.ok || !result?.success) {
+      if (response.status === 401) {
+        throw new Error('Sign in again in another tab with the same account. Keep this draft open, then retry Save Project.');
+      }
+      if (response.status === 403 || response.status === 404) {
+        throw new Error('Project access unavailable. Keep this draft open and check your account and Project access before retrying.');
+      }
+      if (!result || (response.ok && typeof result.success !== 'boolean')) throw new Error(unconfirmed);
+      if (!response.ok || !result.success) {
         throw new Error(result?.error || `Project save failed (${response.status})`);
       }
       if (result.data?.projectId !== Number(selectedProjectId) || !result.data?.architecture
         || JSON.stringify(parseProjectArchitecture(result.data.architecture)) !== JSON.stringify(parseProjectArchitecture(architecture))) {
-        throw new Error('Project Save did not confirm the architectural content. Your edits are retained. Retry Save Project; if it repeats, reload the App after checking that its API is up to date.');
+        throw new Error('Project Save did not confirm the architectural content. Keep this draft open and compare the saved Project in another tab.');
       }
       if (!confirmsProjectMarkerSnapshot(snapshot.markers, result.data.markers)) {
-        throw new Error('Project Save could not confirm the saved placements. Your edits are retained. Try Save Project again.');
+        throw new Error('Project Save could not confirm the saved placements. Keep this draft open and compare placements in another tab.');
       }
       if (snapshot.groups && JSON.stringify(result.data.groups) !== JSON.stringify(groups)) throw new Error('Project Save did not confirm ThreeD Groups.');
       if (snapshot.estimate && JSON.stringify(parseEstimate(result.data.estimate)) !== JSON.stringify(snapshot.estimate)) {
@@ -1369,27 +1374,46 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         },
       } : projectTerrain;
       setSavedProjectTerrain(confirmed);
-      if (confirmed !== projectTerrain) setProjectTerrain(confirmed);
+      if (confirmed && confirmed !== projectTerrain) {
+        // Adopt the new ID without replacing placement edits made during Save.
+        setProjectTerrain(active => {
+          if (active === projectTerrain) return confirmed;
+          if (!active || active.placement.id
+            || active.placement.threedId !== confirmed.placement.threedId
+            || active.placement.terrainId !== confirmed.placement.terrainId
+            || active.placement.terrainRevision !== confirmed.placement.terrainRevision) return active;
+          return {
+            ...active,
+            placement: {
+              ...active.placement,
+              id: confirmed.placement.id,
+            },
+          };
+        });
+      }
 
       setData(current => applyThreeDProjectClientTransaction(current, {
         markers: {upsert: result.data.markers as ProjectThreeDMarkerRecord[]},
       }));
       projectConfigurationRef.current = { projectId: selectedProjectId, stamp: { savedAt: viewState.savedAt, measurementUnits: viewState.design?.measurementUnits ?? snapshot.expectedConfiguration.measurementUnits } };
       const current = architectureDrafts.current.get(selectedProjectId)!;
-      architectureDrafts.current.set(selectedProjectId, {
+      const acknowledgedDraft = {
         ...acknowledgeArchitecture(current, result.data.architecture, viewState.design),
         savedEstimate: JSON.stringify(capturedDraft.estimate),
         modelPositions: current.modelPositions === capturedDraft.modelPositions ? undefined : current.modelPositions,
         groups: current.groups === capturedDraft.groups ? groups : current.groups,
         savedGroups: JSON.stringify(groups),
-      });
+      };
+      architectureDrafts.current.set(selectedProjectId, acknowledgedDraft);
       renderArchitecture(value => value + 1);
-      workspaceFeedback.acknowledge(viewState);
+      const workspaceChanged = workspaceFeedback.acknowledge(viewState);
+      const laterEdits = workspaceChanged || architectureIsDirty(acknowledgedDraft)
+        || JSON.stringify(latestTerrain.current?.placement ?? null) !== JSON.stringify(projectTerrain?.placement ?? null);
       setLastProjectSaveId(selectedProjectId);
       setLastUpdated(new Date());
       showToastRef.current(
-        'ThreeD Project saved',
-        'success',
+        laterEdits ? 'Project saved. Save again to include newer edits.' : 'ThreeD Project saved',
+        laterEdits ? 'info' : 'success',
       );
     } catch (error) {
       if (saveRequestRef.current !== requestId) return;
@@ -1503,9 +1527,19 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   );
 
   // ✅ Handle project selection
-  const handleProjectSelect = (projectId: string, initialView?: 'design' | '3d', purpose?: string) => {
-    if (supportView) return false;
+  const workspaceDirty = architectureIsDirty(architectureDraft) || workspaceFeedback.dirty
+    || JSON.stringify(projectTerrain?.placement ?? null) !== JSON.stringify(savedProjectTerrain?.placement ?? null);
+  const hasPendingProject = () => (canEditProject && (workspaceDirty || workspaceFeedback.hasPendingChanges()))
+    || [...architectureDrafts.current.values()].some(architectureIsDirty);
+  const allowProjectExit = () => {
+    if (projectSaveBusy.current) {
+      showToastRef.current('Wait for Save Project to finish before leaving.', 'info');
+      return false;
+    }
     if (!window.dispatchEvent(new Event('threed:design:transition', { cancelable: true }))) return false;
+    return !hasPendingProject() || window.confirm('Leave with unsaved Project edits? Choose Cancel to stay and use Save Project.');
+  };
+  const selectProject = (projectId: string | null) => {
     // Enter the load boundary in the same React event transaction as the
     // Project identity change. Otherwise a transient Canvas can mount with
     // the new Project ID and previous Project data, then unmount when the
@@ -1561,6 +1595,12 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     setIsBedPlacementOpen(false);
     setPlantingPlacementActive(false);
     setIsPlantingPlacementOpen(false);
+  };
+  const handleProjectSelect = (projectId: string, initialView?: 'design' | '3d', purpose?: string) => {
+    if (supportView) return false;
+    if (projectId === selectedProjectId) return true;
+    if (!allowProjectExit()) return false;
+    selectProject(projectId);
     const url = new URL(window.location.href);
     url.searchParams.set('projectId', projectId);
     if (initialView) url.searchParams.set('view', initialView);
@@ -1572,6 +1612,16 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     window.history.pushState({}, '', url.toString());
     return true;
   };
+
+  const pendingOnExit = useEffectEvent(() => projectSaveBusy.current || hasPendingProject());
+  const confirmExit = useEffectEvent(allowProjectExit);
+  const restoreHistoryProject = useEffectEvent((id: string | null) => {
+    if (supportView || id === selectedProjectId) return;
+    selectProject(id);
+    setIsProjectSelectorOpen(!id);
+  });
+  useEffect(() => guardProjectNavigation(pendingOnExit, confirmExit, restoreHistoryProject),
+    [selectedProjectId, projectIdParam, routeViewMode]);
 
   const openDuplicatedProject = (id: number, capturedDraft?: ProjectArchitectureDraft) => {
     if (!selectedProjectId || !handleProjectSelect(String(id))) return false;
@@ -3531,14 +3581,11 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   const showProjectTour = isProjectSetupOpen
     && !(projectTourLibrary === 'models' && isModelLibraryOpen && !modelLibraryFromAssets)
     && !(projectTourLibrary === 'characters' && isCharacterLibraryOpen);
-  const workspaceDirty = architectureIsDirty(architectureDraft) || workspaceFeedback.dirty
-    || JSON.stringify(projectTerrain?.placement ?? null) !== JSON.stringify(savedProjectTerrain?.placement ?? null);
   const hasSavedWorkspace = Boolean(lastProjectSaveId && lastProjectSaveId === selectedProjectId)
     || Boolean(initialProjectViewState?.savedAt);
-  const workspaceSaveMessage = architectureSaveError ? `Save failed: ${architectureSaveError}`
-    : workspaceDirty ? 'Unsaved changes'
+  const workspaceSaveMessage = architectureSaveError || (workspaceDirty ? 'Unsaved changes'
     : hasSavedWorkspace ? 'Project saved'
-    : 'Save Project to keep your Scene';
+    : 'Save Project to keep your Scene');
   const scenarioOverlaysObscured = isScenariosOpen || showProjectTour || isSetupMenuOpen || isSceneAddMenuOpen || isProjectSummaryOpen;
   const sharedModelOptions = !loading && projectAccess?.projectId === String(selectedProjectId)
     ? projectAccess?.sharedModelOptions : undefined;

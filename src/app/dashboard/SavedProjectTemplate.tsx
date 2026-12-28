@@ -11,13 +11,14 @@ import type { ProjectConfigurationStamp } from '@/libraries/services/project/con
 export type VersionSelection = {
   versionId: number;
   expectedConfiguration: ProjectConfigurationStamp;
+  createdAt: string;
 };
 
 export type TemplateAttempt = {
   name: string;
   sourceProjectId: number;
   requestKey: string;
-  recovery?: VersionSelection;
+  recovery?: Omit<VersionSelection, 'createdAt'>;
 };
 
 export function SavedProjectTemplate({ source, attempts, close, recovery }: {
@@ -51,7 +52,12 @@ export function SavedProjectTemplate({ source, attempts, close, recovery }: {
         sourceProjectId: source.id,
         name: name.trim(),
         requestKey: crypto.randomUUID(),
-        ...(recovery && { recovery }),
+        ...(recovery && {
+          recovery: {
+            versionId: recovery.versionId,
+            expectedConfiguration: recovery.expectedConfiguration,
+          },
+        }),
       };
       attempts.set(key, request);
       const response = await fetch('/api/project/duplicate', {
@@ -85,7 +91,10 @@ export function SavedProjectTemplate({ source, attempts, close, recovery }: {
       <DialogHeader>
         <DialogTitle>{recovery ? 'Recover version ' + recovery.versionId : 'Use as template'}</DialogTitle>
         <DialogDescription className="break-words">
-          {recovery ? 'Recover this saved version of ' : 'Start a private Project from the latest saved version of '}<strong>{source.name}</strong>.
+          {recovery ? <>
+            <strong>{source.name}</strong> · Project #{source.id}
+            <span className="block">Saved <time dateTime={recovery.createdAt}>{new Date(recovery.createdAt).toLocaleString()}</time></span>
+          </> : <>Start a private Project from the latest saved version of <strong>{source.name}</strong>.</>}
           The original stays unchanged. Unsaved edits and collaborator access stay behind.
         </DialogDescription>
       </DialogHeader>

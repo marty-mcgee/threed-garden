@@ -167,7 +167,7 @@ export function ProjectComments({ projectId, unread, refresh }: {
       {!page && (failed ? <p role="alert">Discussion unavailable. <Button size="sm" variant="outline"
         onClick={() => setRevision(value => value + 1)}>Retry comments</Button></p> : <p>Loading comments…</p>)}
       {page && <>
-        <label className="block text-xs">{context(page.versionId)} · Visible to the owner and Project collaborators
+        <label className="block text-xs">{context(page.versionId)} · Visible to the owner and Project collaborators. Comments are excluded from client reviews.
           <textarea className="mt-1 block w-full rounded border bg-background p-2 text-sm" rows={3} maxLength={2000}
             value={body} disabled={busy} onChange={event => {
               key.current = '';

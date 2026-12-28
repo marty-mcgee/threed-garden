@@ -33,6 +33,15 @@ window.fetch=async url=>{if(String(url).startsWith('/api/multimedia/albums?'))re
 function Fixture(){const[page,setPage]=React.useState('dashboard');window.__page=value=>{window.__path='/'+value;setPage(value)};window.__path='/'+page;return page==='home'?<Home/>:page==='learn'?<LearnLayout><Learn/></LearnLayout>:<Layout><Dashboard/></Layout>}
 const guestFetch = window.fetch;
 window.fetch = async (url, init) => {
+  if (url === '/api/project/reviews?projectId=123' && window.viewer === 'owner') {
+    return Response.json([{
+      id: 'fixture-review',
+      reviewer: 'Sample reviewer',
+      date: '2026-12-20T12:00:00Z',
+      expiresAt: '2030-01-01T12:00:00Z',
+      decision: 'approved',
+    }]);
+  }
   if (url === '/api/project/comments?ids=123' && window.viewer) {
     return Response.json(window.read ? [] : [{ projectId: 123, unread: 1 }]);
   }
@@ -120,6 +129,16 @@ window.fetch = async (url, init) => {
     directCollaborators: 2,
     createdAt: '2026-12-20T10:00:00Z',
   });
+  if (window.sameNames) {
+    data.projects.push({
+      ...data.projects[0],
+      id: 124,
+      isOwned: false,
+      isShared: true,
+      directCollaborators: 0,
+    });
+    data.pagination.total = 2;
+  }
   return Response.json(data);
 };
 const root = createRoot(document.getElementById('root'));
@@ -211,6 +230,10 @@ window.changeViewer(null);`;
         assert.match(text, /2 direct collaborators/);
         assert.match(text, /Project copies/);
         assert.match(text, /Client reviews/);
+        await evaluate("[...document.querySelectorAll('summary')].find(el=>el.textContent==='Client reviews').click()");
+        await delay(150);
+        assert(await evaluate("document.body.innerText.includes('It excludes later Project edits and Project comments.')"));
+        assert(await evaluate("document.body.innerText.includes('Sample reviewer')"));
         const openTemplate = "document.querySelector('button[aria-label^=\"Use as template:\"]').click()";
         const submitTemplate = "document.querySelector('#template-project-name').form.requestSubmit()";
         await evaluate(openTemplate);
@@ -243,10 +266,13 @@ window.changeViewer(null);`;
         await evaluate("[...document.querySelectorAll('button')].find(el=>el.textContent==='Recover as new Project').click()");
         await delay(150);
         assert(await evaluate("document.body.innerText.includes('Recover version 48')"));
+        assert(await evaluate("document.querySelector('[role=dialog]').textContent.includes('Project #123')"));
+        assert.equal(await evaluate("document.querySelector('[role=dialog] time').dateTime"), '2026-12-20T12:00:00Z');
         await evaluate(submitTemplate);
         await delay(150);
         const recovery = JSON.parse(await evaluate('window.copies.at(-1)'));
         assert.equal(recovery.recovery.versionId, 48);
+        assert.deepEqual(Object.keys(recovery.recovery).sort(), ['expectedConfiguration', 'versionId']);
         assert.equal(recovery.sourceProjectId, 123);
         assert(!Object.hasOwn(recovery, 'snapshot'));
         await evaluate(`document.querySelector('input[name=archived]').closest('details').open=true;
@@ -315,6 +341,7 @@ window.changeViewer(null);`;
           await evaluate("[...document.querySelectorAll('summary')].find(el=>el.textContent.startsWith('Project comments')).click()");
           await delay(150);
           assert(await evaluate("document.body.innerText.includes('Private wall note')"));
+          assert(await evaluate("document.body.innerText.includes('Comments are excluded from client reviews.')"));
           const action = label => evaluate("[...document.querySelectorAll('button')].find(el=>el.textContent===" + JSON.stringify(label) + ").click()");
           await action('Mark displayed read');
           await delay(150);
@@ -339,6 +366,15 @@ window.changeViewer(null);`;
       }
     }
     console.log('PASS Dashboard owner, editor and guest transitions at 320px.');
+    await evaluate("window.sameNames=true;window.remote=null;window.changeViewer('owner')");
+    const sharedCard = 'section[aria-label="Shared With Me"] a[href="/dashboard/scene?projectId=124"]';
+    for (let i = 0; i < 50 && !await evaluate('!!document.querySelector(' + JSON.stringify(sharedCard) + ')'); i++) await delay(50);
+    assert(await evaluate(`document.querySelector('${sharedCard}').getAttribute('aria-label').includes('#124, shared with you')`));
+    assert(await evaluate(`document.querySelector('section[aria-label="My Projects"] a[href="/dashboard/scene?projectId=123"]').getAttribute('aria-label').includes('#123, owned by you')`));
+    assert(await evaluate(`document.querySelector('section[aria-label="Recent Projects"]').innerText.includes('Project #123')`));
+    assert(!await evaluate(`document.querySelector('section[aria-label="Recent Projects"]').innerText.includes('Project #124')`));
+    assert(await evaluate('document.documentElement.scrollWidth <= innerWidth'));
+    console.log('PASS same-name owned and shared Projects have distinct destinations and owner-only recent activity.');
     console.log('PASS native page layout in both themes at 1440/640/375/320px (coarse pointer at narrow widths); guide anchor clearance. Captures: '+temp);
   } finally { await send('Browser.close').catch(()=>{}); child.kill(); }
 }

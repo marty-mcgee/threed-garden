@@ -15,7 +15,7 @@ type HistoryPage = {
   more: boolean;
 };
 
-type Details = VersionSelection & {
+type Details = Omit<VersionSelection, 'createdAt'> & {
   levels: number;
   walls: number;
   surfaces: number;
@@ -31,7 +31,7 @@ type HistoryProps = {
   recover: (selection: VersionSelection) => void;
 };
 
-function InspectVersion({ projectId, id, recover }: HistoryProps & { id: number }) {
+function InspectVersion({ projectId, id, createdAt, recover }: HistoryProps & Pick<Version, 'id' | 'createdAt'>) {
   const [details, setDetails] = useState<Details>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -63,6 +63,7 @@ function InspectVersion({ projectId, id, recover }: HistoryProps & { id: number 
         <a className="underline" href={url + '&export=design'}>Export Design JSON</a>
         <Button size="sm" variant="outline" onClick={() => recover({
           versionId: id,
+          createdAt,
           expectedConfiguration: details.expectedConfiguration,
         })}>Recover as new Project</Button>
       </div>
@@ -115,11 +116,14 @@ export function ProjectHistory({ projectId, recover }: HistoryProps) {
         : !page ? <p role="status">Loading versions…</p>
         : !page.items.length ? <p>No versions here. Use Save Project in the Scene to record a version.</p>
         : <ol className="space-y-2">{page.items.map(item => <li key={item.id} className="rounded-md border p-2">
-          <time className="text-xs font-medium" dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time>
+          <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
+            <strong>Version {item.id}</strong>
+            <time className="text-muted-foreground" dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time>
+          </div>
           {item.preview ? <svg role="img" aria-label="Saved Design outline" viewBox="0 0 320 180" className="w-full rounded bg-muted text-emerald-700 dark:text-emerald-300">
             <path d={item.preview} fill="none" stroke="currentColor" strokeLinejoin="round" strokeWidth="2" />
           </svg> : <p className="text-xs text-muted-foreground">No Design preview available</p>}
-          <InspectVersion projectId={projectId} id={item.id} recover={recover} />
+          <InspectVersion projectId={projectId} id={item.id} createdAt={item.createdAt} recover={recover} />
         </li>)}</ol>}
       <div className="flex flex-wrap gap-2">
         {cursors.length > 0 && <Button size="sm" variant="outline" onClick={() => setCursors(cursors.slice(0, -1))}>Newer versions</Button>}

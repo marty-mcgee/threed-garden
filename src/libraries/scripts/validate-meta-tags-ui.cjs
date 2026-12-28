@@ -68,7 +68,46 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  const legacyTree = loadingUi.MetaTagsSettings({ editor: { ...suggestionEditor, draft: { ...suggestionEditor.draft, tags: [{ name: 'twitter:title', content: 'Retained value' }] } } });
  assert(find(legacyTree, node => node.type === 'option' && node.props.value === 'twitter:title'), 'Existing saved tags remain editable and removable');
  const h=harness();let status=200,stored=contract.defaultMetaTags(),fail=false;
- const ui=load('src/components/settings/MetaTagsSettings.tsx', { './AppIconFields': { AppIconFields: 'app-icon-fields' }, react:h.react,'react/jsx-runtime':{jsx:element,jsxs:element},'lucide-react':{},'@/components/ui/button':{Button:'Button'},'./SettingsSection':{SettingsSection:'section'},'@/libraries/config/meta-tags':contract},{fetch:async(url,options)=>{assert.equal(url,'/api/settings/meta-tags');if(options?.method==='PUT'){if(fail)return {ok:false,json:async()=>({error:'Conflict. Draft retained.'})};stored={...JSON.parse(options.body),revision:'12345678-1234-1234-1234-123456789abc'}}return {status,ok:status===200,json:async()=>stored}}});
+ let interruption = '';
+ let writes = 0;
+ const ui = load('src/components/settings/MetaTagsSettings.tsx', {
+   './AppIconFields': { AppIconFields: 'app-icon-fields' },
+   react: h.react,
+   'react/jsx-runtime': {
+     jsx: element,
+     jsxs: element,
+   },
+   'lucide-react': {},
+   '@/components/ui/button': { Button: 'Button' },
+   './SettingsSection': { SettingsSection: 'section' },
+   '@/libraries/config/meta-tags': contract,
+ }, {
+   async fetch(url, options) {
+     assert.equal(url, '/api/settings/meta-tags');
+     if (options?.method === 'PUT') {
+       writes++;
+       if (fail) return {
+         ok: false,
+         json: async () => ({ error: 'Conflict. Draft retained.' }),
+       };
+       if (interruption === 'blocked' || interruption === 'offline') throw TypeError('Failed to fetch');
+       stored = {
+         ...JSON.parse(options.body),
+         revision: require('node:crypto').randomUUID(),
+       };
+       if (interruption === 'different') stored.headerName = 'Another edit';
+       if (interruption) throw TypeError('Failed to fetch');
+     } else {
+       assert.equal(options.cache, 'no-store');
+       if (interruption === 'offline') throw TypeError('Failed to fetch');
+     }
+     return {
+       status,
+       ok: status === 200,
+       json: async () => stored,
+     };
+   },
+ });
  let editor=h.render(()=>ui.useMetaTagsEditor());await flush();editor=h.render();assert(editor.allowed);assert(!editor.dirty);
  editor.setDraft({...editor.draft,enabled:true,tags:[{name:'author',content:'Developer'}]});editor=h.render();assert(editor.dirty);fail=true;await assert.rejects(editor.save());editor=h.render();assert(editor.dirty);assert.equal(editor.draft.tags[0].content,'Developer');
  fail=false;await editor.save();editor=h.render();assert(!editor.dirty);assert(editor.snapshot.revision);editor.setDraft({...editor.draft,tags:[]});editor=h.render();editor.discard();editor=h.render();assert.equal(editor.draft.tags.length,1);
@@ -106,6 +145,25 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
  editor.discard();
  editor = h.render();
  assert(!editor.dirty);
+ for (const mode of [
+   'blocked',
+   'offline',
+   'lost',
+   'different',
+ ]) {
+   interruption = mode;
+   setColor(mode === 'different' ? '#111222' : '#abcdef');
+   const before = writes;
+   const revision = editor.snapshot.revision;
+   if (mode === 'lost') await editor.save();
+   else await assert.rejects(editor.save(), /draft/);
+   editor = h.render();
+   assert.equal(writes, before + 1);
+   assert.equal(editor.dirty, mode !== 'lost');
+   assert.equal(editor.snapshot.revision, mode === 'lost' ? stored.revision : revision);
+   assert.equal(editor.draft.appIcon.light, mode === 'different' ? '#111222' : '#abcdef');
+ }
+ interruption = '';
  status=403;await editor.reload();editor=h.render();assert(!editor.allowed);assert(editor.disabled);
  const rootSource=fs.readFileSync('src/app/layout.tsx','utf8');let unavailable=false;
  const titles = load('src/components/layout/AppPageTitle.tsx', { react: { createContext: () => ({}) }, 'next/navigation': {}, 'react/jsx-runtime': { jsx: element, jsxs: element } });

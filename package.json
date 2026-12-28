@@ -1,6 +1,6 @@
 {
   "name": "threed-garden",
-  "version": "0.50.9",
+  "version": "0.51.0",
   "private": true,
   "packageManager": "npm@11.6.2",
   "scripts": {

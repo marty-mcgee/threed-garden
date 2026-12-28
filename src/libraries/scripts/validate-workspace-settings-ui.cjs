@@ -80,7 +80,15 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
 
   const formHarness = harness(); let saveCalls = [], failSave = true, confirmResult = false, refreshCount = 0;
   let context = { snapshot: { preferences: contract.defaultWorkspaceSettings(), revision }, loading: false, saving: false, error: null,
-    refresh: async () => { refreshCount++; }, save: async (...args) => { saveCalls.push(args); if (failSave) throw new Error('Mock save failure'); },
+    refresh: async () => { refreshCount++; },
+    save: async (preferences, previousRevision) => {
+      saveCalls.push([preferences, previousRevision]);
+      if (failSave) throw new Error('Mock save failure');
+      context.snapshot = {
+        preferences,
+        revision,
+      };
+    },
   };
   const panelAppearance = load('src/components/settings/PanelAppearance.tsx', {
     react: formHarness.react, 'react/jsx-runtime': { jsx: element, jsxs: element },
@@ -155,6 +163,7 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
   tree = renderForm();
   assert.equal(opacityWrites, 0, 'Editing opacity must not persist');
   assert(!button(tree, 'Save Changes').props.disabled, 'Opacity alone enables Save');
+  assert(text(tree).includes('Scene appearance (this browser)'));
   button(tree, 'Discard').props.onClick(); tree = renderForm();
   assert.equal(opacityEditor(tree).props.value.idle, 80);
   assert(button(tree, 'Save Changes').props.disabled);
@@ -212,11 +221,20 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
   tree = renderForm();
   assert(!button(tree, 'Save Changes').props.disabled, 'Learn color alone enables the page Save Changes action');
   assert.match(text(tree), /Unsaved changes/);
+  metaEditor.dirty = true;
+  tree = renderForm();
+  assert(text(tree).includes('Header and metadata (App-wide), Module colors and icons (App-wide)'));
   failModuleSave = true;
   await button(tree, 'Save Changes').props.onClick();
   tree = renderForm();
   assert.equal(find(moduleForm(tree), node => node.type === 'select' && node.props['aria-label'] === 'Learn color').props.value, 'cyan');
   assert(!button(tree, 'Save Changes').props.disabled, 'Failed Module save retains an actionable draft');
+  assert.equal(metaSaves, 1);
+  assert(text(tree).includes('Header and metadata saved.'));
+  const partialAlert = find(tree, node => node.props?.role === 'alert');
+  assert.match(partialAlert.props.className, /text-destructive/);
+  assert.match(text(partialAlert), /^Mock Module save failureHeader and metadata saved\./);
+  assert(text(tree).includes('Pending edits in Module colors and icons (App-wide)'));
   assert.match(text(find(tree, node => node.props?.role === 'alert')), /Mock Module save failure/);
   moduleState = { ...moduleState, busy: true };
   assert(button(renderForm(), 'Save Changes').props.disabled, 'In-flight Module writes disable shared Save');
@@ -229,6 +247,8 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
   assert.equal(moduleState.snapshot.styles.learn.color, 'cyan');
   assert(button(tree, 'Save Changes').props.disabled, 'Successful Module save clears page dirty state');
   assert.equal(moduleWrites, 2);
+  assert.equal(metaSaves, 1, 'Retry skips confirmed Header settings');
+  assert(!text(tree).includes('Mock Module save failure'));
   assert.equal(saveCalls.length, beforeModuleAccountWrites, 'Module-only Save does not write personal preferences');
   find(moduleForm(tree), node => node.type === 'select' && node.props['aria-label'] === 'Learn icon').props.onChange({ target: { value: 'Leaf' } });
   tree = renderForm();
@@ -252,7 +272,7 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
   assert.equal(button(tree, 'Save Changes').props.variant, 'success');
   assert(text(tree).includes('Pending edits in Header and metadata'));
   await button(tree, 'Save Changes').props.onClick(); tree = renderForm();
-  assert.equal(metaSaves, 1);
+  assert.equal(metaSaves, 2);
   assert(button(tree, 'Save Changes').props.disabled);
   assert(!text(tree).includes('Unsaved changes'));
   context.snapshot = {
@@ -266,6 +286,49 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
   const beforeMetaDiscard = metaDiscards;
   button(tree, 'Discard').props.onClick(); tree = renderForm();
   assert.equal(metaDiscards, beforeMetaDiscard + 1);
+  const beforeMixed = {
+    header: metaSaves,
+    modules: moduleWrites,
+    account: saveCalls.length,
+    browser: opacityWrites,
+  };
+  metaEditor.dirty = true;
+  find(moduleForm(tree), node => node.props?.['aria-label'] === 'Learn icon').props.onChange({ target: { value: 'Leaf' } });
+  find(tree, node => node.props?.id === 'workspace-traffic').props.onCheckedChange(false);
+  opacityEditor(tree).props.onChange({
+    ...opacityEditor(tree).props.value,
+    idle: 43,
+  });
+  const submitPending = async () => {
+    const action = button(renderForm(), 'Save Changes');
+    assert(!action.props.disabled);
+    await action.props.onClick();
+    tree = renderForm();
+  };
+  failSave = true;
+  await submitPending();
+  assert(text(tree).includes('Header and metadata, Module colors and icons saved.'));
+  assert(text(tree).includes('Pending edits in Workspace (your account), Scene appearance (this browser)'));
+  assert.equal(opacityWrites, beforeMixed.browser, 'Stop at the failed account save');
+  failSave = false;
+  failOpacitySave = true;
+  await submitPending();
+  assert.equal(context.snapshot.preferences.modules.traffic, false);
+  assert(text(tree).includes('Workspace saved.'));
+  assert(text(tree).includes('Pending edits in Scene appearance (this browser)'));
+  assert.equal(opacityEditor(tree).props.value.idle, 43);
+  assert.notEqual(panelState.value.idle, 43);
+  failOpacitySave = false;
+  await submitPending();
+  assert.equal(panelState.value.idle, 43);
+  assert.equal(metaSaves, beforeMixed.header + 1);
+  assert.equal(moduleWrites, beforeMixed.modules + 1);
+  assert.equal(saveCalls.length, beforeMixed.account + 2);
+  assert.equal(opacityWrites, beforeMixed.browser + 2);
+  assert(button(tree, 'Save Changes').props.disabled);
+  assert(!text(tree).includes('Pending edits'));
+  assert(!text(tree).includes('could not be saved'));
+  console.log('PASS: Four Settings sections retain pending edits and skip confirmed App, account and browser writes across retries.');
   metaEditor.dirty = true; metaEditor.disabled = true; tree = renderForm();
   assert(button(tree, 'Save Changes').props.disabled, 'Unavailable meta-tag draft cannot be saved');
 

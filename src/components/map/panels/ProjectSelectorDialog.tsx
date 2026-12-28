@@ -26,7 +26,7 @@ interface ProjectSelectorItem {
 interface ProjectSelectorDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSelect: (projectId: string) => void;
+  onSelect: (projectId: string) => boolean | void;
   onCreateNew: () => void;
 }
 
@@ -84,7 +84,7 @@ export function ProjectSelectorDialog({
   const index = Math.min(page, pages - 1);
 
   const handleSelect = (projectId: string) => {
-    onSelect(projectId);
+    if (onSelect(projectId) === false) return;
     onOpenChange(false);
     setSearchQuery('');
     setFilter('');

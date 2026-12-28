@@ -36,6 +36,7 @@ const tasks = {
   'threed-multimedia-browser': [node('validate-threed-multimedia-browser.cjs')],
   'threed-project-presentation-browser': [node('validate-project-presentation-browser.cjs')],
   'project-header-browser': [node('validate-project-header-browser.cjs')],
+  'project-navigation-browser': [node('validate-project-navigation-browser.cjs')],
   'threed-mobile-panels-browser': [node('validate-mobile-project-panels-browser.cjs')],
   'threed-scene-overlays-browser': [node('validate-scene-overlays-browser.cjs')],
   'architectural-lighting-browser': [node('validate-architectural-lighting-browser.cjs')],
@@ -435,6 +436,7 @@ const runnableTasks = Object.keys(tasks).filter((name) => !unavailableFixtures.i
   'threed-multimedia-browser',
   'threed-project-presentation-browser',
   'project-header-browser',
+  'project-navigation-browser',
   'threed-assembly-browser',
   'threed-mobile-panels-browser',
 ].includes(name));

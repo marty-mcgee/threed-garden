@@ -41,12 +41,20 @@ The header's **Dashboard | Admin | Learn** buttons use the saved icon shapes, bu
 | --- | --- |
 | Account-saved | Theme; ThreeD, Multimedia and Traffic navigation visibility; Weather, Garden Analytics, CHP Live, CHP Historical, Caltrans, Bay Area 511 and CalFire Dashboard link visibility. |
 | Browser-local | Scene panel, Project Header and button colors/opacity; Model PNG export width/height defaults. These are not global or guaranteed account-isolated settings. |
-| Account-keyed in this browser | Admin sidebar section/subgroup expansion and the six main Settings disclosures, with optional storage fallback and cross-tab synchronization. |
+| Account-keyed in this browser | Admin sidebar expansion and Settings disclosures, with optional storage fallback and cross-tab synchronization. |
 | Existing navigation behavior | Labels/order, active-route highlighting, mobile/collapsed navigation and personal visibility filtering remain. Hiding navigation does not revoke access, delete data or stop services. |
 
-The six main Settings sections remember open/closed choices per signed-in user in this browser, with cross-tab synchronization. First-visit defaults: Module colors and icons, Appearance, Model Preview Images, Module Navigation and Dashboard Menu Links open; Scene Appearance closed. About these Settings and nested Module groups remain closed by default. Collapsing retains edits; disclosure changes save automatically without Save Changes. Personal Save Changes, Discard and Refresh remain available in the bottom action bar.
+Settings remembers expanded sections for each signed-in user in this browser and synchronizes them across tabs. **Scene Appearance** and **HTML & SEO: Meta Tags** start closed. Collapsing a section retains its edits.
 
-Personal **Save Changes**, **Discard**, **Refresh** and **Restore Defaults** are separate from global Module controls. Under **Model Preview Images**, set Width and Height from 64 to 2048 pixels, then choose **Save preview defaults**. Those PNG export defaults are saved only in this browser.
+## Save and retry
+
+Check the pending sections above **Save Changes**. Header, metadata and Module appearance are App-wide. Workspace changes follow your account. Scene appearance applies in this browser. Super Admins can also save Header and metadata or Module appearance separately inside each section.
+
+If a later section fails, read the error first. The feedback below lists what already saved. Fix the remaining issue and choose **Save Changes** again. Confirmed sections are skipped unless you edit them again.
+
+If the Header save response is lost, the App checks the stored revision and values once. Keep the draft open if the result remains uncertain. If the stored settings differ, copy your edits before reloading. Saved overrides can be disabled. Select **Enable App-wide overrides** and save to apply them.
+
+Under **Model Preview Images**, set Width and Height from 64 to 2048 pixels, then choose **Save preview defaults**. Those PNG export defaults are saved only in this browser.
 
 ## Personal control details
 

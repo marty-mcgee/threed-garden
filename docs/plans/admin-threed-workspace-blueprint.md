@@ -1,5 +1,7 @@
 # Admin ThreeD workspace blueprint
 
+When sections save independently, show the scope of each pending edit and identify confirmed sections if a later save fails. Preserve unconfirmed drafts and never automatically repeat a write after a lost response.
+
 App Settings uses the shared green success variant for Save Changes and Save Meta Tags. The shared action lists pending sections so a successful icon save remains distinguishable from unrelated drafts.
 
 In Models, Characters and Terrains, the list row offers a Duplicate icon beside Edit. The saved record’s editor also offers a labeled Duplicate action in the workspace header.

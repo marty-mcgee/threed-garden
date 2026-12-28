@@ -65,7 +65,15 @@ export function ModuleAppearanceSettings({ editor }: { editor: ReturnType<typeof
   const { context, draft, setDraft, message, setMessage, dirty, disabled } = editor;
   if (!context) return null;
   return <SettingsSection section="modules" className="admin-editor-panel rounded-md border border-border/60">
-    <summary className="cursor-pointer rounded-md px-3 py-2 text-xs font-semibold hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"><span className="inline-flex items-center gap-1.5 align-middle"><Palette aria-hidden="true" className="h-3.5 w-3.5 text-pink-500" />Module colors and icons <span className="font-normal text-muted-foreground">Global App Settings</span>{dirty && <span className="text-amber-600 dark:text-amber-400">Unsaved</span>}{context.error && <span className="text-destructive">Unavailable</span>}</span></summary>
+    <summary className="cursor-pointer rounded-md px-3 py-2 text-xs font-semibold hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11">
+      <span className="inline-flex items-center gap-1.5 align-middle">
+        <Palette aria-hidden="true" className="h-3.5 w-3.5 text-pink-500" />
+        Module colors and icons
+        <span className="sr-only font-normal text-muted-foreground @min-[480px]:not-sr-only">Global App Settings</span>
+        {dirty && <span className="text-amber-600 dark:text-amber-400">Unsaved</span>}
+        {context.error && <span className={dirty ? 'sr-only text-destructive @min-[360px]:not-sr-only' : 'text-destructive'}>Unavailable</span>}
+      </span>
+    </summary>
     <div className="space-y-2 px-3 pb-3">
     <p className="text-xs text-muted-foreground">Shared by every user. Only active Super Admin accounts can save changes. Use Save Changes at the bottom of this page or Save Module appearance below. Personal navigation visibility stays unchanged.</p>
     {context.error && <p role="alert" className="text-sm text-destructive">{context.error}</p>}

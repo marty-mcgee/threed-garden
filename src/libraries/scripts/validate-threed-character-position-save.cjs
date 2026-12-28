@@ -90,6 +90,8 @@ const savePosition = (ok) => callback('src/app/dashboard/scene/SceneWorkspace.ts
   assert.equal(registry.updateLiveRotation('characters', 11, NaN), false);
   const projectSaveContext = {
     projectTerrain: null,
+    latestTerrain: { current: null },
+    architectureIsDirty: () => false,
     confirmsTerrainPlacement: (requested, saved) => requested === null && saved == null,
     setSavedProjectTerrain() {},
     multimediaProjectId: null,

@@ -286,6 +286,8 @@ The **Lyrics** tab on an Admin Track player shows active Lyrics directly assigne
 
 ## Adjust App Settings
 
+If a Header save loses its response, App Settings checks the saved values once. Leave the tab open if the save remains unconfirmed. Copy your edits before reloading when another revision differs. If one section saves and another fails, **Save Changes** retries only pending sections. Header, metadata and Module appearance apply App-wide. Workspace preferences follow your account. Scene appearance stays in this browser.
+
 The green **Save Changes** button saves pending sections. If **Unsaved changes** remains, check the section names and any error beside the actions. A saved Header icon can coexist with pending edits elsewhere. Enable App-wide overrides to display the saved icon, then reload the page.
 
 Open **Settings > App Settings** at `/admin/settings`. Super Admins can change shared Module icons/colors through **Save Module appearance**. Personal **Appearance**, **Module Navigation** and **Dashboard Menu Links** use **Save Changes**. Scene appearance and Model PNG defaults belong to this browser. See [App Settings: global and personal](SETTINGS.md) for save, reset and conflict handling.

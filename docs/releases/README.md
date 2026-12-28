@@ -1,6 +1,8 @@
 # ThreeD Garden release history
 
-[v0.50.9 - ThreeD App Visual Refinements](v0.50.9.md) is a local candidate awaiting manual release.
+[v0.51.0 - Save, Recovery & Project Continuity](v0.51.0.md) is the local candidate for manual release.
+
+[v0.50.9 - ThreeD App Visual Refinements](v0.50.9.md) was released to Production on December 28, 2026 at `b8b21e53`.
 
 [v0.49.9 - Professional Workflows & Monetization](v0.49.9.md) was released to Production on December 27, 2026 at `64da4990`.
 

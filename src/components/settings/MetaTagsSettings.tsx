@@ -80,6 +80,38 @@ function hasPendingEdits(draft: AppMetaTags | null, snapshot: AppMetaTags | null
   }
 }
 
+async function saveHeaderAndMetadata(input: AppMetaTags): Promise<AppMetaTags> {
+  let response: Response;
+  let data;
+  try {
+    response = await fetch('/api/settings/meta-tags', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    data = await response.json();
+  } catch {
+    // A missing response can follow a successful commit. Never replay the PUT.
+    let current: AppMetaTags;
+    try {
+      const check = await fetch('/api/settings/meta-tags', { cache: 'no-store' });
+      if (!check.ok) throw new Error();
+      current = parseMetaTags(await check.json());
+    } catch {
+      throw new Error('Could not confirm the Header and metadata save. Your draft is here. Check your connection and sign-in before retrying.');
+    }
+    if (!current.revision || current.revision === input.revision) {
+      throw new Error('No new Header and metadata save was confirmed. Your draft is here. Check your connection, then try Save Changes again.');
+    }
+    if (hasPendingEdits({ ...input, revision: current.revision }, current)) {
+      throw new Error('The saved Header and metadata differ from your draft. Copy your edits before reloading this section to compare.');
+    }
+    return current;
+  }
+  if (!response.ok) throw new Error(data.error || 'Meta tags could not be saved.');
+  return parseMetaTags(data);
+}
+
 export function useMetaTagsEditor() {
   const [snapshot, setSnapshot] = useState<AppMetaTags | null>(null);
   const [draft, setDraft] = useState<AppMetaTags | null>(null);
@@ -121,15 +153,7 @@ export function useMetaTagsEditor() {
     setBusy(true);
     setMessage(null);
     try {
-      const input = parseMetaTags(draft);
-      const response = await fetch('/api/settings/meta-tags', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Meta tags could not be saved.');
-      const saved = parseMetaTags(data);
+      const saved = await saveHeaderAndMetadata(parseMetaTags(draft));
       setSnapshot(saved);
       setDraft(saved);
       setError(null);

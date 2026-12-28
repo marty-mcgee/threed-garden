@@ -450,7 +450,12 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  assert.deepEqual(JSON.parse(JSON.stringify(context.captureProjectSnapshot(true).snapshot.groups)), [dormantModelGroup], 'Save As preserves group members from inactive Model placements.');
  assert.equal(context.captureProjectSnapshot().groups.length, 0, 'Ordinary Save retains its active marker filter.');
  drafts.current.set('15', draft);
- context.workspaceFeedback={acknowledge:()=>{}};
+ context.workspaceFeedback = { acknowledge: () => false };
+ context.architectureIsDirty = architecture.architectureIsDirty;
+ let activeTerrain;
+ context.latestTerrain = { get current() { return activeTerrain ?? context.projectTerrain; } };
+ const saveNotices = [];
+ context.showToastRef.current = (message, kind) => saveNotices.push({ message, kind });
  context.parseEstimate = estimateContract.parseEstimate;
  const callback=vm.runInNewContext(compile('('+clientSaveSource+')'),context);
  context.placingModelRef.current=true;await callback();assert.equal(transportCount,0,'Project Save waits for a Model placement.');
@@ -474,6 +479,8 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  drafts.current.set('15',newer);
  finish({ok:true,json:async()=>({success:true,data:{projectId:15,markers:[{ markerId:model.markerId, markerType:model.moduleType, sourceAssetId:model.assetId, positionX:10, positionY:0, positionZ:5, data:model.data }],markerCount:1,architecture:captured,terrain:null}})});await pending;
  assert.equal(feedback,'');assert.equal(drafts.current.get('15').saved,JSON.stringify(source),'Successful Save must acknowledge the captured source.');
+ assert.equal(saveNotices.at(-1).kind, 'info');
+ assert.match(saveNotices.at(-1).message, /Save again to include newer edits/);
  assert(architecture.architectureIsDirty(drafts.current.get('15')));assert.equal(drafts.current.get('15').history.present.name,'Edited during Save');assert.equal(context.projectSaveBusy.current,false);
  context.canEditProject=false;await callback();assert.equal(transportCount,1,'Nonowners cannot dispatch Project Save.');context.canEditProject=true;
  const failed=callback();finish({ok:false,status:500,json:async()=>({success:false,error:'Project Save failed'})});await failed;
@@ -514,7 +521,7 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  const acknowledgedTerrains = [];
  context.projectTerrain = selection;
  context.setSavedProjectTerrain = value => acknowledgedTerrains.push(value);
- context.setProjectTerrain = value => { context.projectTerrain = value; };
+ context.setProjectTerrain = update => { context.projectTerrain = update(context.projectTerrain); };
  function respondWithTerrain(terrainRevision) {
    const placement = {
      ...body.terrain,
@@ -555,6 +562,27 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  assert.deepEqual(structuredClone(acknowledgedTerrains), [persisted]);
  assert.equal(context.projectTerrain, acknowledgedTerrains[0], 'The Scene adopts the confirmed placement ID.');
  assert(!architecture.architectureIsDirty(drafts.current.get('15')));
+ assert.equal(saveNotices.at(-1).kind, 'success');
+
+ context.projectTerrain = selection;
+ const moving = callback();
+ // The callback closes over the submitted render. The ref and state updater see the latest render.
+ activeTerrain = {
+   ...selection,
+   placement: {
+     ...selection.placement,
+     centerXM: 27,
+   },
+ };
+ context.setProjectTerrain = update => { activeTerrain = update(activeTerrain); };
+ respondWithTerrain(4);
+ await moving;
+ assert.equal(activeTerrain.placement.id, persisted.placement.id);
+ assert.equal(activeTerrain.placement.centerXM, 27);
+ assert.equal(acknowledgedTerrains.at(-1).placement.centerXM, 3);
+ assert.equal(saveNotices.at(-1).kind, 'info');
+ activeTerrain = undefined;
+ context.projectTerrain = persisted;
 
  // Supply the confirmed row to the real map GET, session parser and Dashboard loader.
  const previous = stored;
@@ -777,6 +805,89 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  assert.deepEqual(Array.from(copyDraft.workspace.lockedLevelIds), ['ground']);
  assert(!architecture.architectureIsDirty(copyDraft));
  console.log('PASS: Duplicate Level from a locked, hidden source, activation, Undo/Redo and Project Save/reopen. Mocked persistence.');
+
+ // Exercise the production callback against a committed fixture with a lost reply.
+ const beforeInterruption = stored;
+ const priorConfiguration = context.projectConfigurationRef.current;
+ const interruptedDraft = drafts.current.get('15');
+ const deliveryEdit = structuredClone(interruptedDraft.estimate);
+ deliveryEdit.costs.delivery = '61';
+ const unsaved = {
+   ...interruptedDraft,
+   estimate: deliveryEdit,
+ };
+ drafts.current.set('15', unsaved);
+ assert(architecture.architectureIsDirty(unsaved));
+ const notices = [];
+ context.showToastRef.current = (message, kind) => notices.push({ message, kind });
+ let attempts = 0;
+ const assertRetained = () => {
+   assert.equal(context.projectConfigurationRef.current, priorConfiguration);
+   assert.equal(drafts.current.get('15'), unsaved);
+   assert(architecture.architectureIsDirty(unsaved));
+   assert.equal(context.projectSaveBusy.current, false);
+   assert.equal(notices.at(-1)?.kind, 'error');
+   assert(!notices.some(notice => notice.kind === 'success'));
+   assert(feedback);
+ };
+ for (const status of [
+   0,
+   401,
+   403,
+   404,
+   200,
+ ]) {
+   context.navigator = { onLine: status !== 0 };
+   context.fetch = async () => {
+     attempts++;
+     if (!status) throw new TypeError('Failed to fetch');
+     if (status === 200) return new Response('truncated', { status });
+     return Response.json({
+       success: false,
+       error: status === 401 ? 'Sign in required.' : 'Forbidden',
+     }, { status });
+   };
+   const previous = attempts;
+   await callback();
+   assert.equal(attempts, previous + 1);
+   assert.equal(stored, beforeInterruption);
+   assertRetained();
+   if (status === 0) assert.match(feedback, /offline.*Reconnect/);
+   else if (status === 401) assert.match(feedback, /Sign in again.*same account/);
+   else if (status === 200) assert.match(feedback, /Save unconfirmed.*another tab/);
+   else assert.match(feedback, /check your account and Project access/);
+ }
+ const beforeLostReply = attempts;
+ let lostReplyStatus;
+ context.fetch = async (url, options) => {
+   attempts++;
+   const submitted = JSON.parse(options.body);
+   const result = await save(request(submitted));
+   lostReplyStatus = result.status;
+   throw new TypeError('Failed to fetch');
+ };
+ await callback();
+ assert.equal(lostReplyStatus, 200);
+ assert.equal(attempts, beforeLostReply + 1);
+ assert.match(feedback, /Save unconfirmed.*another tab/);
+ assertRetained();
+ assert.equal(stored.config.threeDEstimate.costs.delivery, '61');
+ const committed = stored;
+ let retryStatus;
+ context.fetch = async (url, options) => {
+   attempts++;
+   const result = await save(request(JSON.parse(options.body)));
+   retryStatus = result.status;
+   return Response.json(result.body, { status: retryStatus });
+ };
+ await callback();
+ assert.equal(retryStatus, 409, 'Retry must respect the committed revision');
+ assert.equal(attempts, beforeLostReply + 2);
+ assert.match(feedback, /Project settings changed.*edits are retained/);
+ assertRetained();
+ assert.equal(stored, committed);
+ stored = beforeInterruption;
+ console.log('PASS: Project Save retains drafts through offline, expired access, lost confirmation and stale retry without an automatic second write.');
 }
 const model={markerId:'model-20',moduleType:'models',assetId:20,name:'Existing Model',position:{x:10,y:0,z:5},positionSource:'project',isVisible:true,isActive:true,data:{rotationY:25,scale:2,filePath:'saved.glb',materials:{map:'saved.png'}},metadata:{keep:'settings'}};
 const savedViewPreset={id:'room-view',name:'Room view',position:{x:10,y:8,z:12},target:{x:4,y:0,z:4},layers:['models','designs'],createdAt:'2026-10-09T00:00:00.000Z'};

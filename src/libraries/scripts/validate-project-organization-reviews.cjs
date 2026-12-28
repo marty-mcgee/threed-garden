@@ -356,6 +356,7 @@ async function verify(pg) {
   await reviews('GET', 'id=' + id + '&access=1', 404);
   await pg.exec("UPDATE \"user\" SET is_active=true WHERE id='reviewer'");
   const snapshot = await reviews('GET', 'id=' + id);
+  assert(!JSON.stringify(snapshot).includes(note.body), 'A saved proposal must exclude Project discussion');
   assert.equal(snapshot.proposal.after.total, null);
   assert.equal(snapshot.proposal.after.cents, null);
   assert.doesNotMatch(JSON.stringify(snapshot), /Private|supplier|EXAMPLE|example.test|quantity|price|12\.50|sku|projectId|ownerId/i);

@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.50.9 - ThreeD App Visual Refinements](docs/releases/v0.50.9.md) is the local candidate. Marty accepted the [visual refinements](docs/plans/threed-app-visual-refinements.md). Production remains v0.49.9.
+[v0.51.0 - Save, Recovery & Project Continuity](docs/releases/v0.51.0.md) is the local candidate after Marty accepted the [roadmap](docs/plans/save-recovery-project-continuity.md) and confirmed desktop and mobile Test journeys.
+
+[v0.50.9 - ThreeD App Visual Refinements](docs/releases/v0.50.9.md) was released to Production on December 28, 2026 at `b8b21e53`. Marty accepted the [visual refinements](docs/plans/threed-app-visual-refinements.md).
 
 [v0.49.9 - Professional Workflows & Monetization](docs/releases/v0.49.9.md) was released to Production on December 27, 2026 at `64da4990`. Marty confirmed both migrations on Test and Production and accepted desktop and mobile workflows. Pricing, quota enforcement and live analytics remain unchanged.
 

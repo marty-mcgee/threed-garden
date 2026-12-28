@@ -32,7 +32,19 @@ export function useWorkspaceSaveFeedback(projectKey: string, ready: boolean, cap
   }, [projectKey, ready]);
   const acknowledge = useCallback((snapshot: ThreeDProjectViewState) => {
     baseline.current = { key: projectKey, value: workspaceFingerprint(snapshot) };
-    setStatus({ key: projectKey, dirty: workspaceFingerprint(latestCapture.current()) !== baseline.current.value });
+    const dirty = workspaceFingerprint(latestCapture.current()) !== baseline.current.value;
+    setStatus({
+      key: projectKey,
+      dirty,
+    });
+    return dirty;
   }, [projectKey]);
-  return { dirty: ready && status.key === projectKey && status.dirty, acknowledge };
+  // Navigation can occur before the next 750 ms toolbar sample.
+  const hasPendingChanges = () => ready && baseline.current?.key === projectKey
+    && workspaceFingerprint(latestCapture.current()) !== baseline.current.value;
+  return {
+    dirty: ready && status.key === projectKey && status.dirty,
+    acknowledge,
+    hasPendingChanges,
+  };
 }

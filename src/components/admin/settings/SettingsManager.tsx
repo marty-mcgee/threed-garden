@@ -39,16 +39,45 @@ export function SettingsManager() {
   const [opacityDraft, setOpacityDraft] = useState<PanelAppearance | null>(null);
   useEffect(() => { setOpacityDraft(panelAppearance?.value ?? null); }, [panelAppearance?.value]);
   const [draft, setDraft] = useState<WorkspaceSettings | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  useEffect(() => { setDraft(snapshot?.preferences ?? null); setMessage(null); }, [snapshot]);
+  const [message, setMessage] = useState<{
+    section: string;
+    saved: string[];
+    reason: string;
+  } | null>(null);
+  useEffect(() => { setDraft(snapshot?.preferences ?? null); }, [snapshot]);
   const workspaceDirty = !!draft && !!snapshot && JSON.stringify(draft) !== JSON.stringify(snapshot.preferences);
   const opacityDirty = !!opacityDraft && !!panelAppearance && JSON.stringify(opacityDraft) !== JSON.stringify(panelAppearance.value);
-  const pendingSections = [
-    metaTags.dirty && 'Header and metadata',
-    moduleAppearance.dirty && 'Module colors and icons',
-    workspaceDirty && 'Workspace',
-    opacityDirty && 'Scene appearance',
-  ].filter(Boolean);
+  const pending = [
+    metaTags.dirty && {
+      name: 'Header and metadata',
+      scope: 'App-wide',
+      save: () => metaTags.save(),
+    },
+    moduleAppearance.dirty && {
+      name: 'Module colors and icons',
+      scope: 'App-wide',
+      save: () => moduleAppearance.save(),
+    },
+    workspaceDirty && {
+      name: 'Workspace',
+      scope: 'your account',
+      save: () => save(draft, snapshot.revision),
+    },
+    opacityDirty && {
+      name: 'Scene appearance',
+      scope: 'this browser',
+      save: () => {
+        if (!panelAppearance.update(opacityDraft)) {
+          throw new Error('Scene appearance could not be saved in this browser. Your changes are retained.');
+        }
+      },
+    },
+  ].filter(section => section !== false);
+  const pendingSections = pending.map(section => `${section.name} (${section.scope})`);
+  const failedSection = message && pending.some(section => section.name === message.section) ? message : null;
+  useEffect(() => {
+    if (message && !failedSection) setMessage(null);
+  }, [message, failedSection]);
   const dirty = pendingSections.length > 0;
   const hasSavedSettings = snapshot?.revision || metaTags.snapshot?.revision || moduleAppearance.context?.snapshot.revision;
   const unavailable = loading || saving || !snapshot || !!error;
@@ -67,15 +96,20 @@ export function SettingsManager() {
   const handleSave = async () => {
     if (!dirty || saveUnavailable) return;
     setMessage(null);
-    try {
-      if (metaTags.dirty) await metaTags.save();
-      if (moduleAppearance.dirty) await moduleAppearance.save();
-      if (workspaceDirty && draft && snapshot) await save(draft, snapshot.revision);
-      if (opacityDirty && opacityDraft && panelAppearance && !panelAppearance.update(opacityDraft)) {
-        setMessage('Scene appearance could not be saved in this browser. Your changes are retained; please retry.');
+    const saved: string[] = [];
+    for (const section of pending) {
+      try {
+        await section.save();
+        saved.push(section.name);
+      } catch (failure) {
+        setMessage({
+          section: section.name,
+          saved,
+          reason: failure instanceof Error ? failure.message : 'Unable to save Settings. Please retry.',
+        });
+        return;
       }
     }
-    catch (failure) { setMessage(failure instanceof Error ? failure.message : 'Unable to save Settings. Please retry.'); }
   };
   const handleRefresh = () => {
     if (dirty && !window.confirm('Discard unsaved Settings and load the saved preferences?')) return;
@@ -94,7 +128,7 @@ export function SettingsManager() {
           {busy ? 'Saving…' : loading ? 'Loading…' : error ? 'Unavailable' : dirty ? 'Unsaved changes' : hasSavedSettings ? 'Saved' : 'Defaults'}
         </span>
       </AdminWorkspaceHeader>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1 pb-2">
+      <div className="@container min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1 pb-2 [&_details.admin-editor-panel>summary]:whitespace-nowrap">
       <ModuleAppearanceSettings editor={moduleAppearance} />
       <MetaTagsSettings editor={metaTags} />
       {error && <p role="alert" className="rounded-md border border-destructive/40 p-2 text-sm text-destructive">{error}</p>}
@@ -151,7 +185,10 @@ export function SettingsManager() {
       </div>}
       </div>
       {dirty && !busy && <p role="status" className="text-xs text-muted-foreground">Pending edits in {pendingSections.join(', ')}</p>}
-      {dirty && message && <p role="alert" className="rounded-md border border-destructive/40 p-2 text-sm text-destructive">{message}</p>}
+      {failedSection && <div role="alert" className="space-y-1 rounded-md border border-destructive/40 p-2 text-sm text-destructive">
+        <p className="font-semibold">{failedSection.reason}</p>
+        {failedSection.saved.length > 0 && <p className="text-xs">{failedSection.saved.join(', ')} saved. Save Changes retries only pending edits.</p>}
+      </div>}
       <div className="admin-editor-actions rounded-md border border-emerald-500/20 bg-emerald-500/5 p-2" aria-label="Settings actions">
         <Button variant="success" size="sm" className={control} disabled={saveUnavailable || !dirty} onClick={handleSave}><Save aria-hidden="true" className="h-3.5 w-3.5" />Save Changes</Button>
         <Button variant="outline" size="sm" className={control} disabled={busy || !dirty} onClick={() => { setDraft(snapshot?.preferences ?? null); setOpacityDraft(panelAppearance?.value ?? null); moduleAppearance.discard(); metaTags.discard(); setMessage(null); }}><RotateCcw aria-hidden="true" className="h-3.5 w-3.5 text-amber-500" />Discard</Button>

@@ -1,5 +1,7 @@
 # Unreleased
 
+Save, Recovery & Project Continuity moved to the [v0.51.0 release record](v0.51.0.md).
+
 ThreeD App Visual Refinements moved to the [v0.50.9 release record](v0.50.9.md).
 
 Professional Workflows & Monetization moved to the [v0.49.9 release record](v0.49.9.md).
