@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/libraries/auth';
 import { db } from '@/libraries/db/client';
+import { readActiveProjectModules } from '@/libraries/services/project/install-project-modules';
 import { project, projectThreed, projectTraffic, projectMultimedia } from '@/libraries/schema/project';
 import { threed } from '@/libraries/schema/threed';
 import { traffic } from '@/libraries/schema/traffic';
@@ -66,55 +67,9 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Get modules via junction tables
-    const [projectAssetsThreed, projectAssetsTraffic, projectAssetsMusic] = await Promise.all([
-      db
-        .select()
-        .from(threed)
-        .innerJoin(projectThreed, eq(projectThreed.threedId, threed.id))
-        .where(
-          and(
-            eq(projectThreed.projectId, parsedProjectId),
-            eq(projectThreed.userId, userId),
-            eq(projectThreed.isActive, true),
-            eq(threed.isActive, true)
-          )
-        ),
-      
-      db
-        .select()
-        .from(traffic)
-        .innerJoin(projectTraffic, eq(projectTraffic.trafficId, traffic.id))
-        .where(
-          and(
-            eq(projectTraffic.projectId, parsedProjectId),
-            eq(projectTraffic.userId, userId),
-            eq(projectTraffic.isActive, true),
-            eq(traffic.isActive, true)
-          )
-        ),
-      
-      db
-        .select()
-        .from(multimedia)
-        .innerJoin(projectMultimedia, eq(projectMultimedia.multimediaId, multimedia.id))
-        .where(
-          and(
-            eq(projectMultimedia.projectId, parsedProjectId),
-            eq(projectMultimedia.userId, userId),
-            eq(projectMultimedia.isActive, true),
-            eq(multimedia.isActive, true)
-          )
-        ),
-    ]);
-
     return NextResponse.json({
       success: true,
-      data: {
-        threed: projectAssetsThreed.map(row => row.threed),
-        traffic: projectAssetsTraffic.map(row => row.traffic),
-        multimedia: projectAssetsMusic.map(row => row.multimedia),
-      },
+      data: await readActiveProjectModules(db, parsedProjectId, userId),
     });
   } catch (error) {
     console.error('Error fetching modules:', error);

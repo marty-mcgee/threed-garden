@@ -338,71 +338,41 @@ function overlayChecks() {
   assert(page.includes('<ProjectMultimediaOverlay key={`multimedia:${selectedProjectId}`}'));
   console.log('PASS: actual overlay exposes missing-location guidance, disables provider updates when unavailable, supports Close/Escape and supports read-only guest presentation for the selected Project. Mocked UI.');
 }
-async function settingsFormChecks() {
-  let slots = [], cursor = 0, effects = [], requests = [], navigation;
-  const react = {
-    useState(value) { const i = cursor++; if (!(i in slots)) slots[i] = value; return [slots[i], next => { slots[i] = typeof next === 'function' ? next(slots[i]) : next; }]; },
-    useRef(value) { const i = cursor++; return slots[i] ??= { current: value }; },
-    useEffect(fn, deps) { const i = cursor++, before = slots[i]; if (!before || deps.some((v, index) => v !== before.deps[index])) effects.push(() => { before?.cleanup?.(); slots[i] = { deps, cleanup: fn() }; }); },
-  };
-  class Anchor { constructor() { this.pathname = '/admin/projects'; this.search = ''; this.target = ''; } hasAttribute() { return false; } }
+function settingsFormChecks() {
   const editor = load('src/components/admin/projects/ProjectWeatherSettings.tsx', {
     '@/components/project/ProjectWeatherLocationPanel': locationPanel,
-    react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'lucide-react': { CloudSun: 'icon' },
-    '@/components/ui/button': { Button: 'Button' }, '@/components/ui/input': { Input: 'Input' },
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    'lucide-react': { CloudSun: 'icon' },
+    '@/components/ui/input': { Input: 'Input' },
     '@/libraries/services/threed/project-weather-core': core,
-  }, {
-    HTMLAnchorElement: Anchor,
-    window: { location: { hash: '', pathname: '/admin/projects/17', search: '' }, confirm: () => false, addEventListener() {}, removeEventListener() {} },
-    document: { addEventListener(type, fn) { if (type === 'click') navigation = fn; }, removeEventListener() {}, getElementById() { return null; } },
-    fetch: (url, options) => new Promise(resolve => requests.push({ url, options, resolve })),
-  });
-  const render = () => { cursor = 0; effects = []; const tree = editor.ProjectWeatherSettings({ projectId: 17 }); effects.forEach(fn => fn()); return nodes(tree); };
-  const drain = () => new Promise(resolve => setImmediate(resolve));
-  let tree = render(); assert.equal(requests.length, 1); assert.equal(requests[0].options.method, 'GET');
-  const baseline = { projectId: 17, setting: null, location: { latitude: 39.3, longitude: -123.5 }, locationSource: 'module', providerConfigured: true };
-  requests[0].resolve({ ok: true, json: async () => ({ success: true, data: baseline }) }); await drain();
-  tree = render(); assert.equal(tree.find(n => n.props?.['aria-label'] === 'Weather Latitude').props.value, '39.3'); assert.equal(tree.find(n => n.props?.['aria-label'] === 'Weather Longitude').props.value, '-123.5'); tree.find(n => n.props?.['aria-label'] === 'Weather Latitude').props.onChange({ target: { value: '0' } });
-  tree = render(); tree.find(n => n.props?.['aria-label'] === 'Weather Longitude').props.onChange({ target: { value: '0' } });
-  tree = render(); assert.equal(requests.length, 1, 'Edits never auto-save or fetch Weather');
-  assert.deepEqual(currentLocation(tree), ['ThreeD Weather', '39.3000°', '-123.5000°'], 'Unsaved coordinates never replace the resolved location.');
-  let prevented = false; navigation({ target: { closest: () => new Anchor() }, button: 0, preventDefault() { prevented = true; }, stopImmediatePropagation() {} });
-  assert.equal(prevented, true, 'Dirty form can cancel internal navigation');
-  const save = tree.find(n => n.props?.children === 'Save Weather Settings'); assert.equal(save.props.disabled, false); save.props.onClick();
-  assert.equal(requests[1].options.method, 'PATCH'); const body = JSON.parse(requests[1].options.body);
-  assert.equal(body.expected, null); assert.equal(body.location.latitude, 0); assert.equal(body.location.longitude, 0);
-  requests[1].resolve({ ok: false, json: async () => ({ error: 'Conflict' }) }); await drain();
-  tree = render(); assert.equal(tree.find(n => n.props?.['aria-label'] === 'Weather Latitude').props.value, '0');
-  assert(tree.some(n => n.props?.role === 'alert' && n.props.children === 'Conflict'));
-  assert.deepEqual(currentLocation(tree), ['ThreeD Weather', '39.3000°', '-123.5000°']);
-  tree.find(n => n.props?.children === 'Discard').props.onClick(); tree = render();
-  assert.equal(tree.find(n => n.props?.['aria-label'] === 'Weather Latitude').props.value, '39.3');
-  assert.equal(tree.find(n => n.props?.children === 'Save Weather Settings').props.disabled, true);
-  tree.find(node => node.props?.['aria-label'] === 'Weather Longitude').props.onChange({ target: { value: '-123.456789' } });
-  render().find(node => node.props?.children === 'Save Weather Settings').props.onClick();
-  const setting = JSON.parse(requests[2].options.body).location;
-  assert.equal(setting.longitude, -123.456789, 'The compact readout must not round the saved coordinates.');
+  }, { fetch: () => assert.fail('Weather fields cannot issue their own requests.') });
   const saved = {
-    ...baseline,
-    setting,
-    location: {
-      latitude: setting.latitude,
-      longitude: setting.longitude,
-    },
-    locationSource: 'weather',
+    setting: null,
+    location: { latitude: 39.3, longitude: -123.5 },
+    locationSource: 'module',
+    providerConfigured: true,
   };
-  requests[2].resolve({
-    ok: true,
-    json: async () => ({
-      success: true,
-      data: saved,
-    }),
-  });
-  await drain();
-  tree = render();
-  assert.deepEqual(currentLocation(tree), ['Project override', '39.3000°', '-123.4568°']);
-  assert.equal(tree.find(node => node.props?.['aria-label'] === 'Weather Longitude').props.value, '-123.456789');
-  console.log('PASS: Dashboard and Admin share Weather location labels and coordinates while Admin retains full draft precision. Mocked UI/network.');
-  console.log('PASS: actual Admin Weather Settings form loads without writes, saves explicitly with an expected baseline, retains failed drafts, guards navigation and supports Discard. Mocked UI/network.');
+  let draft = { latitude: '39.3', longitude: '-123.5' };
+  const render = () => nodes(editor.ProjectWeatherSettings({
+    draft,
+    saved,
+    creating: false,
+    onChange: value => { draft = value; },
+  }));
+  const field = label => render().find(n => n.props?.['aria-label'] === 'Weather ' + label).props;
+  assert.equal(field('Latitude').value, '39.3');
+  assert.equal(field('Longitude').value, '-123.5');
+  field('Latitude').onChange({ target: { value: '0' } });
+  field('Longitude').onChange({ target: { value: '0' } });
+  assert.deepEqual({ ...draft }, { latitude: '0', longitude: '0' });
+  assert.deepEqual(currentLocation(render()), ['ThreeD Weather', '39.3000°', '-123.5000°']);
+  assert(!render().some(n => n.type === 'button' || n.type === 'Button'));
+  field('Latitude').onChange({ target: { value: '39.3' } });
+  field('Longitude').onChange({ target: { value: '-123.456789' } });
+  saved.location.longitude = -123.456789;
+  saved.locationSource = 'weather';
+  assert.deepEqual(currentLocation(render()), ['Project override', '39.3000°', '-123.4568°']);
+  assert.equal(field('Longitude').value, '-123.456789');
+  console.log('PASS: Admin Weather is controlled by the Project draft, keeps full precision and displays only confirmed locations.');
 }
 serverChecks().then(hookChecks).then(overlayChecks).then(settingsFormChecks).catch(error => { console.error(error); process.exitCode = 1; });

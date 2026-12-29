@@ -36,6 +36,14 @@ const iconColors = {
 
 const sections = [
   {
+    title: 'Project Walkthroughs',
+    group: 'assets',
+    iconColor: iconColors.assets,
+    description: 'Manage step-by-step guides for Project Tour.',
+    href: '/admin/projects/walkthroughs',
+    icon: BookOpen,
+  },
+  {
     title: 'Designs',
     group: 'assets',
     iconColor: iconColors.automation,

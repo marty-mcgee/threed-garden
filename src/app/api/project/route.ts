@@ -1,8 +1,11 @@
-import { weatherLocationSetting } from '@/libraries/services/threed/project-weather-core';
-import { installProjectModules, updateProjectModules } from '@/libraries/services/project/install-project-modules';
-import { PROJECT_MODULE_TYPES, type ProjectTemplateModuleType } from '@/libraries/services/project/project-templates';
+import { weatherLocationSetting, ProjectWeatherError, projectWeatherSettingPatch } from '@/libraries/services/threed/project-weather-core';
+import { installProjectModules, parseModuleEdits, updateProjectModules } from '@/libraries/services/project/install-project-modules';
+import { PROJECT_MODULE_TYPES } from '@/libraries/services/project/project-templates';
+import { validId } from '@/libraries/services/project/organization';
+import { saveEditorOrganization } from '@/libraries/services/project/organization-storage';
+import { projectCalibrationStamp } from '@/libraries/services/project/editor-stamps';
 import { hasProjectGrant } from '@/libraries/services/project/project-grants';
-import { parseProjectFeaturedImage, ProjectFeaturedImageError } from '@/libraries/services/project/featured-image';
+import { parseProjectFeaturedImage, readProjectFeaturedImage, ProjectFeaturedImageError } from '@/libraries/services/project/featured-image';
 import { parseMeasurementUnits, MeasurementUnitsError } from '@/libraries/services/project/measurement-units';
 import { projectConfigurationPatch, ProjectConfigurationError, ProjectConfigurationConflict } from '@/libraries/services/project/configuration';
 // app/api/project/route.ts - Updated to filter by user
@@ -24,6 +27,81 @@ function calibrationNumber(value: unknown, label: string): number {
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) throw new ThreeDMapCoordinateError(`${label} must be finite`);
   return parsed;
+}
+
+const detailKeys = [
+  'name',
+  'description',
+  'featured_image',
+  'isPublic',
+  'isActive',
+];
+
+function validateProjectBody(body: unknown, creating: boolean) {
+  const allowed = [
+    ...detailKeys,
+    'configuration',
+    'measurementUnits',
+    'coordinateCalibration',
+    'organization',
+    ...(creating ? [
+      'modules',
+      'weatherLocation',
+    ] : [
+      'expectedDetails',
+      'expectedCalibration',
+      'weatherSettings',
+      'moduleChanges',
+      'moduleAdditions',
+      'moduleRemovals',
+      'expectedModules',
+    ]),
+  ];
+  if (!body || typeof body !== 'object' || Array.isArray(body)
+    || !Object.keys(body).some(key => !key.startsWith('expected'))
+    || Object.keys(body).some(key => !allowed.includes(key))) {
+    throw new ProjectConfigurationError('Invalid Project fields.');
+  }
+  if ('name' in body && (typeof body.name !== 'string' || !body.name.trim())) {
+    throw new ProjectConfigurationError('Project name is required.');
+  }
+  if (('description' in body && typeof body.description !== 'string')
+    || ('isActive' in body && typeof body.isActive !== 'boolean')
+    || ('isPublic' in body && typeof body.isPublic !== 'boolean')) {
+    throw new ProjectConfigurationError('Check the Project details and access settings.');
+  }
+}
+
+function checkOriginalValues(expected: unknown, actual: Record<string, unknown>, section: string) {
+  if (!expected || typeof expected !== 'object' || Array.isArray(expected)
+    || Object.keys(expected).length !== Object.keys(actual).length
+    || Object.keys(actual).some(key => !Object.hasOwn(expected, key))) {
+    throw new ProjectConfigurationError('Reload to check the original Project ' + section + '.');
+  }
+  if (Object.entries(expected).some(([key, value]) => value !== actual[key])) {
+    throw new ProjectConfigurationConflict('Project ' + section + ' changed. Reload and review your edits before saving.');
+  }
+}
+
+/** Compare changed fields only, so a concurrent change to an unrelated setting survives. */
+function checkEditorStamps(body: Record<string, unknown>, row: typeof project.$inferSelect) {
+  if (body.expectedDetails !== undefined) {
+    const initial = {
+      name: row.name,
+      description: row.description ?? '',
+      isPublic: row.isPublic === true,
+      isActive: row.isActive !== false,
+      featured_image: readProjectFeaturedImage(row.metadata) ?? null,
+    };
+    checkOriginalValues(body.expectedDetails, Object.fromEntries(
+      Object.entries(initial).filter(([key]) => Object.hasOwn(body, key)),
+    ), 'details');
+  }
+  if (body.coordinateCalibration !== undefined) {
+    checkOriginalValues(body.expectedCalibration, projectCalibrationStamp(row), 'calibration');
+  } else if (body.expectedCalibration !== undefined) {
+    throw new ProjectConfigurationError('Missing Project coordinate calibration.');
+  }
 }
 
 type CalibrationPoint = { localX: unknown; localZ: unknown; latitude: unknown; longitude: unknown };
@@ -188,7 +266,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    validateProjectBody(body, true);
     const { name, description, isPublic, isActive } = body;
 
     if (!name) {
@@ -202,7 +281,7 @@ export async function POST(request: NextRequest) {
     const slug = name.toLowerCase().replace(/\s+/g, '-') + '-' + Date.now();
 
     const base = { measurementUnits: body.measurementUnits === undefined ? 'imperial' : parseMeasurementUnits(body.measurementUnits) };
-    if ((body.configuration?.changes?.metaTags !== undefined || body.moduleChanges !== undefined) && request.headers.get('origin') !== new URL(request.url).origin) {
+    if (request.headers.get('origin') !== new URL(request.url).origin) {
       return NextResponse.json({ success: false, error: 'Invalid request origin.' }, { status: 403 });
     }
     const config = body.configuration === undefined ? base : { ...base, ...projectConfigurationPatch(base, body.configuration) };
@@ -218,7 +297,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Invalid Project Module selection' }, { status: 400 });
     }
     const modules = PROJECT_MODULE_TYPES.filter(type => Array.isArray(rawModules) && rawModules.includes(type));
-    const newProject = await db.transaction(async tx => {
+    const { newProject, organization } = await db.transaction(async tx => {
       const [newProject] = await tx
         .insert(project)
         .values({
@@ -237,12 +316,16 @@ export async function POST(request: NextRequest) {
         })
         .returning();
       await installProjectModules(tx, { projectId: newProject.id, projectName: newProject.name, userId, isPublic: newProject.isPublic === true, modules });
-      return newProject;
+      return {
+        newProject,
+        organization: await saveEditorOrganization(tx, userId, newProject.id, body.organization, true),
+      };
     });
 
     return NextResponse.json({
       success: true,
       data: projectDetails(newProject),
+      organization,
       message: 'Project created successfully',
     });
   } catch (error) {
@@ -273,99 +356,75 @@ export async function PATCH(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
-
-    if (!id) {
-      return NextResponse.json(
-        { success: false, error: 'Missing id parameter' },
-        { status: 400 }
-      );
+    const projectId = Number(id);
+    if (!id || !/^\d+$/.test(id) || !validId(projectId)) {
+      return NextResponse.json({ success: false, error: 'Invalid Project ID.' }, { status: 400 });
     }
-
-    const body = await request.json();
-    const { name, description, isPublic, isActive, coordinateCalibration } = body;
-    const moduleChanges: unknown = body.moduleChanges;
-    if (moduleChanges !== undefined && (
-      !moduleChanges || typeof moduleChanges !== 'object' || Array.isArray(moduleChanges) ||
-      Object.entries(moduleChanges).some(([type, enabled]) =>
-        !PROJECT_MODULE_TYPES.includes(type as ProjectTemplateModuleType) || typeof enabled !== 'boolean')
-    )) {
-      return NextResponse.json({ success: false, error: 'Invalid Project Modules selection.' }, { status: 400 });
-    }
-    if ((body.configuration?.changes?.metaTags !== undefined || body.moduleChanges !== undefined) && request.headers.get('origin') !== new URL(request.url).origin) {
+    if (request.headers.get('origin') !== new URL(request.url).origin) {
       return NextResponse.json({ success: false, error: 'Invalid request origin.' }, { status: 403 });
     }
 
+    const body = await request.json().catch(() => null);
+    validateProjectBody(body, false);
+    const { name, description, isPublic, isActive, coordinateCalibration } = body;
     const userId = session.user.id;
+    // Only descriptive fields are available to a Project Editor. Recheck the grant when writing.
+    const canEditDescription = Object.keys(body).every(key => ['name', 'description', 'expectedDetails'].includes(key));
+    const owner = eq(project.userId, userId);
+    const scope = and(eq(project.id, projectId), canEditDescription
+      ? sql`(${owner} or (${hasProjectGrant(userId, true)}))`
+      : owner);
+    const moduleEdits = body.moduleChanges !== undefined || body.moduleAdditions !== undefined
+      || body.moduleRemovals !== undefined || body.expectedModules !== undefined
+      ? parseModuleEdits(body)
+      : null;
 
-    // Editors can update shared descriptive fields. Lifecycle and configuration remain owner-controlled.
-    if ((typeof name === 'string' || typeof description === 'string') &&
-        Object.keys(body).every(key => ['name', 'description'].includes(key)) &&
-        (name === undefined || typeof name === 'string') &&
-        (description === undefined || typeof description === 'string')) {
-      const [edited] = await db.update(project)
-        .set({ ...(name ? { name } : {}), ...(description !== undefined ? { description } : {}), updatedAt: new Date() })
-        .where(and(eq(project.id, parseInt(id)), hasProjectGrant(userId, true), sql`${project.userId} <> ${userId}`))
-        .returning();
-      if (edited) return NextResponse.json({ success: true, data: projectDetails(edited) });
-    }
-
-    // ✅ Verify project exists and belongs to user
-    const [existing] = await db
-      .select()
-      .from(project)
-      .where(
-        and(
-          eq(project.id, parseInt(id)),
-          eq(project.userId, userId)
-        )
-      )
-      .limit(1);
-
-    if (!existing) {
-      return NextResponse.json(
-        { success: false, error: 'Project not found' },
-        { status: 404 }
-      );
-    }
-
-    const calibration = coordinateCalibration === undefined ? null : calculateCalibration(coordinateCalibration, Number(existing.originAltitude));
-
-    const result = await db.transaction(async (tx) => {
-      let configurationPatch: Record<string, unknown> | undefined;
-      if (body.configuration !== undefined) {
-        if (body.measurementUnits !== undefined || coordinateCalibration !== undefined) throw new ProjectConfigurationError('Save configuration and coordinate calibration separately.');
-        const [locked] = await tx.select({ config: project.config }).from(project)
-          .where(and(eq(project.id, parseInt(id)), eq(project.userId, userId))).limit(1).for('update');
-        if (!locked) throw new ProjectConfigurationConflict();
-        configurationPatch = projectConfigurationPatch(locked.config, body.configuration);
+    const result = await db.transaction(async tx => {
+      const [locked] = await tx.select().from(project).where(scope).limit(1).for('update');
+      if (!locked) return null;
+      checkEditorStamps(body, locked);
+      const calibration = coordinateCalibration === undefined
+        ? null
+        : calculateCalibration(coordinateCalibration, Number(locked.originAltitude));
+      if (body.measurementUnits !== undefined && body.configuration !== undefined) {
+        throw new ProjectConfigurationError('Include measurement units in the Project configuration only.');
       }
-      const [updatedProject] = await tx
-        .update(project)
-        .set({
-          ...(body.featured_image === undefined ? {} : { metadata: sql`coalesce(${project.metadata}, '{}'::jsonb) || ${JSON.stringify({ featured_image: parseProjectFeaturedImage(body.featured_image) })}::jsonb` }),
-          ...(name ? { name } : {}),
-          ...(description !== undefined ? { description } : {}),
-          ...(isPublic !== undefined ? { isPublic } : {}),
-          ...(isActive !== undefined ? { isActive } : {}),
-          ...(body.measurementUnits === undefined ? {} : { config: sql`coalesce(${project.config}, '{}'::jsonb) || ${JSON.stringify({ measurementUnits: parseMeasurementUnits(body.measurementUnits) })}::jsonb` }),
-          ...(configurationPatch ? { config: sql`coalesce(${project.config}, '{}'::jsonb) || ${JSON.stringify(configurationPatch)}::jsonb` } : {}),
-          ...calibrationFields(coordinateCalibration, calibration),
-          updatedAt: new Date(),
-        })
-        .where(and(eq(project.id, parseInt(id)), eq(project.userId, userId)))
-        .returning();
+      const configurationPatch = body.configuration !== undefined
+        ? projectConfigurationPatch(locked.config, body.configuration)
+        : body.measurementUnits !== undefined ? { measurementUnits: parseMeasurementUnits(body.measurementUnits) } : null;
+      const metadataPatch = {
+        ...(body.featured_image === undefined ? {} : { featured_image: parseProjectFeaturedImage(body.featured_image) }),
+        ...(body.weatherSettings === undefined ? {} : projectWeatherSettingPatch(body.weatherSettings, locked.metadata)),
+      };
+      const [updatedProject] = await tx.update(project).set({
+        ...(Object.keys(metadataPatch).length ? {
+          metadata: sql`coalesce(${project.metadata}, '{}'::jsonb) || ${JSON.stringify(metadataPatch)}::jsonb`,
+        } : {}),
+        ...(name !== undefined ? { name } : {}),
+        ...(description !== undefined ? { description } : {}),
+        ...(isPublic !== undefined ? { isPublic } : {}),
+        ...(isActive !== undefined ? { isActive } : {}),
+        ...(configurationPatch ? {
+          config: sql`coalesce(${project.config}, '{}'::jsonb) || ${JSON.stringify(configurationPatch)}::jsonb`,
+        } : {}),
+        ...calibrationFields(coordinateCalibration, calibration),
+        updatedAt: new Date(),
+      }).where(scope).returning();
+      if (!updatedProject) throw new ProjectConfigurationConflict();
 
-      if (moduleChanges !== undefined) {
-        if (!updatedProject) throw new ProjectConfigurationConflict();
-        await updateProjectModules(tx, updatedProject, userId, moduleChanges as Partial<Record<ProjectTemplateModuleType, boolean>>);
-      }
-
+      const modules = moduleEdits ? await updateProjectModules(tx, updatedProject, userId, moduleEdits) : undefined;
       let markerCount = 0;
       if (calibration) {
-        const markers = await tx.select().from(projectThreedMarkers).where(and(
-          eq(projectThreedMarkers.projectId, parseInt(id)),
+        const markerScope = and(
+          eq(projectThreedMarkers.projectId, projectId),
           eq(projectThreedMarkers.userId, userId),
-        ));
+        );
+        const markers = await tx.select({
+          id: projectThreedMarkers.id,
+          positionX: projectThreedMarkers.positionX,
+          positionY: projectThreedMarkers.positionY,
+          positionZ: projectThreedMarkers.positionZ,
+        }).from(projectThreedMarkers).where(markerScope).orderBy(projectThreedMarkers.id).for('update');
         for (const marker of markers) {
           const geographic = projectLocalPositionToGeographicPosition({
             x: Number(marker.positionX),
@@ -377,26 +436,33 @@ export async function PATCH(request: NextRequest) {
             longitude: geographic.longitude.toFixed(7),
             altitude: geographic.altitude.toFixed(3),
             updatedAt: new Date(),
-          }).where(and(
-            eq(projectThreedMarkers.id, marker.id),
-            eq(projectThreedMarkers.userId, userId),
-          ));
+          }).where(and(markerScope, eq(projectThreedMarkers.id, marker.id)));
         }
         markerCount = markers.length;
       }
-      return { updatedProject, markerCount };
+      return {
+        updatedProject,
+        modules,
+        markerCount,
+        calibration,
+        organization: await saveEditorOrganization(tx, userId, projectId, body.organization),
+      };
     });
 
+    if (!result) return NextResponse.json({ success: false, error: 'Project not found' }, { status: 404 });
     return NextResponse.json({
       success: true,
       data: projectDetails(result.updatedProject),
+      modules: result.modules,
+      organization: result.organization,
       markerCount: result.markerCount,
-      calibrationDiagnostics: calibration?.diagnostics ?? null,
-      message: calibration
-        ? `Project coordinates calibrated; ${result.markerCount} marker GPS records refreshed`
+      calibrationDiagnostics: result.calibration?.diagnostics ?? null,
+      message: result.calibration
+        ? `Project coordinates calibrated. ${result.markerCount} marker GPS records refreshed.`
         : 'Project updated successfully',
     });
   } catch (error) {
+    if (error instanceof ProjectWeatherError) return NextResponse.json({ success: false, error: error.message }, { status: error.status });
     if (error instanceof ProjectFeaturedImageError) return NextResponse.json({ success: false, error: error.message }, { status: 400 });
     if (error instanceof MeasurementUnitsError) return NextResponse.json({success:false,error:error.message},{status:400});
     if (error instanceof ThreeDMapCoordinateError) {

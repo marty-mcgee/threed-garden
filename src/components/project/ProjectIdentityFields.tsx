@@ -81,7 +81,7 @@ export function ProjectIdentityFields({
     <fieldset className="project-setup-panel">
       <legend className="project-setup-legend flex items-center gap-2">
         <ShieldCheck aria-hidden="true" className="size-4 text-violet-600 dark:text-violet-400" />
-        Accessibility
+        {activeControl ? 'Visibility and Status' : 'Accessibility'}
       </legend>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <div className="flex min-h-9 items-center gap-2">
@@ -92,7 +92,9 @@ export function ProjectIdentityFields({
         {activeControl}
       </div>
       <p id={`${publicId}-help`} className="text-xs text-muted-foreground">
-        Anyone with the link can view a public Project. Other users can discover it when it is active and has a visible, active asset.
+        {activeControl && !isPublic
+          ? 'Only people with access can open this private Project.'
+          : 'Anyone with the link can view a public Project. Other users can discover it when it is active and has a visible, active asset.'}
       </p>
     </fieldset>
   </>;

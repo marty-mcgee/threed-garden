@@ -6,11 +6,11 @@ Start with a private copy of a saved Project or bring selected Design objects in
 
 ## Reuse a whole Project
 
-1. Save your latest edits. In [Dashboard](/dashboard), find a Project you own and choose **Use as template**.
+1. Save your latest edits. In [Admin Projects](/admin/projects), edit a Project you own and choose **Management > Project actions > Use as template**.
 2. Give the new Project a distinct name. Check the source before selecting **Create private Project**.
 3. Check the copied location, description, estimate and assigned assets. The original keeps its collaborators. Share the copy separately when ready.
 
-If the response is lost, use **Retry creation** in the same Dashboard session. The App checks the same request so a retry can reopen the copy.
+If the response is lost, use **Retry creation** without closing the editor. The App checks the same request so a retry can reopen the copy.
 
 ## Reuse part of a Design
 

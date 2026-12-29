@@ -2,6 +2,20 @@
 
 Dashboard helps you find available Projects and open their workspaces. **Learn ThreeD** at `/learn` offers guided tasks; [Getting Started](GETTING_STARTED.md) covers your first Project.
 
+Select a Project image or name to open it. Use **Filters** for additional search controls and recent shortcuts. Guides and App Shortcuts appear beside Projects on desktop and below them on narrow screens.
+
+Every Project card has the same preview size. A folder marks a missing or unavailable image. Owners can update **Featured Image** in **Admin > Projects > Edit > Setup > Edit Featured Image**.
+
+For a Project you own, open **Admin > Projects > Edit > Management** to manage organization, reviews, comments, version history, copies and templates.
+
+### Capture a Featured Image
+
+1. Open a Project you own and choose **Design View**. Arrange the toolbar, sidebar, Scene, plan and visible overlays. A wide workspace makes the best use of the 16:9 frame.
+2. Choose **Tools > Capture Featured Image**. The App creates a 1280 by 720 preview locally without screen sharing. Narrow or extra-wide views use a softened background to preserve the full visible workspace. Check the preview for missing images and private details. Cancel to keep the existing image.
+3. Choose **Save Featured Image** to upload the preview and update the Dashboard card. Use **Save Project** separately for Scene edits.
+
+Anyone with the uploaded image URL can see it, including when the Project is private. Replacing an image does not revoke its previous URL.
+
 ## Navigate the App
 
 Use **Dashboard**, **Admin** or **Learn** in the Header to switch workspaces. The active mode turns green. On screens narrower than 420px, the same controls show icons only. Sign In and Sign Up highlight Admin. Access still depends on your account.
@@ -34,7 +48,7 @@ If confirmation is pending or checkout status is temporarily unavailable, choose
 
 ### Reuse a saved Project or Design assembly
 
-On a Project you own, choose **Use as template**, enter a new name and select **Create private Project**. The App copies the latest saved content. Save your edits first if you want them included. Check the copied location, description and estimate before sharing. The original Project and its collaborators stay unchanged. If the response is lost, use **Retry creation** in the same Dashboard session.
+On a Project you own, choose **Management > Project actions > Use as template**, enter a new name and select **Create private Project**. The App copies the latest saved content. Save your edits first if you want them included. Check the copied location, description and estimate before sharing. The original Project and its collaborators stay unchanged. If the response is lost, use **Retry creation** without closing the editor.
 
 To reuse part of a Design, select a native object or use **Select Objects** for several. Leave placed Models out of the selection. Choose **Export assembly** and review the counts. A wall or roof includes its openings. Selecting just an opening includes its host without the other openings.
 
@@ -42,11 +56,11 @@ In the destination Design, choose **Import JSON**, select the assembly file and 
 
 ### Inspect and recover a Project version
 
-Open **Project history** on a Project you own. Each complete **Save Project** records a version. The newest six appear first. Use **Older versions** and **Newer versions** to move through history. The outline uses visible walls, surfaces, roofs and stairs from the saved Design. Hidden Levels stay out of the outline. A version can still be recovered when no preview is available.
+Open **Management > Project history** on a Project you own. Each complete **Save Project** records a version. The newest six appear first. Use **Older versions** and **Newer versions** to move through history. The outline uses visible walls, surfaces, roofs and stairs from the saved Design. Hidden Levels stay out of the outline. A version can still be recovered when no preview is available.
 
 Choose **Inspect version** to check object counts and whether the version includes an estimate or Terrain. **Export Design JSON** downloads the editable architecture, including hidden Levels. This file excludes the rest of the Project. Keep it private.
 
-Choose **Recover as new Project**, give the copy a name and confirm. The original and later saves remain in place. The copy uses the selected Design, workspace, placements, Groups, Terrain and estimate with current Project settings, assignments and linked assets. Check these dependencies before sharing. If the source has changed, reopen history and inspect it again. Missing assets or changed units may prevent recovery. If the response was lost, retry in the same Dashboard session.
+Choose **Recover as new Project**, give the copy a name and confirm. The original and later saves remain in place. The copy uses the selected Design, workspace, placements, Groups, Terrain and estimate with current Project settings, assignments and linked assets. Check these dependencies before sharing. If the source has changed, reopen history and inspect it again. Missing assets or changed units may prevent recovery. If the response was lost, retry without closing the editor.
 
 ### Discuss a Project
 
@@ -54,29 +68,25 @@ Choose **Recover as new Project**, give the copy a name and confirm. The origina
 
 *Dashboard on localhost with Test, December 28, 2026, v0.51.x development build. Project comments are excluded from client reviews.*
 
-Open **Project comments** on an owned or shared Dashboard card. Owners, contributors and editors can see the discussion. A public link or a client review invitation does not grant access. Keep private client details out of comments.
+Open **Project comments** in Management as an owner or use the comments icon on a shared Dashboard card. Owners, contributors and editors can see the discussion. A public link or a client review invitation does not grant access. Keep private client details out of comments.
 
 Check the version shown above the text box, then choose **Post comment**. Comments made before the first version are labeled **Project discussion**. If a new version arrives while you type, review your draft before selecting **Use latest version for draft**. A comment stays attached to the version you posted it against.
 
-The unread count covers other people's comments. **Mark displayed read** updates your own status for the current page only. Choose **Older comments** for earlier pages. Notifications stay inside Dashboard. Closing the discussion keeps your draft on the card until you leave the page or filter the card out.
+The unread count covers other people's comments. **Mark displayed read** updates your own status for the current page only. Choose **Older comments** for earlier pages. Closing the discussion keeps your draft until you leave the page.
 
 ### Organize your Projects
 
-![Expanded Organize panel with Favorite, Collection, Client, Tags, Status, Archived and Save organization.](screenshots/dashboard-organize-project.png)
-
-*Signed-in Dashboard on localhost, December 27, 2026. Use the controls on your Project card to organize work privately. Archiving leaves access unchanged.*
-
-Open **Organize** on a Project you own. Choose a favorite, collection, client, status or up to 12 comma-separated tags. Choose **Save organization** before leaving Dashboard. These details stay private to your account. They do not change the Scene or grant access.
+Open **Admin > Projects > Edit > Management** on a Project you own. Under **Organize**, choose a favorite, collection, client, status or up to 12 comma-separated tags. Choose **Save Changes** to save these with your other Project edits. These details stay private to your account. They do not change the Scene or grant access.
 
 Search by client, collection, status or tag as well as Project name. The organization filter includes **Favorites**, **Archived**, statuses and collections. Choose **Load More Projects** for older work.
 
 Choose **All clients** to open the client portfolio filter. Select an exact client name or **Unassigned** to see only your own matching Projects. Counts include archived Projects among the cards you have loaded. Choose **Archived** to see those separately. Use **Clear Filters** to return to the active list. If organization data is unavailable, **Retry organization** restores Resume after a successful lookup.
 
-Changing filters keeps your organization draft in the open Dashboard. If another tab saves first, compare the saved details with your draft. **Discard draft and use saved** loads the newer details without writing. **Keep editing my draft** lets you incorporate changes before choosing **Save organization** to replace the saved details.
+If another tab saves first, compare the saved details with your draft in Admin. **Discard draft and use saved** loads the newer organization details without writing. **Keep editing my draft** lets you incorporate changes before choosing **Save Changes**.
 
 Check **Archived** and save to remove a Project from Active Projects and Resume. Existing permissions, links and files stay intact. To restore it, choose **Archived**, clear the checkbox, save and choose **Clear Filters**. If organization is unavailable, retry before relying on the active list.
 
-Open **Client reviews** on the owner card to check responses or revoke a link, even after removing a revision from the estimate. See [Share a saved proposal](materials-estimates/README.md#share-a-saved-proposal).
+Open **Client reviews** in Management to check responses or revoke a link, even after removing a revision from the estimate. See [Share a saved proposal](materials-estimates/README.md#share-a-saved-proposal).
 
 ### Recover work from a Project copy
 
@@ -98,7 +108,7 @@ Under **Billing Reports → Projects**, each owned File counts once per Project 
 
 If names match, compare the Project number on the recent link with the number on the full card. **Owned by you** and **Shared with you** distinguish your own Projects from shared work.
 
-At `/dashboard`, use **Create Project** to start from a template, or open an existing Project. **Recent Projects** shows up to three Projects you own in order of last update. When a Project has no recorded update, Dashboard uses its creation date and labels it **Created**. Choose **Resume** to open the first Project. **Clear Filters** restores the shortcuts. Shared and public Projects keep their creation-date order.
+At `/dashboard`, use **Create Project** to start from a template, or open an existing Project. **Filters > Recent Projects** shows up to three Projects you own in order of last update. When a Project has no recorded update, Dashboard uses its creation date and labels it **Created**. Choose **Resume** to open the first Project. **Clear Filters** restores the shortcuts. Shared and public Projects keep their creation-date order.
 
 During Project creation, expand **Project usage and plans** to compare offers in a separate tab. The count includes Projects you own and excludes shared work owned by others. Use **Review owned Projects** or **Review storage** to check usage. Keep the creation tab open while reviewing plans or completing checkout. Return to it to finish your draft. Closing or refreshing the creation tab can discard unsaved fields.
 
@@ -223,7 +233,7 @@ An assigned FarmBot's DetailsCard can display **Live FarmBot State**, including 
 
 ## When something is missing
 
-- **Recent Projects disappeared.** Clear the filters and confirm you are signed in to the account that owns the Project. Search covers loaded Projects. Choose **Load More Projects** if needed.
+- **Recent Projects disappeared.** Open **Filters**, clear the filters and confirm you are signed in to the account that owns the Project. Search covers loaded Projects. Choose **Load More Projects** if needed.
 - **A previous layout is missing.** Visit **Project copies** and check the source and direct copies. An estimate revision cannot restore geometry.
 - **A plan change is unavailable.** Open My Account to check payment status and billing options. Before switching to a lower-priced plan, check the effective date, the next invoice and whether you could return to your previous rate.
 - **A preview shows unexpected details.** Close the preview, check material names and the contents of each image, then open a new preview. The full PDF includes report details independently of preview choices.

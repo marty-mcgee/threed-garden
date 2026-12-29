@@ -19,6 +19,132 @@
 
 /* Project Setup uses the same form surfaces in Admin and the Dashboard.
    Panel opacity, drag positioning and field backgrounds stay with each host. */
+.project-edit-tabs[data-slot="tabs-list"] {
+  @apply h-auto w-full flex-wrap justify-start gap-1 border-b p-0 pb-1;
+}
+.project-edit-tabs [role="tab"] {
+  @apply h-8 flex-none gap-1.5 px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground;
+}
+.project-edit-tabs [role="tab"][data-state="active"] {
+  @apply bg-emerald-500/10 font-semibold text-emerald-800 dark:text-emerald-300;
+}
+.project-edit-tabs [role="tab"][data-dirty="true"]::before {
+  content: "";
+  @apply absolute right-0.5 top-0.5 size-1.5 rounded-full bg-amber-500;
+}
+.project-module-switches fieldset {
+  @apply rounded-lg bg-card p-3 [&_label]:text-xs;
+}
+.project-edit-tabs [role="tab"]::after {
+  @apply -bottom-1.5 rounded-full bg-emerald-500;
+}
+@media (max-width: 34rem) {
+  .project-edit-tabs[data-slot="tabs-list"] {
+    @apply grid grid-cols-2 gap-x-1 gap-y-2;
+  }
+  .project-edit-tabs [role="tab"] {
+    @apply px-1;
+  }
+}
+@media (max-width: 23rem) {
+  .project-edit-tabs [role="tab"] svg {
+    display: none;
+  }
+}
+:is(.project-edit-setup, .project-edit-advanced) :is(h2, h3, legend) {
+  @apply text-sm font-semibold;
+}
+:is(.project-edit-setup, .project-edit-advanced) :is(h2, h3, legend) > svg {
+  @apply size-4;
+}
+:is(.project-edit-setup > :first-child, .project-module-switches) [role="switch"] {
+  @apply relative h-5 w-9;
+}
+:is(.project-edit-setup > :first-child, .project-module-switches) [role="switch"][data-state="checked"] {
+  @apply bg-emerald-600;
+}
+:is(.project-edit-setup > :first-child, .project-module-switches) [role="switch"] > span {
+  @apply size-4 bg-white;
+}
+:is(.project-edit-setup > :first-child, .project-module-switches) [role="switch"][data-state="checked"] > span {
+  translate: 1rem 0;
+}
+.project-edit-advanced .project-edit-meta {
+  @apply [&_label]:text-xs [&_button:not(.threed-field-help)]:h-7 [&_button:not(.threed-field-help)]:px-2 [&_button]:text-xs;
+}
+.project-edit-setup > :first-child {
+  @apply [&_label]:text-xs [&_input]:h-8 [&_input]:text-xs [&_textarea]:min-h-16 [&_textarea]:text-xs;
+}
+.project-edit-setup > :first-child fieldset {
+  @apply space-y-1 rounded-lg px-2 pb-2 pt-1;
+}
+.project-edit-advanced > div > details {
+  container-type: inline-size;
+}
+@container (min-width: 32rem) {
+  .project-calibration-points {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.project-edit-advanced > div > details :is(label, select, input[type="number"], .project-setup-field) {
+  @apply text-xs;
+}
+.project-edit-advanced > div > details :is(select, input[type="number"], .project-setup-field) {
+  @apply h-8 px-2;
+}
+@media (min-height: 35rem) {
+  .threed-admin-shell main:has(.project-editor) {
+    overflow: visible;
+  }
+  .project-editor > .project-setup-actions {
+    @apply sticky bottom-0 z-10 shadow-md;
+  }
+  .project-editor :is(input, select, button, summary, textarea) {
+    scroll-margin-block: 6rem;
+  }
+}
+.project-edit-advanced > div > details > summary {
+  @apply rounded-lg hover:bg-muted/50;
+}
+@media (any-pointer: coarse) {
+  .project-edit-tabs [role="tab"],
+  .project-edit-setup summary,
+  .project-editor .project-secondary-action,
+  .project-edit-advanced .project-edit-meta button {
+    min-height: 44px;
+  }
+  /* Leave 44px between switch centers when the Module list wraps. */
+  .project-module-switches fieldset > div {
+    row-gap: 1.5rem;
+  }
+  :is(.project-edit-setup > :first-child, .project-module-switches) [role="switch"]::after {
+    content: '';
+    position: absolute;
+    inset: -12px -6px;
+  }
+  .project-edit-advanced > div > details > summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding-block: 0;
+  }
+  .project-edit-advanced > div > details > summary::before {
+    content: '';
+    margin-right: 0.625rem;
+    border-block: 4px solid transparent;
+    border-left: 6px solid currentColor;
+  }
+  .project-edit-advanced > div > details[open] > summary::before {
+    transform: rotate(90deg);
+  }
+  .project-editor > .project-setup-actions button {
+    min-height: 44px;
+  }
+}
+.project-editor > .project-setup-actions {
+  @apply col-span-full flex flex-wrap items-center justify-between gap-2 space-y-0 bg-card [&_button]:h-7 [&_button]:px-2 [&_button]:text-xs;
+}
+
 @layer components {
   .project-setup-panel {
     @apply min-w-0 space-y-2.5 rounded-xl border bg-transparent p-3 pt-1 sm:px-4;
@@ -204,6 +330,24 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* Admin dialogs and menus can be portaled directly into the document body. */
+.dark body:has(.threed-admin-shell) {
+  --background: #0d1420;
+  --card: #111a28;
+  --popover: #152133;
+  --muted: #1b293c;
+  --secondary: #1e3046;
+  --accent: #243851;
+  --sidebar: #111a28;
+  --sidebar-accent: #243851;
+  --muted-foreground: #aabbd0;
+}
+
+/* Project confirmations render through a portal outside the Admin shell. */
+.dark body:has(.threed-admin-shell .project-editor) [data-slot="dialog-content"] {
+  background-color: var(--card);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -344,7 +488,7 @@
 .dark {
   --threed-surface-rgb: 17, 26, 40;
   --threed-surface-color: var(--threed-dark-surface, #111a28);
-  --threed-control-color: var(--threed-dark-control, #000040);
+  --threed-control-color: var(--threed-dark-control, #1e293b);
   --threed-control-text-color: var(--threed-dark-control-text, #ffffff);
   --threed-toolbar-background: #0d1420;
   --threed-field-background: rgba(15, 23, 42, 0.78);
@@ -359,7 +503,7 @@
 }
 .dark .threed-appearance-preview {
   --threed-surface-color: var(--threed-dark-surface, #111a28);
-  --threed-control-color: var(--threed-dark-control, #000040);
+  --threed-control-color: var(--threed-dark-control, #1e293b);
   --threed-control-text-color: var(--threed-dark-control-text, #ffffff);
 }
 
@@ -520,6 +664,17 @@
   }
 }
 
+@media (max-width: 37.5rem) {
+  .threed-app-header[data-surface="admin"] .threed-header-label {
+    display: none;
+  }
+
+  .threed-app-header[data-surface="admin"] .threed-header-link {
+    width: 2rem;
+    padding-inline: 0;
+  }
+}
+
 .threed-app-footer {
   container-type: inline-size;
 }
@@ -561,18 +716,42 @@
   }
 }
 
+/* Give every view the same base behind the configurable header tint. */
+.threed-project-toolbar:not(.threed-appearance-preview) {
+  --project-toolbar-base: var(--threed-toolbar-background);
+}
 .threed-project-toolbar {
-  background: color-mix(in srgb, var(--threed-surface-color) calc(var(--threed-header-idle-opacity, 0) * 100%), transparent);
+  background: color-mix(in srgb, var(--threed-surface-color) calc(var(--threed-header-idle-opacity, 0) * 100%), var(--project-toolbar-base, transparent));
   color: var(--foreground);
   transition: background-color 150ms ease;
 }
 .threed-project-toolbar:hover,
 .threed-project-toolbar:focus-within {
-  background: color-mix(in srgb, var(--threed-surface-color) calc(var(--threed-header-hover-opacity, 0) * 100%), transparent);
+  background: color-mix(in srgb, var(--threed-surface-color) calc(var(--threed-header-hover-opacity, 0) * 100%), var(--project-toolbar-base, transparent));
 }
 @media (prefers-reduced-motion: reduce) {
   .threed-project-toolbar { transition: none; }
 }
+/* Keep the same toolbar footprint while switching views or mounting the Scene portal. */
+.threed-project-toolbar [data-project-add] {
+  min-width: 6.5rem;
+}
+
+.threed-project-toolbar .threed-scene-control-slot {
+  width: 6rem;
+  flex: none;
+  min-height: 1.75rem;
+}
+
+.threed-scene-control-slot > button,
+.threed-scene-control-slot #project-environment-controls-host > div > button:first-child {
+  width: 100%;
+}
+
+.threed-project-toolbar [data-testid="project-design-history"]:empty {
+  display: none;
+}
+
 /* Scene toolbar controls use theme-specific colors; dropdown contents keep their own styling. */
 :root .threed-project-toolbar button[data-variant]:not(.threed-workspace-panel *) {
   color: var(--threed-control-text-color);
@@ -597,6 +776,18 @@
   border: 0;
   box-shadow: none;
 }
+:root .threed-project-toolbar .threed-view-modes button[data-variant][aria-pressed="true"] {
+  color: #155e75;
+  background-color: #cffafe;
+  box-shadow: inset 0 0 0 1px #0891b2;
+}
+
+.dark .threed-project-toolbar .threed-view-modes button[data-variant][aria-pressed="true"] {
+  color: #67e8f9;
+  background-color: #164e63;
+  box-shadow: inset 0 0 0 1px #22d3ee;
+}
+
 :root .threed-project-toolbar .threed-view-modes {
   border-color: color-mix(in srgb, var(--threed-control-color) 22%, transparent);
 }
@@ -1286,4 +1477,133 @@ button.threed-field-help {
       }
     }
   }
+}
+
+/* Keep Project Tour badges identical inside the panel and in the body portal. */
+.tour-number,
+.tour-target {
+  --tour-yellow: #ffdf20;
+  --tour-ink: #020618;
+}
+
+.tour-number {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--tour-yellow);
+  color: var(--tour-ink);
+  font: bold 12px/1 system-ui, sans-serif;
+}
+
+/* The pointer portal sits outside the toolbar stacking context. */
+body:has(.threed-project-toolbar .threed-workspace-panel, .threed-toolbar-dropdown-surface[data-state="open"]) > .tour-pointers {
+  visibility: hidden;
+}
+
+.tour-pointers {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tour-target {
+  position: absolute;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--tour-ink), 0 0 0 3px var(--tour-yellow);
+}
+
+.tour-target > .tour-number {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  box-shadow: 0 1px 4px #0006;
+}
+
+.tour-target > .tour-number::after {
+  content: "";
+  position: absolute;
+  top: 22px;
+  border-inline: 6px solid transparent;
+  border-top: 7px solid var(--tour-yellow);
+}
+
+.tour-target[data-side="true"] > .tour-number {
+  left: calc(100% + 8px);
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+}
+
+.tour-target[data-side="true"] > .tour-number::after {
+  top: 9px;
+  right: 20px;
+  transform: rotate(90deg);
+}
+
+.tour-target[data-below="true"] > .tour-number {
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+
+.tour-target[data-below="true"] > .tour-number::after {
+  top: -5px;
+  transform: rotate(180deg);
+}
+
+/* Reserve space beside guided controls so badges never sit on the previous row. */
+[data-tour-pointers="true"] [aria-label="Environment choices"] {
+  padding-left: 36px;
+}
+
+[data-tour-pointers="true"] :is([data-tour-action="model"], [data-tour-action="character"], [data-tour-action="frame"]) {
+  margin-left: 36px;
+  max-width: calc(100% - 36px);
+}
+
+.tour-target[data-left="true"] > .tour-number {
+  top: 50%;
+  bottom: auto;
+  left: -32px;
+  transform: translateY(-50%);
+}
+
+.tour-target[data-left="true"] > .tour-number::after {
+  top: 9px;
+  left: 20px;
+  transform: rotate(-90deg);
+}
+
+button.tour-pointer-toggle {
+  min-width: 96px;
+  margin-right: auto;
+  color: #155e75;
+}
+
+.dark button.tour-pointer-toggle {
+  color: #a5f3fc;
+}
+
+button.tour-pointer-toggle[aria-pressed="true"] {
+  color: #806000;
+  border-color: #b8860b;
+  background-color: #fff7d1;
+}
+
+.dark button.tour-pointer-toggle[aria-pressed="true"] {
+  color: #ffdf20;
+  border-color: #ffdf2099;
+  background-color: #ffdf2014;
+}
+
+button.tour-pointer-toggle[aria-pressed="true"]:hover {
+  background-color: #ffdf2033;
+  border-color: currentColor;
 }

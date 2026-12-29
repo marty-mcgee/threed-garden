@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.53.0 - First Room Experience](docs/releases/v0.53.0.md) is the local production candidate. Marty accepted the desktop and phone workflows and revised screenshots.
+[v0.54.0 - Guided Project Experiences](docs/releases/v0.54.0.md) is the local candidate for manual release. The isolated build and all 122 CI tasks passed. Marty accepted the signed-in Dashboard and Admin Projects workflow on desktop and phone, plus Featured Image preview, save and Dashboard refresh. Add and Edit share one [Project editor](docs/plans/admin-threed-workspace-blueprint.md) and transaction across Setup, Modules and Assets, Management and Advanced. Marty accepted all eight [Project Tour Walkthroughs](docs/plans/project-tour-walkthroughs.md) and confirmed the project_walkthroughs rename on Test and Production.
+
+[v0.53.0 - First Room Experience](docs/releases/v0.53.0.md) was released to Production on December 28, 2026 at `b41d5911`. Marty accepted the desktop and phone workflows and revised screenshots.
 
 [v0.52.0 - First Project Experience](docs/releases/v0.52.0.md) was released to Production on December 28, 2026 at `68052988`. Marty accepted the [roadmap](docs/plans/first-project-experience.md) journey on desktop and phone.
 

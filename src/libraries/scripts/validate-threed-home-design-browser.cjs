@@ -448,6 +448,23 @@ async function main(){
     await button('Floor');for(const corner of corners.slice(0,4)){const p=pp(...corner);await click(p.x,p.y);}await button('Finish Floor');
     await button('Door');const projectDoorPoint=pp(.9144,0);await click(projectDoorPoint.x,projectDoorPoint.y);
     assert.deepEqual(await counts(),[4,1,4]);assert.equal(await evaluate('window.__projectDraft.history.present.openings.length'),1);
+    // A square needs one width and one depth even though their text matches.
+    // Neither the opposite Walls nor the Floor should repeat those values.
+    await button('Show Dimensions');
+    const squareDimensions = await page.getByTestId('home-plan').evaluate(plan => {
+      const visible = Array.from(plan.querySelectorAll('[data-plan-geometry] text'))
+        .filter(label => getComputedStyle(label).visibility === 'visible');
+      return {
+        spans: visible.map(label => label.dataset.planSpan).filter(Boolean).sort(),
+        summaries: visible.filter(label => label.hasAttribute('data-floor-spans')).length,
+      };
+    });
+    assert.deepEqual(squareDimensions.spans, [
+      'x:0:3048',
+      'z:0:3048',
+    ]);
+    assert.equal(squareDimensions.summaries, 0, 'The Floor must not repeat both visible spans.');
+    await button('Hide Dimensions');
     await evaluate(`window.__roomBefore=window.__projectDraft.history.present;window.__projectCanvas=document.querySelector('[data-testid="existing-scene"] canvas');window.__model=window.__projectScene.getObjectByName('existing-model');window.__wall=window.__projectScene.getObjectByName(window.__roomBefore.walls[0].id);window.__setProjectMode('3d')`);await delay(200);
     assert(await evaluate(`window.__projectCanvas===document.querySelector('[data-testid="existing-scene"] canvas')&&window.__model===window.__projectScene.getObjectByName('existing-model')&&window.__wall===window.__projectScene.getObjectByName(window.__roomBefore.walls[0].id)`),'Mode switching retains the Canvas, Model and generated wall owners');
     assert(await evaluate(`window.__wall.userData.sceneObjectId==='project:15:architecture:'+window.__roomBefore.walls[0].id&&Math.abs(window.__wall.parent.parent.scale.x-1/.3048)<1e-6`),'Stable entity identity and Project Scene scale');
@@ -519,13 +536,14 @@ async function main(){
     const showDimensions = phoneTools.getByRole('button', { name: 'Show Dimensions', exact: true });
     await phoneTools.getByRole('button', { name: 'Fit Plan', exact: true }).click();
     await showDimensions.click();
-    await page.waitForFunction(() => Array.from(document.querySelectorAll('[data-measurement]'))
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('[data-measurement], [data-plan-span]'))
       .some(node => getComputedStyle(node).visibility === 'visible'), undefined, { timeout: 4000 });
     const visibleLabels = await page.getByTestId('home-plan').evaluate(plan => {
       const bounds = plan.getBoundingClientRect();
       const obstacles = Array.from(plan.closest('section').querySelectorAll('[data-testid="design-canvas-tools"], [aria-label="Design levels"]'),
         node => node.getBoundingClientRect());
       const labels = [];
+      const spans = new Set();
       for (const text of plan.querySelectorAll('[data-plan-geometry] text')) {
         if (getComputedStyle(text).visibility === 'hidden') continue;
         const r = text.getBoundingClientRect();
@@ -533,6 +551,9 @@ async function main(){
             obstacles.some(box => r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom)) {
           throw Error('Clipped or overlapping plan label: ' + text.textContent);
         }
+        const span = text.dataset.planSpan;
+        if (span && spans.has(span)) throw Error('Repeated visible dimension: ' + span);
+        if (span) spans.add(span);
         obstacles.push(r);
         labels.push(text.textContent);
       }

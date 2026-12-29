@@ -18,12 +18,10 @@ import {
   Layers,
   ArrowRight,
   Users,
-  Calendar,
+  LayoutDashboard,
   Activity,
-  TrendingUp,
   BarChart3,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -110,321 +108,221 @@ export function AdminDashboard({ data }: AdminDashboardProps) {
     });
   };
 
-  const getInitials = (name: string | null) => {
-    if (!name) return 'U';
-    return name
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2);
-  };
-
-  const getModuleIcon = (type: string) => {
-    switch (type) {
-      case 'threed':
-        return <Box className="w-4 h-4" />;
-      case 'traffic':
-        return <Car className="w-4 h-4" />;
-      case 'multimedia':
-        return <Music className="w-4 h-4" />;
-      default:
-        return <Layers className="w-4 h-4" />;
-    }
-  };
-
-  const getModuleColor = (type: string) => {
-    switch (type) {
-      case 'threed':
-        return 'text-green-500';
-      case 'traffic':
-        return 'text-blue-500';
-      case 'multimedia':
-        return 'text-purple-500';
-      default:
-        return 'text-gray-500';
-    }
-  };
+  const { stats } = data;
+  const totals = [
+    {
+      label: 'Total Projects',
+      value: stats.projects,
+      Icon: FolderOpen,
+      color: 'text-purple-500',
+    },
+    {
+      label: 'Total Modules',
+      value: stats.modules.total,
+      Icon: Layers,
+      color: 'text-cyan-500',
+    },
+    {
+      label: 'Assignments',
+      value: stats.projectModules.total,
+      Icon: BarChart3,
+      color: 'text-blue-500',
+    },
+    {
+      label: 'Total Assets',
+      value: stats.assets.total,
+      Icon: Package,
+      color: 'text-amber-500',
+    },
+    {
+      label: 'Total Models',
+      value: stats.models,
+      Icon: Box,
+      color: 'text-emerald-500',
+    },
+    {
+      label: 'Total Characters',
+      value: stats.characters,
+      Icon: Users,
+      color: 'text-violet-500',
+    },
+  ];
+  const modules = [
+    {
+      key: 'threed',
+      title: 'ThreeD',
+      Icon: Box,
+      color: 'text-emerald-500',
+    },
+    {
+      key: 'traffic',
+      title: 'Traffic',
+      Icon: Car,
+      color: 'text-blue-500',
+    },
+    {
+      key: 'multimedia',
+      title: 'Multimedia',
+      Icon: Music,
+      color: 'text-purple-500',
+    },
+  ] as const;
 
   return (
-    <div className="min-w-0 space-y-4">
-      {/* Welcome Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight"><PageHeadingText>Overview</PageHeadingText></h1>
-          <p className="text-muted-foreground">
-            Welcome back, {data.user.name || 'User'}!
-          </p>
-        </div>
+    <div className="@container min-w-0 space-y-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+        <h1 className="flex items-center gap-2 text-sm font-semibold">
+          <LayoutDashboard aria-hidden="true" className="size-4 text-emerald-500" />
+          <PageHeadingText>Overview</PageHeadingText>
+        </h1>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className="flex items-center gap-1">
-            <Users className="w-3 h-3" />
-            {data.user.email}
-          </Badge>
-          {data.user.createdAt && (
-            <Badge variant="outline" className="flex items-center gap-1">
-              <Calendar className="w-3 h-3" />
-              Joined {formatDate(data.user.createdAt)}
-            </Badge>
+          <Button variant="success" size="sm" className="h-8 gap-1.5 px-2 text-xs md:h-7"
+            onClick={() => router.push('/admin/projects/new')}>
+            <Plus aria-hidden="true" className="size-4" />Add Project
+          </Button>
+          {data.review && (
+            <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 px-2 text-xs md:h-7">
+              <Link href="/admin/threed/characters/new"><Plus aria-hidden="true" className="size-4" />Add Character</Link>
+            </Button>
           )}
         </div>
       </div>
-
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
-        <Card className="min-w-0 gap-3 overflow-hidden rounded-xl">
-          <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-lg"><FolderOpen aria-hidden="true" className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />Total Projects</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{data.stats.projects}</div>
-            <p className="text-xs text-muted-foreground">
-              {data.stats.projectModules.total} modules assigned
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="min-w-0 gap-3 overflow-hidden rounded-xl">
-          <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-lg"><Layers aria-hidden="true" className="size-5 shrink-0 text-cyan-600 dark:text-cyan-400" />Total Modules</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{data.stats.modules.total}</div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <span className="text-green-500">●</span> {data.stats.modules.threed} ThreeD
-              <span className="text-blue-500 ml-2">●</span> {data.stats.modules.traffic} Traffic
-              <span className="text-purple-500 ml-2">●</span> {data.stats.modules.multimedia} Multimedia
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="min-w-0 gap-3 overflow-hidden rounded-xl">
-          <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-lg"><Package aria-hidden="true" className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />Total Assets</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{data.stats.assets.total}</div>
-            <p className="text-xs text-muted-foreground">
-              {data.stats.assets.byModuleType.length} asset types
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="min-w-0 gap-3 overflow-hidden rounded-xl">
-          <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-lg"><BarChart3 aria-hidden="true" className="size-5 shrink-0 text-violet-600 dark:text-violet-400" />Module Distribution</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="flex items-center gap-1">
-                <div className="w-3 h-3 rounded-full bg-green-500" />
-                <span className="text-sm font-medium">{data.stats.projectModules.threed}</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <div className="w-3 h-3 rounded-full bg-blue-500" />
-                <span className="text-sm font-medium">{data.stats.projectModules.traffic}</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <div className="w-3 h-3 rounded-full bg-purple-500" />
-                <span className="text-sm font-medium">{data.stats.projectModules.multimedia}</span>
-              </div>
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">
-              {data.stats.projectModules.total} total modules in projects
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="min-w-0 gap-3 overflow-hidden rounded-xl"><CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-lg"><Box aria-hidden="true" className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />Total Models</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">{data.stats.models}</div></CardContent></Card>
-        <Card className="min-w-0 gap-3 overflow-hidden rounded-xl"><CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-lg"><Users aria-hidden="true" className="size-5 shrink-0 text-violet-600 dark:text-violet-400" />Total Characters</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">{data.stats.characters}</div></CardContent></Card>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
+        <span className="font-medium text-foreground">{data.user.name || 'My account'}</span>
+        {data.user.email && <span className="break-all">{data.user.email}</span>}
+        {data.user.createdAt && <span>Joined {formatDate(data.user.createdAt)}</span>}
       </div>
+      <dl className="grid grid-cols-2 gap-2 @[30rem]:grid-cols-3 @[56rem]:grid-cols-6">
+        {totals.map(({ label, value, Icon, color }) => (
+          <div key={label} className="rounded-lg border bg-card/50 px-3 py-2">
+            <dt className="flex items-center gap-1.5 text-muted-foreground">
+              <Icon aria-hidden="true" className={`size-4 shrink-0 ${color}`} />{label}
+            </dt>
+            <dd className="mt-1 text-xl font-semibold tabular-nums">{value.toLocaleString()}</dd>
+          </div>
+        ))}
+      </dl>
 
-      {/* Quick Actions */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Quick Actions Card */}
-        <Card className="min-w-0 gap-3 overflow-hidden rounded-xl">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg"><Activity aria-hidden="true" className="size-5 text-emerald-600 dark:text-emerald-400" />Quick Actions<OverviewHelp label="Quick Actions">Manage your Projects and modules</OverviewHelp></CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <Button
-              className="min-h-12 w-full justify-start gap-2 rounded-lg px-3 py-2 text-sm font-medium"
-              variant="success"
-              onClick={() => router.push('/admin/projects/new')}
-            >
-              <FolderOpen aria-hidden="true" className="size-4 shrink-0" />
-              Create a New Project
-              <ArrowRight className="w-4 h-4 ml-auto" />
-            </Button>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <Button
-                variant="outline"
-                className="h-auto min-h-11 justify-start whitespace-normal rounded-lg"
-                onClick={() => router.push('/admin/threed')}
-              >
-                <Box className="w-4 h-4 mr-2 text-green-500" />
-                ThreeD
-              </Button>
-              <Button
-                variant="outline"
-                className="h-auto min-h-11 justify-start whitespace-normal rounded-lg"
-                onClick={() => router.push('/admin/traffic')}
-              >
-                <Car className="w-4 h-4 mr-2 text-blue-500" />
-                Traffic
-              </Button>
-              <Button
-                variant="outline"
-                className="h-auto min-h-11 justify-start whitespace-normal rounded-lg"
-                onClick={() => router.push('/admin/multimedia')}
-              >
-                <Music className="w-4 h-4 mr-2 text-purple-500" />
-                Multimedia
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Quick Stats Card */}
-        <Card className="min-w-0 gap-3 overflow-hidden rounded-xl">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg"><Layers aria-hidden="true" className="size-5 text-violet-600 dark:text-violet-400" />Module Overview<OverviewHelp label="Module Overview">Your modules across all projects</OverviewHelp></CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Box className="w-4 h-4 text-green-500" />
-                  <span className="text-sm">ThreeD Modules</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="secondary">{data.stats.modules.threed}</Badge>
-                  <span className="text-xs text-muted-foreground">
-                    {data.stats.projectModules.threed} assignments
-                  </span>
-                </div>
-              </div>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Car className="w-4 h-4 text-blue-500" />
-                  <span className="text-sm">Traffic Modules</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="secondary">{data.stats.modules.traffic}</Badge>
-                  <span className="text-xs text-muted-foreground">
-                    {data.stats.projectModules.traffic} assignments
-                  </span>
-                </div>
-              </div>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Music className="w-4 h-4 text-purple-500" />
-                  <span className="text-sm">Multimedia Modules</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="secondary">{data.stats.modules.multimedia}</Badge>
-                  <span className="text-xs text-muted-foreground">
-                    {data.stats.projectModules.multimedia} assignments
-                  </span>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {data.review && <section aria-labelledby="review-title" className="space-y-3">
-        <h2 id="review-title" className="flex items-center gap-2 text-lg font-semibold"><Activity aria-hidden="true" className="size-5 text-amber-600 dark:text-amber-400" />Setup review and Project activity<OverviewHelp label="Setup review and Project activity">Your saved records at page load. Counts identify records to review; links open their management pages.</OverviewHelp></h2>
-        <div className="grid gap-4 lg:grid-cols-3">
-          {[
-            { title: 'Projects', Icon: FolderOpen, iconColor: 'text-cyan-600 dark:text-cyan-400', note: 'Active means available. Unfinalized runs are saved as running and may be interrupted; this is not live execution status.', rows: [
-              { label: 'With active Scenarios', count: data.review.projects.withActiveScenarios, href: '/admin/threed/scenarios' },
-              { label: 'With active Simulations', count: data.review.projects.withActiveSimulations, href: '/admin/threed/simulations' },
-              { label: 'With unfinalized Simulation runs', count: data.review.projects.withUnfinalizedRuns, href: '/admin/threed/simulation-results' }] },
-            { title: 'Characters', createHref: '/admin/threed/characters/new', Icon: Users, iconColor: 'text-violet-600 dark:text-violet-400', note: 'Animation tally includes Model inheritance and Character overrides. Embedded or legacy animations may still work.', rows: [
-              { label: 'Missing a linked Model', count: data.review.characters.withoutModel, href: '/admin/threed/characters' },
-              { label: 'Missing active Library Animation assignments', count: data.review.characters.withoutLibraryAnimations, href: '/admin/threed/characters' }] },
-            { title: 'Models', Icon: Box, iconColor: 'text-emerald-600 dark:text-emerald-400', note: 'No assignment does not mean broken: embedded textures, attached Files and material colors may be valid.', rows: [
-              { label: 'Missing Texture assignments', count: data.review.models.withoutTextureAssignments, href: '/admin/threed/models?missingTextures=true' },
-              { label: 'Missing Image Top View', count: data.review.models.withoutTopView, href: '/admin/threed/models?missingTopView=true' },
-              { label: 'Missing a thumbnail', count: data.review.models.withoutThumbnail, href: '/admin/threed/models?missingThumbnail=true' }] },
-          ].map(group => <Card key={group.title} className="min-w-0 gap-3 rounded-xl"><CardHeader className="pb-0"><CardTitle className="flex items-center gap-2 text-base"><group.Icon aria-hidden="true" className={`size-5 shrink-0 ${group.iconColor}`} />{group.title}<OverviewHelp label={group.title}>{group.note}</OverviewHelp></CardTitle></CardHeader><CardContent className="space-y-3">{group.createHref && <Button asChild variant="success" className="flex min-h-12 w-full justify-start gap-2 whitespace-normal rounded-lg px-3 py-2 text-sm font-medium"><Link href={group.createHref}><Plus aria-hidden="true" className="size-4 shrink-0" />Create a New Character<ArrowRight aria-hidden="true" className="ml-auto size-4 shrink-0" /></Link></Button>}<div className="space-y-2">{group.rows.map(row => <Link key={row.label} href={row.href} className="flex min-h-12 items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"><span>{row.label}</span><Badge variant="secondary">{row.count}</Badge></Link>)}</div></CardContent></Card>)}
-        </div>
-      </section>}
-
-      {/* Recent Projects */}
-      <Card className="min-w-0 gap-3 overflow-hidden rounded-xl">
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-lg"><FolderOpen aria-hidden="true" className="size-5 text-cyan-600 dark:text-cyan-400" />Recent Projects<OverviewHelp label="Recent Projects">Your five most recently created Projects. Updated sorts these displayed Projects by their last update; it does not change which five are loaded.</OverviewHelp></CardTitle>
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => router.push('/admin/projects')}
-            >
-              View All
-              <ArrowRight className="w-4 h-4 ml-2" />
+      <div className="grid items-start gap-2 @[60rem]:grid-cols-[minmax(0,1fr)_20rem]">
+        <section aria-labelledby="recent-title" className="min-w-0 overflow-hidden rounded-lg border">
+          <div className="flex items-center justify-between border-b bg-card/50 px-2 py-1">
+            <h2 id="recent-title" className="flex items-center gap-1.5 font-semibold">
+              <FolderOpen aria-hidden="true" className="size-4 text-purple-500" />Recent Projects
+              <OverviewHelp label="Recent Projects">Your five newest Projects by creation date. Updated sorts only the Projects shown here.</OverviewHelp>
+            </h2>
+            <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs" onClick={() => router.push('/admin/projects')}>
+              View All <ArrowRight aria-hidden="true" className="size-3.5" />
             </Button>
           </div>
-        </CardHeader>
-        <CardContent>
-          {data.recentProjects.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">
-              <FolderOpen className="w-12 h-12 mx-auto mb-3 opacity-50" />
-              <p className="text-sm font-medium">No projects yet</p>
-              <p className="text-xs">Create your first project to get started</p>
-              <Button variant="success"
-                className="mt-4"
-                size="sm"
-                onClick={() => router.push('/admin/projects/new')}
-              >
-                Create Project
-              </Button>
+          {recentProjects.length === 0 ? (
+            <div className="space-y-2 py-6 text-center">
+              <p className="text-muted-foreground">No Projects yet</p>
+              <Button variant="success" size="sm" className="text-xs" onClick={() => router.push('/admin/projects/new')}>Create Project</Button>
             </div>
           ) : (
-            <Table>
+            <Table className="table-fixed text-xs [&_th]:h-8 [&_td]:py-1.5">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead className="hidden md:table-cell">Description</TableHead>
-                  <TableHead className="hidden sm:table-cell">Created</TableHead>
-                  <TableHead aria-sort={updatedSort === null ? 'none' : updatedSort === 'desc' ? 'descending' : 'ascending'}><button type="button" className="inline-flex min-h-9 items-center gap-1 rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-ring" aria-label={updatedSort === 'desc' ? 'Sort Updated oldest first' : 'Sort Updated newest first'} onClick={() => setUpdatedSort(current => current === 'desc' ? 'asc' : 'desc')}>Updated<ArrowUpDown aria-hidden="true" className="size-3.5" /></button></TableHead>
-                  <TableHead className="text-right">Status</TableHead>
+                  <TableHead>Project</TableHead>
+                  <TableHead className="hidden w-28 @[33rem]:table-cell">Created</TableHead>
+                  <TableHead className="w-26" aria-sort={updatedSort === null ? 'none' : updatedSort === 'desc' ? 'descending' : 'ascending'}>
+                    <button type="button" className="inline-flex min-h-8 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+                      aria-label={updatedSort === 'desc' ? 'Sort Updated oldest first' : 'Sort Updated newest first'}
+                      onClick={() => setUpdatedSort(current => current === 'desc' ? 'asc' : 'desc')}>
+                      Updated <ArrowUpDown aria-hidden="true" className="size-3.5" />
+                    </button>
+                  </TableHead>
+                  <TableHead className="w-20 text-right">Status</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {recentProjects.map((project) => (
-                  <TableRow
-                    key={project.id}
-                    className="hover:bg-muted/50"
-                  >
-                    <TableCell className="font-medium"><Link href={`/admin/projects/${project.id}`} className="block rounded-sm py-2 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">{project.name}</Link></TableCell>
-                    <TableCell className="hidden md:table-cell">
-                      {project.description || '—'}
-                    </TableCell>
-                    <TableCell className="hidden sm:table-cell text-muted-foreground">
-                      {formatDate(project.createdAt)}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground whitespace-nowrap">{formatDate(project.updatedAt)}</TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        {project.isPublic && (
-                          <Badge variant="outline" className="text-[10px]">
-                            Public
-                          </Badge>
-                        )}
-                        <Badge
-                          variant={project.isActive ? 'default' : 'secondary'}
-                          className="text-[10px]"
-                        >
-                          {project.isActive ? 'Active' : 'Inactive'}
-                        </Badge>
+                {recentProjects.map(project => (
+                  <TableRow key={project.id}>
+                    <TableCell>
+                      <Link href={`/admin/projects/${project.id}`} title={project.name} className="block truncate rounded-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">{project.name}</Link>
+                      <div className="truncate text-muted-foreground" title={project.description || undefined}>
+                        #{project.id} &middot; {project.isPublic ? 'Public' : 'Private'}{project.description && <span className="hidden @[30rem]:inline"> &middot; {project.description}</span>}
                       </div>
+                    </TableCell>
+                    <TableCell className="hidden text-muted-foreground @[33rem]:table-cell">{formatDate(project.createdAt)}</TableCell>
+                    <TableCell>{formatDate(project.updatedAt)}</TableCell>
+                    <TableCell className="text-right">
+                      <Badge variant="outline" className="gap-1 text-[10px]">
+                        <span aria-hidden="true" className={`size-1.5 rounded-full ${project.isActive ? 'bg-emerald-500' : 'bg-muted-foreground'}`} />
+                        {project.isActive ? 'Active' : 'Inactive'}
+                      </Badge>
                     </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           )}
-        </CardContent>
-      </Card>
+        </section>
+
+        <section aria-labelledby="modules-title" className="min-w-0 overflow-hidden rounded-lg border">
+          <h2 id="modules-title" className="flex min-h-9 items-center gap-1.5 border-b bg-card/50 px-2 font-semibold">
+            <Layers aria-hidden="true" className="size-4 text-cyan-500" />Modules
+            <OverviewHelp label="Modules">Saved Module instances and their assignments to Projects. Choose a Module to manage it.</OverviewHelp>
+          </h2>
+          <Table className="text-xs [&_th]:h-8">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Module</TableHead>
+                <TableHead className="text-right">Saved</TableHead>
+                <TableHead className="text-right">Assignments</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {modules.map(({ key, title, Icon, color }) => (
+                <TableRow key={key}>
+                  <TableCell className="py-1">
+                    <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-1 text-xs" onClick={() => router.push('/admin/' + key)}>
+                      <Icon aria-hidden="true" className={`size-4 ${color}`} />{title}
+                      <ArrowRight aria-hidden="true" className="size-3 text-muted-foreground" />
+                    </Button>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{stats.modules[key]}</TableCell>
+                  <TableCell className="text-right tabular-nums">{stats.projectModules[key]}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <p className="border-t p-2 text-muted-foreground">{stats.assets.total.toLocaleString()} assets across {stats.assets.byModuleType.length} Module types</p>
+        </section>
+      </div>
+      {data.review && <section aria-labelledby="review-title" className="space-y-1">
+        <h2 id="review-title" className="flex items-center gap-2 min-h-8 text-sm font-semibold"><Activity aria-hidden="true" className="size-4 text-amber-600 dark:text-amber-400" />Setup review and Project activity<OverviewHelp label="Setup review and Project activity">Your saved records at page load. Counts identify records to review; links open their management pages.</OverviewHelp></h2>
+        <div className="grid gap-2 @[50rem]:grid-cols-3">
+          {[
+            { title: 'Projects', Icon: FolderOpen, iconColor: 'text-cyan-600 dark:text-cyan-400', note: 'Active means available. Unfinalized runs are saved as running and may be interrupted; this is not live execution status.', rows: [
+              { label: 'With active Scenarios', count: data.review.projects.withActiveScenarios, href: '/admin/threed/scenarios' },
+              { label: 'With active Simulations', count: data.review.projects.withActiveSimulations, href: '/admin/threed/simulations' },
+              { label: 'With unfinalized Simulation runs', count: data.review.projects.withUnfinalizedRuns, href: '/admin/threed/simulation-results' }] },
+            { title: 'Characters', Icon: Users, iconColor: 'text-violet-600 dark:text-violet-400', note: 'Animation tally includes Model inheritance and Character overrides. Embedded or legacy animations may still work.', rows: [
+              { label: 'Missing a linked Model', count: data.review.characters.withoutModel, href: '/admin/threed/characters' },
+              { label: 'Missing active Library Animation assignments', count: data.review.characters.withoutLibraryAnimations, href: '/admin/threed/characters' }] },
+            { title: 'Models', Icon: Box, iconColor: 'text-emerald-600 dark:text-emerald-400', note: 'No assignment does not mean broken: embedded textures, attached Files and material colors may be valid.', rows: [
+              { label: 'Missing Texture assignments', count: data.review.models.withoutTextureAssignments, href: '/admin/threed/models?missingTextures=true' },
+              { label: 'Missing Image Top View', count: data.review.models.withoutTopView, href: '/admin/threed/models?missingTopView=true' },
+              { label: 'Missing a thumbnail', count: data.review.models.withoutThumbnail, href: '/admin/threed/models?missingThumbnail=true' }] },
+          ].map(group => (
+            <section key={group.title} className="min-w-0 overflow-hidden rounded-lg border">
+              <h3 className="flex items-center gap-1.5 border-b bg-card/50 px-2 py-1 font-semibold">
+                <group.Icon aria-hidden="true" className={`size-4 shrink-0 ${group.iconColor}`} />
+                {group.title}<OverviewHelp label={group.title}>{group.note}</OverviewHelp>
+              </h3>
+              <div className="divide-y">
+                {group.rows.map(row => (
+                  <Link key={row.label} href={row.href} className="flex min-h-9 items-center justify-between gap-2 px-2 py-1 hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+                    <span>{row.label}</span>
+                    <Badge variant="secondary" className="tabular-nums">{row.count}</Badge>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      </section>}
     </div>
   );
 }

@@ -37,7 +37,10 @@ function AccountSignIn({ isAuthPage }: { isAuthPage: boolean }) {
   );
 }
 
-export function AppHeader({ surface }: { surface: 'dashboard' | 'admin' | 'auth' }) {
+export function AppHeader({ surface, children }: {
+  surface: 'dashboard' | 'admin' | 'auth';
+  children?: React.ReactNode;
+}) {
   const isAuthPage = surface === 'auth';
   const prefetch = isAuthPage ? false : undefined;
   const appIcon = useHeaderIcon();
@@ -77,10 +80,10 @@ export function AppHeader({ surface }: { surface: 'dashboard' | 'admin' | 'auth'
     ? gravatar?.url : undefined;
 
   return (
-    <header className="threed-app-header sticky top-0 z-40 border-b border-foreground/10">
+    <header data-surface={surface} className="threed-app-header shrink-0 sticky top-0 z-40 border-b border-foreground/10">
       <div className="grid h-full grid-cols-[minmax(0,1fr)_auto] items-center gap-1 px-1">
         <div className="flex min-w-0 items-center gap-1">
-          {surface !== 'admin' && (
+          {surface === 'admin' ? children : (
             <Link prefetch={prefetch} href="/" aria-label={headerName} title={headerName} className="flex w-fit min-w-0 items-center gap-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <AppIcon value={appIcon} />
               <span className="hidden min-w-0 sm:block">

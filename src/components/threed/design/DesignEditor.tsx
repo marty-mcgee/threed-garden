@@ -11,7 +11,7 @@ import { DEFAULT_DECK_POST_HEIGHT } from '@/libraries/services/threed/design/doc
 import { Fragment, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
-import { Activity, ChevronDown, ChevronRight, Copy, Eye, Settings2, SlidersHorizontal, Building2, Scissors, SquareDashed, BoxSelect, House, DoorOpen, Download, Group, Layers, LockKeyhole, MousePointer2, Move, PanelsTopLeft, Pentagon, PencilRuler, Plus, Redo2, Trash2, Undo2, Upload, Loader2, Fence, BrickWall, Footprints } from 'lucide-react';
+import { createLucideIcon, Activity, ChevronDown, ChevronRight, Copy, Eye, Settings2, SlidersHorizontal, Building2, Scissors, SquareDashed, BoxSelect, House, DoorOpen, Download, Group, Layers, LockKeyhole, MousePointer2, Move, PanelsTopLeft, Pentagon, PencilRuler, Plus, Redo2, Trash2, Undo2, Upload, Loader2, Fence, BrickWall, Footprints } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -34,6 +34,13 @@ import { commitDesign, redoDesign, undoDesign, type DesignHistory } from '@/libr
 import { architectureIsDirty, duplicateDesignLevel, importProjectArchitecture, projectArchitectureDraft, reconcileArchitectureSelection, type ProjectArchitectureDraft } from '@/libraries/services/threed/design/project-architecture';
 import { designOpeningMoveOptions, editObject, moveDesignOpeningToLevel, moveDesignSelectionToLevel, objectProperties, setStairOutline, setStairPosition, type DesignOpeningPlacement, type ObjectEdit } from '@/libraries/services/threed/design/object-properties';
 import { changesLockedLevels, stairLayout, doorIsHinged, doorIsOpen, doorOperations, type DoorHingeSide, type DoorOperation, distance, entityLevelId, formatLength, INCH, moveLevel, moveNodes, parseDesign, removeEntity, removeLevel, signedArea, validateDesign, type DesignAppearance, type DesignDocument, type DesignLevel, type DesignRoof, type DesignRoofOpening } from '@/libraries/services/threed/design/document';
+const WallIcon = createLucideIcon('MasonryWall', [
+  ['path', {
+    d: 'M2 5h16v15H2Z M18 5l4-2v15l-4 2 M2 5l4-2h16 M2 10h16 M2 15h16 M10 5v5 M6 10v5 M14 10v5 M10 15v5',
+    key: 'masonry',
+  }],
+]);
+
 const Preview = dynamic(() => import('./DesignPreview').then(module => module.DesignPreview), { ssr: false, loading: () => <div className="h-full min-h-0 rounded border p-4 text-xs">Loading Live 3D…</div> });
 
 function Dimension({ units, label, value, onChange, positive = true }: { units: 'imperial' | 'metric'; label: string; value: number; onChange: (value: number) => void; positive?: boolean }) {
@@ -568,7 +575,7 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   }
   const toolGroups = [
       { label: 'Selection and pan', color: 'text-cyan-700 dark:text-cyan-300', tools: [{ key: 'select', title: 'Select', icon: MousePointer2 }, { key: 'objects', title: 'Select Objects', icon: BoxSelect }, { key: 'pan', title: 'Pan', icon: Move }] },
-      { label: 'Structures', color: 'text-emerald-700 dark:text-emerald-300', tools: [{ key: 'wall', title: 'Wall', icon: PencilRuler }, { key: 'floor', title: 'Floor', icon: Pentagon }, { key: 'roof', title: 'Roof', icon: House }, { key: 'stairs', title: 'Stairs', icon: Footprints }, { key: 'railing', title: 'Railing', icon: Fence }] },
+      { label: 'Structures', color: 'text-emerald-700 dark:text-emerald-300', tools: [{ key: 'wall', title: 'Wall', icon: WallIcon }, { key: 'floor', title: 'Floor', icon: Pentagon }, { key: 'roof', title: 'Roof', icon: House }, { key: 'stairs', title: 'Stairs', icon: Footprints }, { key: 'railing', title: 'Railing', icon: Fence }] },
       {
         label: 'Outdoor surfaces',
         color: 'text-lime-700 dark:text-lime-300',

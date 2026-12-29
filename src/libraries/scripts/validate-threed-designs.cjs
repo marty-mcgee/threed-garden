@@ -271,10 +271,22 @@ assert(elements.some(e=>e.type==='button'&&e.props['aria-label']==='Wall'&&e.pro
 // Run the actual Project-keyed edit callback for two Projects, including a read-only context.
 let editSource;
 function findEdit(node){if(ts.isVariableDeclaration(node)&&node.name.getText(sceneAst)==='changeArchitecture')editSource=node.initializer.arguments[0].getText(sceneAst);ts.forEachChild(node,findEdit);}findEdit(sceneAst);
-const editContext={reconcileArchitectureSelection:architecture.reconcileArchitectureSelection,canEditProject:true,loading:false,selectedProjectId:'15',architectureDrafts:{current:new Map([['15',draft],['16',architecture.projectArchitectureDraft()]])},renderArchitecture:()=>{}};
+const frames = [];
+const editContext={
+  viewMode: 'design',
+  setTourFrameRequest: request => frames.push(request),
+  reconcileArchitectureSelection:architecture.reconcileArchitectureSelection,canEditProject:true,loading:false,selectedProjectId:'15',architectureDrafts:{current:new Map([['15',draft],['16',architecture.projectArchitectureDraft()]])},renderArchitecture:()=>{}};
 const edit=vm.runInNewContext(ts.transpileModule('('+editSource+')',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,editContext);
 edit(current=>({...current,selected:'w0'}));const firstProject=editContext.architectureDrafts.current.get('15');editContext.selectedProjectId='16';
 edit(current=>({...current,selected:'other'}));assert.equal(editContext.architectureDrafts.current.get('15'),firstProject);assert.equal(editContext.architectureDrafts.current.get('16').history.present.walls.length,0);
+assert.equal(frames.length, 0);
+edit(current => ({
+  ...current,
+  history: draft.history,
+}));
+assert.equal(frames.length, 1);
+assert.equal(frames[0].projectId, 16);
+assert.equal(frames[0].design, 'auto');
 editContext.canEditProject=false;edit(current=>({...current,selected:'denied'}));assert.equal(editContext.architectureDrafts.current.get('16').selected,null);
 
 // Verify both real adapters receive the authoritative source and selection; a standalone fixture alone cannot prove forwarding.
@@ -439,7 +451,23 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  projectMarkerSnapshotProviderRef:{current:()=>[model]},showToastRef:{current:()=>{}},setSavingProjectMarkers:()=>{},setArchitectureSaveError:value=>feedback=value,
  projectThreeDViewStateProviderRef:{current:()=>scene},lastProjectThreeDViewStateRef:{current:null},projectMapViewStateProviderRef:{current:null},lastProjectMapViewStateRef:{current:null},initialProjectViewState:null,
  multimediaProjectId:'15',multimediaWorkspaceProviderRef:{current:()=>({albumId:28,trackId:71,reference:savedFileOverlay})},
- PROJECT_VIEW_STATE_VERSION:viewStateCore.PROJECT_VIEW_STATE_VERSION,viewMode:'design',panelHeight:50,cameraMode:'stationary',groundMapInspector:null,groupInspector:null,sensorInspector:null,defaultDesignWorkspace:workspace.defaultDesignWorkspace,selectedMarker:null,isProjectAssetsOpen:false,isModelLibraryOpen:false,projectAssetSearch:'',projectAssetType:'all',isProjectSetupOpen:false,overlayPositions:{},scenarioPanelState:viewStateCore.emptyProjectScenarioPanelState(),isScenariosOpen:false,
+ PROJECT_VIEW_STATE_VERSION:viewStateCore.PROJECT_VIEW_STATE_VERSION,viewMode:'design',panelHeight:50,cameraMode:'stationary',groundMapInspector:null,groupInspector:null,sensorInspector:null,defaultDesignWorkspace:workspace.defaultDesignWorkspace,selectedMarker:null,isProjectAssetsOpen:false,isModelLibraryOpen:false,projectAssetSearch:'',projectAssetType:'all',isProjectSetupOpen:false,
+ projectTour: {
+   guide: 'connected',
+   stepIndex: 1,
+   showPointers: false,
+   progress: {
+     home: {
+       stepIndex: 3,
+       completed: [0],
+     },
+     connected: {
+       stepIndex: 1,
+       completed: [],
+     },
+   },
+ },
+ overlayPositions:{},scenarioPanelState:viewStateCore.emptyProjectScenarioPanelState(),isScenariosOpen:false,
  fetch:async(url,options)=>{assert.equal(url,'/api/project/threed-markers');assert.equal(options.method,'PUT');transportCount++;body=JSON.parse(options.body);return new Promise(resolve=>finish=resolve);},
  setData:()=>{},applyThreeDProjectClientTransaction:()=>{},renderArchitecture:()=>{},setLastUpdated:()=>{},Date,JSON,console:{error(){}}
  };
@@ -652,6 +680,9 @@ const context={projectConfigurationRef:{current:{projectId:'15',stamp:{savedAt:n
  await callback();assert.equal(feedback,'');assert(!architecture.architectureIsDirty(drafts.current.get('15')));
  const response=await get({url:'http://local/api/map/threed?projectId=15'});assert.equal(response.status,200);
  const loaded=session.buildThreeDProjectSession(response.body,'15');assert(loaded.success);assert.equal(loaded.session.savedViewState.design.showMeasurements,true);
+ assert.equal(loaded.session.savedViewState.projectTourOpen, false);
+ assert.deepEqual(JSON.parse(JSON.stringify(loaded.session.savedViewState.projectTour)), context.projectTour,
+   'A closed Project Tour retains the saved guide, Home Design step and pointer visibility through the Project API');
  assert.equal(loaded.session.savedViewState.threeD.designTransparency,false);
  assert.equal(loaded.session.savedViewState.threeD.designTransparencyValue,37,'Project Save retains the transparency percentage while the toggle is off.');
  assert.deepEqual({ ...loaded.session.savedViewState.threeD.visualSettings }, scene.visualSettings,

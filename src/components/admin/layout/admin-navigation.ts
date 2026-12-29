@@ -1,4 +1,4 @@
-import { CreditCard, FolderTree, LayoutDashboard, Mail, Mountain, Star, Plus, Settings } from 'lucide-react';
+import { BookOpen, CreditCard, FolderTree, LayoutDashboard, Mail, Mountain, Plus, Settings } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { moduleManagementRoutes, type ModuleKey } from '@/libraries/config/module-appearance';
 import { appSettingsRoles } from '@/libraries/config/user-roles';
@@ -36,10 +36,15 @@ export interface NavSection {
 // Module keys resolve saved App Settings; utility actions retain their own icons.
 export const navSections: NavSection[] = [
   {
-    title: 'Dashboard',
+    title: 'Overview',
     icon: LayoutDashboard,
     items: [
-      { title: 'Overview', href: '/admin', icon: Star, exact: true },
+      {
+        title: 'Overview',
+        href: '/admin',
+        icon: LayoutDashboard,
+        exact: true,
+      },
     ],
   },
   {
@@ -70,7 +75,18 @@ export const navSections: NavSection[] = [
     items: [
       { title: 'All Projects', href: moduleManagementRoutes.projects, moduleKey: 'projects', exact: false },
       { title: 'Add Project', href: '/admin/projects/new', icon: Plus, action: 'create', exact: true },
-      { title: 'Project Invitations', href: '/admin/projects/invitations', icon: Mail, exact: true },
+      {
+        title: 'Invitations',
+        href: '/admin/projects/invitations',
+        icon: Mail,
+        exact: true,
+      },
+      {
+        title: 'Walkthroughs',
+        href: '/admin/projects/walkthroughs',
+        icon: BookOpen,
+        exact: true,
+      },
     ],
   },
   {
@@ -193,6 +209,33 @@ export function activeAdminHref(pathname: string): string | null {
   return navSections.flatMap(section => section.items.flatMap(item => item.children ?? [item]))
     .filter(item => item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(item.href + '/'))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href ?? null;
+}
+
+export function adminBreadcrumbs(pathname: string) {
+  const href = activeAdminHref(pathname);
+  const trail = [{ title: 'Admin', href: '/admin' }];
+  if (!href) return trail;
+  if (href === '/admin') return [...trail, {
+    title: 'Overview',
+    href,
+  }];
+  for (const section of navSections) {
+    for (const item of section.items) {
+      const child = item.children?.find(entry => entry.href === href);
+      if (!child && item.href !== href) continue;
+      const root = section.items[0];
+      const add = (title: string, link: string) => {
+        if (link !== trail[trail.length - 1].href) trail.push({ title, href: link });
+      };
+      add(section.title, root.href);
+      add(item.title, item.href);
+      if (child) add(child.title, child.href);
+      const tail = pathname.slice(href.length + 1).split('/')[0];
+      if (tail) add(/^\d+$/.test(tail) ? '#' + tail : tail === 'new' ? 'New' : 'Details', pathname);
+      return trail;
+    }
+  }
+  return trail;
 }
 
 export function readSidebarToggles(raw: string | null): Record<string, boolean> {

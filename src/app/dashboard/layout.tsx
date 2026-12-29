@@ -9,6 +9,7 @@ import { PublicFooter } from '@/components/layout/PublicFooter';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const isDashboard = pathname === '/dashboard';
   const isScenePage = pathname === '/dashboard/scene';
   const [isClientMounted, setIsClientMounted] = useState(false);
 
@@ -17,13 +18,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, []);
 
   return (
-    <div className={isScenePage ? "min-h-screen bg-gradient-to-br from-background to-muted/20" : "flex min-h-dvh flex-col bg-gradient-to-br from-background to-muted/20"}>
+    <div className={isDashboard ? "flex min-h-dvh flex-col bg-slate-50 dark:bg-[#0D1420]" : isScenePage ? "min-h-screen bg-gradient-to-br from-background to-muted/20" : "flex min-h-dvh flex-col bg-gradient-to-br from-background to-muted/20"}>
       <AppHeader surface="dashboard" />
 
       {/* Main Content */}
       <div className={isScenePage ? "relative w-full p-0" : "flex w-full flex-1 flex-col"}>
         {/* Page Content */}
-        <div className={`bg-background/50 backdrop-blur-sm ${isScenePage ? '' : isClientMounted ? 'flex-1 md:mx-0.5 lg:mx-1' : 'grid flex-1 md:mx-0.5 lg:mx-1'}`}>
+        <div className={isDashboard ? "min-w-0 flex-1" : `bg-background/50 backdrop-blur-sm ${isScenePage ? '' : isClientMounted ? 'flex-1 md:mx-0.5 lg:mx-1' : 'grid flex-1 md:mx-0.5 lg:mx-1'}`}>
           {isClientMounted ? children : (
             <ThreeDProjectLoadingPresentation
               progress={5}

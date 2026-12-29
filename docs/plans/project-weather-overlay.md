@@ -22,7 +22,11 @@ Provider connection follow-up: consolidate the duplicated OpenWeatherMap request
 
 Shared provider implementation: both Project Weather and WeatherPoller.fetchCurrentWeather now call the same server-only fetchWeatherObservation adapter. Existing OPENWEATHER_API_KEY configuration is present in the local Next environment (presence-only check; no values printed or files changed). The real HTTP/provider response and account validity are not yet verified. Focused mocked checks passed for both callers, raw response retention inside the server, no implicit persistence and existing Project guards. Fresh TypeScript passed with the preserved ignored reference archives excluded; earlier 80-task CI remains prior-phase evidence.
 
-## Weather Settings completion
+## Admin save workflow
+
+Admin Add and Edit include **Advanced → Weather Settings** in the [shared Project draft](project-configuration-authority.md). The main Project request applies a location override with the other edits. Clear both fields to restore the inherited location. The Scene link to `#weather-settings` opens this tab and expands the section. The existing Weather Settings read supplies the effective source and coordinates. Updating observations from the Scene remains a separate action.
+
+## Original Weather Settings implementation
 
 Developer screenshots show Project #8 has no origin, Update Weather is disabled, and Admin Setup has only two-point Scene calibration. The prior setup link was incomplete. Developer explicitly approved a separately saved Weather location in existing Project metadata.
 

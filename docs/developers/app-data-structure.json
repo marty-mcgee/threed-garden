@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-28",
+  "generatedAt": "2026-12-29",
   "branch": "main",
-  "head": "68052988ce64b39dba9ec5dc61d4107583636b84",
-  "version": "0.53.0",
+  "head": "b41d5911f3c27cc5780d68c0b41f3f84d8ec886b",
+  "version": "0.54.0",
   "summary": {
-    "tables": 110,
-    "columns": 1398,
-    "foreignKeys": 208,
+    "tables": 111,
+    "columns": 1405,
+    "foreignKeys": 210,
     "enums": 37,
     "ormRelations": 161,
     "applicationLinks": 52
@@ -3321,7 +3321,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 291,
+      "line": 304,
       "columns": [
         {
           "name": "id",
@@ -3525,7 +3525,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 136,
+      "line": 149,
       "columns": [
         {
           "name": "id",
@@ -3647,7 +3647,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 151,
+      "line": 164,
       "columns": [
         {
           "name": "comment_id",
@@ -3691,7 +3691,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 272,
+      "line": 285,
       "columns": [
         {
           "name": "id",
@@ -3815,7 +3815,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 158,
+      "line": 171,
       "columns": [
         {
           "name": "project_id",
@@ -3884,7 +3884,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 168,
+      "line": 181,
       "columns": [
         {
           "name": "id",
@@ -4035,7 +4035,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 203,
+      "line": 216,
       "columns": [
         {
           "name": "id",
@@ -4199,7 +4199,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 225,
+      "line": 238,
       "columns": [
         {
           "name": "id",
@@ -4485,7 +4485,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 242,
+      "line": 255,
       "columns": [
         {
           "name": "id",
@@ -4609,7 +4609,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 323,
+      "line": 336,
       "columns": [
         {
           "name": "id",
@@ -4934,7 +4934,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 257,
+      "line": 270,
       "columns": [
         {
           "name": "id",
@@ -5058,7 +5058,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 192,
+      "line": 205,
       "columns": [
         {
           "name": "id",
@@ -5139,7 +5139,7 @@
       "domain": "project",
       "source": "../../src/libraries/schema/project/index.ts",
       "sourcePath": "src/libraries/schema/project/index.ts",
-      "line": 123,
+      "line": 136,
       "columns": [
         {
           "name": "id",
@@ -5222,6 +5222,109 @@
         {
           "name": "project_version_preview",
           "expression": "length(\"project_version\".\"preview\") <= 65536"
+        }
+      ],
+      "uniqueConstraints": [],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "project_walkthroughs",
+      "name": "project_walkthroughs",
+      "exportName": "projectWalkthroughs",
+      "domain": "project",
+      "source": "../../src/libraries/schema/project/index.ts",
+      "sourcePath": "src/libraries/schema/project/index.ts",
+      "line": 123,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "serial",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "Implicit generated value"
+        },
+        {
+          "name": "user_id",
+          "property": "userId",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "project_id",
+          "property": "projectId",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "name",
+          "property": "name",
+          "type": "varchar(96)",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "objective",
+          "property": "objective",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "hints",
+          "property": "hints",
+          "type": "jsonb",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "revision",
+          "property": "revision",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "1"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "walkthrough_owner",
+          "columns": [
+            "user_id",
+            "project_id"
+          ],
+          "unique": false,
+          "where": null
+        }
+      ],
+      "checks": [
+        {
+          "name": "walkthrough_scope",
+          "expression": "num_nonnulls(\"project_walkthroughs\".\"user_id\", \"project_walkthroughs\".\"project_id\") <= 1"
         }
       ],
       "uniqueConstraints": [],
@@ -20101,6 +20204,38 @@
       "status": "declared"
     },
     {
+      "id": "fk:project_walkthroughs:project_walkthroughs_user_id_user_id_fk",
+      "from": "project_walkthroughs",
+      "fromColumns": [
+        "user_id"
+      ],
+      "to": "user",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_walkthroughs_user_id_user_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:project_walkthroughs:project_walkthroughs_project_id_project_id_fk",
+      "from": "project_walkthroughs",
+      "fromColumns": [
+        "project_id"
+      ],
+      "to": "project",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "project_walkthroughs_project_id_project_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
       "id": "fk:project_version:project_version_project_id_project_id_fk",
       "from": "project_version",
       "fromColumns": [
@@ -26772,7 +26907,7 @@
     "src/libraries/schema/index.ts": "68a1a17d6221f62f6721326c37cd7ec84c22c6a07936fdd0c085b5d0d04dd97f",
     "src/libraries/schema/learn/index.ts": "dd533b5333f11d489963527b0cfd391caefad9c222028df3ece8c4824cce41b8",
     "src/libraries/schema/multimedia/index.ts": "32dc00a422eea666255bc08c0401c7b659659c3383ba16af447f44b2565b3b9d",
-    "src/libraries/schema/project/index.ts": "1abb42e8582678c061bb18666667599aa8fa3ad57572ca333af5e8c4f7b5403d",
+    "src/libraries/schema/project/index.ts": "cd6c1b5499d4b588e7fd9f215bce131c3e0b67e3ae7a3f6d448971febd171867",
     "src/libraries/schema/settings/index.ts": "36c9ce83d70c4517b44952899574a47c68798551b3c1a63992819e89063ced55",
     "src/libraries/schema/threed/album-associations.ts": "f1dfc1d4701a484c1d0b8cd8582768aa61b9585b19a6d3c693ab9c2cc619dff8",
     "src/libraries/schema/threed/groups.ts": "c74c0789eb35c6d2894b5d935d84680b75d50549bc785515afbca6bb46e505f7",

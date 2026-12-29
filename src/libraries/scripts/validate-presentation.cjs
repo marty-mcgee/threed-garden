@@ -77,15 +77,19 @@ function renderWorkspace(pathname) {
     '@/components/settings/AppIcon': { AppIcon: ({ value }) => React.createElement('svg', { 'data-icon': value.icon }) },
     '@/components/ui/separator': { Separator: () => null },
   });
+  const manifest = require('../../../package.json');
   const { AdminFooter } = load('src/components/admin/layout/AdminFooter.tsx', {
-    '@/components/layout/PublicFooter': footer,
+    '../../../../package.json': manifest,
+    './AdminBrand': { AdminBrand: () => 'Studio Garden' },
   });
-  assert.equal(AdminFooter, footer.PublicFooter);
+  const adminBar = renderToStaticMarkup(React.createElement(AdminFooter));
+  assert(adminBar.includes('Studio Garden') && adminBar.includes('v' + manifest.version));
+  assert(adminBar.includes('href="/learn"') && !adminBar.includes('href="/plans"'));
   const { default: Standalone } = load('src/components/layout/StandalonePageLayout.tsx', {
     './PublicFooter': footer,
   });
   assert.equal(renderToStaticMarkup(React.createElement(Standalone)).split('<footer')[1].split('</footer>')[0],
-    renderToStaticMarkup(React.createElement(AdminFooter)).split('<footer')[1].split('</footer>')[0]);
+    renderToStaticMarkup(React.createElement(footer.PublicFooter)).split('<footer')[1].split('</footer>')[0]);
   const { default: Layout } = load('src/app/dashboard/layout.tsx', {
     'next/navigation': navigation,
     '@/components/layout/AppHeader': { AppHeader: () => null },

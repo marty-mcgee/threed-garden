@@ -4,11 +4,8 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '@/libraries/db/client';
 import { project } from '@/libraries/schema/project';
 import { threedWeatherLogs } from '@/libraries/schema/threed';
-import { resolveProjectWeatherLocation, projectWeatherLocation, THREED_WEATHER_LOCATION, weatherLocationSetting, type ProjectWeatherLocation, type ProjectWeatherReading, type ProjectWeatherSnapshot } from './project-weather-core';
-
-export class ProjectWeatherError extends Error {
-  constructor(message: string, public status: number) { super(message); }
-}
+import { resolveProjectWeatherLocation, projectWeatherLocation, THREED_WEATHER_LOCATION, projectWeatherSettingPatch, ProjectWeatherError, type ProjectWeatherLocation, type ProjectWeatherReading, type ProjectWeatherSnapshot } from './project-weather-core';
+export { ProjectWeatherError };
 
 // Explicit serialization: provider rawData and owner identifiers never leave this boundary.
 export const weatherReadingColumns = {
@@ -124,20 +121,17 @@ export async function readProjectWeatherSettings(ownerId: string, projectId: num
 }
 
 export async function saveProjectWeatherSettings(ownerId: string, projectId: number, input: unknown) {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new ProjectWeatherError('Invalid Weather Settings.', 400);
-  const body = input as Record<string, unknown>;
-  if (Object.keys(body).some(key => !['expected', 'location'].includes(key))
-    || !('expected' in body) || !('location' in body)) throw new ProjectWeatherError('Invalid Weather Settings.', 400);
-  const expected = weatherLocationSetting(body.expected), location = weatherLocationSetting(body.location);
-  if ((body.expected !== null && !expected) || (body.location !== null && !location)) throw new ProjectWeatherError('Enter valid latitude and longitude.', 400);
   await db.transaction(async tx => {
     const [record] = await tx.select({ metadata: project.metadata }).from(project).where(ownedProject(ownerId, projectId)).for('update');
     if (!record) throw new ProjectWeatherError('Project not found.', 404);
     const metadata = record.metadata && typeof record.metadata === 'object' && !Array.isArray(record.metadata) ? record.metadata as Record<string, unknown> : {};
-    if (JSON.stringify(weatherLocationSetting(metadata.weatherLocation)) !== JSON.stringify(expected)) {
-      throw new ProjectWeatherError('Weather Settings changed in another window. Reload and review before saving.', 409);
-    }
-    await tx.update(project).set({ metadata: { ...metadata, weatherLocation: location }, updatedAt: new Date() }).where(ownedProject(ownerId, projectId));
+    await tx.update(project).set({
+      metadata: {
+        ...metadata,
+        ...projectWeatherSettingPatch(input, metadata),
+      },
+      updatedAt: new Date(),
+    }).where(ownedProject(ownerId, projectId));
   });
   return readProjectWeatherSettings(ownerId, projectId);
 }

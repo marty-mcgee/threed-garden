@@ -363,7 +363,7 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
   assert.equal(css.get('--threed-control-idle-opacity'), '26%');
   assert.equal(css.get('--threed-control-hover-opacity'), '40%');
   assert.equal(css.get('--threed-control-active-opacity'), '60%');
-  assert.equal(css.get('--threed-dark-control'), '#000040');
+  assert.equal(css.get('--threed-dark-control'), '#1e293b');
   assert.equal(css.get('--threed-dark-control-text'), '#ffffff');
   assert.equal(css.get('--threed-light-control-text'), '#0f172a');
   const lightTextInput = find(opacityTree, node => node.props?.['aria-label'] === 'Light theme Button text color');
@@ -401,7 +401,7 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
   assert.equal(css.get('--threed-panel-idle-opacity'), '0');
   assert.equal(css.get('--threed-panel-hover-opacity'), '0');
   find(opacityTree, node => node.type === 'Button').props.onClick();
-  assert.deepEqual(JSON.parse(savedOpacity), {idle:80,hover:98,headerIdle:0,headerHover:0,lightSurface:'#f8fafc',darkSurface:'#111a28',lightControl:'#0f172a',darkControl:'#000040',lightControlText:'#0f172a',darkControlText:'#ffffff',controlIdle:26,controlHover:40,controlActive:60});
+  assert.deepEqual(JSON.parse(savedOpacity), {idle:80,hover:98,headerIdle:0,headerHover:0,lightSurface:'#f8fafc',darkSurface:'#111a28',lightControl:'#0f172a',darkControl:'#1e293b',lightControlText:'#0f172a',darkControlText:'#ffffff',controlIdle:26,controlHover:40,controlActive:60});
   savedOpacity = JSON.stringify({idle:80,hover:98,headerIdle:15,headerHover:90,darkControl:'#654321',darkControlText:'#f8fafc',controlIdle:0,controlHover:8,controlActive:12});
   opacityHarness()();
   assert.equal(css.get('--threed-header-idle-opacity'), '0.15', 'Saved custom header opacity wins over new defaults');
@@ -412,7 +412,7 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : node && typ
   opacityHarness({readFails:true})();
   assert.equal(css.get('--threed-header-idle-opacity'), '0', 'Unavailable storage retains the new safe defaults');
   assert.equal(css.get('--threed-header-hover-opacity'), '0');
-  assert.equal(css.get('--threed-dark-control'), '#000040');
+  assert.equal(css.get('--threed-dark-control'), '#1e293b');
   assert.equal(css.get('--threed-dark-control-text'), '#ffffff');
   assert.equal(css.get('--threed-control-active-opacity'), '60%');
   console.log('PASS Panel Appearance: independent sliders, fixed bounds, CSS values, saved restoration and reset');

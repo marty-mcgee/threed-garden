@@ -187,10 +187,35 @@ export interface ProjectMultimediaWorkspaceState {
   reference?: ProjectReferenceMediaWorkspaceState;
 }
 
+export const walkthroughLengths = {
+  start: 3,
+  home: 4,
+  connected: 3,
+  scene: 4,
+  interior: 3,
+  landscape: 3,
+  materials: 3,
+  versions: 4,
+} as const;
+
+export type WalkthroughId = keyof typeof walkthroughLengths;
+export type TourProgress = Partial<Record<WalkthroughId, {
+  stepIndex: number;
+  completed: number[];
+}>>;
+
+export interface ProjectTourPreferences {
+  guide: WalkthroughId;
+  progress?: TourProgress;
+  stepIndex: number;
+  showPointers: boolean;
+}
+
 export interface ThreeDProjectViewState {
   multimedia?: ProjectMultimediaWorkspaceState;
   design?: ProjectDesignWorkspaceState;
   projectTourOpen?: boolean;
+  projectTour?: ProjectTourPreferences;
   overlayPositions?: ProjectOverlayPositions;
   version: typeof PROJECT_VIEW_STATE_VERSION;
   savedAt: string;
@@ -485,6 +510,44 @@ export function parseThreeDProjectViewState(value: unknown): ThreeDProjectViewSt
   };
 
   if (input.projectTourOpen !== undefined) result.projectTourOpen = boolean(input.projectTourOpen);
+  if (input.projectTour !== undefined) {
+    const tour = record(input.projectTour);
+    if (!tour || Object.keys(tour).some(key => !['guide', 'stepIndex', 'showPointers', 'progress'].includes(key))
+      || typeof tour.guide !== 'string' || !Object.hasOwn(walkthroughLengths, tour.guide)) throw new ProjectViewStateError();
+    const guide = tour.guide as WalkthroughId;
+    const legacy = tour.progress === undefined;
+    const limit = legacy ? 7 : walkthroughLengths[guide];
+    if ((legacy && guide !== 'home' && guide !== 'scene')
+      || typeof tour.stepIndex !== 'number' || !Number.isInteger(tour.stepIndex)
+      || tour.stepIndex < 0 || tour.stepIndex >= limit) throw new ProjectViewStateError();
+    const progress: TourProgress = {};
+    if (!legacy) {
+      const entries = record(tour.progress);
+      if (!entries) throw new ProjectViewStateError();
+      for (const [key, value] of Object.entries(entries)) {
+        if (!Object.hasOwn(walkthroughLengths, key)) throw new ProjectViewStateError();
+        const id = key as WalkthroughId;
+        const item = record(value);
+        const valid = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n)
+          && n >= 0 && n < walkthroughLengths[id];
+        if (!item || Object.keys(item).some(k => k !== 'stepIndex' && k !== 'completed')
+          || !valid(item.stepIndex) || !Array.isArray(item.completed)
+          || item.completed.length > walkthroughLengths[id] || !item.completed.every(valid)
+          || new Set(item.completed).size !== item.completed.length) throw new ProjectViewStateError();
+        progress[id] = {
+          stepIndex: item.stepIndex,
+          completed: [...item.completed],
+        };
+      }
+      if (progress[guide]?.stepIndex !== tour.stepIndex) throw new ProjectViewStateError();
+    }
+    result.projectTour = {
+      guide,
+      ...(legacy ? {} : { progress }),
+      stepIndex: tour.stepIndex,
+      showPointers: boolean(tour.showPointers),
+    };
+  }
   if (input.multimedia !== undefined) {
     const multimedia = record(input.multimedia);
     if (!multimedia || Object.keys(multimedia).some(key => !['open', 'albumId', 'trackId', 'reference'].includes(key))) throw new ProjectViewStateError();

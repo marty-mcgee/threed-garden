@@ -115,6 +115,11 @@ const savePosition = (ok) => callback('src/app/dashboard/scene/SceneWorkspace.ts
     lastProjectThreeDViewStateRef: {}, lastProjectMapViewStateRef: {}, initialProjectViewState: null,
     PROJECT_VIEW_STATE_VERSION: 1, viewMode: '3d', panelHeight: 500, cameraMode: 'stationary',
     scenarioPanelState: { selected: null, guide: { kind: 'soccer', environmentId: '', groupId: '', farmbotId: '' } },
+    projectTour: {
+      guide: 'home',
+      stepIndex: 4,
+      showPointers: false,
+    },
     isScenariosOpen: false, isProjectSetupOpen: true, overlayPositions: { sensors: { x: 1, y: 0.2 } },
     fetch: async (url, options) => {
       requests.push({ url, ...options });
@@ -135,6 +140,7 @@ const savePosition = (ok) => callback('src/app/dashboard/scene/SceneWorkspace.ts
   assert.deepEqual(payload.markers[0].position, { x: 25, y: 3, z: 45 });
   assert.equal(payload.viewState.scenario.panelOpen, false);
   assert.equal(payload.viewState.projectTourOpen, true);
+  assert.deepEqual(payload.viewState.projectTour, projectSaveContext.projectTour);
   assert.deepEqual(payload.viewState.overlayPositions, { sensors: { x: 1, y: 0.2 } });
   assert.equal(requests.at(-1).method, 'PUT');
   assert.equal(payload.markers[0].data.rotation, 45);

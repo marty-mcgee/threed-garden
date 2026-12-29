@@ -4,6 +4,8 @@ import { auth } from '@/libraries/auth';
 import { db } from '@/libraries/db/client';
 import { project, projectOrganization as organization } from '@/libraries/schema/project';
 import { parseOrganization, validId } from '@/libraries/services/project/organization';
+import { writeProjectOrganization } from '@/libraries/services/project/organization-storage';
+import { ProjectConfigurationConflict } from '@/libraries/services/project/configuration';
 
 function reply(data: unknown, status = 200) {
   return Response.json(data, {
@@ -53,32 +55,15 @@ export async function PUT(request: Request) {
   }
   const projectId: number = body.projectId;
   const revision: number = body.revision;
-  const values = {
-    details,
-    revision: revision + 1,
-  };
   try {
-    return await db.transaction(async tx => {
-      const [source] = await tx.select({ id: project.id }).from(project)
-        .where(and(owned(ownerId), eq(project.id, projectId))).for('update');
-      if (!source) return reply(null, 404);
-      const [saved] = revision === 0
-        ? await tx.insert(organization).values({
-          ownerId,
-          projectId,
-          ...values,
-        }).onConflictDoNothing().returning({ revision: organization.revision })
-        : await tx.update(organization).set(values).where(and(
-          eq(organization.ownerId, ownerId),
-          eq(organization.projectId, projectId),
-          eq(organization.revision, revision),
-        )).returning({ revision: organization.revision });
-      return saved ? reply({
-        projectId,
-        ...values,
-      }) : reply(null, 409);
-    });
-  } catch {
+    const saved = await db.transaction(tx => writeProjectOrganization(tx, ownerId, {
+      projectId,
+      revision,
+      details,
+    }));
+    return saved ? reply(saved) : reply(null, 404);
+  } catch (error) {
+    if (error instanceof ProjectConfigurationConflict) return reply(null, 409);
     return reply(null, 503);
   }
 }

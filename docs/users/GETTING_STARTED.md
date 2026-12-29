@@ -18,14 +18,14 @@ Start at **Learn ThreeD** (`/learn`) for guided tasks, or open **Dashboard** (`/
 
 1. Choose **Create Your First Project** on Home. If prompted, create an account or choose **Sign In**. After signing in, look for **Create a Project from a Template**. You can also open it from **Create Project** on Dashboard.
 2. Choose **Home Design · ThreeD Starter** under **What would you like to do?** Enter a **Project Name** or choose **Use sample name and description** while both fields are empty. Leave **Public Project** off for a private Project. Scroll down to **Create & Open Project**.
-3. Open **Tools → Project Tour** for initial guidance. Choose **Design** to show the 2D Design Canvas below the 3D Scene.
+3. Open **Tools > Project Tour > Walkthrough Library**. Choose **Getting Started** to find the tools or **Home Design** to draw your first room. Continue with **Connected Rooms** to share a Wall and Door. Choose **3D Scene** for ground, Models and Characters. Use **Save ThreeD Project** before leaving to keep your place.
 4. Choose **Wall**, then tap or click two points on the plan. Switch to **Select**. Open **Project Assets → Architecture** and choose the Wall. On a phone, scroll below the canvases to reach the panels. In DetailsCard, change **Height** and check the 3D Scene. Swipe the drawing toolbar sideways to find **Undo** and **Redo**.
 5. Choose **Save ThreeD Project** in the Project menu or use the toolbar Save icon. Wait for **ThreeD Project saved** before leaving.
-6. Return to the Dashboard and find your Project under **Recent Projects** or **My Projects**. If names match, check the Project number and ownership before choosing **Resume**. In **Design**, select the Wall under **Project Assets → Architecture** and check its saved height in DetailsCard.
+6. Return to the Dashboard and find your Project under **Filters > Recent Projects** or **My Projects**. If names match, check the Project number and ownership before choosing **Resume**. In **Design**, select the Wall under **Project Assets → Architecture** and check its saved height in DetailsCard.
 
 ### Finish the Reading room
 
-Continue from your first Wall using [Draw a connected room](THREED_CONTROLS.md#draw-a-connected-room). With **Connect Wall Endpoints** on, choose each next corner once and close the outline at your starting point. Check **Show Dimensions** before adding the Floor, Door and Window. The sample asks for a 4 m by 3 m room. Check the numeric fields if the grid lands a little short or long.
+Continue from your first Wall using [Draw a connected room](THREED_CONTROLS.md#draw-a-connected-room). With **Connect Wall Endpoints** on, choose each next corner once and close the outline at your starting point. Check **Show Dimensions** before adding the Floor, Door and Window. The sample asks for a 4 m by 3 m room. Check the numeric fields if the grid lands a little short or long. Once you reopen the first room, [add a second room](THREED_CONTROLS.md#add-a-second-room) using one shared Wall.
 
 For a reminder while you work, open **Search workspace → First Project checklist**. Learn how to [recover a Project copy](DASHBOARD_GUIDE.md#recover-work-from-a-project-copy) before trying a different layout.
 

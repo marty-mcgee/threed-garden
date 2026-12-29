@@ -123,6 +123,7 @@ window.fetch = async (url, init) => {
     }
     return Response.json({
       success: true,
+      assigned,
       data: assigned ? [{
         projectId: 20,
         moduleId: 3,
@@ -133,12 +134,22 @@ window.fetch = async (url, init) => {
       }] : [],
     });
   }
-  if (pathname === '/api/threed/plants' || pathname === '/api/threed/models') return Response.json({
+  if (pathname.startsWith('/api/multimedia/')) return Response.json({
+    success: true,
+    data: ['owner', 'other'].map((userId, index) => ({
+      id: index + 1,
+      title: userId,
+      fileName: userId,
+      userId,
+    })),
+  });
+  if (pathname === '/api/threed/plants' || pathname === '/api/threed/models' || pathname === '/api/threed/characters') return Response.json({
     success: true,
     data: [{
       id: 1,
       commonName: 'Roma',
       modelName: 'Tomato',
+      name: 'Gardener',
     }],
     pagination: { total: 1 },
   });
@@ -153,6 +164,11 @@ window.fetch = async (url, init) => {
   if (url === '/api/project/templates') {
     window.projectRequest = JSON.parse(init.body);
     window.templateRequests = (window.templateRequests ?? 0) + 1;
+    if (window.stallCreation) {
+      return new Promise((_, reject) => {
+        init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+      });
+    }
     if (window.holdCreation) await new Promise(resolve => { window.finishCreation = resolve; });
     if (window.nextProject) return Response.json({
       success: true,
@@ -221,7 +237,7 @@ function Fixture() {
 }
 const root = createRoot(document.querySelector('main'));
 root.render(<Fixture />);
-window.showModule = () => root.render(<ProjectAssetManager projectId={20} moduleType="threed" moduleId={3} userId="owner" />);
+window.showModule = (type = 'threed') => root.render(<ProjectAssetManager key={type} projectId={20} moduleType={type} moduleId={3} userId="owner" />);
 `;
 
 async function run() {
@@ -456,13 +472,50 @@ async function run() {
     }
     await page.setViewportSize(originalViewport);
     await page.evaluate(() => { delete window.nextProject; });
+    await page.evaluate(() => {
+      window.stallCreation = true;
+      window.templateRequests = 0;
+      window.openedProjects = 0;
+    });
+    await button('Create Project').click();
+    await purpose.selectOption('Home Design');
+    await sample.click();
+    const stalled = button('Create & Open Project', dialog);
+    await stalled.click();
+    await dialog.getByRole('status').filter({ hasText: 'Creating Project' }).waitFor();
+    assert(await stalled.isDisabled());
+    await dialog.getByRole('alert').filter({ hasText: 'could not be confirmed' }).waitFor({ timeout: 40000 });
+    assert(await stalled.isEnabled());
+    assert(await button('Cancel', dialog).isEnabled());
+    assert.equal(await dialog.getByRole('textbox').first().inputValue(), 'Reading room');
+    assert.equal(await purpose.inputValue(), 'Home Design');
+    assert.equal(await dialog.getByRole('link', { name: 'Check Dashboard in a new tab' }).getAttribute('href'), '/dashboard');
+    assert.equal(await page.evaluate(() => window.templateRequests), 1);
+    assert.equal(await page.evaluate(() => window.openedProjects), 0);
+    await page.evaluate(() => { window.stallCreation = false; });
+    await button('Cancel', dialog).click();
+    await dialog.waitFor({ state: 'detached' });
+    console.log('PASS: stalled ThreeD Starter creation releases the draft after one request without navigating.');
     console.log('PASS: six Project starts at phone and desktop widths with simulated creation and workspace callbacks.');
     await page.evaluate(() => window.showModule());
+    async function checkEditorLink(name, path) {
+      const link = page.getByRole('link', { name: 'Edit ' + name + ' in a new tab' });
+      await link.waitFor();
+      assert.equal(await link.getAttribute('href'), '/admin/' + path);
+      assert.equal(await link.getAttribute('target'), '_blank');
+      assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
+    }
+    await checkEditorLink('Roma', 'threed/plants/1');
+    await page.getByRole('tab', { name: 'Characters' }).click();
+    await checkEditorLink('Gardener', 'threed/characters/1');
     await page.getByRole('tab', { name: 'Models' }).click();
     await button('Remove Tomato').waitFor();
+    await checkEditorLink('Tomato', 'threed/models/1');
     assert(await page.getByRole('tablist').evaluate(el => el.scrollHeight <= el.clientHeight + 1), 'Wrapped tabs must stay inside the tab list');
     await button('Remove Tomato').click();
     await button('Remove', dialog).click();
+    await button('Add Tomato').waitFor();
+    assert.equal(await page.getByRole('link', { name: 'Edit Tomato in a new tab' }).count(), 0);
     await button('Add Tomato').click();
     await button('Remove Tomato').waitFor();
     assert.deepEqual(await page.evaluate(() => window.assignment), {
@@ -472,6 +525,17 @@ async function run() {
       assetType: 'threed_models',
       assetId: 1,
     });
+    await page.evaluate(() => window.showModule('multimedia'));
+    for (const [tab, editor] of [
+      ['Albums', 'albums/1/edit'],
+      ['Tracks', 'tracks/1/edit'],
+      ['Media', 'media/1'],
+      ['Links', 'links/1'],
+    ]) {
+      await page.getByRole('tab', { name: tab, exact: true }).click();
+      await checkEditorLink('owner', 'multimedia/' + editor);
+      assert.equal(await page.getByRole('link', { name: 'Edit other in a new tab' }).count(), 0);
+    }
     assert.deepEqual(errors, []);
     if (process.env.THREED_REVIEW_DIR) fs.writeFileSync(path.join(process.env.THREED_REVIEW_DIR, 'shared-components.html'), html);
     console.log('PASS Shared library, Project paging, confirmation, failed draft, Plant timing, Simulation and Roof fields in offline browser.');

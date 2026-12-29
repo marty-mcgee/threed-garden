@@ -16,7 +16,7 @@ export function ProjectMeasurementUnits({ value, onChange, disabled = false, hel
         <Button type="button" variant="ghost" size="icon" className="threed-field-help h-6 w-6 shrink-0 text-muted-foreground" aria-label="Project Measurement Units help"><CircleHelp aria-hidden="true" className="h-3.5 w-3.5" /></Button>
       </TooltipTrigger><TooltipContent className="z-[4000]">{helpText}</TooltipContent></Tooltip></TooltipProvider>
     </div>
-    <select id={id} className="h-8 w-full rounded border border-input bg-background px-2 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+    <select data-project-units="" id={id} className="h-8 w-full rounded border border-input bg-background px-2 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
       value={value} disabled={disabled} onChange={event => onChange(event.target.value as MeasurementUnits)}>
       <option value="imperial">Imperial (feet / inches)</option>
       <option value="metric">Metric (metres / centimetres)</option>

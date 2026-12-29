@@ -3,10 +3,13 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
 let slots = [], cursor = 0, effects = [], timers = new Map(), timerId = 0;
+const inputs = new Map();
 const exportsObject = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/map/hooks/useWorkspaceSaveFeedback.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, { exports: exportsObject, window: {
+  addEventListener: (type, handler) => inputs.set(type, handler),
+  removeEventListener: type => inputs.delete(type),
   setTimeout: fn => { timers.set(++timerId, fn); return timerId; }, clearTimeout: id => timers.delete(id),
   setInterval: fn => { timers.set(++timerId, fn); return timerId; }, clearInterval: id => timers.delete(id),
 }, require(name) { assert.equal(name, 'react'); return {
@@ -15,8 +18,9 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/map/hooks/
   useEffect(fn, deps) { const index = cursor++, prior = slots[index]; if (!prior || deps.some((v, i) => !Object.is(v, prior.deps[i]))) { effects.push(() => { prior?.cleanup?.(); slots[index] = { deps, cleanup: fn() }; }); } },
   useCallback(fn) { return fn; },
 }; } });
+let pendingProviders = [];
 let key = '15:loaded', ready = false, snapshot = { version: 1, savedAt: 'first', viewMode: '3d', overlayPositions: {}, threeD: { cameraPosition: { x: 1, y: 2, z: 3 }, sensorState: { count: 0 } } };
-function render() { cursor = 0; effects = []; const currentSnapshot = snapshot; const capture = () => currentSnapshot; const result = exportsObject.useWorkspaceSaveFeedback(key, ready, capture); effects.forEach(fn => fn()); return result; }
+function render() { cursor = 0; effects = []; const currentSnapshot = snapshot; const capture = () => currentSnapshot; const result = exportsObject.useWorkspaceSaveFeedback(key, ready, capture, () => pendingProviders); effects.forEach(fn => fn()); return result; }
 function sample() { for (const fn of [...timers.values()]) fn(); return render(); }
 assert.equal(render().dirty, false); ready = true; render(); assert.equal(sample().dirty, false, 'Hydrated workspace starts clean');
 snapshot = { ...snapshot, multimedia: { open: true, albumId: 28, trackId: 21 } }; render();
@@ -40,6 +44,39 @@ assert.equal(sample().dirty, true);
 key = '16:loaded'; ready = false; assert.equal(render().dirty, false, 'Switching Project clears displayed feedback immediately');
 snapshot = { ...snapshot, viewMode: '2d', overlayPositions: {} }; ready = true; render(); assert.equal(sample().dirty, false, 'New Project establishes its own baseline');
 snapshot = { ...snapshot, panelHeight: 63 }; render(); assert.equal(sample().dirty, true);
+key = '32:map';
+snapshot = { viewMode: '2d' };
+pendingProviders = ['map'];
+render();
+sample();
+snapshot = { ...snapshot, map: { zoom: 8 } };
+pendingProviders = [];
+render();
+inputs.get('wheel')();
+snapshot = { ...snapshot, map: { zoom: 9 } };
+assert(render().hasPendingChanges(), 'A zoom before the next timer sample counts');
+key = '32:combined';
+snapshot = { viewMode: 'combined', multimedia: { open: false, albumId: null }, panelHeight: 45 };
+pendingProviders = ['threeD', 'map', 'multimedia'];
+render();
+assert.equal(sample().dirty, false);
+snapshot = { ...snapshot, map: { zoom: 12 }, threeD: { cameraPosition: { x: 5 } } };
+pendingProviders = ['multimedia'];
+assert.equal(render().hasPendingChanges(), false, 'Late camera providers are initial state');
+assert.equal(sample().dirty, false);
+snapshot = { ...snapshot, multimedia: { open: true, albumId: 12 } };
+pendingProviders = [];
+render();
+assert.equal(sample().dirty, true, 'Late album restoration preserves a real overlay edit');
+snapshot = { ...snapshot, multimedia: { open: false, albumId: 12 } };
+render();
+assert.equal(sample().dirty, false);
+snapshot = { ...snapshot, map: { zoom: 13 } };
+assert(render().hasPendingChanges(), 'First map edit is detected before polling');
+render().acknowledge({ ...snapshot, threeD: { autoRotate: true, cameraPosition: { x: 5 } } });
+snapshot = { ...snapshot, threeD: { autoRotate: true, cameraPosition: { x: 6 } } };
+render();
+assert.equal(sample().dirty, false, 'Automatic rotation alone is not an edit');
 console.log('PASS: actual workspace feedback hook hydration, camera/preferences, ignored runtime readings, captured-only acknowledgment, failed-save retention and Project isolation.');
 
 const toolbarExports = {};

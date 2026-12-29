@@ -1,6 +1,8 @@
 # ThreeD Garden release history
 
-[v0.53.0 - First Room Experience](v0.53.0.md) is the local production candidate.
+[v0.54.0 - Guided Project Experiences](v0.54.0.md) is prepared locally for manual release. It includes the Dashboard gallery, Featured Image capture, the four-tab Admin Project editor and eight Project Tour walkthroughs.
+
+[v0.53.0 - First Room Experience](v0.53.0.md) was released to Production on December 28, 2026 at `b41d5911`.
 
 [v0.52.0 - First Project Experience](v0.52.0.md) was released to Production on December 28, 2026 at `68052988`.
 

@@ -251,6 +251,12 @@ for (const name of ['onSetupMenuOpenChange', 'onOpenScenarios', 'onTrigger']) {
 }
 const markTourAction = () => {};
 const tourProps = {
+  preferences: {
+    guide: 'scene' as const,
+    stepIndex: 0,
+    showPointers: true,
+  },
+  onPreferencesChange: markTourAction,
   isOpen: true,
   hasThreeDModule: true,
   hasEnvironment: false,
@@ -271,6 +277,55 @@ const tourProps = {
   saveMessage: 'Project saved',
   saveFailed: false,
 };
+const completedStart = renderToStaticMarkup(React.createElement(ProjectSetupPanel, {
+  ...tourProps,
+  preferences: {
+    guide: 'start',
+    stepIndex: 2,
+    showPointers: false,
+    progress: {
+      start: {
+        stepIndex: 2,
+        completed: [1, 2],
+      },
+    },
+  },
+  evidence: {
+    design: { walls: [], floors: [], openings: [] } as unknown as import('../services/threed/design/document').DesignDocument,
+    designing: true,
+    assets: true,
+    assigned: false,
+    priced: false,
+    saved: false,
+    savedDesign: false,
+  },
+}));
+assert.match(completedStart, /Getting Started complete/);
+assert.match(completedStart, /Next: Home Design/);
+assert.match(completedStart, /Walkthrough Library/);
+assert.match(completedStart, /inglenook-design-to-3d.mp4/);
+const homeGuide = renderToStaticMarkup(React.createElement(ProjectSetupPanel, {
+  ...tourProps,
+  preferences: { ...tourProps.preferences, guide: 'home' },
+}));
+assert.match(homeGuide, /Draw the first room/);
+assert.match(homeGuide, /Connect Wall Endpoints/);
+assert.match(homeGuide, /Next Step/);
+assert.match(homeGuide, /aria-label="Step hints"/);
+assert.match(homeGuide, /Design Mode/);
+assert.match(homeGuide, /Project Measurement Units/);
+assert.match(homeGuide, /Hide Pointers/);
+const resumedGuide = renderToStaticMarkup(React.createElement(ProjectSetupPanel, {
+  ...tourProps,
+  preferences: {
+    guide: 'home',
+    stepIndex: 4,
+    showPointers: false,
+  },
+}));
+assert.match(resumedGuide, /Connect the second room/);
+assert.match(resumedGuide, /Show Pointers/);
+assert.doesNotMatch(homeGuide, /Choose Environment/);
 const outOfOrderTour = renderToStaticMarkup(React.createElement(ProjectSetupPanel, tourProps));
 const testProps = { ...tourProps, hasEnvironment: true };
 const modelPlaced = renderToStaticMarkup(React.createElement(ProjectSetupPanel, { ...testProps, hasCharacter: false }));

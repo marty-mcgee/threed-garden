@@ -88,7 +88,7 @@ async function verify(pg) {
     },
   };
   const page = {};
-  const source = fs.readFileSync('src/app/dashboard/projects/[projectId]/copies/page.tsx', 'utf8');
+  const source = fs.readFileSync('src/app/admin/projects/[id]/copies/page.tsx', 'utf8');
   const js = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -99,7 +99,7 @@ async function verify(pg) {
   }).outputText;
   new Function('exports', 'require', js)(page, name => Object.hasOwn(mocks, name) ? mocks[name] : require(name));
   const render = async (id, before) => renderToStaticMarkup(await page.default({
-    params: Promise.resolve({ projectId: id }),
+    params: Promise.resolve({ id }),
     searchParams: Promise.resolve({ before }),
   }));
   const first = await render('2');

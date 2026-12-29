@@ -139,7 +139,7 @@ async function main() {
     ...modules,
     react: imageHooks.react,
     'react/jsx-runtime': { jsx: element, jsxs: element },
-    'lucide-react': { ImageIcon: 'icon' },
+    'lucide-react': { FolderOpen: 'icon' },
   });
   let imageTree = imageHooks.render(() => ProjectFeaturedImage({ projectId: 17 }));
   const imageNode = find(imageTree, node => Boolean(node.props?.src));

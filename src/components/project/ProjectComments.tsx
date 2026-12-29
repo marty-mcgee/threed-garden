@@ -62,12 +62,13 @@ export function useCommentNotifications(ids: string) {
 
 const context = (id: number | null) => id === null ? 'Project discussion' : 'Version ' + id;
 
-export function ProjectComments({ projectId, unread, refresh }: {
+export function ProjectComments({ projectId, unread, refresh, initiallyOpen = false }: {
+  initiallyOpen?: boolean;
   projectId: number;
   unread: number;
   refresh: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const [page, setPage] = useState<CommentPage>();
   const [before, setBefore] = useState<number>();
   const [revision, setRevision] = useState(0);
@@ -154,7 +155,7 @@ export function ProjectComments({ projectId, unread, refresh }: {
     }
   }
 
-  return <details className="mb-3 text-sm" onToggle={event => {
+  return <details open={open} className="mb-3 text-sm" onToggle={event => {
     setOpen(event.currentTarget.open);
     if (!event.currentTarget.open) {
       setPage(undefined);

@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ProjectNameField } from '@/components/project/ProjectIdentityFields';
-import type { DashboardProject } from '@/libraries/services/dashboard/project-discovery';
 import type { ProjectConfigurationStamp } from '@/libraries/services/project/configuration';
 
 export type VersionSelection = {
@@ -21,10 +20,11 @@ export type TemplateAttempt = {
   recovery?: Omit<VersionSelection, 'createdAt'>;
 };
 
-export function SavedProjectTemplate({ source, attempts, close, recovery }: {
-  source: DashboardProject;
+export function SavedProjectTemplate({ source, attempts, close, recovery, onCreated }: {
+  source: { id: number; name: string };
   recovery?: VersionSelection;
   attempts: Map<number, TemplateAttempt>;
+  onCreated?: (projectId: number) => void;
   close: () => void;
 }) {
   const router = useRouter();
@@ -77,7 +77,8 @@ export function SavedProjectTemplate({ source, attempts, close, recovery }: {
       if (!response.ok || result?.success !== true || !Number.isSafeInteger(id) || id <= 0 || id === source.id) throw new Error();
       attempts.delete(key);
       close();
-      router.push('/dashboard/scene?projectId=' + id);
+      if (onCreated) onCreated(id);
+      else router.push('/dashboard/scene?projectId=' + id);
     } catch {
       setError('Could not confirm creation. Retry here to check the same request.');
     } finally {

@@ -66,9 +66,9 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   // ✅ Don't render sidebar on server to avoid hydration mismatch
   if (!mounted) {
     return (
-      <div className={cn("flex bg-background dark:bg-[#0D1420] [--card-gap:1rem] [--card-padding-x:1rem] [--card-padding-y:1rem]", fixedWorkspace ? "h-dvh overflow-hidden" : "min-h-screen")}>
+      <div className={cn("threed-admin-shell flex bg-background [--card-gap:1rem] [--card-padding-x:1rem] [--card-padding-y:1rem]", fixedWorkspace ? "h-dvh overflow-hidden" : "min-h-screen")}>
         <div className="min-h-0 min-w-0 flex-1 flex flex-col">
-          <div className="h-12 border-b border-border dark:border-white/10 bg-background/85 dark:bg-[#111A28] backdrop-blur-xl" />
+          <div className="h-[var(--threed-app-header-height)] border-b border-border dark:border-white/10 bg-background/85 dark:bg-[#111A28] backdrop-blur-xl" />
           <main className={cn("flex-1 p-2", fixedWorkspace && "min-h-0 overflow-hidden")}>
             {children}
           </main>
@@ -79,7 +79,11 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   }
 
   return (
-    <div className={cn("flex bg-background dark:bg-[#0D1420] [--card-gap:1rem] [--card-padding-x:1rem] [--card-padding-y:1rem]", fixedWorkspace ? "h-dvh overflow-hidden" : "min-h-screen")}>
+    <div className={cn("threed-admin-shell flex flex-col bg-background [--card-gap:1rem] [--card-padding-x:1rem] [--card-padding-y:1rem]", fixedWorkspace ? "h-dvh overflow-hidden" : "min-h-screen")}>
+      <div className="sticky top-0 z-40 shrink-0">
+        <AdminHeader mobile={isMobile} open={isSidebarOpen} onToggle={toggleSidebar} />
+      </div>
+
       {/* Sidebar */}
       <AdminSidebar 
         isCollapsed={isCollapsed} 
@@ -99,12 +103,10 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       {/* Main content */}
       <div 
         className={cn(
-          "min-h-0 min-w-0 flex-1 flex flex-col transition-all duration-300",
-          !isMobile && (isCollapsed ? "ml-16" : "ml-64")
+          "min-h-0 min-w-0 flex-1 flex flex-col",
+          !isMobile && (isCollapsed ? "ml-10" : "ml-52")
         )}
       >
-        {fixedWorkspace ? <div className="shrink-0"><AdminHeader /></div> : <AdminHeader />}
-        
         <main className={cn("flex-1 p-2", fixedWorkspace ? "min-h-0 overflow-hidden" : "overflow-y-auto")}>
           {children}
         </main>

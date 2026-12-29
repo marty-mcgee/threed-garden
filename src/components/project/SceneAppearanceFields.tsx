@@ -66,6 +66,7 @@ export interface SceneAppearanceProps {
   value: Appearance;
   saved?: ProjectThreeDViewState;
   live?: LiveControls;
+  compactAdmin?: boolean;
   source?: Record<Section, string>;
   disabled: boolean;
   unavailable?: boolean;
@@ -272,7 +273,7 @@ export function SceneAppearanceFields(props: SceneAppearanceProps) {
           {THREE_D_ENVIRONMENT_PRESETS.map(preset => <option key={preset.key} value={preset.key}>{preset.label}</option>)}
         </select>
       </label>
-      {!unavailable && <SceneToggle label="Graphics backend label" checked={live?.showGraphicsBackend ?? saved?.showGraphicsBackend ?? false}
+      {!unavailable && !props.compactAdmin && <SceneToggle label="Graphics backend label" checked={live?.showGraphicsBackend ?? saved?.showGraphicsBackend ?? false}
         origin={origin(saved?.showGraphicsBackend)} section={source?.canvas} disabled={disabled} onChange={live?.onShowGraphicsBackend} />}
     </fieldset>
     <fieldset className={panel} disabled={unavailable} aria-label="Lighting">
@@ -285,33 +286,35 @@ export function SceneAppearanceFields(props: SceneAppearanceProps) {
       {angle('azimuth', 'Sun Direction (°)', 0, 360)}
       {angle('elevation', 'Sun Elevation (°)', 5, 90)}
       {!unavailable && <>
-        {light('sun', 'Sun intensity')}
-        {light('ambient', 'Ambient light')}
-        {(imageLighting || visual?.reflections !== undefined) && light('reflections', 'Environment light', !imageLighting)}
-        {light('shadow', 'Sun shadows', sun === 0 || live?.reducedGraphics)}
-        <details open className="space-y-2 border-t pt-2">
-          <summary className="cursor-pointer font-semibold">Architectural lighting</summary>
-          <p className="text-xs text-muted-foreground">{imageLighting
-            ? 'Choose ThreeD Default to use these settings.'
-            : ambient === 0
-              ? 'Raise Ambient light to use sky fill and the accent light.'
-              : 'Sky fill softens shaded walls. Aim the accent across fascia and stone. Relief adds depth to built-in textures.'}</p>
-          {light('skyFill', sceneVisualControls.skyFill.label, imageLighting || ambient === 0)}
-          {light('accent', sceneVisualControls.accent.label, imageLighting || ambient === 0)}
-          {light('accentDirection', sceneVisualControls.accentDirection.label, imageLighting || ambient === 0 || visual?.accent === 0)}
-          {light('relief', sceneVisualControls.relief.label, imageLighting)}
-        </details>
-        <div className="project-setup-choice flex flex-wrap items-center gap-2" data-appearance-field="Terrain lighting" data-origin={origin(saved?.terrainLighting)}>
-          <span>Terrain lighting</span>
-          <Origin name={origin(saved?.terrainLighting)} section={source?.lighting} sceneOnly={!live} />
-          <div role="group" aria-label="Terrain lighting" className="grid flex-1 basis-56 grid-cols-2 gap-1 rounded-lg bg-muted/70 p-1">
-            {(['scene', 'palette'] as const).map(mode => <button type="button" key={mode}
-              disabled={disabled || !live?.onTerrainLighting} aria-pressed={mode === terrainLighting} onClick={() => live?.onTerrainLighting?.(mode)}
-              className="rounded-md border border-transparent p-1.5 text-xs font-medium enabled:hover:bg-foreground/10 aria-pressed:border-cyan-500/40 aria-pressed:bg-cyan-500/15 aria-pressed:text-cyan-800 dark:aria-pressed:text-cyan-200">
-              {mode === 'scene' ? 'Scene lighting' : 'Saved colors'}
-            </button>)}
+        {!props.compactAdmin && <>
+          {light('sun', 'Sun intensity')}
+          {light('ambient', 'Ambient light')}
+          {(imageLighting || visual?.reflections !== undefined) && light('reflections', 'Environment light', !imageLighting)}
+          {light('shadow', 'Sun shadows', sun === 0 || live?.reducedGraphics)}
+          <details open className="space-y-2 border-t pt-2">
+            <summary className="cursor-pointer font-semibold">Architectural lighting</summary>
+            <p className="text-xs text-muted-foreground">{imageLighting
+              ? 'Choose ThreeD Default to use these settings.'
+              : ambient === 0
+                ? 'Raise Ambient light to use sky fill and the accent light.'
+                : 'Sky fill softens shaded walls. Aim the accent across fascia and stone. Relief adds depth to built-in textures.'}</p>
+            {light('skyFill', sceneVisualControls.skyFill.label, imageLighting || ambient === 0)}
+            {light('accent', sceneVisualControls.accent.label, imageLighting || ambient === 0)}
+            {light('accentDirection', sceneVisualControls.accentDirection.label, imageLighting || ambient === 0 || visual?.accent === 0)}
+            {light('relief', sceneVisualControls.relief.label, imageLighting)}
+          </details>
+          <div className="project-setup-choice flex flex-wrap items-center gap-2" data-appearance-field="Terrain lighting" data-origin={origin(saved?.terrainLighting)}>
+            <span>Terrain lighting</span>
+            <Origin name={origin(saved?.terrainLighting)} section={source?.lighting} sceneOnly={!live} />
+            <div role="group" aria-label="Terrain lighting" className="grid flex-1 basis-56 grid-cols-2 gap-1 rounded-lg bg-muted/70 p-1">
+              {(['scene', 'palette'] as const).map(mode => <button type="button" key={mode}
+                disabled={disabled || !live?.onTerrainLighting} aria-pressed={mode === terrainLighting} onClick={() => live?.onTerrainLighting?.(mode)}
+                className="rounded-md border border-transparent p-1.5 text-xs font-medium enabled:hover:bg-foreground/10 aria-pressed:border-cyan-500/40 aria-pressed:bg-cyan-500/15 aria-pressed:text-cyan-800 dark:aria-pressed:text-cyan-200">
+                {mode === 'scene' ? 'Scene lighting' : 'Saved colors'}
+              </button>)}
+            </div>
           </div>
-        </div>
+        </>}
         {!imageLighting && sun === 0 && ambient === 0
           ? <p role="status" className="project-setup-warning">Both lights are off. {live
             ? 'Raise Sun intensity or Ambient light, or choose Reset lighting.'
@@ -340,9 +343,9 @@ export function SceneAppearanceFields(props: SceneAppearanceProps) {
         {toggle('showGizmo', 'Orientation Gizmo')}
       </div>
       {!unavailable && <>
-        <SceneAdjustment label="Field of view (°)" value={live?.cameraFov ?? saved?.cameraFov ?? DEFAULT_SCENE_CAMERA_FOV}
+        {!props.compactAdmin && <SceneAdjustment label="Field of view (°)" value={live?.cameraFov ?? saved?.cameraFov ?? DEFAULT_SCENE_CAMERA_FOV}
           min={1} max={179} step={1} disabled={disabled} onChange={live?.onCameraFov}
-          origin={origin(saved?.cameraFov)} section={source?.camera} />
+          origin={origin(saved?.cameraFov)} section={source?.camera} />}
         <div className="flex items-baseline gap-2" data-appearance-field="Zoom" data-origin={saved?.cameraZoom === undefined ? 'Default' : 'Saved view'}>
           <span>Zoom</span>
           <Origin name={saved?.cameraZoom === undefined ? 'Default' : 'Saved view'} section={source?.camera} />

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { readPublicLearnPage } from '@/components/learn/learn-public-data';
 import { usePublicLearn } from '@/components/learn/use-public-learn';
@@ -58,11 +59,11 @@ export function WorkspaceSearch(props: SearchProps) {
       setOpen(next);
     }}>
     <DialogTrigger asChild>
-      <button type="button" aria-label="Search workspace" aria-keyshortcuts="Control+k Meta+k"
+      <Button type="button" variant="outline" size="icon" aria-label="Search workspace" aria-keyshortcuts="Control+k Meta+k"
         title="Search workspace (Ctrl+K or ⌘K)" disabled={props.disabled}
-        className="grid size-9 place-items-center rounded-md hover:bg-muted disabled:opacity-50 pointer-coarse:size-11">
+        className="size-7">
         <Search aria-hidden="true" className="size-4" />
-      </button>
+      </Button>
     </DialogTrigger>
     <DialogContent layerClassName="z-[1200]" className="max-h-[90dvh] overflow-y-auto" aria-describedby={undefined}
       onCloseAutoFocus={event => {

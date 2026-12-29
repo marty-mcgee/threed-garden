@@ -1,5 +1,19 @@
 # Admin ThreeD workspace blueprint
 
+**Admin presentation layout.** Use Projects as the visual reference for the shared Admin shell. Place the desktop brand and breadcrumb trail together in the 40 px Header. Use right chevrons between the App name, Admin and each destination, with no sidebar divider in the Header. Use the App Settings icon and name, 14 px semibold branding and 12 px navigation. Use sidebar hierarchy for breadcrumb parents, including Projects > Walkthroughs. Keep the current destination visible as space contracts. Retain Surface Modes, Plans + Pricing and account actions. On phones provide a sidebar trigger and collapse surface labels before they crowd the current page.
+
+**Project editor.** Use [ProjectEditor](../../src/components/admin/projects/ProjectEditor.tsx) for Add and Edit. Keep the compact Projects header and four tabs. Show the saved number and status on Edit. Setup presents identity, units, access, Module switches and a 16:9 Featured Image preview. Keep image prompts in Admin. Modules and Assets manages assignments and links to dedicated catalogs. Management groups collaboration, history, copies and private organization. Separate Delete Project from routine actions. Advanced groups workspace, Weather, calibration, appearance and metadata under disclosures.
+
+Keep a single Project draft and action bar across the four tabs. Mark tabs with pending edits. Create Project or Save Changes applies all edited Project fields together, including calibration, Weather, Module assignments and private organization. Reveal the affected tab, disclosure and field for validation. A failed or conflicting save retains the draft. Reset Changes restores the baseline. Reload Project confirms before replacing pending changes.
+
+Keep independent actions explicit. Asset edits and global Module status changes affect their own records. Invitations, comments, reviews, recovery, duplication and confirmed deletion act on saved Projects. These actions must never silently save or reset the Project draft.
+
+Link directly to Overview at `/admin` in both sidebar states. Reserve Dashboard for the front-end. Use the Projects toolbar scale, compact totals, Recent Projects with Updated sorting, named Module counts and setup review links.
+
+Use a 208 px desktop sidebar and a 40 px collapsed rail. Keep the phone drawer at 256 px. Keep the desktop brand and breadcrumb positions fixed when collapsing the sidebar. Pin the navigation toggle below the scrollable menu so it stays reachable after App Settings. Align top-level sidebar icons with the Header icon. Use compact rows with a consistent indent for each level and retain larger touch targets on phones.
+
+Keep the Admin Footer to one 32 px row with configured branding, copyright when space permits, Documentation linking to Learn and the package version. Leave public and Dashboard footer navigation independent.
+
 When sections save independently, show the scope of each pending edit and identify confirmed sections if a later save fails. Preserve unconfirmed drafts and never automatically repeat a write after a lost response.
 
 App Settings uses the shared green success variant for Save Changes and Save Meta Tags. The shared action lists pending sections so a successful icon save remains distinguishable from unrelated drafts.
@@ -24,17 +38,17 @@ The Models catalog opens the Animations tab of the Edit Model workspace at `/adm
 
 ## Current page audit
 
-[Project Setup](project-configuration-authority.md#scene-setup-and-admin-synchronization) shares the Canvas, Lighting and Camera grouping with Scene Setup on both Add Project and Edit Project. The single Project form displays Scene-only values from the validated saved view. Read-only values stay outside its draft and Save payload.
+[Advanced → Scene Appearance](project-configuration-authority.md#scene-setup-and-admin-synchronization) shares the Canvas, Lighting and Camera grouping with Scene Setup on both Add Project and Edit Project. Link to the Scene for controls that require it. Exclude Scene-only values from the Admin draft and Save payload.
 
-Admin Project Setup and Dashboard Scene Setup render the same [SceneAppearanceFields](../../src/components/project/SceneAppearanceFields.tsx). Change shared labels, controls, order and responsive layout there. The Admin form supplies draft values and saved sources. The Dashboard supplies live controls and resets through [SceneAppearanceControls](../../src/components/map/panels/SceneAppearanceControls.tsx). Keep permission checks, unit conversions and Save behavior with their existing owners. Other Project overlays use the same opt-in `project-setup-*` styles in [globals.css](../../src/app/globals.css).
+Admin Scene Appearance and Dashboard Scene Setup render the same [SceneAppearanceFields](../../src/components/project/SceneAppearanceFields.tsx). Change shared labels, controls, order and responsive layout there. The Admin form supplies draft values and saved sources. The Dashboard supplies live controls and resets through [SceneAppearanceControls](../../src/components/map/panels/SceneAppearanceControls.tsx). Keep permission checks, unit conversions and Save behavior with their existing owners. Other Project overlays use the same opt-in `project-setup-*` styles in [globals.css](../../src/app/globals.css).
 
-The **Architectural lighting** controls in Lighting follow this same boundary. Dashboard previews and saves the four values in the existing Project view snapshot. Admin shows read-only saved values or defaults and leaves them out of its Setup patch. Selecting an image preset keeps these values inactive.
+The **Architectural lighting** controls in Lighting follow this same boundary. Dashboard previews and saves the four values in the existing Project view snapshot. Admin leaves them out of its form and Project patch. Selecting an image preset keeps these values inactive.
 
 | Shared UI | Host responsibilities |
 | --- | --- |
-| [Project Details and Access](../../src/components/project/ProjectIdentityFields.tsx) | Admin passes Project Modules, Featured Image and Active. Dashboard passes the template picker and its input limits. Save As uses only the name field. |
+| [Project Details and Access](../../src/components/project/ProjectIdentityFields.tsx) | Admin passes units and Active. Setup also shows Module switches and a separate image preview. Dashboard passes the template picker and its input limits. Save As uses only the name field. |
 | [Terrain Level Colors](../../src/components/threed/terrains/TerrainLevelColors.tsx) | Admin supplies editable colors, thresholds and retained drafts. Scene supplies the selected revision for a read-only palette. |
-| [Terrain Summary](../../src/components/threed/terrains/TerrainSummary.tsx) | Admin Terrains supplies its draft and grade overlay. Admin Project Setup reads the saved assignment on demand. Scene Setup and the Terrain DetailsCard distinguish the Project draft from the saved revision. Project Terrain compares revisions before explicit use. |
+| [Terrain Summary](../../src/components/threed/terrains/TerrainSummary.tsx) | Admin Terrains supplies its draft and grade overlay. Admin Scene Appearance reads the saved assignment on demand. Scene Setup and the Terrain DetailsCard distinguish the Project draft from the saved revision. Project Terrain compares revisions before explicit use. |
 | [Asset Library](../../src/components/threed/shared/AssetLibrary.tsx) | Supply only authorized entries. The Project Module owns assignments. Scene owns inspection, copying and placement. |
 | [Plant summary](../../src/components/threed/plants/PlantSummary.tsx) | Share botanical details, linked previews, Bed options and timing. Admin quantity belongs to one record. Placement creates separate Plantings. |
 | [Simulation Results](../../src/components/threed/simulations/SimulationResults.tsx) | Dashboard reports the current run. Admin presents captured Actions, outcomes and Sensor observations from the saved definition. |
@@ -128,14 +142,14 @@ Verify multiple selected rows, a selection change across pages, explicit false a
 
 ### Drag-and-drop Sort Order
 
-First identify what owns the order. Harvests saves an order for one owner's catalog. Model Categories moves siblings under one parent. Project Setup can embed the same catalog table while managing separate Project assignments. Use the scope of the saved rank for both reads and writes. [Harvests](../../src/components/admin/threed/harvests/ThreeDHarvestsCRUD.tsx) · [Model Categories](../../src/components/admin/threed/models/category-tree-core.ts)
+First identify what owns the order. Harvests saves an order for one owner's catalog. Model Categories moves siblings under one parent. The Project editor links to the catalog and manages assignments separately. Use the scope of the saved rank for both reads and writes. [Harvests](../../src/components/admin/threed/harvests/ThreeDHarvestsCRUD.tsx) · [Model Categories](../../src/components/admin/threed/models/category-tree-core.ts)
 
 - On a standalone ranked table, place the grip inside the first data cell, before the icon and name. Put **Sort Order** immediately after that cell. Keep the selection checkbox first, the record icon beside its name, and related records in their own columns.
 - Enable moves in the unfiltered **Sort Order** ascending view. **Reorder** clears the search and applicable filters, selects that sort and returns to the first page. Drag the grip onto the upper or lower half of a visible row to place the record before or after it. A focused grip supports **Arrow Up** and **Arrow Down** within the current page.
 - Send the source ID, target ID and placement to the server. Use the same rank and tie-breakers as the list query. Resolve both rows in the authorized scope and save the move atomically across that scope, including records outside the visible page. Preserve the relative order of all other rows. [Harvests write](../../src/app/api/threed/harvests/manage/route.ts) · [Shared move helper](../../src/libraries/services/threed/list-sort-order.ts)
 - Show where the drop will land and prevent a second move while saving. Announce the result and return keyboard focus to the moved record after refresh. Verify both input methods, canceled drags, page edges, missing or inaccessible records, and a failed save. Check each embedded host separately.
 
-Use Plantings as the reference for adding manual ordering to a catalog that also appears in Project Setup. Standalone Admin has a grip and rank column. Project Setup retains its own table and initial sort. [Plantings table](../../src/components/admin/threed/plantings/ThreeDPlantingsCRUD.tsx) · [Plantings reorder checks](../../src/libraries/scripts/validate-plantings-reorder-ui.cjs)
+Use Plantings as the reference for adding manual ordering to a catalog linked from Manage Assets. Standalone Admin has a grip and rank column. Assigned Assets retains its own table and initial sort. [Plantings table](../../src/components/admin/threed/plantings/ThreeDPlantingsCRUD.tsx) · [Plantings reorder checks](../../src/libraries/scripts/validate-plantings-reorder-ui.cjs)
 
 ## Admin editor styling reference — October 4, 2026
 

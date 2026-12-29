@@ -48,31 +48,38 @@ const base = {
   onOpenSensorGroup: () => calls.push('new-sensor-group'),
   sceneAddMenuOpen: true,
 };
-for (const workspaceMode of ['Simple', 'Advanced', 'Professional']) {
+{
   const render = overrides => nodes(exportsValue.ProjectSceneToolbar({
     ...base,
     viewMode: 'design',
-    workspaceMode,
     canEditProject: true,
     onOpenEstimate: () => calls.push('estimate'),
-    onWorkspaceModeChange: mode => calls.push(mode),
     onToggleWeather: () => {},
     onToggleMultimedia: () => {},
     ...overrides,
   }));
   const has = (items, label) => items.some(item => item.props?.['aria-label'] === label);
+  const capture = overrides => render({
+    onCaptureFeaturedImage: () => calls.push('capture'),
+    ...overrides,
+  }).find(item => item.type === 'DropdownMenuItem' && text(item).trim() === 'Capture Featured Image');
+  assert.equal(capture({ canEditProject: false }), undefined);
+  assert.equal(capture({ supportReadOnly: true }), undefined);
+  assert.equal(capture({ viewMode: '3d' }), undefined);
+  assert.equal(capture({ savingProject: true }).props.disabled, true);
+  capture({}).props.onSelect();
+  assert.equal(calls.pop(), 'capture');
   const owner = render({});
-  const selector = owner.find(item => item.type === 'select');
-  assert(selector);
-  selector.props.onChange({ target: { value: 'Advanced' } });
-  assert.equal(calls.pop(), 'Advanced');
-  assert.equal(has(owner, 'Save As: New Version'), workspaceMode !== 'Simple');
-  assert.equal(has(owner, 'Project Weather'), workspaceMode !== 'Simple');
-  assert.equal(has(owner, 'Materials & Estimates'), workspaceMode === 'Professional');
-  if (workspaceMode === 'Professional') {
-    owner.find(item => item.props?.['aria-label'] === 'Materials & Estimates').props.onClick();
-    assert.equal(calls.pop(), 'estimate');
-  }
+  assert(!has(owner, 'Workspace tools'));
+  assert(!has(owner, 'Save As: New Version'));
+  assert(has(owner, 'Project Weather'));
+  assert(has(owner, 'Materials & Estimates'));
+  const estimate = owner.find(item => item.props?.['aria-label'] === 'Materials & Estimates');
+  assert.equal(estimate.type, 'DropdownMenuItem');
+  assert(has(render({ hasThreeDModule: false }), 'Materials & Estimates'));
+  assert(!has(render({ selectedProjectId: null }), 'Materials & Estimates'));
+  estimate.props.onSelect();
+  assert.equal(calls.pop(), 'estimate');
   assert(has(render({ weatherOpen: true }), 'Project Weather'));
   assert(render({ multimediaOpen: true }).some(item => item.type === 'ProjectMultimediaToolbarButton'));
   assert(!has(render({ canEditProject: false }), 'Materials & Estimates'));
@@ -81,7 +88,7 @@ for (const workspaceMode of ['Simple', 'Advanced', 'Professional']) {
 }
 for (const mode of ['design', '3d', '2d', 'combined']) {
   const guest = nodes(exportsValue.ProjectSceneToolbar({ ...base, canEditProject: false, viewMode: mode }));
-  for (const restricted of ['Project Tour', 'Scenarios', ...(mode === '2d' ? ['Add Model'] : ['Shapes', 'Models', 'Assembly Group', 'Characters', 'FarmBots', 'Beds', 'Plantings', 'Physics Sensor', 'Sensor Group'])]) {
+  for (const restricted of ['Project Tour', 'Scenarios', ...(mode === '2d' ? ['Models'] : ['Shapes', 'Models', 'Assembly Group', 'Characters', 'FarmBots', 'Beds', 'Plantings', 'Physics Sensor', 'Sensor Group'])]) {
     const action = guest.find(node => ['Button', 'DropdownMenuItem'].includes(node.type) && text(node).trim() === restricted);
     assert(action, `Guest can discover ${restricted}`);
     assert.equal(action.props.disabled, true, `${restricted} requires edit access`);
@@ -91,27 +98,37 @@ for (const mode of ['design', '3d', '2d', 'combined']) {
   const save = guest.find(node => node.props['aria-label'] === 'Save ThreeD Project');
   assert.equal(save.props.disabled, true);
   assert.equal(save.props.onClick, undefined);
-  const duplicate = guest.find(node => node.props['aria-label'] === 'Save As: New Version');
-  assert.equal(duplicate.props.disabled, true);
-  assert.equal(duplicate.props.onClick, undefined);
+  assert(!guest.some(node => node.props['aria-label'] === 'Save As: New Version'));
   assert(!guest.some(node => node.type === 'a' && node.props.href?.startsWith('/admin')));
   assert(guest.some(node => node.props.id === 'project-environment-controls-host'));
   assert(guest.find(node => node.props['data-testid'] === 'project-design-history').props.hidden);
   const views = guest.filter(node => node.type === 'Button' && node.props.title?.endsWith('View'));
-  views.forEach(node => node.props.onClick());
+  views.forEach(node => {
+    node.props.onClick();
+    const active = calls.at(-1) === mode;
+    assert.equal(node.props['aria-pressed'], active);
+    assert.equal(node.props.variant, active ? 'secondary' : 'ghost');
+    assert.doesNotMatch(node.props.children.props.className, /\btext-/, 'View icons inherit the button state');
+  });
   assert.deepEqual(calls.splice(0), ['design', '3d', '2d', 'combined']);
-  guest.find(node => node.props['aria-label'] === 'Project Assets').props.onClick();
+  const assets = guest.find(node => node.props['aria-label'] === 'Project Assets');
+  assert.equal(text(assets).trim(), '');
+  assert.equal(assets.props.title, 'Project Assets (7)');
+  assets.props.onClick();
   guest.find(node => node.type === 'ProjectMultimediaToolbarButton').props.onClick();
-  guest.find(node => node.type === 'Button' && text(node).trim() === 'Weather').props.onClick();
+  const weather = guest.find(node => node.props['aria-label'] === 'Project Weather');
+  assert.equal(text(weather).trim(), '');
+  weather.props.onClick();
   assert.deepEqual(calls.splice(0), ['assets', 'multimedia', 'weather']);
   guest.find(node => node.type === 'DropdownMenuItem' && text(node).trim() === 'Simulations').props.onSelect();
   assert.equal(events.at(-1).type, 'threed:simulation-panel');
   assert.equal(events.at(-1).detail.projectId, 17);
 }
 const owner = nodes(exportsValue.ProjectSceneToolbar({ ...base, canEditProject: true }));
-for (const label of ['Add', 'Tools', 'Project Tour', 'Scenarios', 'Weather']) {
+for (const label of ['Add', 'Tools', 'Project Tour', 'Scenarios']) {
   assert(owner.some(node => ['Button', 'DropdownMenuItem'].includes(node.type) && text(node).trim() === label), label);
 }
+assert(owner.some(node => node.props['aria-label'] === 'Project Weather'));
 assert(owner.some(node => node.props['aria-label'] === 'Save ThreeD Project'));
 owner.find(node => node.type === 'Button' && text(node).trim() === 'Assembly Group').props.onClick();
 assert.deepEqual(calls.splice(0), ['assembly-placement']);

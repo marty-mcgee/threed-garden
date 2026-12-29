@@ -101,6 +101,9 @@ const route = load('src/app/api/project/route.ts', {
   '@/libraries/db/client':{db},
   '@/libraries/schema/project':projectSchema,
   '@/libraries/services/project/install-project-modules':installer,
+  '@/libraries/services/project/organization-storage': {
+    saveEditorOrganization: async (_tx, _owner, _projectId, input) => assert.equal(input, undefined),
+  },
   '@/libraries/services/project/project-grants': { hasProjectGrant: () => false },
   'drizzle-orm':{eq:()=>{},and:()=>{},desc:()=>{},sql:(strings,...values)=>({strings,values})},
 

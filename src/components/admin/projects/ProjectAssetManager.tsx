@@ -11,6 +11,7 @@ import {
   X, 
   Loader2, 
   CheckCircle,
+  ExternalLink,
   Music,
   Sprout,
   AlertTriangle,
@@ -50,6 +51,37 @@ interface ProjectAssetManagerProps {
   moduleType: 'multimedia' | 'threed' | 'traffic';
   moduleId: number;
   onUpdate?: () => void;
+}
+
+// ThreeD entries come from owner-only lists. Multimedia also returns the
+// record owner, so check it before linking to an editor from its assigned row.
+function AssetEditorLink({ asset, userId }: {
+  asset: Asset | ModuleAsset;
+  userId: string;
+}) {
+  const { id, type, assigned, name } = asset;
+  if (!assigned || !userId || !Number.isSafeInteger(id) || id < 1) return null;
+  if (type.startsWith('multimedia_') && (!('userId' in asset) || asset.userId !== userId)) return null;
+
+  let href: string;
+  switch (type) {
+    case 'threed_models': href = `/admin/threed/models/${id}`; break;
+    case 'threed_characters': href = `/admin/threed/characters/${id}`; break;
+    case 'threed_plants': href = `/admin/threed/plants/${id}`; break;
+    case 'multimedia_albums': href = `/admin/multimedia/albums/${id}/edit`; break;
+    case 'multimedia_tracks': href = `/admin/multimedia/tracks/${id}/edit`; break;
+    case 'multimedia_media': href = `/admin/multimedia/media/${id}`; break;
+    case 'multimedia_links': href = `/admin/multimedia/links/${id}`; break;
+    default: return null;
+  }
+
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer"
+      aria-label={`Edit ${name} in a new tab`}
+      className="inline-flex min-h-6 items-center gap-1 rounded px-1 text-xs font-medium text-foreground underline underline-offset-2 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11">
+      Edit <ExternalLink className="size-3" aria-hidden="true" />
+    </a>
+  );
 }
 
 // ✅ Session storage key
@@ -644,6 +676,7 @@ export function ProjectAssetManager({
             entries={library.filter(item => item.type === currentAssetConfig.assetType).map(item => ({
               ...item,
               personal: true,
+              badge: <AssetEditorLink asset={item} userId={userId} />,
               action: item.assigned ? 'Remove' : 'Add',
               onAction: () => item.assigned ? setRemove(item) : void handleAssign(item.id),
             }))} />}
@@ -703,6 +736,7 @@ export function ProjectAssetManager({
                           ).filter(Boolean).join(' • ')}
                         </TableCell>
                         <TableCell className="py-1 text-right">
+                          <AssetEditorLink asset={asset} userId={userId} />
                           <Button
                             variant="ghost"
                             size="sm"

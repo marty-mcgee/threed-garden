@@ -1,6 +1,6 @@
 # Materials & Estimates
 
-Open a Project you own and choose **Project Assets → Materials & Estimates**. Start with a measured Floor or wall. For a read-only breakdown, use **Material Quantities** instead.
+Open a Project you own and choose **Tools > Estimates** or **Project Assets → Materials & Estimates**. Start with a measured Floor or wall. For a read-only breakdown, use **Material Quantities** instead.
 
 | Task | Expected result |
 | --- | --- |

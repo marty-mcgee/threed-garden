@@ -181,6 +181,21 @@ function editStairOutlineFromDrag(drag: Gesture, point: PlanPoint, gridSnap: boo
   return setStairOutline(drag.base, stair, points.map((vertex, i) => i === index ? { x: along, z: across } : vertex), detachedAnchorId);
 }
 
+// Match the millimetre stations used by the dimension chains. Equal lengths
+// at different positions or on different axes describe distinct spans.
+function spanKey(axis: 'x' | 'z', start: number, end: number) {
+  return [axis, Math.round(Math.min(start, end) * 1000), Math.round(Math.max(start, end) * 1000)].join(':');
+}
+
+function wallSpanKey(start: PlanPoint, end: PlanPoint, units: 'imperial' | 'metric') {
+  const dx = Math.abs(end.x - start.x);
+  const dz = Math.abs(end.z - start.z);
+  const axis = dx >= dz ? 'x' : 'z';
+  // Slightly skewed grid joins can still display the same projected length.
+  if (dx && dz && formatPlanLength(distance(start, end), units) !== formatPlanLength(Math.max(dx, dz), units)) return;
+  return spanKey(axis, start[axis], end[axis]);
+}
+
 function planDimensionChains(points: PlanPoint[], scale: number, units: 'imperial' | 'metric') {
   return (['x', 'z'] as const).map(axis => {
     const anchors = new Map<number, number>();
@@ -202,7 +217,7 @@ function planDimensionChains(points: PlanPoint[], scale: number, units: 'imperia
       return <g key={start} data-dimension-span={axis}>
         <line x1={start} x2={end} y1={row} y2={row} />
         {(end - start) * scale >= label.length * 6 + 4 &&
-          <text x={(start + end) / 2} y={row - 4 * px} stroke="#091423" strokeWidth={3 * px} paintOrder="stroke">{label}</text>}
+          <text visibility="hidden" data-plan-span={axis === 'x' ? spanKey(axis, start, end) : spanKey(axis, -start, -end)} x={(start + end) / 2} y={row - 4 * px} stroke="#091423" strokeWidth={3 * px} paintOrder="stroke">{label}</text>}
       </g>;
     }
     return <g key={axis} transform={axis === 'z' ? 'rotate(-90)' : undefined} stroke="#94b8ce" strokeWidth={px}>
@@ -239,13 +254,19 @@ function arrangePlanLabels(svg: SVGSVGElement) {
   }
 
   // Batch writes and reads so each label does not force a separate layout.
-  for (const label of labels) label.style.translate = '';
+  for (const label of labels) {
+    label.style.translate = '';
+    label.style.visibility = 'hidden';
+  }
   const entries = labels.map(label => ({
     label,
     box: label.getBoundingClientRect(),
     matrix: label.getScreenCTM(),
     chain: !!label.closest('[data-dimension-span]'),
-    priority: label.hasAttribute('data-opening-label') ? 0 : label.closest('[data-wall-opening-origin]') ? 1 : 2,
+    priority: label.hasAttribute('data-opening-label') ? 0
+      : label.closest('[data-wall-opening-origin]') ? 1
+      : label.closest('[data-dimension-span]') ? 2
+      : label.dataset.floorSpans ? 4 : 3,
   })).sort((a, b) => a.priority - b.priority);
   const offsets = [
     [0, 0],
@@ -262,7 +283,10 @@ function arrangePlanLabels(svg: SVGSVGElement) {
     [0, -48],
     [0, 48],
   ];
+  const shown = new Set<string>();
   for (const { label, box, matrix, chain } of entries) {
+    const { planSpan, floorSpans } = label.dataset;
+    if ((planSpan && shown.has(planSpan)) || floorSpans?.split(' ').some(key => shown.has(key))) continue;
     if (!matrix || !box.width) continue;
     const { a, b, c, d } = matrix;
     const determinant = a * d - b * c;
@@ -286,10 +310,14 @@ function arrangePlanLabels(svg: SVGSVGElement) {
       if (occupied.some(r => left < r.right + 3 && right > r.left - 3 && top < r.bottom + 3 && bottom > r.top - 3)) continue;
       occupied.push(new DOMRect(left, top, box.width, box.height));
       if (dx || dy) label.style.translate = ((d * dx - c * dy) / determinant) + 'px ' + ((a * dy - b * dx) / determinant) + 'px';
+      if (planSpan) shown.add(planSpan);
       placed = true;
       break;
     }
-    label.style.visibility = placed ? '' : 'hidden';
+    if (placed) {
+      label.style.visibility = 'visible';
+      floorSpans?.split(' ').forEach(key => shown.add(key));
+    }
   }
 }
 
@@ -314,6 +342,13 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
   useLayoutEffect(() => {
     if (svg.current && enabled) arrangePlanLabels(svg.current);
   });
+  useLayoutEffect(() => {
+    const plan = svg.current;
+    if (!enabled || !plan) return;
+    const observer = new ResizeObserver(() => arrangePlanLabels(plan));
+    observer.observe(plan);
+    return () => observer.disconnect();
+  }, [enabled]);
   const [localView, setLocalView] = useState<PlanView>({ x: 80, y: 80, scale: 45 });
   const view = planView ?? localView;
   const viewRef = useRef(view); viewRef.current = view;
@@ -1614,7 +1649,7 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
             const point = frame.point(frame.length * index / spans);
             return <rect key={index} pointerEvents="none" x={point.x - width / 2} y={point.z - width / 2} width={width} height={width} fill="currentColor" />;
           });
-        })()}<line data-entity={wall.id} x1={nodes.get(wall.start)!.x} y1={nodes.get(wall.start)!.z} x2={nodes.get(wall.end)!.x} y2={nodes.get(wall.end)!.z} stroke="transparent" strokeWidth={Math.max(wall.thickness, 10 / view.scale)} />{measurementsVisible && <text data-measurement={wall.id} x={(nodes.get(wall.start)!.x + nodes.get(wall.end)!.x) / 2} y={(nodes.get(wall.start)!.z + nodes.get(wall.end)!.z) / 2 - .2} fill="#dde8f6" fontSize={11 / view.scale} textAnchor="middle" pointerEvents="none">{formatPlanLength(distance(nodes.get(wall.start)!, nodes.get(wall.end)!), measurementUnits)}</text>}</g>)}
+        })()}<line data-entity={wall.id} x1={nodes.get(wall.start)!.x} y1={nodes.get(wall.start)!.z} x2={nodes.get(wall.end)!.x} y2={nodes.get(wall.end)!.z} stroke="transparent" strokeWidth={Math.max(wall.thickness, 10 / view.scale)} />{measurementsVisible && <text visibility="hidden" data-measurement={wall.id} data-plan-span={wallSpanKey(nodes.get(wall.start)!, nodes.get(wall.end)!, measurementUnits)} x={(nodes.get(wall.start)!.x + nodes.get(wall.end)!.x) / 2} y={(nodes.get(wall.start)!.z + nodes.get(wall.end)!.z) / 2 - .2} fill="#dde8f6" fontSize={11 / view.scale} textAnchor="middle" pointerEvents="none">{formatPlanLength(distance(nodes.get(wall.start)!, nodes.get(wall.end)!), measurementUnits)}</text>}</g>)}
         {labelsVisible && [...visible.walls, ...visible.floors, ...visible.roofs, ...(visible.stairs ?? [])].filter(entity => entity.name).map(entity => {
           const ring = 'anchor' in entity ? stairFootprint(displayDocument, entity) : ("vertices" in entity ? entity.vertices : [entity.start, entity.end]).map(id => nodes.get(id)!);
           const x = ring.reduce((sum,p) => sum+p.x,0)/ring.length, z = ring.reduce((sum,p) => sum+p.z,0)/ring.length;
@@ -1677,11 +1712,13 @@ export function DesignPlan({ groups = [], groupSelectionRequest, placedModelIds,
             ...(visible.stairs ?? []).flatMap(stair => stairFootprint(displayDocument, stair)),
             ...visible.floors.flatMap(floor => floor.vertices.map(id => nodes.get(id)!)),
           ], view.scale, measurementUnits)}
-          {[...visible.floors, ...visible.roofs].map(entity => {
+          {[...visible.floors, ...visible.roofs].map((entity, index) => {
             const points = entity.vertices.map(id => nodes.get(id)!);
             const xs = points.map(p => p.x), zs = points.map(p => p.z);
             const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
-            return <text key={entity.id} data-measurement={entity.id} x={(minX + maxX) / 2} y={(minZ + maxZ) / 2}>{formatPlanLength(maxX-minX, measurementUnits)} × {formatPlanLength(maxZ-minZ, measurementUnits)}</text>;
+            return <text visibility="hidden" key={entity.id} data-measurement={entity.id}
+              data-floor-spans={index < visible.floors.length ? [spanKey('x', minX, maxX), spanKey('z', minZ, maxZ)].join(' ') : undefined}
+              x={(minX + maxX) / 2} y={(minZ + maxZ) / 2}>{formatPlanLength(maxX-minX, measurementUnits)} × {formatPlanLength(maxZ-minZ, measurementUnits)}</text>;
           })}
           {(visible.stairs ?? []).map(stair => {
             const points = stairEnvelope(displayDocument, stair);

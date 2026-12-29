@@ -1,5 +1,7 @@
 # Unreleased
 
+Guided Project Experiences moved to the [v0.54.0 release record](v0.54.0.md).
+
 First Room Experience moved to the [v0.53.0 release record](v0.53.0.md).
 
 First Project Experience moved to the [v0.52.0 release record](v0.52.0.md).

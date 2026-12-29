@@ -18,8 +18,11 @@ const nav = load('src/components/admin/layout/admin-navigation.ts', {
   '@/libraries/config/module-appearance': contract,
 });
 const projectNav = nav.navSections.find(section => section.title === 'Projects');
-assert(projectNav.items.some(item => item.href === '/admin/projects/invitations' && item.title === 'Project Invitations'));
+assert(projectNav.items.some(item => item.href === '/admin/projects/invitations' && item.title === 'Invitations'));
+assert.equal(nav.adminBreadcrumbs('/admin/projects/invitations').map(item => item.title).join('/'), 'Admin/Projects/Invitations');
 assert.equal(projectNav.allowedRoles, undefined);
+assert.equal(nav.adminBreadcrumbs('/admin').map(item => item.title).join('/'), 'Admin/Overview');
+assert.equal(nav.navSections.find(section => section.items[0].href === '/admin').title, 'Overview');
 assert.equal(nav.activeAdminHref('/admin/projects/invitations'), '/admin/projects/invitations');
 const appearance = contract.defaultModuleAppearance();
 appearance.styles.models = {icon:'Leaf',color:'rose'};
@@ -69,6 +72,7 @@ for (const [route, expected] of [
   ['/admin/users/example-id', '/admin/users'],
   ['/admin/projects/new', '/admin/projects/new'],
   ['/admin/projects/16', '/admin/projects'],
+  ['/admin/projects/walkthroughs', '/admin/projects/walkthroughs'],
   ['/admin/multimedia/speech/3', '/admin/multimedia/speech'],
   ['/admin/threed/models-extra', null],
   ['/learn', null],
@@ -79,6 +83,10 @@ for (const [route, expected] of [
   ['/admin/learn/4', '/admin/learn'],
   ['/learn-extra', null],
 ]) assert.equal(nav.activeAdminHref(route), expected);
+assert(nav.navSections.find(section => section.title === 'Projects').items.some(item =>
+  item.title === 'Walkthroughs' && item.href === '/admin/projects/walkthroughs'));
+assert.equal(nav.adminBreadcrumbs('/admin/projects/walkthroughs').map(item => item.title).join('/'), 'Admin/Projects/Walkthroughs');
+assert.equal(nav.adminBreadcrumbs('/admin/projects/32').map(item => item.title).join('/'), 'Admin/Projects/#32');
 for (const value of ['broken', 'null', '[]', '{"ThreeD":"yes","unknown":true}']) assert.equal(Object.keys(nav.readSidebarToggles(value)).length, 0);
 assert.equal(nav.readSidebarToggles('{"ThreeD":false,"/admin/threed/models":true}').ThreeD, false);
 let states=[], cursor=0, effects=[], effectsToRun=[], pathname='/admin/threed/models/15', owner='alice';
@@ -89,6 +97,7 @@ const jsx=(type,props)=>({type,props:props??{}});
 const react={useState(initial){const i=cursor++;if(!(i in states))states[i]=initial;return [states[i],next=>{states[i]=typeof next==='function'?next(states[i]):next;}];},useEffect(effect,deps){const i=cursor++;if(!effects[i]||deps.some((v,j)=>v!==effects[i][j])){effects[i]=deps;effectsToRun.push(effect);}}};
 const preferences={modules:{threed:true,traffic:true,multimedia:true}};
 const {AdminSidebar}=load('src/components/admin/layout/AdminSidebar.tsx',{
+  './AdminBrand': { AdminBrand: 'brand' },
   react,'react/jsx-runtime':{jsx,jsxs:jsx},'next/link':{default:'link'},'next/navigation':{usePathname:()=>pathname},
   'next-auth/react':{useSession:()=>({data:{user:{id:owner,role}}})},'lucide-react':icons,
   '@/components/settings/ModuleAppearanceProvider':{ModuleIcon},
@@ -103,6 +112,15 @@ function button(tree,label){return all(tree,n=>n.type==='button'&&text(n)===labe
 let role = 'super_admin';
 let tree=render();
 const originalPath = pathname;
+pathname = '/admin';
+for (const collapsed of [false, true]) {
+  props.isCollapsed = collapsed;
+  const links = all(render(), n => n.props?.href === '/admin');
+  assert.equal(links.length, 1);
+  assert.equal(links[0].props['aria-label'], 'Overview');
+  assert.equal(links[0].props['aria-current'], 'page');
+}
+props.isCollapsed = false;
 pathname = '/admin/billing/plans';
 assert(button(render(), 'Billing'));
 assert(all(render(), n => n.props?.href === '/admin/billing/plans').length);

@@ -1,4 +1,7 @@
 export interface ProjectWeatherLocation { latitude: number; longitude: number }
+export class ProjectWeatherError extends Error {
+  constructor(message: string, public status: number) { super(message); }
+}
 /** Existing ThreeD WeatherPoller location, shared by current/forecast and Project Weather. */
 export const THREED_WEATHER_LOCATION: Readonly<ProjectWeatherLocation> = Object.freeze({ latitude: 39.3, longitude: -123.5 });
 export interface ProjectWeatherLocationSetting extends ProjectWeatherLocation { version: 1 }
@@ -9,6 +12,25 @@ export function weatherLocationSetting(value: unknown): ProjectWeatherLocationSe
     || typeof input.latitude !== 'number' || typeof input.longitude !== 'number') return null;
   const location = projectWeatherLocation(input.latitude, input.longitude);
   return location ? { version: 1, ...location } : null;
+}
+
+/** Compare only the saved override. An inherited Project or provider location is never a draft. */
+export function projectWeatherSettingPatch(input: unknown, metadata: unknown) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)
+    || Object.keys(input).some(key => !['expected', 'location'].includes(key))
+    || !('expected' in input) || !('location' in input)) throw new ProjectWeatherError('Invalid Weather Settings.', 400);
+  const expected = weatherLocationSetting(input.expected);
+  const location = weatherLocationSetting(input.location);
+  if ((input.expected !== null && !expected) || (input.location !== null && !location)) {
+    throw new ProjectWeatherError('Enter valid latitude and longitude.', 400);
+  }
+  const current = metadata && typeof metadata === 'object' && 'weatherLocation' in metadata
+    ? weatherLocationSetting(metadata.weatherLocation)
+    : null;
+  if (JSON.stringify(current) !== JSON.stringify(expected)) {
+    throw new ProjectWeatherError('Weather Settings changed in another window. Reload and review before saving.', 409);
+  }
+  return { weatherLocation: location };
 }
 export function resolveProjectWeatherLocation(latitude: unknown, longitude: unknown, metadata: unknown, moduleLocation: ProjectWeatherLocation = THREED_WEATHER_LOCATION) {
   const source = metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? metadata as Record<string, unknown> : {};

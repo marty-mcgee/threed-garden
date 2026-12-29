@@ -1,5 +1,5 @@
 // lib/schema/projects/index.ts
-import { pgTable, pgEnum, text, timestamp, boolean, jsonb, serial, index, unique, uniqueIndex, integer, decimal, uuid, foreignKey, check } from 'drizzle-orm/pg-core';
+import { pgTable, pgEnum, text, varchar, timestamp, boolean, jsonb, serial, index, unique, uniqueIndex, integer, decimal, uuid, foreignKey, check } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
 // PROJECT OWNER
 import { user } from '../auth';
@@ -119,6 +119,19 @@ export const project = pgTable('project', {
   duplicateRequestIdx: uniqueIndex('idx_project_duplicate_request').on(table.userId, table.duplicateRequestKey),
   duplicateRequestValid: check('project_duplicate_request_valid', sql`(${table.duplicateRequestKey} IS NULL AND ${table.duplicateRequestHash} IS NULL) OR (${table.userId} IS NOT NULL AND ${table.duplicateRequestKey} IS NOT NULL AND ${table.duplicateRequestHash} IS NOT NULL AND ${table.duplicateRequestHash} ~ '^[0-9a-f]{64}$')`),
 }));
+
+export const projectWalkthroughs = pgTable('project_walkthroughs', {
+  id: serial('id').primaryKey(),
+  userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
+  projectId: integer('project_id').references(() => project.id, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 96 }).notNull(),
+  objective: text('objective').notNull(),
+  hints: jsonb('hints').$type<[string, string][]>().notNull(),
+  revision: integer('revision').notNull().default(1),
+}, table => [
+  check('walkthrough_scope', sql`num_nonnulls(${table.userId}, ${table.projectId}) <= 1`),
+  index('walkthrough_owner').on(table.userId, table.projectId),
+]);
 
 export const projectVersion = pgTable('project_version', {
   id: serial('id').primaryKey(),

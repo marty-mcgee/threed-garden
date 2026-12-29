@@ -6,6 +6,7 @@ export interface ProjectTourFrameRequest {
   projectId: number;
   markerId?: string;
   modelOnly?: boolean;
+  design?: 'auto' | 'fit';
 }
 
 export interface ProjectTourSceneReadiness {
@@ -71,6 +72,7 @@ export function getProjectTourFrame(
   metersPerSceneUnit: number,
   groundY?: number,
   cameraView?: { fov: number; aspect: number },
+  overhead = false,
 ) {
   const usable = points.filter(point => [point.x, point.y, point.z].every(Number.isFinite));
   if (!usable.length || !Number.isFinite(metersPerSceneUnit) || metersPerSceneUnit <= 0) return null;
@@ -86,7 +88,15 @@ export function getProjectTourFrame(
     z: (minZ + maxZ) / 2,
   };
   const extent = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ);
-  const direction = { x: 0.72, y: 0.58, z: 0.82 };
+  const direction = overhead ? {
+    x: 0.46,
+    y: 1.06,
+    z: 0.52,
+  } : {
+    x: 0.72,
+    y: 0.58,
+    z: 0.82,
+  };
   let distance = Math.max(4 / metersPerSceneUnit, extent * 1.6);
   if (cameraView && cameraView.fov > 0 && cameraView.fov < 180
     && Number.isFinite(cameraView.aspect) && cameraView.aspect > 0) {

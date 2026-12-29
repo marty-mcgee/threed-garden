@@ -1,5 +1,17 @@
 # Admin Guide
 
+The Header shows the current page and links to its parents when space allows. Use **Collapse menu** at the bottom of the sidebar and the same arrow to expand it. The desktop logo stays in place. On phones, use the panel button beside the App icon to open navigation and **Close menu** at the bottom to dismiss it. Select **Documentation** (or **Docs**) in the Footer to open Learn. The adjacent version comes from the App package.
+
+## Project Walkthroughs
+
+Open **Admin > Projects > Walkthroughs** at `/admin/projects/walkthroughs` or **Dashboard > Scene > Tools > Project Tour > Walkthrough Library > Custom Walkthroughs**. Choose **My walkthroughs** for private instructions. **Project** uses the open Project in Dashboard or the number you open in Admin. Collaborators can read the owner's guides. Only the Project owner can change them. **Installation** is available to signed-in Users. Super Admins manage it from either surface.
+
+After the installation seed runs, select **Installation** to find editable copies of the eight starter templates. Changes to these copies leave the built-in walkthroughs and saved learner progress intact.
+
+The Admin inventory follows **Projects**. Search by ID, title or objective. Sort by **ID** or **Walkthrough** and use **Previous** and **Next** below the table. Select a title to preview the instructions. Choose the pencil to edit. **Setup** holds the title and learning objective. **Steps and Hints** holds the ordered controls and instructions. Switching tabs keeps your draft. **All Walkthroughs** exits without saving.
+
+Choose **Add Walkthrough** and start blank or copy one of the eight guides. Give the walkthrough a title and objective. For each step, choose a control and describe what to do and what to expect. **Save Changes** saves the definition independently of Save Project. Select a title to read it or follow the hints inside the Scene. Use **Edit** to revise it. Select multiple rows on one page to change their objective together or confirm deletion. If another editor changed a record, keep a copy of your draft before cancelling and refreshing.
+
 ## Customize the Header and Page Titles
 
 After installation, sign in as an active Super Admin and open **Admin → Settings → HTML & SEO: Meta Tags → Header and Page Titles**.
@@ -12,15 +24,24 @@ After installation, sign in as an active Super Admin and open **Admin → Settin
 
 The selector lists static routes with an existing heading. Some headings only appear in specific states, such as the Dashboard welcome panel. Project, Scene and record-specific names retain their own rules.
 
-In **Projects → Modules and Assets → Manage Assigned Assets**, choose a ThreeD asset type and use grid or list view. Filter by category, source or assignment where available. Add and Remove change the Module assignment immediately. Removing a link keeps the original record. Pending Setup edits stay in the form.
+To generate a Featured Image, open the Project Scene as its owner and follow [Capture a Featured Image](DASHBOARD_GUIDE.md#capture-a-featured-image). The App assigns the public Vercel Blob URL automatically. Reload an already open editor after saving your pending edits to see the new URL.
 
-In **Projects → Setup**, expand Architectural appearance to inspect saved finishes by Level and object. Open Design to edit them in Dashboard. For Plants and Plantings, expand the linked Model image or preview maturity. Admin saves quantity on a single Planting. In Simulation Results, the Action order and Sensor readings come from the captured run. A missing report means the outcome is unknown.
+**Projects > Add Project** and **Projects > Edit** share four tabs and one action bar. Move between tabs freely. An amber dot marks each tab with pending edits. **Create Project** or **Save Changes** applies all Project fields together.
+
+- **Setup** holds the name, description, measurement units, visibility, activity and Project Module switches. Choose **Edit Featured Image** to enter an App image path or HTTPS URL. Leave the field to preview it. Clear it to remove the image when you save.
+- **Modules and Assets** shows the Modules you selected. On a saved Project you can add a named Module or remove an assignment. Use **Undo** before saving to cancel that change. Removing an assignment keeps the Module and its assets.
+- **Management** keeps your private details under **Organize**. On a saved, active Project, use **Manage sharing**, **Client reviews** or **Project comments** for collaboration. Open **Project history** to recover a version or **Project actions** for copies and templates. These actions use saved data. Save pending edits first to include them in a copy. If you recover a version or use a template with edits pending, the editor keeps your draft open and offers a link to the new Project. Save or reset changes before deleting.
+- **Advanced** groups Workspace Preferences, Weather Settings, Project Coordinate Calibration, Scene Appearance and Search and Social Sharing. To calibrate, match Point A and Point B to two distinct spots on the plan using local X/Z and GPS coordinates. Review the preview before saving. Calibration updates marker GPS coordinates and preserves local positions.
+
+Under **Modules and Assets**, expand a Module. **Assigned Assets** links records to the Module. **Manage Assets** opens the relevant Admin catalogs in new tabs. Return to **Assigned Assets** to refresh the list. Asset links and global Module status changes take effect immediately. **Reset Changes** cannot undo them. Deactivating a Module affects every Project that uses it. Only active Modules appear after reload.
+
+In **Projects → Edit → Advanced → Scene Appearance**, expand Architectural appearance to inspect saved finishes by Level and object. Open Design to edit them in Dashboard. For Plants and Plantings, expand the linked Model image or preview maturity. Admin saves quantity on a single Planting. In Simulation Results, the Action order and Sensor readings come from the captured run. A missing report means the outcome is unknown.
 
 In **Admin → Projects**, search by name, description or ID and filter by activity or visibility. Each row shows active ThreeD, Multimedia and Traffic assignments. Use its actions to edit, duplicate the saved Project, open its Scene or confirm deletion. To include unsaved Scene edits in a copy, use **Save As: New Version** in the Scene.
 
 **Project Details and Access** uses the same Project Name, multiline Description and Public Project switch as Dashboard creation from a template. Admin also lets you edit Featured Image, Project Modules and Active. The Public Project switch controls visibility. A copy created with Save As starts private.
 
-For an existing Project, **Weather Settings → Current Weather Location** shows the same source and coordinates as Dashboard Weather. The summary shows four decimal places. The editable fields keep the full values. After saving a location override, reload Weather in the Dashboard to see the change. **Update Weather** requests an observation separately.
+For an existing Project, **Advanced → Weather Settings → Current Weather Location** shows the same source and coordinates as Dashboard Weather. The summary shows four decimal places. The editable fields keep the full values. After saving a location override, reload Weather in the Dashboard to see the change. **Update Weather** requests an observation separately.
 
 In **Admin > ThreeD > Terrains**, select a color swatch for Preview background, Surface color, Water or any elevation band. The ThreeD Color Picker offers a spectrum, hex entry, saved colors and **Colors in this Terrain**. Sea Level, Shore width and band thresholds display up to four decimal places. Color edits preserve the full precision of existing elevations. **Apply color** updates the draft and supports Undo and Redo. **Cancel** discards the pending choice. **Save Changes** creates a revision.
 
@@ -64,13 +85,13 @@ Review **Colors and thresholds**. A Terrain without Level Colors starts with six
 
 Open **2D height map** to inspect a Terrain draft. **Footprint** includes placement scale and the saved perimeter. **Base grid** shows the original dimensions before scaling. The center and rotation describe the footprint. Hover, tap or use the arrow keys to read elevations in metres. Hold **Shift** for larger steps or press **Home** to return to the center. The map uses height shading. The swatches below it show the Terrain palette.
 
-As the Project owner, open **Admin → Projects → Setup → Scene Appearance** and expand **Assigned Terrain** under **Ground**. If the saved Scene view is unavailable, look below the Scene fields. **Reload Terrain** reads the saved assignment without resetting other Setup edits. Saving changes to the Terrain creates a revision and leaves each Project on its selected revision.
+As the Project owner, open **Admin → Projects → Edit → Advanced → Scene Appearance** and expand **Assigned Terrain** under **Ground**. If the saved Scene view is unavailable, look below the Scene fields. **Reload Terrain** reads the saved assignment without resetting other Project edits. Saving changes to the Terrain creates a revision and leaves each Project on its selected revision.
 
-In the [Project Terrain comparison](THREED_CONTROLS.md#compare-terrain-revisions), review the saved and proposed revisions, select **Use in Project**, then **Save Project**. Projects with an explicit legacy map fit retain that footprint until they switch to a Terrain with Admin placement. Ground Map changes do not move an Admin-aligned Terrain. To use another alignment, import it in Admin and assign the new copy. **Interior view** remains in Scene Setup and Admin Project Setup.
+In the [Project Terrain comparison](THREED_CONTROLS.md#compare-terrain-revisions), review the saved and proposed revisions, select **Use in Project**, then **Save Project**. Projects with an explicit legacy map fit retain that footprint until they switch to a Terrain with Admin placement. Ground Map changes do not move an Admin-aligned Terrain. To use another alignment, import it in Admin and assign the new copy. **Interior view** remains in Scene Setup and Admin under Advanced → Scene Appearance.
 
 To compare the Project’s lighting preference with the colors in Admin Terrains, see [Review Scene Appearance](#review-scene-appearance).
 
-New Projects start with **Simulations Panel** off in **Scene Appearance**. Enable it in Setup to open the overlay automatically, or open it in the Scene from **Tools → Simulations**.
+New Projects start with **Simulations Panel** off in **Scene Appearance**. Enable it under **Advanced → Scene Appearance** to open the overlay automatically, or open it in the Scene from **Tools → Simulations**.
 
 In Models, Characters and Terrains, the list row offers a Duplicate icon beside Edit. The saved record’s editor also offers a labeled Duplicate action in the workspace header.
 
@@ -161,7 +182,7 @@ Open **Admin → ThreeD → Plantings**. In **Add Planting** or a row’s **Edit
 
 Open **Admin → ThreeD → Plantings**. Drag the grip beside a Planting’s name onto the upper half of another row to place it before that Planting, or onto the lower half to place it after. With a keyboard, focus the grip and press **Arrow Up** or **Arrow Down**. Each move saves automatically. The **Sort Order** column shows the saved rank.
 
-Choose **Reorder** after searching or sorting by another heading to return to the first page in saved order. Both Plantings must be visible on the same page for a move. A larger page size can bring them together. The order belongs to your standalone Plantings list. Project Setup keeps its Planting ID view.
+Choose **Reorder** after searching or sorting by another heading to return to the first page in saved order. Both Plantings must be visible on the same page for a move. A larger page size can bring them together. The order belongs to your standalone Plantings list. The order in Assigned Assets is independent.
 
 ## Manage Learn guides
 
@@ -170,18 +191,18 @@ For shared learning content, open **Learn > All Guides**. **Import Starter Guide
 ## Create and configure a Project
 
 1. Choose **Projects > Add Project** at `/admin/projects/new`.
-2. In **Setup**, enter **Project Name**, optionally add a Description and featured image, and review Public, Active and measurement units. In the same form, choose workspace and camera modes, appearance, lighting, ground settings and layers. You can also enter two coordinate calibration points and set Project meta tags. Under **Project Modules**, switch on ThreeD Module, Multimedia Module, or Traffic Module, then choose **Create Project**. The selected Modules are created and linked as part of the save. ThreeD Module is on by default. Turn all three switches off to start with an empty Project.
-3. On the saved Project, open **Modules and assets** to review the installed Modules or add more.
-4. Use **Manage Assigned Assets** to choose the specific assets for that Module. An asset being Active does not assign it to your Project.
+2. Enter **Project Name** in **Setup**. A new Project starts private and active with ThreeD Module on. You can include Multimedia or Traffic, or turn off all three switches for an empty Project.
+3. Optionally set a collection, client, status or tags in **Management > Organize**. Choose **Create Project** once. The editor opens the saved Project with its number and selected Modules.
+4. Under **Modules and Assets**, open the Module and choose **Assigned Assets** to link specific records. An asset being Active does not assign it to your Project. Where available, **Edit** opens the assigned record in a new tab.
 5. Use **Open Project Scene** to work in the Dashboard. Choose **Save ThreeD Project** in the Project menu, or the toolbar Save icon, to retain its content and workspace, then reopen it to check your work.
 
-For an existing Project, use **Save Changes** to keep your Setup edits or **Reset Changes** to restore the loaded values. **Reload Configuration** reads the saved configuration and asks before discarding a changed draft. Module and asset controls have their own save actions.
+**Reset Changes** restores the last loaded or confirmed Project values across all tabs. **Reload Project** reads the latest saved Project and asks before discarding edits. If a save fails, your draft stays open. If a response is lost, check **All Projects** in a separate tab before retrying. If someone changed your organization details, compare them with your draft under **Management > Organize** before choosing which to keep.
 
 **ThreeD > Designs** at `/admin/threed/designs` summarizes architecture in your Projects. Drawing walls, floors, roofs and openings takes place in the Project Scene's Design workspace and uses Project Save. It does not create a separate reusable Model. Continue with the [Dashboard guide](DASHBOARD_GUIDE.md) for Scene editing.
 
 ### Review Scene Appearance
 
-In **Projects → Add Project** or **Edit Project**, open **Setup → Scene Appearance**. The Dashboard opens the same form from **Scene → Scene Setup**. A lock marks settings you can change only in the Dashboard. In either editor, drag the sun sliders or enter exact angles in the number fields.
+In **Projects → Add Project** or **Edit Project**, open **Advanced → Scene Appearance**. In the Dashboard, use **Scene → Scene Setup** for the same controls and additional live settings. In either editor, drag the sun sliders or enter exact angles in the number fields.
 
 | Section | Shared settings | Dashboard options |
 | --- | --- | --- |
@@ -194,17 +215,17 @@ In **Projects → Add Project** or **Edit Project**, open **Setup → Scene Appe
 
 Badges on **Canvas**, **Lighting** and **Camera** show where the values came from. **Default** uses the App’s starting value. **Project Setup** applies before a 3D view is saved. **Saved view** comes from the Project’s saved workspace. **Unsaved** marks a change in the form. Check individual fields for exceptions.
 
-To compare a change across both editors, choose **Save Project** in the Dashboard and reopen **Edit Project → Setup** in Admin. For changes made in Admin, choose **Save Changes** and reopen the Project Scene. Unsaved edits stay in the editor where you made them.
+To compare a change across both editors, choose **Save Project** in the Dashboard and reopen **Edit Project → Advanced → Scene Appearance** in Admin. For changes made in Admin, choose **Save Changes** and reopen the Project Scene. Unsaved edits stay in the editor where you made them.
 
-Under **Lighting → Architectural lighting**, review the Project's sky fill, accent strength and direction, and surface relief. These settings apply to **ThreeD Default**. Change them in [Dashboard Scene Setup](THREED_CONTROLS.md#environment-lighting-and-camera) and choose **Save Project**. Reopen Admin Setup to see the saved values.
+In [Dashboard Scene Setup](THREED_CONTROLS.md#environment-lighting-and-camera), expand **Lighting → Architectural lighting** to adjust sky fill, accent strength and direction, and surface relief. These settings apply to **ThreeD Default**. Choose **Save Project** to keep your changes.
 
 **ThreeD Default** uses a plain background with sun and ambient light. Switching from an image preset keeps your light levels. If both lights are off, save the preset change, choose **Open Project Scene** and use [Scene Setup → Lighting](THREED_CONTROLS.md#environment-lighting-and-camera) to raise either light or **Reset lighting**. Choose **Save Project** to keep the result. **Inactive** means a value is retained but currently has no effect.
 
-**Camera Mode** applies when controlling a Character. Expand **Saved position and target** for X, Y and Z in Scene units. **Terrain lighting** applies when a Terrain is assigned. Admin Terrains owns its Level Colors. Save pending work before using **Reload Configuration** to see changes from another tab.
+**Camera Mode** applies when controlling a Character. Expand **Saved position and target** for X, Y and Z in Scene units. **Terrain lighting** applies when a Terrain is assigned. Admin Terrains owns its Level Colors. Save pending work before using **Reload Project** to see changes from another tab.
 
 ### Accept Project invitations
 
-Open **Projects → Project Invitations** at `/admin/projects/invitations`. **Received Invitations** shows the sender of each invitation to your verified email. Choose **Accept Invitation** to open the shared Project or its read-only Support View. Accepted Contributor and Editor invitations stay in **Received Invitations** while you have a Project grant, with an **Open Project** link. **Sent Invitations** shows invitation history for Projects you own, including accepted, expired and cancelled requests. Choose **Manage Invitations** to open the Project’s **Share Project** page in Admin and copy or cancel a pending invitation, or manage existing access. Dashboard and Scene shortcuts open these Admin pages. Earlier Dashboard links redirect there.
+Open **Projects → Invitations** at `/admin/projects/invitations`. **Received Invitations** shows the sender of each invitation to your verified email. Choose **Accept Invitation** to open the shared Project or its read-only Support View. Accepted Contributor and Editor invitations stay in **Received Invitations** while you have a Project grant, with an **Open Project** link. **Sent Invitations** shows invitation history for Projects you own, including accepted, expired and cancelled requests. Choose **Manage Invitations** to open the Project’s **Share Project** page in Admin and copy or cancel a pending invitation, or manage existing access. Dashboard and Scene shortcuts open these Admin pages. Earlier Dashboard links redirect there.
 
 ## Prepare Models, Files and Materials
 

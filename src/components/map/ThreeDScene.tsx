@@ -19,7 +19,7 @@ import { useToolbarMenuBounds } from './header/useToolbarMenuBounds';
 import { SceneLayersMenu } from './panels/SceneLayersMenu';
 import { SceneContextMenu, SceneContextPointer, type SceneContextAction, type SceneContextRequest, type SceneMarkerContextActions } from './panels/SceneContextMenu';
 import type { RuntimeMarker, ThreeDCharacterFocusRequest } from '@/libraries/types/map';
-import { entityLevelId, previewInteriorPaint } from '@/libraries/services/threed/design/document';
+import { entityElevation, entityLevelId, previewInteriorPaint } from '@/libraries/services/threed/design/document';
 import { SceneResourceFeedback } from './presentation/SceneResourceFeedback';
 import { InteractiveGround, SceneBackdrop, SceneLighting } from './presentation/SceneEnvironment';
 import { SceneCamera } from './presentation/SceneCamera';
@@ -3561,7 +3561,8 @@ export function ThreeDScene({
       || !tourFrameRequest || tourFrameRequest.projectId !== projectId
       || framedTourRequest.current === tourFrameRequest) return;
     const markerId = tourFrameRequest.markerId;
-    const placedModel = markerId ? sceneMarkers.find(marker => String(marker.id) === markerId) : tourModel;
+    const design = tourFrameRequest.design;
+    const placedModel = design ? undefined : markerId ? sceneMarkers.find(marker => String(marker.id) === markerId) : tourModel;
     if ((markerId || tourFrameRequest.modelOnly) && !placedModel) return;
     if (placedModel && !settledModels.has(String(placedModel.id))) return;
     framedTourRequest.current = tourFrameRequest;
@@ -3588,12 +3589,38 @@ export function ThreeDScene({
         .applyMatrix4(modelToWorld);
       points.push(worldBounds.min, worldBounds.max);
     }
-    if (!markerId && !tourFrameRequest.modelOnly && tourCharacter) {
+    if (design) {
+      if (!architecture || !activeLayers.has('designs')) return;
+      const nodes = new Map(architecture.nodes.map(node => [node.id, node]));
+      const levels = architectureLevelId === undefined ? null : new Set([architectureLevelId].flat());
+      for (const item of [...architecture.walls, ...architecture.floors]) {
+        if (levels && !levels.has(item.levelId)) continue;
+        const base = entityElevation(architecture, item);
+        const ids = 'vertices' in item ? item.vertices : [item.start, item.end];
+        for (const id of ids) {
+          const node = nodes.get(id);
+          if (!node) continue;
+          const point = new THREE.Vector3(node.x, base, node.z).divideScalar(metersPerSceneUnit);
+          points.push(point);
+          if ('height' in item) {
+            const height = id === item.start ? item.height : item.endHeight ?? item.height;
+            const top = point.clone();
+            top.y += height / metersPerSceneUnit;
+            points.push(top);
+          }
+        }
+      }
+      if (!points.length) return;
+      if (design === 'auto' && points.every(point => {
+        const { x, y, z } = new THREE.Vector3(point.x, point.y, point.z).project(controls.object);
+        return Math.abs(x) < 0.92 && Math.abs(y) < 0.92 && Math.abs(z) <= 1;
+      })) return;
+    } else if (!markerId && !tourFrameRequest.modelOnly && tourCharacter) {
       points.push(livePositionsRef.current.get(String(tourCharacter.id)) ?? tourCharacter.position);
     }
     const camera = controls.object;
-    const frame = getProjectTourFrame(points, metersPerSceneUnit, proceduralY,
-      camera instanceof THREE.PerspectiveCamera ? { fov: camera.fov, aspect: camera.aspect } : undefined);
+    const frame = getProjectTourFrame(points, metersPerSceneUnit, design ? undefined : proceduralY,
+      camera instanceof THREE.PerspectiveCamera ? { fov: camera.fov, aspect: camera.aspect } : undefined, Boolean(design));
     setIsAnimating(false);
     setFocusTarget(null);
     if (!frame) {
@@ -4351,6 +4378,7 @@ export function ThreeDScene({
         }}
         onCreated={(state) => {
           presentationCanvas.current = state.gl.domElement;
+          state.gl.domElement.dataset.projectScene = '';
           stopCanvasFrameLoopRef.current = () => state.setFrameloop('never');
         }}
         camera={{

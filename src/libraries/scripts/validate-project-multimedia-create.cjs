@@ -63,6 +63,7 @@ function load(file) {
     'next/server': { NextResponse: { json: (body, options = {}) => ({ status: options.status ?? 200, body }) } },
     '@/libraries/auth': { auth: async () => userId ? { user: { id: userId } } : null },
     '@/libraries/db/client': { db },
+    '@/libraries/services/project/install-project-modules': {},
     '@/libraries/schema/multimedia': { multimedia },
     '@/libraries/schema/project': { project, projectMultimedia },
     '@/libraries/schema/threed': {},
@@ -114,55 +115,181 @@ const request = (body, projectId = 15) => ({ url: `https://fixture.invalid/api/p
   assert.equal(modules.length, before, 'Rejected writes never reach persistence');
   userId = 'owner';
 
-  // The actual Project form must create the Multimedia record, then attach its returned ID.
-  const file = 'src/app/admin/projects/[id]/page.tsx';
-  const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  let callback;
-  function visit(node) {
-    if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'createModule') callback = node.initializer.getText(source);
-    ts.forEachChild(node, visit);
-  }
-  visit(source);
-  assert(callback);
+  failCreate = true;
+  const failed = await create(request({ name }));
+  assert.equal(failed.status, 500);
+  assert.equal(modules.length, before);
+
+  // Exercise the actual editor and dialog callbacks without loading any live catalogs.
+  const editor = {};
+  const writes = [];
   const notices = [];
-  let closed = false;
-  let refreshes = 0;
-  let submitting = false;
-  let draft = { type: 'multimedia', name, description: 'Project audio' };
-  const urls = [];
-  const run = vm.runInNewContext(ts.transpileModule('(' + callback + ')', {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  const busy = [];
+  const statuses = [];
+  let confirm = false;
+  let confirmStatus = true;
+  const jsx = (type, props) => ({ type, props });
+  const symbols = new Proxy({}, { get: (_, key) => key });
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/admin/projects/ProjectModulesEditor.tsx', 'utf8'), {
+    compilerOptions: {
+      jsx: ts.JsxEmit.ReactJSX,
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
   }).outputText, {
-    session: { user: { id: 'owner' } },
-    projectId: 15,
-    newModuleData: draft,
-    moduleConfig: { multimedia: { label: 'Multimedia' } },
-    setIsSubmitting: value => { submitting = value; },
-    setShowNewModuleDialog: value => { closed = !value; },
-    setNewModuleData: value => { draft = value; },
-    showToast: message => notices.push(message),
-    fetchProject: async () => { refreshes++; },
-    console: { error() {} },
-    fetch: async (url, init) => {
-      urls.push(url);
-      const result = await (url === '/api/multimedia' ? create : assign)(request(JSON.parse(init.body)));
-      return { ok: result.status < 400, json: async () => result.body };
+    exports: editor,
+    window: { confirm: () => confirm },
+    sessionStorage: {
+      getItem: () => JSON.stringify({
+        threed_module_1: true,
+        multimedia_module_1: true,
+        traffic_module_1: true,
+      }),
+    },
+    FormData: class {
+      constructor(values) { this.values = values; }
+      get(key) { return this.values[key]; }
+    },
+    require(id) {
+      if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+      if (id === 'react') return { useState: value => [typeof value === 'function' ? value() : value, () => {}] };
+      if (id === '@/libraries/services/project/project-templates') return { PROJECT_MODULE_TYPES: ['threed', 'multimedia', 'traffic'] };
+      if (id === '@/components/ui/toast') return { useToast: () => ({ showToast: message => notices.push(message) }) };
+      assert(!id.endsWith('CRUD'), 'Asset catalogs belong to their dedicated Admin routes');
+      if (id.startsWith('@/components/') || id === 'lucide-react') return symbols;
+      throw new Error('Unexpected dependency ' + id);
+    },
+    fetch: async (url, options) => {
+      writes.push([url, options.method, JSON.parse(options.body)]);
+      return {
+        ok: true,
+        json: async () => ({
+          success: true,
+          data: {
+            id: confirmStatus ? 1 : 2,
+            isActive: false,
+          },
+        }),
+      };
     },
   });
-  await run();
-  assert.deepEqual(urls, ['/api/multimedia', '/api/project/modules?projectId=15']);
-  assert.equal(assignments.at(-1).multimediaId, modules.at(-1).id);
-  assert(closed);
-  assert.equal(refreshes, 1);
-  assert.equal(submitting, false);
-  assert.equal(draft.name, '');
-  failCreate = true;
-  closed = false;
-  urls.length = 0;
-  await run();
-  assert.deepEqual(urls, ['/api/multimedia'], 'Failed creation must never attempt assignment');
-  assert.equal(closed, false);
-  assert.equal(submitting, false);
-  assert.equal(notices.at(-1), 'Failed to create Multimedia module');
-  console.log('PASS Multimedia Module creation: repeated/global names, unique slugs, invalid/auth/ownership/duplicate assignment guards and actual Project create/attach callback (mock DB/HTTP; no live writes).');
+  let changes = editor.emptyProjectModuleChanges();
+  const render = (moduleChanges = {}, allTypes = false) => editor.ProjectModulesEditor({
+    projectId: 15,
+    userId: 'owner',
+    modules: {
+      threed: allTypes ? [modules[0]] : [],
+      multimedia: [modules[0]],
+      traffic: allTypes ? [modules[0]] : [],
+    },
+    enabled: {
+      multimedia: true,
+      threed: allTypes,
+      traffic: allTypes,
+    },
+    moduleChanges,
+    changes,
+    disabled: false,
+    onChange: next => { changes = next; },
+    onStatusChange: (...args) => statuses.push(args),
+    onStatusBusyChange: value => busy.push(value),
+  });
+  function nodes(value) {
+    if (Array.isArray(value)) return value.flatMap(nodes);
+    return value?.props ? [value, ...nodes(value.props.children)] : [];
+  }
+  const dialog = (tree) => {
+    const trigger = nodes(tree).find(item => item.type?.name === 'AddModule');
+    return trigger.type(trigger.props);
+  };
+  const submit = (tree, type, inputName) => nodes(dialog(tree)).find(item => item.type === 'form').props.onSubmit({
+    currentTarget: {
+      type,
+      name: inputName,
+      description: 'Project audio',
+    },
+    preventDefault() {},
+    stopPropagation() {},
+  });
+  const removal = tree => nodes(tree).find(item => item.props.children === 'Remove from Project');
+  const undo = label => nodes(render()).find(item => item.props['aria-label'] === label).props.onClick();
+
+  // Each Module opens its own assignments first. Only the links to the
+  // dedicated catalogs leave this editor, preserving its draft in this tab.
+  const groupSizes = {
+    threed: 9,
+    multimedia: 4,
+    traffic: 8,
+  };
+  const tree = nodes(render({}, true));
+  assert.equal(tree.filter(item => item.type === 'a').length, 0);
+  const panels = tree.filter(item => item.type?.name === 'ModuleAssets');
+  assert.equal(panels.length, 3);
+  for (const panel of panels) {
+    const type = panel.props.type;
+    const tabs = panel.type(panel.props);
+    assert.equal(tabs.props.defaultValue, 'assets');
+    const children = nodes(tabs);
+    const assignments = children.find(item => item.type === 'ProjectAssetManager');
+    assert.equal(assignments.props.moduleType, type);
+    assert.equal(assignments.props.projectId, 15);
+    assert.equal(assignments.props.moduleId, 1);
+    assert.equal(assignments.props.userId, 'owner');
+    const links = children.filter(item => item.type === 'a');
+    assert.equal(new Set(links.map(link => link.props.href)).size, groupSizes[type]);
+    for (const { props } of links) {
+      assert(props.href.startsWith('/admin/' + type + '/'));
+      assert(fs.existsSync('src/app' + props.href + '/page.tsx'), 'Missing catalog ' + props.href);
+      assert.equal(props.target, '_blank');
+      assert.equal(props.rel, 'noopener noreferrer');
+    }
+  }
+
+  const switching = render({ multimedia: false });
+  assert.equal(removal(switching).props.disabled, true);
+  submit(switching, 'multimedia', name);
+  submit(render(), 'multimedia', '  ');
+  submit(render(), 'multimedia', 'x'.repeat(256));
+  assert.equal(changes.moduleAdditions.length, 0);
+  submit(render(), 'multimedia', '  ' + name + ' ');
+  submit(render(), 'traffic', 'New traffic');
+  assert.deepEqual({ ...changes.moduleAdditions[0] }, {
+    type: 'multimedia',
+    name,
+    description: 'Project audio',
+  });
+  assert.equal(changes.moduleAdditions[1].type, 'traffic', 'Add is available for a previously disabled type');
+  const rows = nodes(render());
+  assert(rows.findIndex(item => item.props['aria-label'] === 'Actions for ' + name)
+    < rows.findIndex(item => item.props['aria-label'] === 'Undo adding ' + name), 'Assigned Modules appear before additions');
+  removal(render()).props.onSelect();
+  assert.deepEqual({ ...changes.moduleRemovals[0] }, {
+    type: 'multimedia',
+    moduleId: 1,
+  });
+  undo('Undo adding ' + name);
+  assert.equal(changes.moduleAdditions.length, 1);
+  assert.equal(changes.moduleRemovals.length, 1);
+  undo('Undo removing ' + name);
+  assert.equal(changes.moduleRemovals.length, 0);
+  assert.equal(writes.length, 0, 'Assignment changes must stay in the parent draft until Save Changes');
+
+  const status = nodes(render()).find(item => item.type === 'DropdownMenuItem' && item.props.children[0] === 'Deactivate');
+  status.props.onSelect();
+  assert.equal(writes.length, 0, 'Canceled global status action cannot write');
+  confirm = true;
+  confirmStatus = false;
+  status.props.onSelect();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(statuses, [], 'Mismatched responses cannot change a displayed Module');
+  assert.match(notices.at(-1), /could not be confirmed/);
+  confirmStatus = true;
+  status.props.onSelect();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(statuses, [['multimedia', 1, false]]);
+  assert.deepEqual(busy, [true, false, true, false]);
+  assert.equal(writes.length, 2, 'No full Project reload after a Module status action');
+  assert.deepEqual(writes.at(-1), ['/api/multimedia?id=1', 'PATCH', { isActive: false }]);
+  assert.equal(changes.moduleAdditions[0].name, 'New traffic', 'Independent status change keeps the pending Project draft');
+  console.log('PASS Multimedia Module creation, assignment guards, 21 Admin catalogs, Project draft staging and undo, independent status updates (mock DB/HTTP).');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -162,6 +162,84 @@ for (const projectTourOpen of [true, false]) {
   assert.equal(parseThreeDProjectViewState({ ...saved, projectTourOpen }).projectTourOpen, projectTourOpen);
 }
 assert.throws(() => parseThreeDProjectViewState({ ...saved, projectTourOpen: 'true' }));
+assert.equal(parseThreeDProjectViewState(saved).projectTour, undefined);
+import { canManage, parseDefinition } from '../services/project/walkthrough-contract';
+import { walkthroughLengths } from '../services/threed/markers/project-view-state-core';
+import { walkthroughs } from '../../components/threed/tours/walkthroughs';
+const definitions = walkthroughs(undefined, false, false);
+assert.equal(Object.keys(definitions).length, 8);
+for (const [id, guide] of Object.entries(definitions)) {
+  if (id !== 'scene') assert.equal(guide.steps.length, walkthroughLengths[id as keyof typeof definitions]);
+}
+assert.equal(canManage('installation', false, true), false);
+assert.equal(canManage('installation', true, false), true);
+assert.equal(canManage('project', true, false), false);
+assert.equal(canManage('project', false, true), true);
+assert.equal(canManage('mine', false, false), true);
+const sampleGuide = {
+  name: 'Room',
+  objective: 'Create a Wall',
+  hints: [['Wall', 'Join two points.']],
+};
+assert.deepEqual(parseDefinition(sampleGuide), sampleGuide);
+for (const invalid of [
+  { hints: [] },
+  { hints: [['#arbitrary', 'Select it']] },
+  { hints: Array(13).fill(sampleGuide.hints[0]) },
+  { userId: 'other' },
+  { name: '   ' },
+]) assert.throws(() => parseDefinition({ ...sampleGuide, ...invalid }));
+const libraryTour = {
+  guide: 'connected',
+  stepIndex: 1,
+  showPointers: true,
+  progress: {
+    connected: {
+      stepIndex: 1,
+      completed: [0],
+    },
+    home: {
+      stepIndex: 3,
+      completed: [1],
+    },
+  },
+};
+assert.deepEqual(parseThreeDProjectViewState({ ...saved, projectTour: libraryTour }).projectTour, libraryTour);
+for (const invalid of [
+  { extra: libraryTour.progress.home },
+  { connected: { stepIndex: 1, completed: [3] } },
+  { connected: { stepIndex: 1, completed: [0, 0] } },
+  { connected: { stepIndex: 2, completed: [] } },
+  { connected: { stepIndex: 1, completed: [], arbitrary: true } },
+]) {
+  assert.throws(() => parseThreeDProjectViewState({
+    ...saved,
+    projectTour: {
+      ...libraryTour,
+      progress: invalid,
+    },
+  }));
+}
+const tour = {
+  guide: 'home',
+  stepIndex: 6,
+  showPointers: false,
+};
+for (const guide of ['home', 'scene']) {
+  const projectTour = { ...tour, guide };
+  assert.deepEqual(parseThreeDProjectViewState({ ...saved, projectTour }).projectTour, projectTour);
+}
+for (const change of [
+  { guide: 'invalid' },
+  { stepIndex: -1 },
+  { stepIndex: 7 },
+  { stepIndex: 1.5 },
+  { stepIndex: '2' },
+  { showPointers: 'true' },
+  { extra: true },
+]) {
+  assert.throws(() => parseThreeDProjectViewState({ ...saved, projectTour: { ...tour, ...change } }));
+}
 assert.deepEqual(parseThreeDProjectViewState({ ...saved, overlayPositions: {} }).overlayPositions, {});
 for (const bad of [{ unknown: { x: 0, y: 0 } }, { tour: { x: -1, y: 0 } }, { tour: { x: 0, y: Infinity } }, { tour: { x: '0', y: 0 } }]) {
   assert.throws(() => parseThreeDProjectViewState({ ...saved, overlayPositions: bad }));

@@ -57,7 +57,9 @@ import { ProjectTemplateDialog } from '@/components/map/panels/ProjectTemplateDi
 import { ProjectDuplicateDialog, type ProjectDuplicateAttempt } from '@/components/map/panels/ProjectDuplicateDialog';
 import { ProjectAssetCopyDialog, type ProjectAssetCopyAttempt } from '@/components/map/panels/ProjectAssetCopyDialog';
 import { ProjectHeaderMenu } from '@/components/map/header/ProjectHeaderMenu';
-import { ProjectSceneToolbar, type WorkspaceMode } from '@/components/map/header/ProjectSceneToolbar';
+import { captureDesignView } from '@/components/threed/design/capture-featured-image';
+import { FeaturedImageCapture } from '@/components/threed/design/FeaturedImageCapture';
+import { ProjectSceneToolbar } from '@/components/map/header/ProjectSceneToolbar';
 import { WorkspaceSearch } from '@/components/map/header/WorkspaceSearch';
 import { AddShapeDialog } from '@/components/map/panels/AddShapeDialog';
 import { AssemblyPlacementDialog } from '@/components/map/panels/AssemblyPlacementDialog';
@@ -172,6 +174,7 @@ import {
   type ProjectScenarioGuideState,
   type ProjectScenarioSelection,
   type ProjectOverlayPositions,
+  type ProjectTourPreferences,
   type ThreeDProjectViewState,
 } from '@/libraries/services/threed/markers/project-view-state-core';
 
@@ -357,6 +360,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   const [isProjectAssetsOpen, setIsProjectAssetsOpen] = useState(false);
   const [designAssetsCollapsed, setDesignAssetsCollapsed] = useState(false);
   const [isProjectSetupOpen, setIsProjectSetupOpen] = useState(false);
+  const [tourDraft, setTourDraft] = useState<ProjectTourPreferences | null>(null);
   const [tourScene, setTourScene] = useState<{ projectId: number; readiness: ProjectTourSceneReadiness } | null>(null);
   const [tourFrameRequest, setTourFrameRequest] = useState<ProjectTourFrameRequest | null>(null);
   const handleTourSceneReadiness = useCallback((projectId: number, readiness: ProjectTourSceneReadiness) => {
@@ -673,7 +677,6 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   // projectContext.architecture, backed by project.config JSONB on the server.
   const architectureDrafts = useRef(new Map<string, ProjectArchitectureDraft>());
   const [estimateProjectId, setEstimateProjectId] = useState<string | null>(null);
-  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('Advanced');
   const openEstimate = canEditProject && !loading ? () => setEstimateProjectId(selectedProjectId) : undefined;
   const [, renderArchitecture] = useState(0);
   const [architectureFrame, setArchitectureFrame] = useState<{ projectId: string; id: string; sequence: number } | null>(null);
@@ -711,8 +714,20 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   const changeArchitecture = useCallback((update: (draft: ProjectArchitectureDraft) => ProjectArchitectureDraft) => {
     if (!canEditProject || !selectedProjectId || loading) return;
     const current = architectureDrafts.current.get(selectedProjectId)!;
-    architectureDrafts.current.set(selectedProjectId, reconcileArchitectureSelection(update(current))); renderArchitecture(value => value + 1);
-  }, [selectedProjectId, canEditProject, loading]);
+    const next = reconcileArchitectureSelection(update(current));
+    architectureDrafts.current.set(selectedProjectId, next);
+    const before = current.history.present;
+    const after = next.history.present;
+    if (viewMode === 'design' && after !== before &&
+        !current.history.future.includes(after) && !current.history.past.includes(after) &&
+        (after.walls.length > before.walls.length || after.floors.length > before.floors.length)) {
+      setTourFrameRequest({
+        projectId: Number(selectedProjectId),
+        design: 'auto',
+      });
+    }
+    renderArchitecture(value => value + 1);
+  }, [selectedProjectId, canEditProject, loading, viewMode]);
   const selectArchitecture = useCallback((selected: string | null) => {
     if (typeof window !== 'undefined' && !window.dispatchEvent(new Event('threed:design:model-selection', { cancelable: true }))) return false;
     if (!selectedProjectId) return;
@@ -1223,6 +1238,13 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     setIsProjectSummaryOpen(false);
   }, []);
 
+  const startHomeTour = projectIdParam === selectedProjectId && searchParams.get('start') === 'Home Design';
+  const projectTour = useMemo<ProjectTourPreferences>(() => tourDraft ?? initialProjectViewState?.projectTour ?? {
+    guide: startHomeTour ? 'home' : 'scene',
+    stepIndex: 0,
+    showPointers: true,
+  }, [tourDraft, initialProjectViewState, startHomeTour]);
+
   const captureProjectWorkspace = useCallback((): ThreeDProjectViewState => {
       const currentThreeDView = projectThreeDViewStateProviderRef.current?.()
         ?? lastProjectThreeDViewStateRef.current
@@ -1254,14 +1276,22 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
           assetType: projectAssetType,
         },
         projectTourOpen: isProjectSetupOpen,
+        projectTour,
         overlayPositions,
         scenario: { ...scenarioPanelState, panelOpen: isScenariosOpen },
       };
-  }, [cameraMode, initialProjectViewState, panelHeight, selectedProjectId, viewMode, selectedMarker, sensorInspector, groupInspector, groundMapInspector?.open, isProjectAssetsOpen, isModelLibraryOpen, projectAssetSearch, projectAssetType, scenarioPanelState, isScenariosOpen, isProjectSetupOpen, overlayPositions, multimediaProjectId]);
+  }, [cameraMode, initialProjectViewState, panelHeight, selectedProjectId, viewMode, selectedMarker, sensorInspector, groupInspector, groundMapInspector?.open, isProjectAssetsOpen, isModelLibraryOpen, projectAssetSearch, projectAssetType, scenarioPanelState, isScenariosOpen, isProjectSetupOpen, projectTour, overlayPositions, multimediaProjectId]);
   const workspaceFeedback = useWorkspaceSaveFeedback(
     `${selectedProjectId}:${initialProjectViewState?.savedAt ?? 'new'}`,
     Boolean(selectedProjectId && canEditProject && !loading && (viewMode === '2d' || isThreeDPresentationComplete) && !sensorGroupsWorkspace?.loading),
     captureProjectWorkspace,
+    () => {
+      const pending: ('map' | 'threeD' | 'multimedia')[] = [];
+      if (viewMode !== '2d' && !projectThreeDViewStateProviderRef.current) pending.push('threeD');
+      if ((viewMode === '2d' || viewMode === 'combined') && !projectMapViewStateProviderRef.current) pending.push('map');
+      if (!multimediaWorkspaceProviderRef.current) pending.push('multimedia');
+      return pending;
+    },
   );
 
   const captureProjectSnapshot = useCallback((includeDormantMembers = false) => {
@@ -1580,6 +1610,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     setIsProjectSetupOpen(false);
     setIsScenariosOpen(false);
     setIsSetupMenuOpen(false);
+    setTourDraft(null);
     handledProjectTourAutoOpen.current = null;
     setProjectTourLibrary(null);
     setHasOpenedThreeD(false);
@@ -1898,6 +1929,7 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
         setMetersPerSceneUnit(session.metersPerSceneUnit); renderArchitecture(value => value + 1);
 
         setInitialProjectViewState(session.savedViewState);
+        setIsProjectSetupOpen(session.canEdit && session.savedViewState?.projectTourOpen === true);
         setProjectSetup(session.projectSetup);
         setMultimediaProjectId(!supportView && session.savedViewState?.multimedia?.open ? String(selectedProjectId) : null);
         if (session.savedViewState?.multimedia?.open) setWeatherProjectId(null);
@@ -3105,15 +3137,15 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
       || projectRuntimeMarkers.some(marker => marker.type === assetType)
     ) ? assetType : 'all');
     setIsScenariosOpen(initialProjectViewState.scenario?.panelOpen ?? false);
-    if (initialProjectViewState.projectTourOpen !== undefined) setIsProjectSetupOpen(initialProjectViewState.projectTourOpen);
   }, [loading, sensorGroupsWorkspace?.error, sensorGroupsWorkspace?.loading, sensorGroupsWorkspace?.groups, groundMapInspector?.setOpen, canEditProject, initialProjectViewState, isThreeDPresentationComplete, openModelLibrary, projectRuntimeMarkers, viewMode]);
   useEffect(() => {
-    if (!canEditProject || !selectedProjectId || !isThreeDPresentationComplete) {
+    if (!canEditProject || !selectedProjectId) {
       setIsProjectSetupOpen(false);
       setIsScenariosOpen(false);
       setIsSetupMenuOpen(false);
       return;
     }
+    if (!isThreeDPresentationComplete) return;
     if (loading || handledProjectTourAutoOpen.current === selectedProjectId) return;
     handledProjectTourAutoOpen.current = selectedProjectId;
     if (initialProjectViewState?.projectTourOpen !== undefined || initialProjectViewState?.scenario?.panelOpen) return;
@@ -3133,6 +3165,37 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     [projectRuntimeMarkers],
   );
   const canBrowseAssetLibraries = canEditProject && projectThreeDModules.length > 0;
+  const [featuredCapture, setFeaturedCapture] = useState<{ projectId: string; file: Blob } | null>(null);
+  const [capturingWorkspace, setCapturingWorkspace] = useState(false);
+  const captureRequest = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setFeaturedCapture(null);
+    setCapturingWorkspace(false);
+    return () => {
+      captureRequest.current?.abort();
+      captureRequest.current = null;
+    };
+  }, [selectedProjectId, viewMode, canEditProject, session?.user?.id]);
+
+  async function captureWorkspace() {
+    if (captureRequest.current || !selectedProjectId || !canEditProject || supportView || viewMode !== 'design') return;
+    const request = new AbortController();
+    captureRequest.current = request;
+    setCapturingWorkspace(true);
+    try {
+      const file = await captureDesignView(request.signal);
+      if (!request.signal.aborted) setFeaturedCapture({ projectId: selectedProjectId, file });
+    } catch (error) {
+      if (!request.signal.aborted) {
+        showToast(error instanceof Error ? error.message : 'Workspace capture failed.', 'error');
+      }
+    } finally {
+      if (captureRequest.current === request) {
+        captureRequest.current = null;
+        setCapturingWorkspace(false);
+      }
+    }
+  }
   const showDesignAssets = viewMode === 'design';
   const isAssetPickerOpen = canEditProject && (isModelLibraryOpen || isCharacterLibraryOpen
     || isFarmBotLibraryOpen || isBedPlacementOpen || isPlantingPlacementOpen);
@@ -3204,6 +3267,21 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
   }, []);
 
   const openProjectSetup = useCallback(() => {
+    setTourDraft(current => {
+      const entry = current?.progress?.start;
+      if (!current || current.guide !== 'start' || !entry || entry.stepIndex !== 2
+        || entry.completed.includes(2)) return current;
+      return {
+        ...current,
+        progress: {
+          ...current.progress,
+          start: {
+            ...entry,
+            completed: [...entry.completed, 2],
+          },
+        },
+      };
+    });
     setProjectTourLibrary(null);
     setEnvironmentControlsCloseRequest((request) => request + 1);
     setIsModelLibraryOpen(false);
@@ -3583,6 +3661,15 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
     && !(projectTourLibrary === 'characters' && isCharacterLibraryOpen);
   const hasSavedWorkspace = Boolean(lastProjectSaveId && lastProjectSaveId === selectedProjectId)
     || Boolean(initialProjectViewState?.savedAt);
+  const tourEvidence = {
+    design: architectureDraft.history.present,
+    designing: viewMode === 'design',
+    assets: (showDesignAssets && !designAssetsCollapsed) || isProjectAssetsOpen,
+    assigned: !!architectureDraft.estimate?.rules.some(rule => rule.sources.length > 0),
+    priced: !!architectureDraft.estimate?.rules.some(rule => rule.sources.length > 0 && Number(rule.price) > 0),
+    saved: hasSavedWorkspace,
+    savedDesign: hasSavedWorkspace && !architectureIsDirty(architectureDraft),
+  };
   const workspaceSaveMessage = architectureSaveError || (workspaceDirty ? 'Unsaved changes'
     : hasSavedWorkspace ? 'Project saved'
     : 'Save Project to keep your Scene');
@@ -3955,7 +4042,14 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
           )}
         />}
         
+        {featuredCapture && featuredCapture.projectId === selectedProjectId && canEditProject && !supportView && viewMode === 'design' && (
+          <FeaturedImageCapture projectId={featuredCapture.projectId} file={featuredCapture.file} onClose={saved => {
+            setFeaturedCapture(null);
+            if (saved) showToast('Project Featured Image saved.', 'success');
+          }} />
+        )}
         <ProjectSceneToolbar
+          onCaptureFeaturedImage={captureWorkspace}
           commandPalette={selectedProjectId && !supportView && (
             <WorkspaceSearch
               initialPurpose={canEditProject && projectIdParam === selectedProjectId ? searchParams.get('start') : null}
@@ -3990,8 +4084,6 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
               ]}
             />
           )}
-          workspaceMode={workspaceMode}
-          onWorkspaceModeChange={setWorkspaceMode}
           onOpenEstimate={openEstimate}
           canEditProject={canEditProject}
           supportReadOnly={Boolean(supportView)}
@@ -4006,9 +4098,8 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
           workspaceSaveMessage={workspaceSaveMessage}
           workspaceDirty={workspaceDirty}
           designHistoryHostRef={setDesignHistoryHost}
+          capturingWorkspace={capturingWorkspace}
           saveDisabled={loading || !canEditProject || placingModel || (viewMode === 'design' && designActionsBusy)}
-          duplicateDisabled={duplicateDisabled}
-          onDuplicateProject={openDuplicateDialog}
           selectedProjectId={selectedProjectId}
           viewMode={viewMode}
           onViewModeChange={handleViewModeChange}
@@ -4230,6 +4321,17 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
       />
       <div id="project-setup-panel">
         <ProjectSetupPanel
+          key={selectedProjectId}
+          onFrameDesign={viewMode !== '2d' && (architectureDraft.history.present.walls.length || architectureDraft.history.present.floors.length)
+            ? () => setTourFrameRequest({
+              projectId: Number(selectedProjectId),
+              design: 'fit',
+            })
+            : undefined}
+          evidence={tourEvidence}
+          projectId={Number(selectedProjectId)}
+          preferences={projectTour}
+          onPreferencesChange={setTourDraft}
           isOpen={canEditProject && Boolean(selectedProjectId) && isThreeDPresentationComplete && showProjectTour}
           hasThreeDModule={projectThreeDModules.length > 0}
           hasEnvironment={projectEnvironmentMarkers.length > 0

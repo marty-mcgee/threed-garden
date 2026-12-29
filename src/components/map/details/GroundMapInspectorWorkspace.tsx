@@ -69,7 +69,7 @@ export function GroundMapInspector({ available, onSave, saving }: {
     aria-labelledby="scene-setup-title"
     resetKey={String(workspace?.sectionRequest)}
     icon={<Settings2 aria-hidden="true" className="size-4 shrink-0 text-violet-600 dark:text-violet-400" />}
-    help={<ModelFieldHelp label="Scene Appearance">Preview changes here. Choose Save Project to keep your settings, then reopen Admin Project Setup to review them.</ModelFieldHelp>}
+    help={<ModelFieldHelp label="Scene Appearance">Preview changes here and choose Save Project to keep them. To review shared settings in Admin, open Projects → Edit → Advanced → Scene Appearance.</ModelFieldHelp>}
     close={
       <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label="Close Scene Setup" onClick={() => workspace?.setOpen(false)}>
         <X aria-hidden="true" className="h-3.5 w-3.5" />

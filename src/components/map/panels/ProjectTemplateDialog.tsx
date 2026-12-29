@@ -14,6 +14,9 @@ import {
   type ProjectTemplateKey,
 } from '@/libraries/services/project/project-templates';
 
+const CREATE_TIMEOUT_MS = 30_000;
+const UNCONFIRMED_CREATION = 'Project creation could not be confirmed. Your draft is still here. Check Dashboard in a new tab before trying again to avoid a duplicate.';
+
 export function ProjectTemplateDialog({
   open,
   onOpenChange,
@@ -49,30 +52,47 @@ export function ProjectTemplateDialog({
 
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (submitting) return;
     if (!name.trim()) {
       setError('Enter a Project name.');
       return;
     }
 
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), CREATE_TIMEOUT_MS);
     setSubmitting(true);
     setError(null);
     try {
       const response = await fetch('/api/project/templates', {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.trim(), description: description.trim(), isPublic, templateKey }),
+        body: JSON.stringify({
+          name: name.trim(),
+          description: description.trim(),
+          isPublic,
+          templateKey,
+        }),
       });
+      if (response.status === 401) {
+        setError('Sign in again in another tab, then return here to create your Project.');
+        return;
+      }
       const payload = await response.json();
       if (!response.ok || !payload?.success || !payload?.data?.project?.id) {
-        throw new Error(payload?.error || 'Failed to create Project');
+        setError(response.status >= 400 && response.status < 500 && typeof payload?.error === 'string'
+          ? payload.error
+          : UNCONFIRMED_CREATION);
+        return;
       }
       const projectId = String(payload.data.project.id);
       onOpenChange(false);
       reset();
       onCreated(projectId, start?.view, start?.name);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Failed to create Project');
+    } catch {
+      setError(UNCONFIRMED_CREATION);
     } finally {
+      window.clearTimeout(timer);
       setSubmitting(false);
     }
   };
@@ -161,7 +181,6 @@ export function ProjectTemplateDialog({
             </ProjectIdentityFields>
           </ProjectDetailsCard>
 
-          <FormNotice error={error} />
           <details className="rounded-lg border p-3 text-sm">
             <summary className="cursor-pointer font-medium">Project usage and plans</summary>
             <p className="mt-2">You can continue creating this Project. Keep this tab open to retain your draft while you compare plans.</p>
@@ -169,6 +188,12 @@ export function ProjectTemplateDialog({
               Review usage and plans in a new tab
             </a>
           </details>
+          <FormNotice error={error} status={submitting ? 'Creating Project. This can take up to 30 seconds.' : undefined} />
+          {error === UNCONFIRMED_CREATION && (
+            <a className="inline-flex min-h-11 items-center underline" href="/dashboard" target="_blank" rel="noopener noreferrer">
+              Check Dashboard in a new tab
+            </a>
+          )}
           <div className="flex justify-end border-t pt-4">
             <SaveDiscardActions busy={submitting} disabled={!name.trim()} discardDisabled={false}
               saveLabel="Create & Open Project" discardLabel="Cancel" onDiscard={() => handleOpenChange(false)} />

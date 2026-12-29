@@ -20,8 +20,8 @@ export function ProjectMultimediaToolbarButton({ open, onClick, triggerRef }: {
   onClick: () => void;
   triggerRef?: RefObject<HTMLButtonElement | null>;
 }) {
-  return <Button ref={triggerRef} type="button" variant={open ? 'secondary' : 'outline'} size="sm" className="h-7 gap-1 px-2 text-xs" aria-label="Project Multimedia" aria-expanded={open} aria-controls="project-multimedia-overlay" onClick={onClick} title="Project Multimedia">
-    <ModuleIcon moduleKey="multimedia" inheritColor className="h-3.5 w-3.5" /><span className="hidden sm:inline">Multimedia</span>
+  return <Button ref={triggerRef} type="button" variant={open ? 'secondary' : 'outline'} size="icon" className="size-7" aria-label="Project Multimedia" aria-expanded={open} aria-controls="project-multimedia-overlay" onClick={onClick} title="Project Multimedia">
+    <ModuleIcon moduleKey="multimedia" inheritColor className="size-4" />
   </Button>;
 }
 

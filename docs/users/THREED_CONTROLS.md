@@ -8,7 +8,7 @@ Select a Planting to review its Bed, position, harvest dates and local Plant Gro
 
 For Walls, Roofs and indoor Floors, use **Appearance → Side finishes** to compare sides. Select paint, a built-in material or an available texture and inspect the sample. The Scene shows the lighting and shadows. Undo restores a draft edit. Save Project keeps the changes.
 
-In the Design toolbar, choose **Show Dimensions** beside the object Labels toggle to display measurements in Project units. The top and left dimension lines mark spans between visible Wall endpoints and Floor corners. An outer line gives the total when there are intermediate points. Door and Window labels stay with their dimensions. The plan hides labels that cannot fit clear of other labels or controls. Zoom in or pan to make more room. Use Fit Plan if the room moves outside the visible area. Imperial spans round to whole inches. Metric spans of at least one metre show up to two decimal places. Shorter spans show whole centimetres. Use the numeric fields in Design Properties to check exact values.
+In the Design toolbar, choose **Show Dimensions** beside the object Labels toggle to display measurements in Project units. The top and left dimension lines mark spans between visible Wall endpoints and Floor corners. An outer line gives the total when there are intermediate points. When a Wall and an outer line measure the same span, the visible outer line takes priority. If either dimension is already visible, the plan omits the repeated Floor size. Equal lengths at different positions can still appear. Door and Window labels stay with their dimensions. The plan hides labels that cannot fit clear of other labels or controls. Zoom in or pan to make more room. Use Fit Plan to bring the drawing back into the grid. In Design, a new Wall or Floor outside the camera view brings the visible architecture into view. For an existing room, choose **Tools → Project Tour → Home Design → Frame Design** to see it from above. This moves the camera and leaves the room in place. Imperial spans round to whole inches. Metric spans of at least one metre show up to two decimal places. Shorter spans show whole centimetres. Use the numeric fields in Design Properties to check exact values.
 
 ![The ruler button beside Labels in the Design toolbar with the Show Dimensions tooltip visible.](screenshots/design-show-dimensions.png)
 
@@ -16,13 +16,37 @@ In the Design toolbar, choose **Show Dimensions** beside the object Labels toggl
 
 ### Draw a connected room
 
+Open **Tools > Project Tour > Walkthrough Library**. Choose **Home Design** for the first room, then **Connected Rooms** to extend it. New Home Design Projects start in the first guide. Choose a numbered hint to locate its control. On a phone, expand the Tour again after locating a tool. **Hide Pointers** keeps the instructions visible. **Next Step** moves through instructions. Check the boxes for visual checks you made yourself. The Library also recognizes existing work. Use **Save ThreeD Project** to keep the selected guide, steps, confirmations, open state and pointer visibility. The 3D Scene guide follows actual Scene readiness.
+
+**Custom Walkthroughs** opens the [shared editor](ADMIN_GUIDE.md#project-walkthroughs). Custom guides use ordered hints and start at the first step when reopened.
+
+![Walkthrough Library showing all eight learning objectives and progress for a sample Project.](screenshots/project-tour-library.png)
+
+![Home Design Step 1 with numbered hints for Design Mode, Project Measurement Units and Wall.](screenshots/connected-rooms-project-tour.png)
+
+*Captured on localhost with a sample Project and simulated sign-in.*
+
 1. Open **Design settings** and choose **Project Measurement Units**. Metric editing fields use centimetres. Changing units leaves the geometry in place. The default six-inch grid can land near a target length. For example, 13 ft by 10 ft displays as 3.96 m by 3.05 m.
 2. Choose **Wall** with **Connect Wall Endpoints** enabled. Tap the four corners in order and return to the first corner. Each completed Wall starts the next segment. Switch to **Select** or press Escape to stop drawing. Completed Walls stay in place.
-3. To create a precise rectangle, select a Wall under **Project Assets ? Architecture**. Check the Corner X and Z fields in DetailsCard. Moving a shared corner moves both adjoining Walls. Changing Length alone resizes a Wall about its midpoint. Use Undo and Redo to review a correction.
+3. To create a precise rectangle, select a Wall under **Project Assets → Architecture**. Check the Corner X and Z fields in DetailsCard. Moving a shared corner moves both adjoining Walls. Changing Length alone resizes a Wall about its midpoint. Use Undo and Redo to review a correction.
 4. For a 4 m by 3 m example, use two X coordinates 400 cm apart and two Z coordinates 300 cm apart. Match both ends of each opposite Wall to those coordinates. The centerline rectangle covers 12 square metres. Usable interior space depends on Wall thickness.
 5. Choose **Floor** with **Connect Floor Corners** enabled. Trace the four existing corners and tap the first corner again to finish. For a Floor you want to edit independently, turn off **Connect Floor Corners** before tracing.
 6. Choose **Door** and tap near the center of a short Wall. Choose **Window** and tap a long Wall away from corners. If placement fails, switch to **Select**, then retry on a clear span. Inspect the openings in **3D View** and return to **ThreeD Design View**.
-7. Use **Save ThreeD Project** and wait for confirmation. Reopen the same Project number from Dashboard. Check all four Walls, one Floor, the Door and the Window under **Project Assets ? Architecture**.
+7. Use **Save ThreeD Project** and wait for confirmation. Reopen the same Project number from Dashboard. Check all four Walls, one Floor, the Door and the Window under **Project Assets → Architecture**.
+
+### Add a second room
+
+Start with the saved 4 m by 3 m room. Use the short Wall opposite the Door as the partition. Keep the existing Wall in place.
+
+1. Choose **Wall** with **Connect Wall Endpoints** on. Start at one end of the partition. Draw 2 m outward, 3 m parallel to the partition, then return to its other endpoint. Choose **Select** to stop. You should have seven Walls in total.
+2. Turn on **Show Dimensions**. If the depths differ slightly, check both outside corners in **Project Assets → Architecture**. For a vertical partition, set both new X coordinates 200 cm beyond it and match each Z coordinate to the corresponding existing corner. For a horizontal partition, reverse X and Z.
+3. Choose **Floor** with **Connect Floor Corners** on. Trace the four corners of the new room and close the outline. Select each Floor separately. The two traced areas should be 12 and 6 square metres.
+4. Choose **Door** and tap near the middle of the partition. Inspect the passage from each room in **3D View**. Moving a shared corner affects both Floors and all three adjoining Walls. Use **Undo** to reverse a test move.
+5. Choose **Save ThreeD Project**. Wait for confirmation, reopen the same Project number and check for seven Walls, two Floors, two Doors and one Window.
+
+[![Phone view of adjoining 2 m and 4 m rooms with one shared 3 m depth and a doorway through the partition.](screenshots/design-connected-rooms.png)](screenshots/design-connected-rooms.png)
+
+*ThreeD Design and 3D views captured with an isolated sample Project. Select the image for full size.*
 
 To match one Design object's finish to another, select the object and click the **Color** swatch under **Appearance** in Design Properties or its DetailsCard. Choose a swatch under **Colors in this Design**, or create a shade with the spectrum, sliders, or six-digit hex field. **Current** and **New** preview the change. **Apply color** updates the selected object in one Undo step. **Save Project** keeps the finish.
 
@@ -52,7 +76,7 @@ Open **Design** and look for **Project Assets** beside the workspace. On narrow 
 - Use the view buttons in their displayed order: **Design, 3D, 2D, Combined**. Design contains the editable architectural plan; 2D is the geographic Map.
 - In **Tools → Project Tour**, start with **Flat Grass**, **Flat Soil**, or a **Terrain**. **Flat Garden** is 24 m square and level. **Gentle Meadow** is 32 m square with low relief. Use **Browse Environment Models** for imported maps. The next step opens the Model Library with **All Models** selected. Choose **Starter Objects** in the **Model Category** dropdown for a lightweight first Model. This category shows ready, public Library Models assigned to an active **Starter Objects** Model Category owned by a verified Super Admin. Use [Model Categories](/admin/threed/model-categories) to manage the category (slug `starter-objects`) and the Model editor to assign Models. The approved starter Model is **Synty: Prop Watering Can 01**. To place a full-size building, select **All Models** under **Model Category**.
 - The Project Tour frames the full Model you just placed once the Scene has loaded it. Use **Frame Placed Model** during **Add a Character** to return to that view. In **Review Your Scene**, use **Frame Scene** to bring the starter ground and placed assets into view, then select **Save Project**. The Review card shows Save progress and any error. Taking control of the Character is optional. In Design view, **Fit Plan** and **Zoom to Selection** include placed Characters. **Watch Project Walkthroughs** opens the Inglenook and Soccer demos in a new tab.
-- Open **Scene → Scene Setup** for **Scene Appearance**. The panel starts with the same sections as [Admin Project Setup](ADMIN_GUIDE.md#review-scene-appearance). Scroll past **Scene Visibility** for Terrain colors, Grass materials, Measurements, Ground Map and Environment Model.
+- Open **Scene → Scene Setup** for **Scene Appearance**. The panel starts with the same sections as [Admin Advanced → Scene Appearance](ADMIN_GUIDE.md#review-scene-appearance). Scroll past **Scene Visibility** for Terrain colors, Grass materials, Measurements, Ground Map and Environment Model.
 - Open a Project with `&view=2d` in its Scene URL to use the map without starting the 3D renderer. Once you switch to a 3D-capable view, ThreeD retains the renderer for later view switches in that Project.
 - Turn on **Scene > Reduced Graphics** to lower the Canvas pixel ratio to 0.75 and turn off sun shadows. The App remembers this on the current browser when storage is available. To use it from the first frame of a Project, add `&graphics=low` to its Scene URL. Use `&graphics=standard` for a standard-quality comparison.
 - Turn on **Scene > Show Graphics Usage** to see tracked renderer memory, texture and geometry counts, and Canvas buffer dimensions. The readout samples the Scene once a second. Browser, driver, CPU, Physics, and other tabs also use memory beyond what the renderer tracks.
@@ -61,7 +85,7 @@ Open **Design** and look for **Project Assets** beside the workspace. On narrow 
 - In 2D-only mode, **Add Model** retains the Map-supported Model placement workflow.
 - While a marker is awaiting placement or a Model is awaiting repositioning, the header shows the active operation. Select its X button to cancel that complete Scene operation.
 - In **Create a Project from a Template**, fill in **Project Name**, add an optional **Description** and choose a template. **Public Project** starts off. You can edit these details later in **Admin → Projects → Setup**.
-- Use **Save ThreeD Project** in the toolbar or Project menu to save edits to the open Project. To keep a separate version, choose **Save As: New Version** beside Save, enter a name, then choose **Create and open copy**. The new private Project includes the current Scene and Design edits. Later saves go to the open copy. If the connection breaks during creation, reopen **Save As: New Version** in the same Scene session and choose **Retry same copy**.
+- The yellow dot on Save indicates pending edits. Loading the initial map and camera views or running automatic rotation alone should leave it off. Use **Save ThreeD Project** in the toolbar or Project menu to save edits to the open Project. To keep a separate version, choose **Save As: New Version** in the Project Title menu, enter a name, then choose **Create and open copy**. The new private Project includes the current Scene and Design edits. Later saves go to the open copy. If the connection breaks during creation, reopen **Save As: New Version** in the same Scene session and choose **Retry same copy**.
 - Open **Weather** to see the **Current Weather Location** and the source of its coordinates. Editors can follow **Weather Settings** to change the location in Admin. **Reload** reads stored observations. **Update Weather** requests an observation for the current location.
 - In **Project Assets**, use **Asset Categories** below Search to filter the list. A new Project opens in **Design** with **Project Assets** and the **Project Tour** visible. **All Asset Categories** shows each section heading, with its contents collapsed by default. Expand a section to see its assets. **Save Project** remembers your section choices. Choose **Starter Objects** to open the Model Library with the starter selection. **Scene > Scene Visibility** controls what is drawn in the Scene. Use Levels for storeys and ThreeD Groups for named selections.
 - Use **Tools → Scenarios** for plan guidance and **Tools → Simulations** for supported Action runs.
@@ -172,7 +196,7 @@ When signed in, choose **Search more Projects** to include the next 100 availabl
 
 Choose **Search Learn Guides** to start a separate search. Guides open in a new tab. For examples, try “estimate” from Materials & Estimates or “Model” from the placed Model’s DetailsCard. Results depend on your access.
 
-The **Workspace tools** selector changes the toolbar for the open Scene. **Advanced** is the default. Choose **Simple** for a labeled Save button and fewer secondary controls. Return to Advanced for Save As, sensors, Weather and Multimedia shortcuts. **Professional** adds an **Estimates** shortcut for Project owners. Changing the toolbar does not change your subscription or permissions.
+The Project toolbar keeps the same background and button positions across Design, 3D, 2D and Combined views. In 2D, choose **Add > Models** for map placement. Scene is disabled in this view. Project Tour pointers temporarily disappear while a toolbar menu is open. Choose the list icon for **Project Assets**. Hover over it to see the asset count. Use the sun and cloud icon for **Weather** and the Multimedia Module icon for **Multimedia**. Project owners can choose **Tools > Estimates**. In 2D, **Add Model** opens the Model Library and **Scene** is disabled. **Save** and **Save As** stay together when the toolbar wraps.
 
 Follow the [five illustrated Materials & Estimates walkthroughs](materials-estimates/README.md) to generate an order, reuse Library entries, check a budget, compare revisions and estimate landscape work.
 

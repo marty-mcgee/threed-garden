@@ -18,7 +18,7 @@ export function ProjectMetaTagsFields({ value, onChange, disabled }: {
     tags: value.tags.map((tag, i) => i === index ? { ...tag, ...patch } : tag),
   });
   const control = 'min-h-9 w-full min-w-0 rounded-md border bg-background px-2 py-1 text-sm [@media(pointer:coarse)]:min-h-11';
-  return <Card className="min-w-0 gap-0 overflow-hidden border-t-2 border-t-amber-500/60 py-0">
+  return <Card className="project-edit-meta min-w-0 gap-0 overflow-hidden border-t-2 border-t-amber-500/60 py-0">
     <CardHeader className="px-4 pb-1 pt-3">
       <div className="flex items-center gap-1">
         <h2 className="flex items-center gap-2 text-lg font-semibold">
