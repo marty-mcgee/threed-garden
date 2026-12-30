@@ -494,3 +494,92 @@ assert.equal(sharedObservers.size, 0, 'Rapid changes leave no previous-texture l
 console.log('PASS: actual Scene procedural resources cover abandoned render, replay, unchanged render, replacement, hidden ground and unmount');
 console.log('PASS: predecessor/successor background and map safety, unchanged texture presentation, rapid changes and shared-resource non-disposal');
 console.log('PASS: actual installed Fiber environment transitions cannot capture and restore a disposed procedural background');
+
+// Exercise the Scene effect with late Design data, without loading a saved Project.
+{
+  const sceneSource = fs.readFileSync('src/components/map/ThreeDScene.tsx', 'utf8');
+  const start = sceneSource.indexOf('  useEffect(', sceneSource.indexOf('const framedTourRequest ='));
+  const end = sceneSource.indexOf('  const markerWithCurrentPosition', start);
+  assert(start > 0 && end > start);
+  const script = ts.transpileModule(sceneSource.slice(start, end), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const { getProjectTourFrame } = require('../services/project/project-tour-core.ts');
+  for (const aspect of [375 / 800, 1440 / 860]) {
+    const camera = new THREE.PerspectiveCamera(45, aspect, 0.01, 10000);
+    const target = new THREE.Vector3();
+    let updates = 0;
+    const controls = {
+      object: camera,
+      target,
+      update() {
+        camera.lookAt(target);
+        camera.updateMatrixWorld();
+        updates++;
+      },
+    };
+    let previous;
+    const state = {
+      THREE,
+      getProjectTourFrame,
+      useEffect(run, deps) {
+        if (!sameDeps(previous, deps)) run();
+        previous = deps;
+      },
+      controlsRef: { current: controls },
+      controlsReady: true,
+      scenePostProduction: true,
+      transforming: false,
+      placementLabel: null,
+      projectId: 32,
+      tourFrameRequest: {
+        projectId: 32,
+        design: 'auto',
+      },
+      framedTourRequest: { current: null },
+      sceneMarkers: [],
+      settledModels: new Map(),
+      visibleMarkers: [],
+      selectedMarker: null,
+      terrain: true,
+      architecture: undefined,
+      architectureLevelId: undefined,
+      activeLayers: new Set(['designs']),
+      metersPerSceneUnit: 0.3048,
+      entityElevation: () => 0,
+      setIsAnimating() {},
+      setFocusTarget() {},
+    };
+    const render = () => vm.runInNewContext(script, state);
+    render();
+    assert.equal(updates, 0);
+    const nodes = [0, 1, 2, 3].map(id => ({
+      id,
+      x: 80 + (id === 1 || id === 2 ? 4.27 : 0),
+      z: 50 + (id >= 2 ? 3.05 : 0),
+    }));
+    state.architecture = {
+      nodes,
+      walls: nodes.map(({ id }) => ({
+        start: id,
+        end: (id + 1) % 4,
+        height: 2.5,
+      })),
+      floors: [{ vertices: nodes.map(node => node.id) }],
+    };
+    render();
+    assert.equal(updates, 1, 'The pending frame must run when the Design arrives');
+    for (const node of nodes) {
+      for (const y of [0, 2.5]) {
+        const point = new THREE.Vector3(node.x, y, node.z).divideScalar(state.metersPerSceneUnit).project(camera);
+        assert(Math.abs(point.x) < 0.92 && Math.abs(point.y) < 0.92 && Math.abs(point.z) <= 1);
+      }
+    }
+    state.architecture = { ...state.architecture };
+    render();
+    state.tourFrameRequest = { ...state.tourFrameRequest };
+    render();
+    assert.equal(updates, 1, 'Neither replay nor an already visible room should move the camera');
+  }
+  console.log('PASS: delayed off-origin Design framing and visible-room stability at phone and desktop aspect ratios.');
+}

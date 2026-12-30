@@ -11,6 +11,7 @@ const fixture = `
   import { createRoot, extend, flushSync } from '@react-three/fiber';
   import { exteriorLighting } from './src/libraries/services/threed/architectural-lighting';
   import { SceneLighting } from './src/components/map/presentation/SceneEnvironment';
+  import { createNaturalSky } from './src/components/map/presentation/natural-sky';
   import { DesignSceneObjects } from './src/components/threed/design/DesignSceneObjects';
   import { sceneExposure } from './src/components/map/presentation/ground-photo-color';
   import { resolveThreeDEnvironmentPreset } from './src/libraries/services/threed/environment-presets';
@@ -176,6 +177,8 @@ const fixture = `
             projectId={1}
             metersPerSceneUnit={1}
             masonryLevelId="foundation"
+            sky={settings.sky}
+            reflections={settings.reflections}
             relief={settings.relief}
           />
           <SceneLighting
@@ -229,6 +232,23 @@ const fixture = `
         const enhanced = await render(after, name + '-after');
         const flat = await render({ relief: 0 }, name + '-no-relief');
         const exterior = {};
+        let glazing = 0;
+        if (name === 'house') {
+          // Keep the background fixed to isolate the glass response.
+          const sky = createNaturalSky();
+          const reflected = await render({
+            ...after,
+            sky,
+          });
+          const muted = await render({
+            ...after,
+            sky,
+            reflections: 0,
+          });
+          glazing = changed(reflected, muted);
+          await render(after);
+          sky.dispose();
+        }
         if (name === 'house') {
           for (const [key, option] of Object.entries(exteriorLighting)) {
             const lit = await render(option.settings, key, option.sunlight);
@@ -241,6 +261,7 @@ const fixture = `
         }
         const restored = await render(before);
         views[name] = {
+          glazing,
           exterior,
           lighting: changed(original, lighting),
           relief: changed(flat, enhanced),
@@ -322,6 +343,7 @@ async function check() {
     assert.deepEqual(errors, []);
     for (const [name, view] of Object.entries(views)) {
       if (name === 'house') {
+        assert(view.glazing > 100, 'Window glass should respond to environment intensity, changed pixels ' + view.glazing);
         assert(view.exterior.daylight > 1000, 'Daylight must cast visible shadows: ' + view.exterior.daylight);
         assert(view.exterior.afternoon > 1000, 'Late afternoon must cast visible shadows: ' + view.exterior.afternoon);
       }

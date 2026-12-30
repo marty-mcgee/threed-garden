@@ -4,7 +4,12 @@ import { auth } from '@/libraries/auth';
 import { db } from '@/libraries/db/client';
 import { projectAssets } from '@/libraries/schema/project';
 import { projectTerrainPlacements, threedTerrainRevisions, threedTerrains } from '@/libraries/schema/threed';
-import { maxTerrainRequestBytes, parseTerrainDefinition, TerrainInputError } from '@/libraries/services/threed/terrains/terrain-core';
+import {
+  maxTerrainRequestBytes,
+  parseTerrainDefinition,
+  TerrainInputError,
+  terrainSaveGridError,
+} from '@/libraries/services/threed/terrains/terrain-core';
 import { isSortOrder, moveRankedRow, SORT_ORDER_LIMIT, sortOrderError } from '@/libraries/services/threed/list-sort-order';
 
 export const runtime = 'nodejs';
@@ -242,6 +247,8 @@ export async function POST(request: NextRequest) {
     const name = typeof input.name === 'string' ? input.name.trim() : '';
     if (!name || name.length > 255) throw new TerrainInputError('Terrain name must be 1–255 characters.');
     const definition = parseTerrainDefinition(input.definition);
+    const gridError = terrainSaveGridError(definition.columns, definition.rows);
+    if (gridError) throw new TerrainInputError(gridError);
     const terrainId = input.terrainId === undefined ? null : Number(input.terrainId);
     const expectedRevision = input.expectedRevision === undefined ? null : Number(input.expectedRevision);
     if (terrainId !== null && (!Number.isSafeInteger(terrainId) || terrainId <= 0 || !Number.isSafeInteger(expectedRevision) || expectedRevision! <= 0)) {

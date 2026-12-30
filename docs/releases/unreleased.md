@@ -1,5 +1,7 @@
 # Unreleased
 
+Architectural Realism moved to the [v0.55.0 release record](v0.55.0.md).
+
 Guided Project Experiences moved to the [v0.54.0 release record](v0.54.0.md).
 
 First Room Experience moved to the [v0.53.0 release record](v0.53.0.md).

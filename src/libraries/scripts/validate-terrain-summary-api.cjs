@@ -37,7 +37,7 @@ const modules = {
   '@/libraries/services/threed/terrains/terrain-core': require('../services/threed/terrains/terrain-core'),
 };
 
-function loadGet(route) {
+function loadRoute(route, database = db) {
   const exports = {};
   const { outputText } = ts.transpileModule(readFileSync(`src/app/api/${route}/route.ts`, 'utf8'), {
     compilerOptions: {
@@ -47,16 +47,81 @@ function loadGet(route) {
   });
   runInNewContext(outputText, {
     exports,
+    Buffer,
     URL,
     console,
     // Leave unrelated Scene and Admin services unavailable.
-    require: name => modules[name] ?? {},
+    require: name => name === '@/libraries/db/client' ? { db: database } : modules[name] ?? {},
   });
-  return exports.GET;
+  return exports;
 }
 
-const readProject = loadGet('map/threed');
-const readTerrain = loadGet('threed/terrains');
+const readProject = loadRoute('map/threed').GET;
+const readTerrain = loadRoute('threed/terrains').GET;
+
+async function verifySaveLimits() {
+  const { generateTerrainDefinition } = modules['@/libraries/services/threed/terrains/terrain-core'];
+  let transactions = 0;
+  const revisions = [];
+  const tx = {
+    select: () => tx,
+    from: () => tx,
+    where: () => tx,
+    limit: () => tx,
+    for: () => [{ id: 8 }],
+    orderBy: () => ({ limit: () => [{ revision: 1 }] }),
+    update: () => tx,
+    set: () => tx,
+    insert: table => ({
+      values(row) {
+        if (table === schema.threedTerrains) return { returning: () => [{ id: 10 }] };
+        assert.equal(table, schema.threedTerrainRevisions);
+        revisions.push(row);
+      },
+    }),
+  };
+  const { POST } = loadRoute('threed/terrains', {
+    transaction(callback) {
+      transactions++;
+      return callback(tx);
+    },
+  });
+  for (const existing of [false, true]) {
+    const save = definition => POST({
+      text: async () => JSON.stringify({
+        name: 'Garden',
+        definition,
+        ...(existing && {
+          terrainId: 8,
+          expectedRevision: 1,
+        }),
+      }),
+    });
+    const before = transactions;
+    for (const size of [130, 257, 258]) {
+      for (const axis of ['columns', 'rows']) {
+        const draft = generateTerrainDefinition(17, 800, 800,
+          axis === 'columns' ? Math.min(size, 257) : 129,
+          axis === 'rows' ? Math.min(size, 257) : 129);
+        const response = await save({
+          ...draft,
+          [axis]: size,
+        });
+        assert.equal(response.status, 400);
+        assert.match((await response.json()).error, size === 258 ? /257/ : /129/);
+        assert.equal(transactions, before);
+      }
+    }
+    const retry = generateTerrainDefinition(17, 800, 800, 129, 129);
+    assert.equal((await save(retry)).status, 200);
+    assert.equal(transactions, before + 1);
+    assert.equal(revisions.at(-1).revision, existing ? 2 : 1);
+    // Compare the wire payload across VM realms, including JSON normalization of negative zero.
+    assert.equal(JSON.stringify(revisions.at(-1).heightsM), JSON.stringify(retry.heightsM));
+  }
+  assert.equal(revisions.length, 2);
+  console.log('PASS: Terrain create and revision reject oversized axes before writes and accept 129 × 129 retries.');
+}
 const project = (id = 18, extra = '') => readProject({
   url: `https://fixture.invalid/api/map/threed?projectId=${id}&terrainOnly=true${extra}`,
 });
@@ -148,6 +213,7 @@ async function denied(request, status = 404) {
 }
 
 async function verify() {
+  await verifySaveLimits();
   seed();
   await denied(terrain(0), 400);
   await denied(project(0), 400);

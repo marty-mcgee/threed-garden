@@ -239,6 +239,15 @@ async function main(){
     assert.equal((await exported()).openings.length,0,'An unplaced opening must not leak into JSON.');
     await click(doorPoint.x,doorPoint.y);assert.match(await evaluate(`document.querySelector('aside').textContent`),/Selected Door/);
     await edit('Width',40);let openingDoc=await exported();assert.equal(openingDoc.version,5);assert.equal(openingDoc.openings.length,1);assert(Math.abs(openingDoc.openings[0].width-40*.0254)<1e-6);
+    const frameSelect = page.getByRole('combobox', { name: 'Frame position' });
+    assert.equal(await frameSelect.inputValue(), 'inset');
+    await frameSelect.selectOption({ label: 'Flush/Plumb' });
+    assert.equal((await exported()).openings[0].framePosition, 'flush');
+    await button('Undo');
+    assert.equal((await exported()).version, 5);
+    await button('Redo');
+    assert.equal((await exported()).openings[0].framePosition, 'flush');
+    await button('Undo');
     const oldOffset=openingDoc.openings[0].offset;
     await send('Input.dispatchMouseEvent',{type:'mousePressed',x:doorPoint.x,y:doorPoint.y,button:'left',clickCount:1});
     await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:doorPoint.x+dx*6*.0254*45,y:doorPoint.y+dz*6*.0254*45,button:'left',buttons:1});
@@ -249,6 +258,11 @@ async function main(){
     await button('Window');await click(windowPoint.x,windowPoint.y);assert.match(await evaluate(`document.querySelector('aside').textContent`),/Selected Window/);
     await edit('Sill height',42);await edit('Height',100);assert.match(await evaluate(`document.querySelector('[role="alert"]').textContent`),/taller/);
     openingDoc=await exported();assert.equal(openingDoc.openings.length,2);const savedWindow=openingDoc.openings.find(o=>o.kind==='window');assert(Math.abs(savedWindow.sill-42*.0254)<1e-6);assert(Math.abs(savedWindow.height-48*.0254)<1e-6,'Invalid dimensions must retain the previous valid opening.');await edit('Height',48);
+    await frameSelect.selectOption({ label: 'Outset' });
+    const positioned = await exported();
+    assert.equal(positioned.openings.find(item => item.kind === 'window').framePosition, 'outset');
+    assert.equal(positioned.openings.find(item => item.kind === 'door').framePosition, undefined);
+    await button('Undo');
     await button('Select');const hostPoint=point(wallStart.x+dx*length*.9,wallStart.z+dz*length*.9);await click(hostPoint.x,hostPoint.y);await button('Delete Selected');
     assert.equal((await exported()).openings.length,1,'Deleting a host must remove its opening.');await button('Undo');assert.equal((await exported()).openings.length,2);
     const importDesign=async value=>{await button('Import JSON');await evaluate(`(()=>{const select=document.querySelector('[aria-label="JSON import behavior"]');select.value='replace';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);await evaluate(`(()=>{const data=new DataTransfer();data.items.add(new File([${JSON.stringify(JSON.stringify(value))}],'design.json',{type:'application/json'}));const input=document.querySelector('input[type=file]');input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);await delay(100);await button('Import');await waitDialogClosed();};

@@ -21,7 +21,7 @@ import type { ColorCollection } from '@/components/threed/shared/ThreeDColorPick
 import { Input } from '@/components/ui/input';
 import { parseProjectGroundMapTransform } from '@/libraries/services/threed/ground-maps/project-ground-map-core';
 import { useSession } from 'next-auth/react';
-import { defaultTerrainStyle, gradePerimeterSides, terrainLevelPreview, parseTerrainSite, parseTerrainPlacement, type TerrainSite, defaultTerrainBrushSettings, parseTerrainBrushSettings, type TerrainBrushSettings, defaultTerrainEditorPanels, type TerrainEditorPanels, generateTerrainDefinition, maxTerrainOperations, parseTerrainDefinition, updateTerrainAuthoring, type TerrainPreviewCamera, type TerrainDefinition, type TerrainDrawing } from '@/libraries/services/threed/terrains/terrain-core';
+import { defaultTerrainStyle, gradePerimeterSides, terrainLevelPreview, terrainSaveGridError, parseTerrainSite, parseTerrainPlacement, type TerrainSite, defaultTerrainBrushSettings, parseTerrainBrushSettings, type TerrainBrushSettings, defaultTerrainEditorPanels, type TerrainEditorPanels, generateTerrainDefinition, maxTerrainOperations, parseTerrainDefinition, updateTerrainAuthoring, type TerrainPreviewCamera, type TerrainDefinition, type TerrainDrawing } from '@/libraries/services/threed/terrains/terrain-core';
 import { TerrainCanvas } from './TerrainCanvas';
 import { TerrainColors } from './TerrainColors';
 import { TerrainStyleControls, terrainStyleHelp } from './TerrainStyleControls';
@@ -625,9 +625,10 @@ export function TerrainEditor({ recordId }: Props) {
   const hasChanges = !recordId || name !== savedName || definition !== savedDefinition || JSON.stringify(cameraDraft) !== JSON.stringify(savedCamera) || JSON.stringify(editorPanels) !== JSON.stringify(savedPanels) || JSON.stringify(brushSettings) !== JSON.stringify(savedBrushSettings);
   const invalidDraft = colorsPending || stylePending || Boolean(brushSettingsError) || busy || loading || Boolean(recordId && revision === null) || recoveryRequired;
   const requiresCopy = Boolean(recordId && perimeter && JSON.stringify(perimeter) !== JSON.stringify(savedDefinition?.appearance.site?.perimeter));
-  const saveDisabled = invalidDraft || !hasChanges || requiresCopy;
+  const gridError = terrainSaveGridError(definition.columns, definition.rows);
+  const saveDisabled = invalidDraft || Boolean(gridError) || !hasChanges || requiresCopy;
   const sameName = copyName?.trim() === savedName;
-  const copyDisabled = invalidDraft || !copyName?.trim() || sameName;
+  const copyDisabled = invalidDraft || Boolean(gridError) || !copyName?.trim() || sameName;
   const recordUnavailable = Boolean(recordId && !loading && revision === null);
 
   const canApplyPath = !busy && !brushSettingsError && (straight
@@ -658,6 +659,7 @@ export function TerrainEditor({ recordId }: Props) {
   function currentTerrainStatus() {
     if (busy) return 'Saving changes…';
     if (recordUnavailable || recoveryRequired) return 'The saved Terrain could not be opened for editing.';
+    if (gridError) return gridError;
     if (requiresCopy) return 'To keep the imported perimeter, use Placement → Save Current Terrain As…';
     if (!name.trim()) return 'Enter a Terrain name before saving.';
     if (invalidDraft) return 'Complete the unfinished fields in the editor before saving.';
@@ -804,7 +806,7 @@ export function TerrainEditor({ recordId }: Props) {
                 setCopyName(open ? suggestedCopyName : null);
               }}>
                 <DialogTrigger asChild>
-                  <Button type="button" size="sm" disabled={invalidDraft}>Save Current Terrain As&hellip;</Button>
+                  <Button type="button" size="sm" disabled={invalidDraft || Boolean(gridError)}>Save Current Terrain As&hellip;</Button>
                 </DialogTrigger>
                 <DialogContent className="sm:max-w-sm" showCloseButton={!busy}>
                   <DialogTitle>Save Current Terrain As&hellip;</DialogTitle>
@@ -842,7 +844,7 @@ export function TerrainEditor({ recordId }: Props) {
     <AdminWorkspaceHeader icon={Mountain} title={recordId ? 'Edit Terrain' : 'Add Terrain'} description="Create and revise a reusable ThreeD Terrain" showModuleAlbums={false} className="shrink-0">
       <ModelFieldHelp label="Terrain editor">Use Generate Terrain to set up a new base. To shape the existing surface, use Raise, Lower, Straight or Freeform. Save Changes creates a new revision, including the current editor camera view after orbit, pan or zoom. Projects keep their selected revision until changed in the Project.</ModelFieldHelp>
       <span className="rounded bg-muted px-2 py-0.5 text-muted-foreground">{revision ? `Revision ${revision}` : recordId ? loading ? 'Opening…' : 'Unavailable' : 'Local draft'}</span>
-      {!recordUnavailable && (error || message) && <p role={error ? "alert" : "status"} className={`min-w-0 flex-1 ${error ? "text-destructive" : "text-emerald-500"}`}>{error || message}</p>}
+      {!recordUnavailable && (error || gridError || message) && <p role={error || gridError ? "alert" : "status"} className={`min-w-0 flex-1 ${error || gridError ? "text-destructive" : "text-emerald-500"}`}>{error || gridError || message}</p>}
       <div className="ml-auto flex flex-wrap gap-1">
         {!loading && !recordUnavailable && <TerrainGenerationDialog
           definition={definition}

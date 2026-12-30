@@ -249,7 +249,10 @@ function DashboardProjects() {
               {client !== null && organization.ready && <p role="status" className="break-words text-sm">
                 {client ? 'Client · ' + client : 'Unassigned'} · {matchingProjects.length} shown. Portfolio counts include all loaded owned Projects, including archived work.
               </p>}
-              {organization.ready && matchingProjects.length === 0 && <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">No loaded Projects match these filters.</p>}
+              {organization.ready && matchingProjects.length === 0 && <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground" role="status">
+                No loaded Projects match these filters.
+                {hasMore && !loading && !error && ' Choose Load More Projects to check the next page with these filters.'}
+              </p>}
             </section>
           )}
 

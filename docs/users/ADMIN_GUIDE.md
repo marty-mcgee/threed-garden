@@ -41,7 +41,11 @@ In **Admin → Projects**, search by name, description or ID and filter by activ
 
 **Project Details and Access** uses the same Project Name, multiline Description and Public Project switch as Dashboard creation from a template. Admin also lets you edit Featured Image, Project Modules and Active. The Public Project switch controls visibility. A copy created with Save As starts private.
 
+In **Modules and Assets > Assigned Assets**, adding or removing an asset updates the Module immediately. **Reset Changes** discards pending Project edits only. On the Dashboard, search filters the Projects already loaded. Use **Load More Projects** to check the next page with the same filters.
+
 For an existing Project, **Advanced → Weather Settings → Current Weather Location** shows the same source and coordinates as Dashboard Weather. The summary shows four decimal places. The editable fields keep the full values. After saving a location override, reload Weather in the Dashboard to see the change. **Update Weather** requests an observation separately.
+
+In **Admin > ThreeD > Terrains**, choose up to **129 columns and 129 rows** in **Generate Terrain** to save a revision or copy. Larger grids up to 257 per axis are preview only. Generating again replaces the base heights. Review the warning before replacing a base you want to keep.
 
 In **Admin > ThreeD > Terrains**, select a color swatch for Preview background, Surface color, Water or any elevation band. The ThreeD Color Picker offers a spectrum, hex entry, saved colors and **Colors in this Terrain**. Sea Level, Shore width and band thresholds display up to four decimal places. Color edits preserve the full precision of existing elevations. **Apply color** updates the draft and supports Undo and Redo. **Cancel** discards the pending choice. **Save Changes** creates a revision.
 

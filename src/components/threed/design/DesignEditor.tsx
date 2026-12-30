@@ -516,7 +516,7 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
   function changeAppearance(appearance?: DesignAppearance) {
     if (!namedObject || !canSave || importing || saving) return;
     commit({ ...doc,
-      version: appearance?.front || appearance?.back ? 20 : doc.version >= 11 ? doc.version : 11,
+      version: doc.version < 20 && (appearance?.front || appearance?.back) ? 20 : doc.version >= 11 ? doc.version : 11,
       ...(appearance?.front || appearance?.back ? { stairs: doc.stairs ?? [] } : {}),
       [collection]: (doc[collection] ?? []).map(item => {
       if (item.id !== namedObject.id) return item;
@@ -737,6 +737,26 @@ export function DesignEditor({ paletteUserId, selectedModel, onSaveModel, modelB
           {floor && <><p className="text-xs">Area: {Number((Math.abs(signedArea(keys.map(key => displayed.nodes.find(node => node.id === key)!))) / (units === 'metric' ? 1 : (12 * INCH) ** 2)).toFixed(2))} {units === 'metric' ? 'm²' : 'sq ft'}</p><div className="grid grid-cols-2 gap-2"><Dimension units={units} label="Thickness" value={floor.thickness} onChange={value => updateFloor('thickness', value)} /><Dimension units={units} label={floor.surface ? "Top elevation above Level" : "Top offset"} value={floor.elevation} positive={false} onChange={value => updateFloor('elevation', value)} /></div></>}
           {roof && <div className="space-y-2"><DesignFieldHelp label="Roof properties">Roof elevation is the underside at its lowest eave, relative to the level. Thickness is vertical. Pitch is rise per 12 inches of run. Direction follows the gable ridge or shed contour from +X toward +Z. New roofs default to two-sided Gable. Choose One-sided roof while drawing for a Shed profile. Both start with 6/12 pitch, 0 degrees, 6 inch thickness and the default wall height. Roof Cutout and Skylight tools add hosted openings. Joins between roofs remain a later stage.</DesignFieldHelp><label className="block text-xs">Roof type<select aria-label="Roof type" className="h-8 w-full rounded border border-input bg-background text-foreground px-2" value={roof.kind} onChange={event => updateRoof('kind', event.target.value as DesignRoof['kind'])}><option value="flat">Flat</option><option value="shed">Shed (one-sided)</option><option value="gable">Gable (two-sided)</option></select></label><div className="grid grid-cols-2 gap-2"><Scalar label="Pitch (rise / 12)" value={roof.pitch} max={24} onChange={value => updateRoof('pitch', value)} /><Scalar label="Direction (degrees)" value={roof.direction} max={359.999999} onChange={value => updateRoof('direction', value)} /><Dimension units={units} label="Roof thickness" value={roof.thickness} onChange={value => updateRoof('thickness', value)} /><Dimension units={units} label="Eave offset" positive={false} value={roof.elevation} onChange={value => updateRoof('elevation', value)} /></div></div>}
           {roofOpening && <div className="space-y-2"><DesignFieldHelp label="Roof opening properties">Width and length are measured in plan, not along the slope. Along/across offsets are from the host roof's first corner in its direction/perpendicular axes. Roof Cutouts can meet the roof perimeter. Keep skylights one inch inside the roof and leave one inch between openings. Skylights also stay one inch from a pitched gable ridge. Drag within the host roof; deleting that roof removes its openings in the same Undo step.</DesignFieldHelp><p className="text-xs text-muted-foreground">Host roof: {displayed.roofs.find(roof => roof.id === roofOpening.roofId)?.kind} / {displayed.levels.find(level => level.id === entityLevelId(displayed, roofOpening.id))?.name}</p><label className="block text-xs">Opening type<select aria-label="Roof opening type" className="h-8 w-full rounded border border-input bg-background text-foreground px-2" value={roofOpening.kind} onChange={event => updateRoofOpening('kind', event.target.value as DesignRoofOpening['kind'])}><option value="cutout">Roof Cutout</option><option value="skylight" disabled={Boolean(roofOpening.outline)}>Skylight</option></select></label><div className="grid grid-cols-2 gap-2">{(['width', 'length', 'along', 'across'] as const).map(field => <Dimension units={units} key={field} label={field === 'along' ? 'Along offset' : field === 'across' ? 'Across offset' : field[0].toUpperCase() + field.slice(1)} positive={field === 'width' || field === 'length'} value={roofOpening[field]} onChange={value => updateRoofOpening(field, value)} />)}</div></div>}
+          {editableOpening && <label className="block text-xs">Frame position
+            <select aria-label="Frame position" className="block h-8 w-full rounded border bg-background px-2"
+              value={editableOpening.framePosition ?? 'inset'} disabled={!canSave || importing} onChange={event => {
+                const framePosition = event.target.value;
+                if (framePosition !== 'inset' && framePosition !== 'flush' && framePosition !== 'outset') return;
+                commit({
+                  ...doc,
+                  version: 21,
+                  stairs: doc.stairs ?? [],
+                  openings: doc.openings.map(item => item.id === editableOpening.id ? {
+                    ...item,
+                    framePosition,
+                  } : item),
+                });
+              }}>
+              <option value="inset">Inset</option>
+              <option value="flush">Flush/Plumb</option>
+              <option value="outset">Outset</option>
+            </select>
+          </label>}
           {opening?.kind === 'door' && <div className="space-y-2">
             <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={doorIsOpen(opening)} disabled={!canSave || importing} onChange={event => {
               const isOpen = event.target.checked;

@@ -135,6 +135,36 @@ for (const surface of Object.keys(faceSurfaceFinishes)) {
   assert.equal(tile.width, texture.image.width);
   assert.equal(tile.size, texture.image.height);
   assert.deepEqual(tile.pixels, texture.image.data);
+  if (['wall', 'deck', 'masonry'].includes(surface)) {
+    // Average a small footprint so a single dark texel cannot satisfy the distance check.
+    function patch(x, y, width = 16, height = 8) {
+      let sum = 0;
+      for (let j = y; j < y + height; j++) {
+        for (let i = x; i < x + width; i++) {
+          const index = 4 * (j * tile.width + i);
+          const tone = tile.pixels[index];
+          assert.equal(tile.pixels[index + 1], tone);
+          assert.equal(tile.pixels[index + 2], tone);
+          assert.equal(tile.pixels[index + 3], 255);
+          assert(tone > 45, 'Avoid dark specks from overflowing an eight-bit channel');
+          sum += tone;
+        }
+      }
+      return sum / (width * height);
+    }
+    if (surface === 'wall') {
+      for (let y = 0; y < tile.size; y += 32) {
+        assert(patch(0, y + 12, tile.width) > patch(0, y, tile.width) + 15,
+          'Lap joints should remain distinct when reduced to four pixels per board');
+      }
+    } else if (surface === 'deck') {
+      const boards = Array.from({ length: 8 }, (_, row) => patch(0, row * 32 + 12, tile.width));
+      assert(Math.max(...boards) - Math.min(...boards) > 30, 'Plank tones survive grain averaging');
+    } else {
+      assert(Math.abs(patch(22, 24, 64, 24) - patch(150, 24, 64, 24)) > 20,
+        'Adjacent stone blocks remain distinct away from mortar');
+    }
+  }
   texture.dispose();
 }
 function find(node, match) {

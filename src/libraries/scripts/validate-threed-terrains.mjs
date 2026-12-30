@@ -1257,7 +1257,10 @@ const editorSource = readFileSync(new URL('../../components/admin/threed/terrain
   assert.equal(button('Replace base'), undefined);
   fill('Seed', '23');
   assert.equal(button('Generate').props.disabled, true);
+  fill('Columns', '130');
+  assert.match(render().find(node => node.props?.role === 'status').props.children, /preview only.*129/);
   fill('Columns', '33');
+  assert.equal(render().some(node => node.props?.role === 'status'), false);
   submit();
   assert.ok(render().some(node => node.props?.role === 'alertdialog'));
   assert.ok(render().some(node => nodes(node).some(child => child.props?.children?.includes?.('Destructive Edit'))));
@@ -2059,7 +2062,8 @@ assert.equal(acknowledgedCameras.length, 1, 'Failed Save does not acknowledge th
 console.log('Actual manual Save includes camera in the Terrain revision payload and acknowledges it only on success.');
 
 {
-  const source = editorSource.slice(editorSource.indexOf('  function currentTerrainStatus()'), editorSource.indexOf('  const placement = !loading'));
+  const guards = editorSource.slice(editorSource.indexOf('  const gridError ='), editorSource.indexOf('  const recordUnavailable ='));
+  const source = guards + editorSource.slice(editorSource.indexOf('  function currentTerrainStatus()'), editorSource.indexOf('  const placement = !loading'));
   const compiled = ts.transpileModule('export function render() {\n' + source + '\nreturn newTerrain; }', {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -2078,7 +2082,10 @@ console.log('Actual manual Save includes camera in the Terrain revision payload 
     hasChanges: true,
     busy: false,
     loading: false,
-    saveDisabled: false,
+    definition: { columns: 129, rows: 129 },
+    terrainSaveGridError: terrainCore.terrainSaveGridError,
+    copyName: 'Garden copy',
+    savedName: 'Garden',
     invalidDraft: false,
     recordUnavailable: false,
     recoveryRequired: false,
@@ -2103,14 +2110,20 @@ console.log('Actual manual Save includes camera in the Terrain revision payload 
   assert.match(link.props.rel, /noopener/);
   assert.equal(link.props.onClick, undefined);
   assert.equal(calls.length, 0);
+  state.definition.rows = 130;
+  assert.equal(saveButton().props.disabled, true);
+  assert.match(render().find(node => node.props.role === 'status').props.children, /preview only.*129/);
+  state.definition.rows = 129;
+  assert.equal(saveButton().props.disabled, false);
   saveButton().props.onClick({ type: 'click' });
   assert.deepEqual(calls, [[]], 'Only explicit Save requests the existing revision, without a copy flag');
   state.busy = true;
-  state.saveDisabled = true;
+  state.invalidDraft = true;
   render()[0].props.onOpenChange(false);
   assert.equal(render()[0].props.open, true);
   assert.equal(render().some(node => node.type === 'a'), false);
   state.busy = false;
+  state.invalidDraft = false;
   state.error = 'Revision conflict';
   assert.equal(render().find(node => node.props.role === 'alert').props.children, state.error);
   state.error = '';

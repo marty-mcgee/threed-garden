@@ -98,6 +98,30 @@ function run(fetch, offset = 0, current = []) {
  return { state, cleanup: load() };
 }
 (async () => {
+ const portfolio = Array.from({ length: 25 }, (_, index) => ({
+   ...project,
+   id: index + 1,
+   name: index === 24 ? 'Orchard extension' : 'Garden ' + index,
+ }));
+ const first = run(async () => ({
+   ok: true,
+   json: async () => page(portfolio.slice(0, 24), 0, 25),
+ }));
+ await drain();
+ assert.equal(first.state.hasMore, true);
+ assert.equal(core.filterDashboardProjects(first.state.projects, 'orchard', 'all').length, 0);
+ const second = run(async url => {
+   assert.match(url, /offset=24$/);
+   return {
+     ok: true,
+     json: async () => page(portfolio.slice(24), 24, 25),
+   };
+ }, first.state.nextOffset, first.state.projects);
+ await drain();
+ assert.equal(second.state.hasMore, false);
+ assert.equal(second.state.projects.length, 25);
+ assert.equal(core.filterDashboardProjects(second.state.projects, 'orchard', 'all')[0].id, 25);
+ console.log('PASS: loaded-only search finds Project 25 after Load More Projects.');
  const success = run(async () => ({ ok: true, json: async () => page() })); await drain();
  assert.equal(success.state.projects.length, 1); assert.equal(success.state.loading, false);
  const failed = run(async () => ({ ok: false, json: () => { throw new Error('Must not parse failed response'); } })); await drain();

@@ -522,6 +522,7 @@ async function workflow(page, api, width, theme) {
   await expect(traffic).toBeHidden();
   await action('Example threed').click();
   await expect(main.getByRole('tab', { name: 'Assigned Assets' })).toHaveAttribute('aria-selected', 'true');
+  await expect(main.getByText(/updates this Module immediately\. Reset Changes cannot undo asset assignments/)).toBeVisible();
   await expect(main.getByText('No matching assets.')).toBeVisible();
   await capture(page, 'assigned-assets', width, theme);
   await main.getByRole('tab', { name: 'Manage Assets' }).click();

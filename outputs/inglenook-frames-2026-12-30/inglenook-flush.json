@@ -1,0 +1,2945 @@
+{
+  "format": "threed-home-design",
+  "version": 21,
+  "units": "metres",
+  "name": "Inglenook Home Design",
+  "levels": [
+    {
+      "id": "ground",
+      "name": "Level 1",
+      "elevation": 0
+    },
+    {
+      "id": "43acb840-1989-48b7-bc78-a3d4eff56415",
+      "name": "Roof 1",
+      "elevation": 0
+    },
+    {
+      "id": "6336d497-be58-4063-b3c1-cdd82b596b01",
+      "name": "Wall Slopes",
+      "elevation": 2.7432
+    },
+    {
+      "id": "7a9ecd9b-93ae-4dad-875e-7ce287f98a1c",
+      "name": "Roof 2",
+      "elevation": 0
+    },
+    {
+      "id": "f8783497-ff9a-4b26-ace8-6ab123f16e2b",
+      "name": "Decking",
+      "elevation": -0.6096
+    },
+    {
+      "id": "79dfa07c-6383-4d2c-974c-a62020c4d708",
+      "name": "Patios",
+      "elevation": -0.0254
+    },
+    {
+      "id": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "name": "Foundation",
+      "elevation": -0.9144
+    }
+  ],
+  "nodes": [
+    {
+      "id": "2c93df8c-1232-4b76-9988-9b055271f133",
+      "x": 0,
+      "z": 0
+    },
+    {
+      "id": "e849cd82-63bf-452b-a7ba-1fa709619c9a",
+      "x": 8.2296,
+      "z": 0
+    },
+    {
+      "id": "e106430f-00bb-4aab-a167-a26692767115",
+      "x": 15.5448,
+      "z": -10.3632
+    },
+    {
+      "id": "06983abf-c59d-4699-b1b0-6d2556c69e5a",
+      "x": 0,
+      "z": -9.144
+    },
+    {
+      "id": "603dc0c7-a58f-4ea6-9e31-c128e53c233c",
+      "x": 7.0104,
+      "z": -8.2296
+    },
+    {
+      "id": "350a5b8f-3754-46c8-8007-bb87afbe4b34",
+      "x": 8.2296,
+      "z": -1.2192
+    },
+    {
+      "id": "6cf622bf-c3d0-401b-8810-8e88aa667762",
+      "x": 15.5448,
+      "z": -1.2192
+    },
+    {
+      "id": "e7d6413b-0250-496a-974a-b0385fb02803",
+      "x": 20.7264,
+      "z": -10.3632
+    },
+    {
+      "id": "1a2bb037-1de8-460b-96f7-187bf7249c52",
+      "x": 20.7264,
+      "z": -18.8976
+    },
+    {
+      "id": "666ad7ca-5be8-416d-b28d-ca562fc6a862",
+      "x": 15.5448,
+      "z": -18.8976
+    },
+    {
+      "id": "31193674-598b-47e1-95bb-41c0ed03a876",
+      "x": 15.5448,
+      "z": -23.7744
+    },
+    {
+      "id": "4e36f073-3b62-4b80-a153-c0e7d5dc3602",
+      "x": 7.0104,
+      "z": -23.7744
+    },
+    {
+      "id": "0b66e952-447b-40f1-af33-28502a6363e1",
+      "x": 6.4008,
+      "z": -24.384
+    },
+    {
+      "id": "501b12d4-2ced-49f9-9ce4-a11dc63ef773",
+      "x": 16.1544,
+      "z": -24.384
+    },
+    {
+      "id": "e4556f12-1545-42e1-a63d-e4f5410cbbdd",
+      "x": 16.1544,
+      "z": -0.6096
+    },
+    {
+      "id": "d2690a37-0839-431b-9b45-11af61564aa5",
+      "x": 6.4008,
+      "z": -0.6096
+    },
+    {
+      "id": "f77daf6e-7019-493a-9020-853891954b76",
+      "x": 21.336,
+      "z": -9.7536
+    },
+    {
+      "id": "c85bab01-ccce-4e0d-8c78-56294d85e850",
+      "x": 21.336,
+      "z": -19.5072
+    },
+    {
+      "id": "469a54fb-8f66-4906-a1e8-f507cdcca718",
+      "x": 11.2776,
+      "z": -19.5072
+    },
+    {
+      "id": "e9cb9e58-73fd-4ddf-911e-1dfda4c0e4c5",
+      "x": 11.2776,
+      "z": -9.7536
+    },
+    {
+      "id": "bf4687fd-1f42-412c-b9c2-e0e49fa8e856",
+      "x": -0.6096,
+      "z": -9.7536
+    },
+    {
+      "id": "f1186a4d-92cf-4376-b937-8f62944c39d2",
+      "x": -0.6096,
+      "z": 0.6096
+    },
+    {
+      "id": "85c574ed-5b75-4982-96b8-960a4b69d44f",
+      "x": 11.2776,
+      "z": 0.6096
+    },
+    {
+      "id": "bb5b31a9-2854-48a8-bb01-a7d3f5b23a63",
+      "x": 7.0104,
+      "z": -1.2192
+    },
+    {
+      "id": "c14a8967-dd01-403f-81c0-860d0b420a82",
+      "x": 11.2776,
+      "z": -1.2192
+    },
+    {
+      "id": "99169cad-b606-452b-89d1-f0710b431933",
+      "x": 15.5448,
+      "z": -1.2192
+    },
+    {
+      "id": "73030fc6-e0e0-43e3-a80d-aae8082d2ad7",
+      "x": 15.5448,
+      "z": -23.7744
+    },
+    {
+      "id": "74ecaf7c-aa70-4ce7-aab1-16426ab3b36c",
+      "x": 11.2776,
+      "z": -23.7744
+    },
+    {
+      "id": "4c979679-022d-4d84-adb0-96b51567a5ff",
+      "x": 7.0104,
+      "z": -23.7744
+    },
+    {
+      "id": "f8bd7978-da43-4cf7-8dd7-5ce8ed3abb7a",
+      "x": -0.6096,
+      "z": 0.6096
+    },
+    {
+      "id": "cd94b922-1181-406c-9126-4a0d4af74bef",
+      "x": 4.1148,
+      "z": -4.7244
+    },
+    {
+      "id": "03268b52-97ec-499c-a8c5-d7fed14e0a70",
+      "x": -0.6096,
+      "z": -9.7536
+    },
+    {
+      "id": "96754c32-dab8-4e6d-8d7b-919af2827338",
+      "x": 21.336,
+      "z": -19.5072
+    },
+    {
+      "id": "48b51e55-2141-4224-9f37-24211f8f5695",
+      "x": 21.336,
+      "z": -9.7536
+    },
+    {
+      "id": "20de146e-1db9-4d2f-86d0-511e9785066f",
+      "x": 4.1148,
+      "z": -4.7244
+    },
+    {
+      "id": "a553f907-b0d1-4a0c-a97c-54f2a89bdcbf",
+      "x": 11.2776,
+      "z": -4.572
+    },
+    {
+      "id": "1922ebe3-8f86-4b2d-8f50-451c9ba83d5f",
+      "x": 16.9164,
+      "z": -14.6304
+    },
+    {
+      "id": "04b8eb55-cee4-406a-98a2-89837df15c18",
+      "x": 16.9164,
+      "z": -14.6304
+    },
+    {
+      "id": "1d31daad-9763-44d7-a785-395fbe336ed0",
+      "x": 4.572,
+      "z": -9.144
+    },
+    {
+      "id": "9b27aed1-a6d2-4f19-b892-a3efc479b0e6",
+      "x": 4.572,
+      "z": -7.9248
+    },
+    {
+      "id": "076760dc-922f-49b0-83c1-322beff15960",
+      "x": 7.0104,
+      "z": -7.9248
+    },
+    {
+      "id": "855b7180-5ca1-4d50-a9ab-ab64b0fb4f9e",
+      "x": 4.572,
+      "z": -5.1816
+    },
+    {
+      "id": "0696d01d-85d9-4f79-b5ed-3567130734f8",
+      "x": 0,
+      "z": -5.1816
+    },
+    {
+      "id": "86ebbac7-427b-415b-b952-56c096ac8956",
+      "x": 0,
+      "z": -3.5052
+    },
+    {
+      "id": "ada61eac-664a-4e30-abf1-401fa6cb0c42",
+      "x": 4.572,
+      "z": 0
+    },
+    {
+      "id": "6ee1d78d-5e29-4066-a5ce-c688c169ccad",
+      "x": 8.2296,
+      "z": -5.1816
+    },
+    {
+      "id": "28a2edc0-3831-422c-8027-8e3c9924021b",
+      "x": 7.0104,
+      "z": -10.5156
+    },
+    {
+      "id": "acfec254-6f6b-4cad-9022-415eb6d60b32",
+      "x": 12.6492,
+      "z": -10.5156
+    },
+    {
+      "id": "358ce62e-bdb3-4142-aa6f-97db9f246120",
+      "x": 12.6492,
+      "z": -12.954
+    },
+    {
+      "id": "eb4f3f93-7c92-4a0e-a540-6fe7bbcf0039",
+      "x": 15.5448,
+      "z": -12.954
+    },
+    {
+      "id": "fc469db3-438a-4e57-8794-d468cfb3ac12",
+      "x": 15.5448,
+      "z": -5.1816
+    },
+    {
+      "id": "ddb02268-e916-483a-8485-dcaaea951897",
+      "x": 14.0208,
+      "z": -5.1816
+    },
+    {
+      "id": "35b78b5f-a224-4291-8742-9af8c2a1452c",
+      "x": 12.6492,
+      "z": -16.002
+    },
+    {
+      "id": "b5b56800-bcdf-4004-91e7-c14ac3c06a1e",
+      "x": 15.5448,
+      "z": -14.7828
+    },
+    {
+      "id": "d548ef0e-42b3-4a52-9a09-6197e4132d79",
+      "x": 20.7264,
+      "z": -14.7828
+    },
+    {
+      "id": "6eb929a0-5c67-49ec-89b2-fa388ad54135",
+      "x": 14.0208,
+      "z": -18.8976
+    },
+    {
+      "id": "620df945-904e-4da0-9133-3efcfa4ee0b2",
+      "x": 14.0208,
+      "z": -16.002
+    },
+    {
+      "id": "3a1581fd-738a-400a-8492-31ac1f8a1c20",
+      "x": 17.0688,
+      "z": -1.2192
+    },
+    {
+      "id": "b25e1091-4358-4708-abd2-3ab927c83088",
+      "x": 17.0688,
+      "z": 3.048
+    },
+    {
+      "id": "40276707-575a-4c14-9a04-e1afc4a9fb2d",
+      "x": 8.2296,
+      "z": 3.048
+    },
+    {
+      "id": "45002cf9-f831-4950-bd43-bb064baffd60",
+      "x": 8.2296,
+      "z": 1.3716
+    },
+    {
+      "id": "3411e5e2-5d23-4530-80c2-e0d99306f776",
+      "x": 8.2804,
+      "z": 0.762
+    },
+    {
+      "id": "08490089-b02f-4055-86e6-0dfde35ba2b5",
+      "x": 7.7724,
+      "z": 2.1336
+    },
+    {
+      "id": "1d01df76-f086-4ea0-bde9-893824dd952a",
+      "x": 7.0104,
+      "z": -9.144
+    },
+    {
+      "id": "32b19315-a9e0-4b4b-8fb9-eb82a2fbdc84",
+      "x": -2.4384,
+      "z": -23.7744
+    },
+    {
+      "id": "e80a656e-0226-454d-ad8b-14ddd426bf09",
+      "x": -4.4196,
+      "z": -21.9456
+    },
+    {
+      "id": "478f869a-0b5b-4356-8eef-9c1156d64218",
+      "x": -4.4196,
+      "z": -10.9728
+    },
+    {
+      "id": "792d45be-f301-4251-b303-f6f5da4a9caa",
+      "x": -2.4384,
+      "z": -9.144
+    },
+    {
+      "id": "ffa9e2e4-cc0b-4e4a-9447-a49e707261eb",
+      "x": 18.062872,
+      "z": -5.635555
+    },
+    {
+      "id": "d300eec3-13db-48bb-a255-20fb7d686172",
+      "x": 12.6492,
+      "z": -14.478
+    },
+    {
+      "id": "c4aa8a0c-c69f-4d87-92db-ecb292f04d8e",
+      "x": 15.5448,
+      "z": -14.478
+    },
+    {
+      "id": "33a7aa79-e1ba-48a3-936b-77c65c5e6ee4",
+      "x": 16.1544,
+      "z": -16.002
+    },
+    {
+      "id": "26fe164b-6147-45e6-aab8-1169208735db",
+      "x": 16.1544,
+      "z": -18.8976
+    },
+    {
+      "id": "e2297be4-7d76-48e8-96f2-52e8665b5127",
+      "x": 15.5448,
+      "z": -16.002
+    },
+    {
+      "id": "b652c11c-898d-4e65-a0c3-395f9e921a4b",
+      "x": 16.1544,
+      "z": -14.7828
+    },
+    {
+      "id": "fa8e7631-424e-4bec-91a7-b031edc8b504",
+      "x": 12.192,
+      "z": -10.5156
+    },
+    {
+      "id": "705991b4-9f76-449d-93cb-e29fc6e13eb9",
+      "x": 12.192,
+      "z": -8.9916
+    },
+    {
+      "id": "8868de5c-4da6-45ef-8f52-42be70381d7b",
+      "x": 11.43,
+      "z": -8.9916
+    },
+    {
+      "id": "f64f3ecd-2e46-46f0-8587-7c21b49f6ee1",
+      "x": 11.43,
+      "z": -10.5156
+    },
+    {
+      "id": "b44c69ce-dffa-4edb-9476-6c095a99b7df",
+      "x": 7.7724,
+      "z": -7.9248
+    },
+    {
+      "id": "5bd1255e-dd58-4e9c-87ff-fd00541fda2c",
+      "x": 7.7724,
+      "z": -6.5532
+    },
+    {
+      "id": "19d0e0bd-89dd-4273-a386-52ccd6013f03",
+      "x": 15.5448,
+      "z": -10.9728
+    },
+    {
+      "id": "8e03d260-3284-42a3-905a-c9bb4b309bb2",
+      "x": 14.7828,
+      "z": -10.9728
+    },
+    {
+      "id": "9a1b5047-2b9f-464b-8ece-9b052ffcc330",
+      "x": 14.7828,
+      "z": -11.43
+    },
+    {
+      "id": "a4e9942f-2b3e-40c7-9ce5-4ca672428cda",
+      "x": 16.764,
+      "z": -18.8976
+    },
+    {
+      "id": "230d1fdb-287c-4cdc-90b5-d3b398772fcf",
+      "x": 16.764,
+      "z": -23.7744
+    },
+    {
+      "id": "8db05bdf-69e4-4834-86b0-6757491c71b0",
+      "x": 3.2004,
+      "z": -5.1816
+    },
+    {
+      "id": "31efa078-55ca-4a31-b61c-e63a26277d03",
+      "x": 3.2004,
+      "z": -3.5052
+    },
+    {
+      "id": "c13fcdd5-20e4-4178-9ee7-de9cd82d18fd",
+      "x": 4.572,
+      "z": -4.1148
+    },
+    {
+      "id": "cab43ad2-956e-4ab6-b24a-5969b82655bd",
+      "x": 3.2004,
+      "z": -4.1148
+    },
+    {
+      "id": "1e34c75d-8236-4ae9-8a1c-12a4ae440eab",
+      "x": 4.572,
+      "z": -4.1148
+    },
+    {
+      "id": "0119f934-44c0-40c5-ba15-ca0c66266ebb",
+      "x": 0.9144,
+      "z": -3.9624
+    },
+    {
+      "id": "2162184f-560a-4520-9ee6-f884eb49f12e",
+      "x": 16.1544,
+      "z": -16.764
+    },
+    {
+      "id": "23295238-1e3c-4c63-9d3e-2dcfde990b41",
+      "x": 15.6972,
+      "z": -16.764
+    },
+    {
+      "id": "7d5c54c5-abff-466d-802c-1668c3e8a03b",
+      "x": 14.478,
+      "z": -17.8308
+    },
+    {
+      "id": "512f12d8-1778-490a-8cc0-fc2184a2a90a",
+      "x": 14.0208,
+      "z": -17.8308
+    },
+    {
+      "id": "de23a0d6-61a7-4189-bff3-5ce497ec947b",
+      "x": 5.7912,
+      "z": -5.1816
+    },
+    {
+      "id": "66bc37ea-efc9-49fc-b34a-68f74a5eb407",
+      "x": 5.7912,
+      "z": -4.1148
+    },
+    {
+      "id": "ae9809b5-e9d4-4728-b041-b7453bb4d778",
+      "x": 0.9144,
+      "z": -3.5052
+    },
+    {
+      "id": "7827bcc5-e855-4bb9-8eab-c6b2974bf526",
+      "x": 7.0104,
+      "z": -16.002
+    },
+    {
+      "id": "9d58b695-2218-47c0-8386-369f2bd32a82",
+      "x": 8.0772,
+      "z": -16.002
+    },
+    {
+      "id": "8a3e66d3-dc74-4190-86ac-af79e3aa4c3f",
+      "x": 8.2296,
+      "z": 0
+    },
+    {
+      "id": "069e07c6-ca46-46d1-b8ba-fec8818b1dd6",
+      "x": 8.2296,
+      "z": -1.2192
+    },
+    {
+      "id": "6d22eb2e-afd9-4f4a-8ec1-95549d9fe7bd",
+      "x": 15.5448,
+      "z": -1.2192
+    },
+    {
+      "id": "3e596b91-e816-46dc-bc1f-426e551d3db2",
+      "x": 11.2776,
+      "z": -9.7536
+    },
+    {
+      "id": "1dde7359-0077-4558-bcb9-c90373519ba2",
+      "x": 7.0104,
+      "z": -23.7744
+    },
+    {
+      "id": "b69add22-ff23-410a-a484-3427a3a1c62b",
+      "x": 7.0104,
+      "z": -9.144
+    },
+    {
+      "id": "4b250146-a3f2-430a-a2c9-a20abfd976cd",
+      "x": 15.5448,
+      "z": -18.8976
+    },
+    {
+      "id": "b1f2cb29-a4d9-4cb2-b860-b7561164fe0d",
+      "x": 15.5448,
+      "z": -23.7744
+    },
+    {
+      "id": "6ac7bfa5-12db-4c06-8cd6-693f65fcb56c",
+      "x": 0,
+      "z": 0
+    },
+    {
+      "id": "91e344b1-4762-419c-b10c-940ca115f6b3",
+      "x": 0,
+      "z": 1.524
+    },
+    {
+      "id": "11e6f4d4-bc1d-4640-82f9-72afb8533385",
+      "x": 7.3152,
+      "z": 1.524
+    },
+    {
+      "id": "b3adf889-05d2-4422-ac41-cc0598dd64f7",
+      "x": 7.3152,
+      "z": 0
+    },
+    {
+      "id": "657396ce-4118-4eab-8c76-f4098edcc1e9",
+      "x": 15.5448,
+      "z": -10.3632
+    },
+    {
+      "id": "bff6e103-8e4e-47fe-80f9-01d3797ffe77",
+      "x": 15.5448,
+      "z": -6.7056
+    },
+    {
+      "id": "8909f265-74e3-4eec-9455-f96b7ad6218c",
+      "x": 20.7264,
+      "z": -6.7056
+    },
+    {
+      "id": "194313d6-cb5f-4a39-b6d5-8d9485795e66",
+      "x": 20.7264,
+      "z": -10.3632
+    },
+    {
+      "id": "4f4fdbb9-14bb-4904-81cd-67873916e39f",
+      "x": 17.0688,
+      "z": -6.7056
+    },
+    {
+      "id": "67895289-745c-4539-9ae5-99e5da91cb85",
+      "x": 17.0688,
+      "z": -3.9624
+    },
+    {
+      "id": "e574f4dc-3e7a-4472-b6f5-d4218d594eab",
+      "x": 15.5448,
+      "z": -3.9624
+    },
+    {
+      "id": "7801b6f5-e41c-4f11-afb1-83881c2ba15d",
+      "x": 15.5448,
+      "z": -6.7056
+    },
+    {
+      "id": "50672dba-6ae3-455d-8c17-803b56b66c67",
+      "x": 17.0688,
+      "z": -3.048
+    },
+    {
+      "id": "25efe6df-efb5-4ec9-b91f-af3efa7c817e",
+      "x": 15.5448,
+      "z": -3.048
+    },
+    {
+      "id": "df854dfb-9efb-40bd-81d6-c74f7a6fce92",
+      "x": 17.0688,
+      "z": -3.048
+    },
+    {
+      "id": "b931ebe1-42bc-4769-b760-bb03bbda6f0c",
+      "x": 17.0688,
+      "z": -2.1336
+    },
+    {
+      "id": "3646a34d-bf7e-4a78-b5db-d932d6b7ec44",
+      "x": 15.5448,
+      "z": -2.1336
+    },
+    {
+      "id": "836283be-bb26-41ad-babd-33c27fbf942c",
+      "x": 15.5448,
+      "z": -3.048
+    },
+    {
+      "id": "948386e8-dcaf-408f-8d5d-5943fbe06f4d",
+      "x": 17.0688,
+      "z": -2.1336
+    },
+    {
+      "id": "6ed5f71a-0234-4d65-b092-688438ca09cd",
+      "x": 17.0688,
+      "z": -1.2192
+    },
+    {
+      "id": "c6c65741-924c-41ba-b376-b9683ac63b30",
+      "x": 15.5448,
+      "z": -1.2192
+    },
+    {
+      "id": "bed4f61d-82cf-49ac-b646-3eb41ba6038e",
+      "x": 15.5448,
+      "z": -2.1336
+    },
+    {
+      "id": "1fd0df87-c0ec-4acd-b0b5-a2e9cb0b3318",
+      "x": 0,
+      "z": 0
+    },
+    {
+      "id": "376f7ee5-2033-4fd6-9508-c1637e5c11a4",
+      "x": 8.2296,
+      "z": 0
+    },
+    {
+      "id": "a88d2441-5ca4-4073-ab7b-8490e8a9372f",
+      "x": 15.5448,
+      "z": -10.3632
+    },
+    {
+      "id": "afb52bb5-d31f-4ff1-a164-9214ba18de77",
+      "x": 0,
+      "z": -9.144
+    },
+    {
+      "id": "f6f49fc4-e45d-43cd-a4e4-498216a71bbe",
+      "x": 7.0104,
+      "z": -8.2296
+    },
+    {
+      "id": "6d0889df-90d6-4655-a3b0-c07a8294d493",
+      "x": 8.2296,
+      "z": -1.2192
+    },
+    {
+      "id": "c1d900e2-3b63-4fc7-982a-fb6afcbe4d10",
+      "x": 15.5448,
+      "z": -1.2192
+    },
+    {
+      "id": "967740bd-c5d9-4eaa-9934-0b33450f48e4",
+      "x": 20.7264,
+      "z": -10.3632
+    },
+    {
+      "id": "9f0ad1c9-dc42-45a8-9d55-7f29f4a76311",
+      "x": 20.7264,
+      "z": -18.8976
+    },
+    {
+      "id": "42e2c6c3-8667-432a-8ea1-e29a3ec7afbc",
+      "x": 15.5448,
+      "z": -18.8976
+    },
+    {
+      "id": "232bb2d8-fc7b-465f-8952-7ed01afb241f",
+      "x": 15.5448,
+      "z": -23.7744
+    },
+    {
+      "id": "5200f373-286d-418d-b1eb-fb5ae338cc6a",
+      "x": 7.0104,
+      "z": -23.7744
+    },
+    {
+      "id": "28b4c0d1-d122-45b4-bf90-38c95d07745e",
+      "x": 4.572,
+      "z": -9.144
+    },
+    {
+      "id": "a4fd8c51-ef5a-4370-87e6-1ad0a934babf",
+      "x": 4.572,
+      "z": -7.9248
+    },
+    {
+      "id": "7d06b65c-ab0a-44c1-b14b-d74233e4c233",
+      "x": 7.0104,
+      "z": -7.9248
+    },
+    {
+      "id": "d231d78d-95a3-40c3-abb7-26dbf9094dcc",
+      "x": 4.572,
+      "z": -5.1816
+    },
+    {
+      "id": "63fd6c15-a647-4723-8d1c-94c0a394e1bd",
+      "x": 0,
+      "z": -5.1816
+    },
+    {
+      "id": "df529459-0ab0-4009-b4dd-a07d000d3700",
+      "x": 0,
+      "z": -3.5052
+    },
+    {
+      "id": "b5b7a8f5-70fc-4d08-8726-13d3dee4f803",
+      "x": 4.572,
+      "z": 0
+    },
+    {
+      "id": "1e5b702d-5bdd-4e61-944e-df7dffdb3581",
+      "x": 8.2296,
+      "z": -5.1816
+    },
+    {
+      "id": "8661e52e-8713-4c54-b059-5fbbc4c97324",
+      "x": 7.0104,
+      "z": -10.5156
+    },
+    {
+      "id": "938f750a-652f-44f6-971c-4bcc17e5101b",
+      "x": 12.6492,
+      "z": -10.5156
+    },
+    {
+      "id": "13ee98a4-4bfc-44cc-8de7-a195e911e0de",
+      "x": 12.6492,
+      "z": -12.954
+    },
+    {
+      "id": "cf429752-5f75-46fb-abb7-e2b65fb7f9e6",
+      "x": 15.5448,
+      "z": -12.954
+    },
+    {
+      "id": "f3e86811-c6ca-4b2d-8733-4f9d3059143a",
+      "x": 12.6492,
+      "z": -16.002
+    },
+    {
+      "id": "c94efe32-b27c-4835-a224-40b53f833ac6",
+      "x": 15.5448,
+      "z": -14.7828
+    },
+    {
+      "id": "d21a3bd0-7e47-4370-b728-7e6c6f972dcd",
+      "x": 20.7264,
+      "z": -14.7828
+    },
+    {
+      "id": "cdfb91ce-e3b6-4fa1-97c3-52ebb16c4db0",
+      "x": 14.0208,
+      "z": -18.8976
+    },
+    {
+      "id": "aa3969fa-6a38-4e3a-94a7-12ce6a38ddd6",
+      "x": 14.0208,
+      "z": -16.002
+    },
+    {
+      "id": "67afef24-1b37-499a-a966-3fb07f424bc8",
+      "x": 12.6492,
+      "z": -14.478
+    },
+    {
+      "id": "97e6399f-2762-47c8-afd8-89fb519e5864",
+      "x": 15.5448,
+      "z": -14.478
+    },
+    {
+      "id": "d5f1a3d2-c7d8-425c-8c45-cd964912e3ee",
+      "x": 16.1544,
+      "z": -16.002
+    },
+    {
+      "id": "5085ed9e-659e-4f72-820d-5ec9069ee3e9",
+      "x": 16.1544,
+      "z": -18.8976
+    },
+    {
+      "id": "5c758dfd-3d50-4663-8380-356ea80f7fb3",
+      "x": 15.5448,
+      "z": -16.002
+    },
+    {
+      "id": "7ca1316e-db60-40b5-96ac-b544e75bf723",
+      "x": 3.2004,
+      "z": -5.1816
+    },
+    {
+      "id": "3eec5d13-bc8a-4cad-8478-187d0fb591f4",
+      "x": 3.2004,
+      "z": -3.5052
+    },
+    {
+      "id": "d3eeb89f-7b12-4657-a792-6ec58af2afe9",
+      "x": 4.572,
+      "z": -4.1148
+    },
+    {
+      "id": "1e5d1012-db61-4f7a-9b3e-fd331a2eab68",
+      "x": 3.2004,
+      "z": -4.1148
+    },
+    {
+      "id": "d9ee5519-dc13-4656-a303-ed29926d0aaf",
+      "x": 4.572,
+      "z": -4.1148
+    },
+    {
+      "id": "9b5c5e6a-ade3-40a8-a2db-b8957b763916",
+      "x": 5.7912,
+      "z": -5.1816
+    },
+    {
+      "id": "ae202722-7cc2-4347-8b6a-3c81eafbb0db",
+      "x": 5.7912,
+      "z": -4.1148
+    },
+    {
+      "id": "f91163aa-29dc-4330-b7f7-1b0fbafffa84",
+      "x": 0,
+      "z": 1.524
+    },
+    {
+      "id": "49732475-64cb-429e-a6bb-4b202d8085d1",
+      "x": 0,
+      "z": 1.524
+    },
+    {
+      "id": "ed450c72-0652-47bc-99ac-6c72dc32decf",
+      "x": 0,
+      "z": 0.1524
+    },
+    {
+      "id": "e652cf03-cab7-401f-83bb-af544bf99e6a",
+      "x": 8.2296,
+      "z": 1.524
+    }
+  ],
+  "walls": [
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "id": "45c2eceb-6ef8-429d-b2ec-5ac7b31c6636",
+      "levelId": "ground",
+      "start": "2c93df8c-1232-4b76-9988-9b055271f133",
+      "end": "e849cd82-63bf-452b-a7ba-1fa709619c9a",
+      "height": 2.7432,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "id": "a8b45d3e-b519-4087-a670-44eeaa1c808c",
+      "levelId": "ground",
+      "start": "6cf622bf-c3d0-401b-8810-8e88aa667762",
+      "end": "e106430f-00bb-4aab-a167-a26692767115",
+      "height": 2.7432,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "name": "North-Facing Bedroom Wall",
+      "id": "f34cca5e-35c0-4a1c-961c-8f10268b16ea",
+      "levelId": "ground",
+      "start": "2c93df8c-1232-4b76-9988-9b055271f133",
+      "end": "06983abf-c59d-4699-b1b0-6d2556c69e5a",
+      "height": 2.7432,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "id": "07cad21b-a311-4d10-b45c-d5a4deff5719",
+      "levelId": "ground",
+      "start": "06983abf-c59d-4699-b1b0-6d2556c69e5a",
+      "end": "1d31daad-9763-44d7-a785-395fbe336ed0",
+      "height": 2.7432,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "id": "07970cfe-10f5-4db2-b8cc-bb4d08c977d4",
+      "levelId": "ground",
+      "start": "1d31daad-9763-44d7-a785-395fbe336ed0",
+      "end": "9b27aed1-a6d2-4f19-b892-a3efc479b0e6",
+      "height": 2.7432,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "id": "0e9c8ba9-23d9-4e2e-a47e-2446b11320d1",
+      "levelId": "ground",
+      "start": "9b27aed1-a6d2-4f19-b892-a3efc479b0e6",
+      "end": "076760dc-922f-49b0-83c1-322beff15960",
+      "height": 2.7432,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "id": "b11e0d03-67b2-4f93-aa19-f60505f1a5a6",
+      "levelId": "ground",
+      "start": "076760dc-922f-49b0-83c1-322beff15960",
+      "end": "603dc0c7-a58f-4ea6-9e31-c128e53c233c",
+      "height": 2.7432,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "id": "6fee6b69-0f60-4914-b3ed-fcc107b32210",
+      "levelId": "ground",
+      "start": "e849cd82-63bf-452b-a7ba-1fa709619c9a",
+      "end": "350a5b8f-3754-46c8-8007-bb87afbe4b34",
+      "height": 2.7432,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "id": "1cdd1767-3aad-4820-a8e2-1db0b5951048",
+      "levelId": "ground",
+      "start": "350a5b8f-3754-46c8-8007-bb87afbe4b34",
+      "end": "6cf622bf-c3d0-401b-8810-8e88aa667762",
+      "height": 2.7432,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "id": "63463e58-7c22-4d7c-9c18-fca3a692d679",
+      "levelId": "ground",
+      "start": "e106430f-00bb-4aab-a167-a26692767115",
+      "end": "e7d6413b-0250-496a-974a-b0385fb02803",
+      "height": 2.7432,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "name": "South-Facing Bedroom Wall",
+      "id": "64f1c7bc-5bd3-433b-b08e-aa90d57bd217",
+      "levelId": "ground",
+      "start": "e7d6413b-0250-496a-974a-b0385fb02803",
+      "end": "1a2bb037-1de8-460b-96f7-187bf7249c52",
+      "height": 2.7432,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "id": "e452e027-4fa2-478f-b68d-b1d02386a4f7",
+      "levelId": "ground",
+      "start": "1a2bb037-1de8-460b-96f7-187bf7249c52",
+      "end": "666ad7ca-5be8-416d-b28d-ca562fc6a862",
+      "height": 2.7432,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "id": "15fbc880-192e-4932-861f-7f0337ae5ec6",
+      "levelId": "ground",
+      "start": "666ad7ca-5be8-416d-b28d-ca562fc6a862",
+      "end": "31193674-598b-47e1-95bb-41c0ed03a876",
+      "height": 2.7432,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "name": "East-Facing Garage Wall",
+      "id": "5a9fba6d-cc09-4d60-96e6-27c7e024c2dd",
+      "levelId": "ground",
+      "start": "31193674-598b-47e1-95bb-41c0ed03a876",
+      "end": "4e36f073-3b62-4b80-a153-c0e7d5dc3602",
+      "height": 2.7432,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "id": "97198805-51f2-4f98-9591-1843e433ef47",
+      "levelId": "ground",
+      "start": "4e36f073-3b62-4b80-a153-c0e7d5dc3602",
+      "end": "603dc0c7-a58f-4ea6-9e31-c128e53c233c",
+      "height": 2.7432,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "id": "4036f126-88d5-4bd9-8861-4d0fa0aebc28",
+      "levelId": "6336d497-be58-4063-b3c1-cdd82b596b01",
+      "start": "bb5b31a9-2854-48a8-bb01-a7d3f5b23a63",
+      "end": "c14a8967-dd01-403f-81c0-860d0b420a82",
+      "height": 0,
+      "endHeight": 2.1336,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "id": "38e28851-4bc3-4e37-9341-3dd90b8488ec",
+      "levelId": "6336d497-be58-4063-b3c1-cdd82b596b01",
+      "start": "99169cad-b606-452b-89d1-f0710b431933",
+      "end": "c14a8967-dd01-403f-81c0-860d0b420a82",
+      "height": 0,
+      "endHeight": 2.1336,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "id": "a154ec5f-193c-4c1d-9f90-536309580c4c",
+      "levelId": "6336d497-be58-4063-b3c1-cdd82b596b01",
+      "start": "73030fc6-e0e0-43e3-a80d-aae8082d2ad7",
+      "end": "74ecaf7c-aa70-4ce7-aab1-16426ab3b36c",
+      "height": 0,
+      "endHeight": 2.1336,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#3e6795"
+      },
+      "id": "898df56e-6eab-4ab5-b26b-86c34f924f47",
+      "levelId": "6336d497-be58-4063-b3c1-cdd82b596b01",
+      "start": "4c979679-022d-4d84-adb0-96b51567a5ff",
+      "end": "74ecaf7c-aa70-4ce7-aab1-16426ab3b36c",
+      "height": 0,
+      "endHeight": 2.1336,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "id": "a3ec605a-ad37-447d-829c-10f22db1d58f",
+      "levelId": "ground",
+      "start": "9b27aed1-a6d2-4f19-b892-a3efc479b0e6",
+      "end": "855b7180-5ca1-4d50-a9ab-ab64b0fb4f9e",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "3a131520-52af-4853-9193-d19c35c90c46",
+      "levelId": "ground",
+      "start": "855b7180-5ca1-4d50-a9ab-ab64b0fb4f9e",
+      "end": "0696d01d-85d9-4f79-b5ed-3567130734f8",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "3503a189-5db4-473a-ac18-0b57e2f1e949",
+      "levelId": "ground",
+      "start": "c13fcdd5-20e4-4178-9ee7-de9cd82d18fd",
+      "end": "cab43ad2-956e-4ab6-b24a-5969b82655bd",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "307bf342-c14e-4314-99ec-6a86404f9687",
+      "levelId": "ground",
+      "start": "31efa078-55ca-4a31-b61c-e63a26277d03",
+      "end": "86ebbac7-427b-415b-b952-56c096ac8956",
+      "height": 2.4384,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "id": "290da319-b818-43c5-baba-0f658d9c3176",
+      "levelId": "ground",
+      "start": "c13fcdd5-20e4-4178-9ee7-de9cd82d18fd",
+      "end": "ada61eac-664a-4e30-abf1-401fa6cb0c42",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "ba06ea3d-6d22-4fa9-bc74-b370aa7c0f43",
+      "levelId": "ground",
+      "start": "350a5b8f-3754-46c8-8007-bb87afbe4b34",
+      "end": "6ee1d78d-5e29-4066-a5ce-c688c169ccad",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "0bfbaca2-49b6-4b4b-a2f4-c4f9f3cf3bb8",
+      "levelId": "ground",
+      "start": "6ee1d78d-5e29-4066-a5ce-c688c169ccad",
+      "end": "de23a0d6-61a7-4189-bff3-5ce497ec947b",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "77723b39-a619-43fc-98f4-0a0f287a18c1",
+      "levelId": "ground",
+      "start": "de23a0d6-61a7-4189-bff3-5ce497ec947b",
+      "end": "66bc37ea-efc9-49fc-b34a-68f74a5eb407",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "183dd588-c91f-45b2-85a5-2d917618fee7",
+      "levelId": "ground",
+      "start": "66bc37ea-efc9-49fc-b34a-68f74a5eb407",
+      "end": "1e34c75d-8236-4ae9-8a1c-12a4ae440eab",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "5c6adba9-57ff-4de7-96bd-e8f3e92eaf9c",
+      "levelId": "ground",
+      "start": "28a2edc0-3831-422c-8027-8e3c9924021b",
+      "end": "acfec254-6f6b-4cad-9022-415eb6d60b32",
+      "height": 2.4384,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#c2410c",
+        "transparency": 0
+      },
+      "id": "7d463b05-401e-4538-be35-c27557d31c7c",
+      "levelId": "ground",
+      "start": "acfec254-6f6b-4cad-9022-415eb6d60b32",
+      "end": "35b78b5f-a224-4291-8742-9af8c2a1452c",
+      "height": 2.4384,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#ff2424",
+        "transparency": 0
+      },
+      "name": "Fire Wall 1",
+      "id": "5ba0e6ab-799d-49bf-8a63-8ea9cd49437a",
+      "levelId": "ground",
+      "start": "35b78b5f-a224-4291-8742-9af8c2a1452c",
+      "end": "620df945-904e-4da0-9133-3efcfa4ee0b2",
+      "height": 2.4384,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#ff2424",
+        "transparency": 0
+      },
+      "name": "Fire Wall 1",
+      "id": "66d1eddf-7190-4cad-9eee-ccba8acfd9d1",
+      "levelId": "ground",
+      "start": "620df945-904e-4da0-9133-3efcfa4ee0b2",
+      "end": "6eb929a0-5c67-49ec-89b2-fa388ad54135",
+      "height": 2.4384,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#ff2424",
+        "transparency": 0
+      },
+      "name": "Fire Wall 1",
+      "id": "ab6b199f-fb1d-4ea9-878c-a40addf2d3d5",
+      "levelId": "ground",
+      "start": "6eb929a0-5c67-49ec-89b2-fa388ad54135",
+      "end": "666ad7ca-5be8-416d-b28d-ca562fc6a862",
+      "height": 2.4384,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "id": "954a3f4d-52c0-419d-be99-d2c6b778f2e1",
+      "levelId": "ground",
+      "start": "358ce62e-bdb3-4142-aa6f-97db9f246120",
+      "end": "eb4f3f93-7c92-4a0e-a540-6fe7bbcf0039",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "eb323800-40c0-493d-b147-374f62a9484c",
+      "levelId": "ground",
+      "start": "e2297be4-7d76-48e8-96f2-52e8665b5127",
+      "end": "eb4f3f93-7c92-4a0e-a540-6fe7bbcf0039",
+      "height": 2.4384,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "id": "ba4818c5-1b42-4c56-9e5c-b6e21de1c529",
+      "levelId": "ground",
+      "start": "e106430f-00bb-4aab-a167-a26692767115",
+      "end": "eb4f3f93-7c92-4a0e-a540-6fe7bbcf0039",
+      "height": 2.4384,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "id": "4a0fbd0d-89cd-4411-882d-e8de4a10bd7c",
+      "levelId": "ground",
+      "start": "fc469db3-438a-4e57-8794-d468cfb3ac12",
+      "end": "ddb02268-e916-483a-8485-dcaaea951897",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "65ba0e8f-d1cf-4e09-942c-968507d019bf",
+      "levelId": "ground",
+      "start": "b5b56800-bcdf-4004-91e7-c14ac3c06a1e",
+      "end": "d548ef0e-42b3-4a52-9a09-6197e4132d79",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "b7b6a472-08e3-4000-b970-767ef4377c0c",
+      "levelId": "ground",
+      "start": "d300eec3-13db-48bb-a255-20fb7d686172",
+      "end": "c4aa8a0c-c69f-4d87-92db-ecb292f04d8e",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "6a0e6afc-f32e-429d-b1c6-807c925b3db9",
+      "levelId": "ground",
+      "start": "620df945-904e-4da0-9133-3efcfa4ee0b2",
+      "end": "33a7aa79-e1ba-48a3-936b-77c65c5e6ee4",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "d8ce3991-55ea-4559-a746-eac96b80ac9f",
+      "levelId": "ground",
+      "start": "33a7aa79-e1ba-48a3-936b-77c65c5e6ee4",
+      "end": "26fe164b-6147-45e6-aab8-1169208735db",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "9d9656c7-f080-4bb6-9d76-fad2cb0b7177",
+      "levelId": "ground",
+      "start": "33a7aa79-e1ba-48a3-936b-77c65c5e6ee4",
+      "end": "b652c11c-898d-4e65-a0c3-395f9e921a4b",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "baeaf165-0685-4933-913d-fc4ae9e4eb89",
+      "levelId": "ground",
+      "start": "fa8e7631-424e-4bec-91a7-b031edc8b504",
+      "end": "705991b4-9f76-449d-93cb-e29fc6e13eb9",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "fe2cb68f-40f6-41e4-9d13-af7609f15d21",
+      "levelId": "ground",
+      "start": "705991b4-9f76-449d-93cb-e29fc6e13eb9",
+      "end": "8868de5c-4da6-45ef-8f52-42be70381d7b",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "5401add0-c3c9-40aa-a161-8673eefacd68",
+      "levelId": "ground",
+      "start": "8868de5c-4da6-45ef-8f52-42be70381d7b",
+      "end": "f64f3ecd-2e46-46f0-8587-7c21b49f6ee1",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "a82577f2-6ed0-465b-9ee8-f19a053fbea8",
+      "levelId": "ground",
+      "start": "076760dc-922f-49b0-83c1-322beff15960",
+      "end": "b44c69ce-dffa-4edb-9476-6c095a99b7df",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "8ab83f8b-ad81-4971-962b-9d8174bc0730",
+      "levelId": "ground",
+      "start": "b44c69ce-dffa-4edb-9476-6c095a99b7df",
+      "end": "5bd1255e-dd58-4e9c-87ff-fd00541fda2c",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "d3ee2dec-6271-4755-8a62-5f0c7e85d1ba",
+      "levelId": "ground",
+      "start": "19d0e0bd-89dd-4273-a386-52ccd6013f03",
+      "end": "8e03d260-3284-42a3-905a-c9bb4b309bb2",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "356e2c8e-3ac6-405d-baea-e2b4c5b96ab7",
+      "levelId": "ground",
+      "start": "8e03d260-3284-42a3-905a-c9bb4b309bb2",
+      "end": "9a1b5047-2b9f-464b-8ece-9b052ffcc330",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "72974222-8c2a-49c1-bb4a-011f5da899ab",
+      "levelId": "ground",
+      "start": "8db05bdf-69e4-4834-86b0-6757491c71b0",
+      "end": "31efa078-55ca-4a31-b61c-e63a26277d03",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "a0326a09-06de-4bce-b02e-324c2ded539b",
+      "levelId": "ground",
+      "start": "ae9809b5-e9d4-4728-b041-b7453bb4d778",
+      "end": "0119f934-44c0-40c5-ba15-ca0c66266ebb",
+      "height": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "c5d4e509-b196-4fee-b714-262f19f9ba55",
+      "levelId": "ground",
+      "start": "2162184f-560a-4520-9ee6-f884eb49f12e",
+      "end": "23295238-1e3c-4c63-9d3e-2dcfde990b41",
+      "height": 2.4384,
+      "endHeight": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "fc9e3583-6f76-47da-bc40-970ed120f874",
+      "levelId": "ground",
+      "start": "7d5c54c5-abff-466d-802c-1668c3e8a03b",
+      "end": "512f12d8-1778-490a-8cc0-fc2184a2a90a",
+      "height": 2.4384,
+      "endHeight": 2.4384,
+      "thickness": 0.1016,
+      "elevation": 0
+    },
+    {
+      "id": "0811be9d-5600-462f-b20c-5979cb1bd05f",
+      "levelId": "ground",
+      "start": "7827bcc5-e855-4bb9-8eab-c6b2974bf526",
+      "end": "9d58b695-2218-47c0-8386-369f2bd32a82",
+      "height": 2.4384,
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "f03e7716-d876-401e-aa6c-779d006cc603",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "1fd0df87-c0ec-4acd-b0b5-a2e9cb0b3318",
+      "end": "376f7ee5-2033-4fd6-9508-c1637e5c11a4",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "f8aad64e-e4bd-43ed-9882-bd601cb06b0e",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "c1d900e2-3b63-4fc7-982a-fb6afcbe4d10",
+      "end": "a88d2441-5ca4-4073-ab7b-8490e8a9372f",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "name": "North-Facing Bedroom Wall",
+      "id": "700c2be9-156e-4043-a682-24d542dbe767",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "1fd0df87-c0ec-4acd-b0b5-a2e9cb0b3318",
+      "end": "afb52bb5-d31f-4ff1-a164-9214ba18de77",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "aa0b5c01-aba2-476b-b052-6e19bbd8464c",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "afb52bb5-d31f-4ff1-a164-9214ba18de77",
+      "end": "28b4c0d1-d122-45b4-bf90-38c95d07745e",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "9f12c5c5-f0a3-4c85-a8c8-faebeadb1bea",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "28b4c0d1-d122-45b4-bf90-38c95d07745e",
+      "end": "a4fd8c51-ef5a-4370-87e6-1ad0a934babf",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "295067b5-582b-4ef3-85a0-5224b99110fc",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "a4fd8c51-ef5a-4370-87e6-1ad0a934babf",
+      "end": "7d06b65c-ab0a-44c1-b14b-d74233e4c233",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "11460718-0ddc-48b6-8e0d-59cf1e3fcfc0",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "7d06b65c-ab0a-44c1-b14b-d74233e4c233",
+      "end": "f6f49fc4-e45d-43cd-a4e4-498216a71bbe",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "54f63aa9-983d-49d6-9d65-8cc0fdf88078",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "376f7ee5-2033-4fd6-9508-c1637e5c11a4",
+      "end": "6d0889df-90d6-4655-a3b0-c07a8294d493",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "29045baa-a96b-4f57-b92e-a6eba8df5422",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "6d0889df-90d6-4655-a3b0-c07a8294d493",
+      "end": "c1d900e2-3b63-4fc7-982a-fb6afcbe4d10",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "09ed12bc-e28f-40e8-8c76-b479bf7d8033",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "a88d2441-5ca4-4073-ab7b-8490e8a9372f",
+      "end": "967740bd-c5d9-4eaa-9934-0b33450f48e4",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "name": "South-Facing Bedroom Wall",
+      "id": "a59b804a-c73f-4fe7-a07a-e3fbff9d2305",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "967740bd-c5d9-4eaa-9934-0b33450f48e4",
+      "end": "9f0ad1c9-dc42-45a8-9d55-7f29f4a76311",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "ee1b59a2-f231-4701-a6b6-0ac8c089267d",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "9f0ad1c9-dc42-45a8-9d55-7f29f4a76311",
+      "end": "42e2c6c3-8667-432a-8ea1-e29a3ec7afbc",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "9685a549-cb1a-4e17-a7d5-fe33a15a8f93",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "42e2c6c3-8667-432a-8ea1-e29a3ec7afbc",
+      "end": "232bb2d8-fc7b-465f-8952-7ed01afb241f",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "name": "East-Facing Garage Wall",
+      "id": "c4146fe7-435c-4780-8b7f-ab27c71ff261",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "232bb2d8-fc7b-465f-8952-7ed01afb241f",
+      "end": "5200f373-286d-418d-b1eb-fb5ae338cc6a",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "4df49958-3893-407f-98d3-b3846f4a56a9",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "5200f373-286d-418d-b1eb-fb5ae338cc6a",
+      "end": "f6f49fc4-e45d-43cd-a4e4-498216a71bbe",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "dccae127-8be6-41b5-95aa-2561494ba6fc",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "a4fd8c51-ef5a-4370-87e6-1ad0a934babf",
+      "end": "d231d78d-95a3-40c3-abb7-26dbf9094dcc",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "e309bf17-987a-40f7-ac98-933c0d0c8700",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "d231d78d-95a3-40c3-abb7-26dbf9094dcc",
+      "end": "63fd6c15-a647-4723-8d1c-94c0a394e1bd",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "b093300c-d387-40cf-80c5-d0213a1c3a58",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "d3eeb89f-7b12-4657-a792-6ec58af2afe9",
+      "end": "1e5d1012-db61-4f7a-9b3e-fd331a2eab68",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "2ddbdc91-7f7e-4457-8389-7d3d40248f01",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "3eec5d13-bc8a-4cad-8478-187d0fb591f4",
+      "end": "df529459-0ab0-4009-b4dd-a07d000d3700",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "9694f167-d520-4399-b2e5-1401c30f275b",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "d3eeb89f-7b12-4657-a792-6ec58af2afe9",
+      "end": "b5b7a8f5-70fc-4d08-8726-13d3dee4f803",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "86d2e81d-8418-44c2-8d03-8f406741904e",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "6d0889df-90d6-4655-a3b0-c07a8294d493",
+      "end": "1e5b702d-5bdd-4e61-944e-df7dffdb3581",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "f7cf8ffd-31cc-4484-b90a-114ce29c98dc",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "1e5b702d-5bdd-4e61-944e-df7dffdb3581",
+      "end": "9b5c5e6a-ade3-40a8-a2db-b8957b763916",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "caf8d290-8091-4c93-9540-35e6ce799569",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "9b5c5e6a-ade3-40a8-a2db-b8957b763916",
+      "end": "ae202722-7cc2-4347-8b6a-3c81eafbb0db",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "8ab93f33-b998-4023-9d0e-eb5cd086fea8",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "ae202722-7cc2-4347-8b6a-3c81eafbb0db",
+      "end": "d9ee5519-dc13-4656-a303-ed29926d0aaf",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "c53f38cb-3c13-4506-973e-0ee1b0318f83",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "8661e52e-8713-4c54-b059-5fbbc4c97324",
+      "end": "938f750a-652f-44f6-971c-4bcc17e5101b",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949",
+        "transparency": 0
+      },
+      "id": "eb02fa9a-bd9d-4b3c-bec0-ab7145768399",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "938f750a-652f-44f6-971c-4bcc17e5101b",
+      "end": "f3e86811-c6ca-4b2d-8733-4f9d3059143a",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949",
+        "transparency": 0
+      },
+      "name": "Fire Wall 1",
+      "id": "56173cf1-41a1-4f29-aa90-1e73153aa620",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "f3e86811-c6ca-4b2d-8733-4f9d3059143a",
+      "end": "aa3969fa-6a38-4e3a-94a7-12ce6a38ddd6",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949",
+        "transparency": 0
+      },
+      "name": "Fire Wall 1",
+      "id": "2b023de7-e615-4c63-b526-ebd38387ff36",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "aa3969fa-6a38-4e3a-94a7-12ce6a38ddd6",
+      "end": "cdfb91ce-e3b6-4fa1-97c3-52ebb16c4db0",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949",
+        "transparency": 0
+      },
+      "name": "Fire Wall 1",
+      "id": "6d718729-bf21-4670-8367-1cff7feb4934",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "cdfb91ce-e3b6-4fa1-97c3-52ebb16c4db0",
+      "end": "42e2c6c3-8667-432a-8ea1-e29a3ec7afbc",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "ae7a62a5-3703-4465-a190-5a9c21d670a0",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "13ee98a4-4bfc-44cc-8de7-a195e911e0de",
+      "end": "cf429752-5f75-46fb-abb7-e2b65fb7f9e6",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "17be2423-4ac9-42b0-b5b1-18f2360d437a",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "5c758dfd-3d50-4663-8380-356ea80f7fb3",
+      "end": "cf429752-5f75-46fb-abb7-e2b65fb7f9e6",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "321f00d6-3d5b-41f6-9fc2-71365058b929",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "a88d2441-5ca4-4073-ab7b-8490e8a9372f",
+      "end": "cf429752-5f75-46fb-abb7-e2b65fb7f9e6",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "bd72fd53-ee89-4b42-827e-b6e3b80ede51",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "c94efe32-b27c-4835-a224-40b53f833ac6",
+      "end": "d21a3bd0-7e47-4370-b728-7e6c6f972dcd",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "556d59f0-a1a4-4916-925f-ab00a3f35aab",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "67afef24-1b37-499a-a966-3fb07f424bc8",
+      "end": "97e6399f-2762-47c8-afd8-89fb519e5864",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "1c5eb214-e4b6-4880-936b-6128ab66378f",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "aa3969fa-6a38-4e3a-94a7-12ce6a38ddd6",
+      "end": "d5f1a3d2-c7d8-425c-8c45-cd964912e3ee",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "9764ed41-474d-44e6-9b08-f324c7633b9b",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "d5f1a3d2-c7d8-425c-8c45-cd964912e3ee",
+      "end": "5085ed9e-659e-4f72-820d-5ec9069ee3e9",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#4b4949"
+      },
+      "id": "e7c707ca-e87b-45bb-bc5b-8af84536dca4",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "start": "7ca1316e-db60-40b5-96ac-b544e75bf723",
+      "end": "3eec5d13-bc8a-4cad-8478-187d0fb591f4",
+      "height": 0.9144,
+      "thickness": 0.2032,
+      "elevation": 0
+    },
+    {
+      "railing": {
+        "rise": 0,
+        "postWidth": 0.0508,
+        "postSpacing": 0.3048
+      },
+      "appearance": {
+        "color": "#694932"
+      },
+      "id": "b97e807e-bba3-40a8-af6c-6a3dcb62925a",
+      "levelId": "f8783497-ff9a-4b26-ace8-6ab123f16e2b",
+      "start": "f91163aa-29dc-4330-b7f7-1b0fbafffa84",
+      "end": "11e6f4d4-bc1d-4640-82f9-72afb8533385",
+      "height": 0.9144,
+      "thickness": 0.0508,
+      "elevation": 0.6096
+    },
+    {
+      "railing": {
+        "rise": 0,
+        "postWidth": 0.0508,
+        "postSpacing": 0.3048
+      },
+      "appearance": {
+        "color": "#694932"
+      },
+      "id": "1dd8b781-6c8b-419f-8312-c2a44ad0025f",
+      "levelId": "f8783497-ff9a-4b26-ace8-6ab123f16e2b",
+      "start": "49732475-64cb-429e-a6bb-4b202d8085d1",
+      "end": "ed450c72-0652-47bc-99ac-6c72dc32decf",
+      "height": 0.9144,
+      "thickness": 0.0508,
+      "elevation": 0.6096
+    },
+    {
+      "railing": {
+        "rise": 0.6096,
+        "postWidth": 0.0508,
+        "postSpacing": 0.3048
+      },
+      "appearance": {
+        "color": "#694932"
+      },
+      "id": "25491dd9-eaa6-4f4a-9bc3-6fbe856ab339",
+      "levelId": "f8783497-ff9a-4b26-ace8-6ab123f16e2b",
+      "start": "e652cf03-cab7-401f-83bb-af544bf99e6a",
+      "end": "11e6f4d4-bc1d-4640-82f9-72afb8533385",
+      "height": 0.9144,
+      "thickness": 0.0508,
+      "elevation": 0
+    }
+  ],
+  "floors": [
+    {
+      "appearance": {
+        "color": "#4d2c20",
+        "transparency": 0
+      },
+      "name": "Ground Floor",
+      "id": "d20847cf-1a44-4b27-b9ba-e981c3753d23",
+      "levelId": "ground",
+      "vertices": [
+        "31193674-598b-47e1-95bb-41c0ed03a876",
+        "4e36f073-3b62-4b80-a153-c0e7d5dc3602",
+        "603dc0c7-a58f-4ea6-9e31-c128e53c233c",
+        "076760dc-922f-49b0-83c1-322beff15960",
+        "9b27aed1-a6d2-4f19-b892-a3efc479b0e6",
+        "1d31daad-9763-44d7-a785-395fbe336ed0",
+        "06983abf-c59d-4699-b1b0-6d2556c69e5a",
+        "2c93df8c-1232-4b76-9988-9b055271f133",
+        "e849cd82-63bf-452b-a7ba-1fa709619c9a",
+        "350a5b8f-3754-46c8-8007-bb87afbe4b34",
+        "6cf622bf-c3d0-401b-8810-8e88aa667762",
+        "e106430f-00bb-4aab-a167-a26692767115",
+        "e7d6413b-0250-496a-974a-b0385fb02803",
+        "1a2bb037-1de8-460b-96f7-187bf7249c52",
+        "666ad7ca-5be8-416d-b28d-ca562fc6a862"
+      ],
+      "thickness": 0.1524,
+      "elevation": 0
+    },
+    {
+      "appearance": {
+        "color": "#694932"
+      },
+      "id": "7aced91f-6744-4bb7-a535-ef95d6cdef43",
+      "levelId": "f8783497-ff9a-4b26-ace8-6ab123f16e2b",
+      "vertices": [
+        "3a1581fd-738a-400a-8492-31ac1f8a1c20",
+        "b25e1091-4358-4708-abd2-3ab927c83088",
+        "40276707-575a-4c14-9a04-e1afc4a9fb2d",
+        "45002cf9-f831-4950-bd43-bb064baffd60",
+        "8a3e66d3-dc74-4190-86ac-af79e3aa4c3f",
+        "069e07c6-ca46-46d1-b8ba-fec8818b1dd6",
+        "6d22eb2e-afd9-4f4a-8ec1-95549d9fe7bd"
+      ],
+      "thickness": 0.1524,
+      "elevation": 0,
+      "surface": "deck",
+      "postHeight": 0.3048
+    },
+    {
+      "id": "859729f6-4b57-41d5-9bc7-1a63cffc0881",
+      "levelId": "ground",
+      "vertices": [
+        "1d31daad-9763-44d7-a785-395fbe336ed0",
+        "1d01df76-f086-4ea0-bde9-893824dd952a",
+        "076760dc-922f-49b0-83c1-322beff15960",
+        "9b27aed1-a6d2-4f19-b892-a3efc479b0e6"
+      ],
+      "thickness": 0.1524,
+      "elevation": 0.6096,
+      "surface": "deck"
+    },
+    {
+      "appearance": {
+        "color": "#676565"
+      },
+      "name": "Car Parking Driveway",
+      "id": "52855ff4-ef84-427b-a788-3a2e2cc2057d",
+      "levelId": "79dfa07c-6383-4d2c-974c-a62020c4d708",
+      "vertices": [
+        "b69add22-ff23-410a-a484-3427a3a1c62b",
+        "1dde7359-0077-4558-bcb9-c90373519ba2",
+        "32b19315-a9e0-4b4b-8fb9-eb82a2fbdc84",
+        "e80a656e-0226-454d-ad8b-14ddd426bf09",
+        "478f869a-0b5b-4356-8eef-9c1156d64218",
+        "792d45be-f301-4251-b303-f6f5da4a9caa"
+      ],
+      "thickness": 0.1524,
+      "elevation": 0.0254,
+      "surface": "patio"
+    },
+    {
+      "appearance": {
+        "texture": "https://gd5sh9yoiawkdh5p.public.blob.vercel-storage.com/threed/users/9a9ed475-3dcd-492e-b22f-de27a33ed1fc/textures/Cliffwall--226e5da5-40c2-4d86-9506-ef5aace08935/Cliffwall.png"
+      },
+      "id": "aa25ac5e-f605-4f4c-95af-7eccbc357e7e",
+      "levelId": "79dfa07c-6383-4d2c-974c-a62020c4d708",
+      "vertices": [
+        "a4e9942f-2b3e-40c7-9ce5-4ca672428cda",
+        "230d1fdb-287c-4cdc-90b5-d3b398772fcf",
+        "b1f2cb29-a4d9-4cb2-b860-b7561164fe0d",
+        "4b250146-a3f2-430a-a2c9-a20abfd976cd"
+      ],
+      "thickness": 0.1524,
+      "elevation": 0.0254,
+      "surface": "patio"
+    },
+    {
+      "appearance": {
+        "color": "#694932"
+      },
+      "id": "76103f02-a706-4be6-a5a4-30120de8b447",
+      "levelId": "f8783497-ff9a-4b26-ace8-6ab123f16e2b",
+      "vertices": [
+        "6ac7bfa5-12db-4c06-8cd6-693f65fcb56c",
+        "91e344b1-4762-419c-b10c-940ca115f6b3",
+        "11e6f4d4-bc1d-4640-82f9-72afb8533385",
+        "b3adf889-05d2-4422-ac41-cc0598dd64f7"
+      ],
+      "thickness": 0.1524,
+      "elevation": 0.6096,
+      "surface": "deck"
+    },
+    {
+      "appearance": {
+        "color": "#694932"
+      },
+      "id": "47abc993-910d-455b-b677-2b0cf4220680",
+      "levelId": "f8783497-ff9a-4b26-ace8-6ab123f16e2b",
+      "vertices": [
+        "657396ce-4118-4eab-8c76-f4098edcc1e9",
+        "bff6e103-8e4e-47fe-80f9-01d3797ffe77",
+        "8909f265-74e3-4eec-9455-f96b7ad6218c",
+        "194313d6-cb5f-4a39-b6d5-8d9485795e66"
+      ],
+      "thickness": 0.1524,
+      "elevation": 0.6096,
+      "surface": "deck"
+    },
+    {
+      "appearance": {
+        "color": "#694932"
+      },
+      "id": "2362894d-0f77-45ab-be5d-203d63298d40",
+      "levelId": "f8783497-ff9a-4b26-ace8-6ab123f16e2b",
+      "vertices": [
+        "4f4fdbb9-14bb-4904-81cd-67873916e39f",
+        "67895289-745c-4539-9ae5-99e5da91cb85",
+        "e574f4dc-3e7a-4472-b6f5-d4218d594eab",
+        "7801b6f5-e41c-4f11-afb1-83881c2ba15d"
+      ],
+      "thickness": 0.1524,
+      "elevation": 0.6096,
+      "surface": "deck"
+    },
+    {
+      "appearance": {
+        "color": "#694932"
+      },
+      "id": "767bcff0-ba93-402f-b759-00d122f868b4",
+      "levelId": "f8783497-ff9a-4b26-ace8-6ab123f16e2b",
+      "vertices": [
+        "67895289-745c-4539-9ae5-99e5da91cb85",
+        "50672dba-6ae3-455d-8c17-803b56b66c67",
+        "25efe6df-efb5-4ec9-b91f-af3efa7c817e",
+        "e574f4dc-3e7a-4472-b6f5-d4218d594eab"
+      ],
+      "thickness": 0.1524,
+      "elevation": 0.4572,
+      "surface": "deck"
+    },
+    {
+      "appearance": {
+        "color": "#694932",
+        "transparency": 0
+      },
+      "id": "eb13978b-83c1-49d9-84fa-b28fa230af34",
+      "levelId": "f8783497-ff9a-4b26-ace8-6ab123f16e2b",
+      "vertices": [
+        "df854dfb-9efb-40bd-81d6-c74f7a6fce92",
+        "b931ebe1-42bc-4769-b760-bb03bbda6f0c",
+        "3646a34d-bf7e-4a78-b5db-d932d6b7ec44",
+        "836283be-bb26-41ad-babd-33c27fbf942c"
+      ],
+      "thickness": 0.1524,
+      "elevation": 0.3048,
+      "surface": "deck"
+    },
+    {
+      "appearance": {
+        "color": "#694932"
+      },
+      "id": "086b0320-6464-44c7-98b1-99636a528a75",
+      "levelId": "f8783497-ff9a-4b26-ace8-6ab123f16e2b",
+      "vertices": [
+        "948386e8-dcaf-408f-8d5d-5943fbe06f4d",
+        "6ed5f71a-0234-4d65-b092-688438ca09cd",
+        "c6c65741-924c-41ba-b376-b9683ac63b30",
+        "bed4f61d-82cf-49ac-b646-3eb41ba6038e"
+      ],
+      "thickness": 0.1524,
+      "elevation": 0.1524,
+      "surface": "deck"
+    },
+    {
+      "appearance": {
+        "color": "#352519",
+        "transparency": 0
+      },
+      "name": "Foundation Floor",
+      "id": "1941364b-7eb6-4127-8207-845a29429373",
+      "levelId": "e6e61507-c502-40f5-9aa5-e4f7840b9fe6",
+      "vertices": [
+        "232bb2d8-fc7b-465f-8952-7ed01afb241f",
+        "5200f373-286d-418d-b1eb-fb5ae338cc6a",
+        "f6f49fc4-e45d-43cd-a4e4-498216a71bbe",
+        "7d06b65c-ab0a-44c1-b14b-d74233e4c233",
+        "a4fd8c51-ef5a-4370-87e6-1ad0a934babf",
+        "28b4c0d1-d122-45b4-bf90-38c95d07745e",
+        "afb52bb5-d31f-4ff1-a164-9214ba18de77",
+        "1fd0df87-c0ec-4acd-b0b5-a2e9cb0b3318",
+        "376f7ee5-2033-4fd6-9508-c1637e5c11a4",
+        "6d0889df-90d6-4655-a3b0-c07a8294d493",
+        "c1d900e2-3b63-4fc7-982a-fb6afcbe4d10",
+        "a88d2441-5ca4-4073-ab7b-8490e8a9372f",
+        "967740bd-c5d9-4eaa-9934-0b33450f48e4",
+        "9f0ad1c9-dc42-45a8-9d55-7f29f4a76311",
+        "42e2c6c3-8667-432a-8ea1-e29a3ec7afbc"
+      ],
+      "thickness": 0.1524,
+      "elevation": 0
+    }
+  ],
+  "roofs": [
+    {
+      "appearance": {
+        "color": "#303030"
+      },
+      "id": "0e75ff6c-099d-40d8-b427-b4f5f446205e",
+      "levelId": "43acb840-1989-48b7-bc78-a3d4eff56415",
+      "vertices": [
+        "0b66e952-447b-40f1-af33-28502a6363e1",
+        "501b12d4-2ced-49f9-9ce4-a11dc63ef773",
+        "e4556f12-1545-42e1-a63d-e4f5410cbbdd",
+        "d2690a37-0839-431b-9b45-11af61564aa5"
+      ],
+      "kind": "gable",
+      "pitch": 6,
+      "direction": 90,
+      "thickness": 0.1524,
+      "elevation": 2.4384
+    },
+    {
+      "appearance": {
+        "color": "#303030"
+      },
+      "id": "d76b4304-dc13-4d41-98bd-8f12a11948a7",
+      "levelId": "7a9ecd9b-93ae-4dad-875e-7ce287f98a1c",
+      "vertices": [
+        "f77daf6e-7019-493a-9020-853891954b76",
+        "1922ebe3-8f86-4b2d-8f50-451c9ba83d5f",
+        "c85bab01-ccce-4e0d-8c78-56294d85e850",
+        "469a54fb-8f66-4906-a1e8-f507cdcca718",
+        "e9cb9e58-73fd-4ddf-911e-1dfda4c0e4c5"
+      ],
+      "kind": "gable",
+      "pitch": 6,
+      "direction": 0,
+      "thickness": 0.1524,
+      "elevation": 2.4384
+    },
+    {
+      "appearance": {
+        "color": "#303030",
+        "transparency": 0
+      },
+      "id": "f2f39c45-850f-4729-a3d8-33500d778deb",
+      "levelId": "7a9ecd9b-93ae-4dad-875e-7ce287f98a1c",
+      "vertices": [
+        "bf4687fd-1f42-412c-b9c2-e0e49fa8e856",
+        "20de146e-1db9-4d2f-86d0-511e9785066f",
+        "f1186a4d-92cf-4376-b937-8f62944c39d2",
+        "85c574ed-5b75-4982-96b8-960a4b69d44f",
+        "a553f907-b0d1-4a0c-a97c-54f2a89bdcbf",
+        "3e596b91-e816-46dc-bc1f-426e551d3db2"
+      ],
+      "kind": "gable",
+      "pitch": 6,
+      "direction": 0,
+      "thickness": 0.1524,
+      "elevation": 2.4384
+    },
+    {
+      "appearance": {
+        "color": "#303030"
+      },
+      "id": "3cf5d25d-2a4f-4d26-88d7-45e97a3546e2",
+      "levelId": "7a9ecd9b-93ae-4dad-875e-7ce287f98a1c",
+      "vertices": [
+        "f8bd7978-da43-4cf7-8dd7-5ce8ed3abb7a",
+        "cd94b922-1181-406c-9126-4a0d4af74bef",
+        "03268b52-97ec-499c-a8c5-d7fed14e0a70"
+      ],
+      "kind": "shed",
+      "pitch": 6,
+      "direction": 270,
+      "thickness": 0.1524,
+      "elevation": 2.4384
+    },
+    {
+      "appearance": {
+        "color": "#303030"
+      },
+      "id": "b393573e-2ee5-408a-8722-f3254fe63cd4",
+      "levelId": "7a9ecd9b-93ae-4dad-875e-7ce287f98a1c",
+      "vertices": [
+        "96754c32-dab8-4e6d-8d7b-919af2827338",
+        "04b8eb55-cee4-406a-98a2-89837df15c18",
+        "48b51e55-2141-4224-9f37-24211f8f5695"
+      ],
+      "kind": "shed",
+      "pitch": 6,
+      "direction": 90,
+      "thickness": 0.1524,
+      "elevation": 2.4384
+    }
+  ],
+  "openings": [
+    {
+      "framePosition": "flush",
+      "name": "Entry Window",
+      "id": "361be5d3-0a76-4617-ac30-4f75fbbf6e7b",
+      "wallId": "97198805-51f2-4f98-9591-1843e433ef47",
+      "kind": "window",
+      "offset": 13.5636,
+      "width": 0.9144,
+      "height": 1.2192,
+      "sill": 0.9144
+    },
+    {
+      "operation": "outward",
+      "framePosition": "flush",
+      "name": "Front Door",
+      "id": "c616c521-b086-42a5-93a8-3398df4e7de2",
+      "wallId": "0e9c8ba9-23d9-4e2e-a47e-2446b11320d1",
+      "kind": "door",
+      "offset": 0.6096,
+      "width": 1.2192,
+      "height": 2.032,
+      "sill": 0
+    },
+    {
+      "framePosition": "flush",
+      "id": "83e955fa-8baf-463b-abe3-0a2670d8beb1",
+      "wallId": "07cad21b-a311-4d10-b45c-d5a4deff5719",
+      "kind": "window",
+      "offset": 0.9144,
+      "width": 1.6256,
+      "height": 1.2192,
+      "sill": 0.9144
+    },
+    {
+      "framePosition": "flush",
+      "id": "1f1b4bd6-ef32-4807-b937-2b0114fbf0de",
+      "wallId": "f34cca5e-35c0-4a1c-961c-8f10268b16ea",
+      "kind": "window",
+      "offset": 6.4008,
+      "width": 1.6256,
+      "height": 1.2192,
+      "sill": 0.9144
+    },
+    {
+      "framePosition": "flush",
+      "id": "6f14e2d9-a436-4248-af3a-1e9ca555fd1b",
+      "wallId": "f34cca5e-35c0-4a1c-961c-8f10268b16ea",
+      "kind": "window",
+      "offset": 0.762,
+      "width": 1.6256,
+      "height": 1.2192,
+      "sill": 0.9144
+    },
+    {
+      "operation": "inward",
+      "framePosition": "flush",
+      "id": "75ea459c-8624-4577-b41d-9d58d9effd3a",
+      "wallId": "a8b45d3e-b519-4087-a670-44eeaa1c808c",
+      "kind": "door",
+      "offset": 4.2672,
+      "width": 1.2192,
+      "height": 2.032,
+      "sill": 0
+    },
+    {
+      "framePosition": "flush",
+      "id": "a6cfebc4-78fd-409f-9e93-fa62b8bbc4ca",
+      "wallId": "a8b45d3e-b519-4087-a670-44eeaa1c808c",
+      "kind": "window",
+      "offset": 1.2192,
+      "width": 1.8288,
+      "height": 1.2192,
+      "sill": 0.9144
+    },
+    {
+      "isOpen": true,
+      "operation": "slidingGlass",
+      "framePosition": "flush",
+      "name": "Sliding Glass Door",
+      "id": "986ffcff-a937-4cf1-90b0-9f3443f4801e",
+      "wallId": "63463e58-7c22-4d7c-9c18-fca3a692d679",
+      "kind": "door",
+      "offset": 1.524,
+      "width": 2.4384,
+      "height": 2.032,
+      "sill": 0
+    },
+    {
+      "framePosition": "flush",
+      "id": "49a29945-23d1-42db-b680-34a5f793e77f",
+      "wallId": "a8b45d3e-b519-4087-a670-44eeaa1c808c",
+      "kind": "window",
+      "offset": 6.4008,
+      "width": 1.8288,
+      "height": 1.2192,
+      "sill": 0.9144
+    },
+    {
+      "framePosition": "flush",
+      "id": "bdf548bf-fd12-4d01-968d-605b05c9993e",
+      "wallId": "64f1c7bc-5bd3-433b-b08e-aa90d57bd217",
+      "kind": "window",
+      "offset": 1.2192,
+      "width": 1.6256,
+      "height": 1.2192,
+      "sill": 0.9144
+    },
+    {
+      "framePosition": "flush",
+      "id": "d3f89b42-f9df-4b14-8fb6-88646d974fb3",
+      "wallId": "64f1c7bc-5bd3-433b-b08e-aa90d57bd217",
+      "kind": "window",
+      "offset": 5.9436,
+      "width": 1.6256,
+      "height": 1.2192,
+      "sill": 0.9144
+    },
+    {
+      "framePosition": "flush",
+      "id": "bff25e91-a483-4c32-94a2-49eab2e01bdc",
+      "wallId": "e452e027-4fa2-478f-b68d-b1d02386a4f7",
+      "kind": "window",
+      "offset": 3.6576,
+      "width": 0.6096,
+      "height": 1.2192,
+      "sill": 0.9144
+    },
+    {
+      "framePosition": "flush",
+      "id": "78b7b6c0-e552-4709-801c-55d3a08916a7",
+      "wallId": "5a9fba6d-cc09-4d60-96e6-27c7e024c2dd",
+      "kind": "window",
+      "offset": 6.096,
+      "width": 1.6256,
+      "height": 1.2192,
+      "sill": 0.9144
+    },
+    {
+      "framePosition": "flush",
+      "id": "afd95bd6-c072-47a8-9c53-a4a1031b5457",
+      "wallId": "5a9fba6d-cc09-4d60-96e6-27c7e024c2dd",
+      "kind": "window",
+      "offset": 3.429,
+      "width": 1.6256,
+      "height": 1.2192,
+      "sill": 0.9144
+    },
+    {
+      "framePosition": "flush",
+      "id": "a26b7866-a106-4b46-bebc-099eda12804c",
+      "wallId": "5a9fba6d-cc09-4d60-96e6-27c7e024c2dd",
+      "kind": "window",
+      "offset": 0.762,
+      "width": 1.6256,
+      "height": 1.2192,
+      "sill": 0.9144
+    },
+    {
+      "framePosition": "flush",
+      "outline": [
+        {
+          "x": 0,
+          "z": 0
+        },
+        {
+          "x": 1,
+          "z": 0
+        },
+        {
+          "x": 1,
+          "z": 1
+        },
+        {
+          "x": 0,
+          "z": 1
+        }
+      ],
+      "id": "a29fb000-ebd3-497c-ac7f-308205ed2ea1",
+      "wallId": "1cdd1767-3aad-4820-a8e2-1db0b5951048",
+      "kind": "window",
+      "offset": 3.1496,
+      "width": 1.8288,
+      "height": 1.6256,
+      "sill": 0.9144
+    },
+    {
+      "isOpen": false,
+      "operation": "garage",
+      "framePosition": "flush",
+      "name": "Garage Door 2",
+      "id": "4eb0a0b8-4126-4ac8-9899-5ac0ede3d840",
+      "wallId": "97198805-51f2-4f98-9591-1843e433ef47",
+      "kind": "door",
+      "offset": 0.762,
+      "width": 6.604,
+      "height": 2.286,
+      "sill": 0
+    },
+    {
+      "isOpen": false,
+      "operation": "garage",
+      "framePosition": "flush",
+      "id": "53b8ba0e-518e-48c0-8ade-d9667dea1bf3",
+      "wallId": "97198805-51f2-4f98-9591-1843e433ef47",
+      "kind": "door",
+      "offset": 9.144,
+      "width": 3.048,
+      "height": 2.286,
+      "sill": 0
+    },
+    {
+      "framePosition": "flush",
+      "id": "d869b604-383b-4709-a898-5b8d63e6cb3b",
+      "wallId": "f34cca5e-35c0-4a1c-961c-8f10268b16ea",
+      "kind": "window",
+      "offset": 3.81,
+      "width": 0.9144,
+      "height": 0.6096,
+      "sill": 1.524
+    },
+    {
+      "isOpen": true,
+      "operation": "outward",
+      "framePosition": "flush",
+      "hingeSide": "end",
+      "name": "Garage-||-Home",
+      "id": "8e17f7da-e9cc-4cc6-bfa5-0edb029c341b",
+      "wallId": "7d463b05-401e-4538-be35-c27557d31c7c",
+      "kind": "door",
+      "offset": 1.0668,
+      "width": 1.0668,
+      "height": 2.1336,
+      "sill": 0
+    },
+    {
+      "operation": "inward",
+      "framePosition": "flush",
+      "id": "61b06fd2-0e7d-4323-9de7-ff1d60038cfd",
+      "wallId": "3503a189-5db4-473a-ac18-0b57e2f1e949",
+      "kind": "door",
+      "offset": 0.254,
+      "width": 0.8128,
+      "height": 2.1336,
+      "sill": 0
+    },
+    {
+      "operation": "outward",
+      "framePosition": "flush",
+      "id": "f0d6356c-8040-4db5-9ba3-383dfb3c8d88",
+      "wallId": "3a131520-52af-4853-9193-d19c35c90c46",
+      "kind": "door",
+      "offset": 0.254,
+      "width": 0.8128,
+      "height": 2.1336,
+      "sill": 0
+    },
+    {
+      "framePosition": "flush",
+      "id": "537f28ca-6786-4ce7-b830-4cace0820161",
+      "wallId": "1cdd1767-3aad-4820-a8e2-1db0b5951048",
+      "kind": "window",
+      "offset": 2.1336,
+      "width": 0.8128,
+      "height": 1.6256,
+      "sill": 0.9144
+    },
+    {
+      "framePosition": "flush",
+      "id": "ce1c41a5-fc63-4f2c-85e8-c141d0814a89",
+      "wallId": "1cdd1767-3aad-4820-a8e2-1db0b5951048",
+      "kind": "window",
+      "offset": 5.1816,
+      "width": 0.8128,
+      "height": 1.6256,
+      "sill": 0.9144
+    },
+    {
+      "operation": "slidingGlass",
+      "framePosition": "flush",
+      "id": "5d6b5d93-221b-469f-a92e-80999659e6b3",
+      "wallId": "45c2eceb-6ef8-429d-b2ec-5ac7b31c6636",
+      "kind": "door",
+      "offset": 1.2192,
+      "width": 2.4384,
+      "height": 2.1336,
+      "sill": 0
+    },
+    {
+      "operation": "outward",
+      "framePosition": "flush",
+      "hingeSide": "end",
+      "id": "15015aee-ca4d-4421-a81d-00cab5a1b140",
+      "wallId": "ba4818c5-1b42-4c56-9e5c-b6e21de1c529",
+      "kind": "door",
+      "offset": 1.3716,
+      "width": 0.8128,
+      "height": 2.1336,
+      "sill": 0
+    },
+    {
+      "isOpen": true,
+      "operation": "slidingWood",
+      "framePosition": "flush",
+      "id": "cee5b9c3-5e9a-4cff-8d3f-b3a785fc313b",
+      "wallId": "954a3f4d-52c0-419d-be99-d2c6b778f2e1",
+      "kind": "door",
+      "offset": 1.0668,
+      "width": 0.8128,
+      "height": 2.1336,
+      "sill": 0
+    },
+    {
+      "operation": "inward",
+      "framePosition": "flush",
+      "hingeSide": "end",
+      "id": "f76af57a-0d4f-405a-b63c-b0cab8481652",
+      "wallId": "b7b6a472-08e3-4000-b970-767ef4377c0c",
+      "kind": "door",
+      "offset": 1.0668,
+      "width": 0.8128,
+      "height": 2.1336,
+      "sill": 0
+    },
+    {
+      "isOpen": false,
+      "operation": "garage",
+      "framePosition": "flush",
+      "id": "c92404f9-1b16-4d00-b20d-14cce72518c7",
+      "wallId": "15fbc880-192e-4932-861f-7f0337ae5ec6",
+      "kind": "door",
+      "offset": 1.3716,
+      "width": 2.1336,
+      "height": 2.1336,
+      "sill": 0
+    },
+    {
+      "operation": "slidingWood",
+      "framePosition": "flush",
+      "id": "b9f50c5a-f8d3-4921-8e2b-4d5cc69f686f",
+      "wallId": "d8ce3991-55ea-4559-a746-eac96b80ac9f",
+      "kind": "door",
+      "offset": 0.9144,
+      "width": 0.8128,
+      "height": 2.1336,
+      "sill": 0
+    },
+    {
+      "operation": "inward",
+      "framePosition": "flush",
+      "hingeSide": "end",
+      "id": "e19a5609-fb26-4dc4-a987-3582e45e28b9",
+      "wallId": "5401add0-c3c9-40aa-a161-8673eefacd68",
+      "kind": "door",
+      "offset": 0.3048,
+      "width": 0.8128,
+      "height": 2.1336,
+      "sill": 0
+    },
+    {
+      "operation": "outward",
+      "framePosition": "flush",
+      "id": "f2697b53-1076-4cc4-a5a4-882ca18a617c",
+      "wallId": "72974222-8c2a-49c1-bb4a-011f5da899ab",
+      "kind": "door",
+      "offset": 0.1524,
+      "width": 0.8128,
+      "height": 2.1336,
+      "sill": 0
+    },
+    {
+      "framePosition": "flush",
+      "id": "ac577c0f-d5a1-4bf9-bf18-337c90c2cf5d",
+      "wallId": "45c2eceb-6ef8-429d-b2ec-5ac7b31c6636",
+      "kind": "window",
+      "offset": 5.4864,
+      "width": 1.8288,
+      "height": 1.2192,
+      "sill": 0.9144
+    },
+    {
+      "framePosition": "flush",
+      "hingeSide": "end",
+      "id": "76279f0f-3d1a-4350-9deb-711326b5d967",
+      "wallId": "183dd588-c91f-45b2-85a5-2d917618fee7",
+      "kind": "door",
+      "offset": 0.1778,
+      "width": 0.8128,
+      "height": 2.1336,
+      "sill": 0
+    },
+    {
+      "isOpen": true,
+      "operation": "slidingWood",
+      "framePosition": "flush",
+      "id": "5c79592c-c47e-4547-99b6-451efa3b9e02",
+      "wallId": "65ba0e8f-d1cf-4e09-942c-968507d019bf",
+      "kind": "door",
+      "offset": 1.6764,
+      "width": 1.8288,
+      "height": 2.1336,
+      "sill": 0
+    },
+    {
+      "framePosition": "flush",
+      "outline": [
+        {
+          "x": 0,
+          "z": 0
+        },
+        {
+          "x": 1,
+          "z": 0
+        },
+        {
+          "x": 1,
+          "z": 1
+        },
+        {
+          "x": 0,
+          "z": 0.764706
+        }
+      ],
+      "id": "536b7eb7-a62d-4ff0-b248-23d3b96153cb",
+      "wallId": "4036f126-88d5-4bd9-8861-4d0fa0aebc28",
+      "kind": "window",
+      "offset": 3.3528,
+      "width": 0.8128,
+      "height": 1.7272,
+      "sill": 0.1016
+    },
+    {
+      "framePosition": "flush",
+      "outline": [
+        {
+          "x": 0,
+          "z": 0
+        },
+        {
+          "x": 1,
+          "z": 0
+        },
+        {
+          "x": 1,
+          "z": 1
+        },
+        {
+          "x": 0,
+          "z": 0.470588
+        }
+      ],
+      "id": "72df8bb0-ca44-4742-9b76-55454afcd24e",
+      "wallId": "38e28851-4bc3-4e37-9341-3dd90b8488ec",
+      "kind": "window",
+      "offset": 2.3368,
+      "width": 1.8288,
+      "height": 1.7272,
+      "sill": 0.1016
+    },
+    {
+      "framePosition": "flush",
+      "outline": [
+        {
+          "x": 0,
+          "z": 0
+        },
+        {
+          "x": 1,
+          "z": 0
+        },
+        {
+          "x": 1,
+          "z": 1
+        },
+        {
+          "x": 0,
+          "z": 0.428571
+        }
+      ],
+      "id": "95911eb1-a16a-42ab-972c-d7c545662a67",
+      "wallId": "38e28851-4bc3-4e37-9341-3dd90b8488ec",
+      "kind": "window",
+      "offset": 1.3208,
+      "width": 0.8128,
+      "height": 0.7112,
+      "sill": 0.1016
+    }
+  ],
+  "roofOpenings": [
+    {
+      "outline": [
+        {
+          "x": 1,
+          "z": 0
+        },
+        {
+          "x": 1,
+          "z": 1
+        },
+        {
+          "x": 0.004229,
+          "z": 1
+        },
+        {
+          "x": 0,
+          "z": 0.501521
+        }
+      ],
+      "appearance": {
+        "color": "#c0c0c0",
+        "transparency": 0
+      },
+      "id": "6a0bf452-9ebd-409e-8a85-a64f603b36f1",
+      "roofId": "f2f39c45-850f-4729-a3d8-33500d778deb",
+      "kind": "cutout",
+      "along": 9.4488,
+      "across": 5.471518,
+      "width": 2.4384,
+      "length": 4.891682
+    }
+  ],
+  "stairs": [
+    {
+      "appearance": {
+        "color": "#694932"
+      },
+      "id": "9e5464d1-f198-4a48-86e8-72f62ed2c37a",
+      "levelId": "f8783497-ff9a-4b26-ace8-6ab123f16e2b",
+      "anchor": "3411e5e2-5d23-4530-80c2-e0d99306f776",
+      "direction": 180,
+      "startY": 0,
+      "endY": 0.6096,
+      "stepLength": 0.2413,
+      "width": 1.524,
+      "stepHeight": 0.1778,
+      "outline": [
+        {
+          "x": 0,
+          "z": 0
+        },
+        {
+          "x": 0,
+          "z": 1
+        },
+        {
+          "x": 1,
+          "z": 1
+        },
+        {
+          "x": 1,
+          "z": 0
+        }
+      ]
+    },
+    {
+      "appearance": {
+        "color": "#694932"
+      },
+      "id": "249755fc-29f7-484e-802e-d4cbd46647ff",
+      "levelId": "f8783497-ff9a-4b26-ace8-6ab123f16e2b",
+      "anchor": "08490089-b02f-4055-86e6-0dfde35ba2b5",
+      "direction": 0,
+      "startY": -0.3048,
+      "endY": 0,
+      "stepLength": 0.254,
+      "width": 1.2192,
+      "stepHeight": 0.1778,
+      "outline": [
+        {
+          "x": 0,
+          "z": 0
+        },
+        {
+          "x": 0,
+          "z": 1
+        },
+        {
+          "x": 1,
+          "z": 1
+        },
+        {
+          "x": 1,
+          "z": 0
+        }
+      ]
+    },
+    {
+      "appearance": {
+        "color": "#694932"
+      },
+      "id": "083e9054-71e5-49eb-b052-458f14c9ce17",
+      "levelId": "f8783497-ff9a-4b26-ace8-6ab123f16e2b",
+      "anchor": "ffa9e2e4-cc0b-4e4a-9447-a49e707261eb",
+      "direction": 223.065899,
+      "startY": -0.4572,
+      "endY": 0.6096,
+      "stepLength": 0.242074,
+      "width": 2.911582,
+      "stepHeight": 0.1778,
+      "outline": [
+        {
+          "x": 0,
+          "z": 0
+        },
+        {
+          "x": 0.006543,
+          "z": 1
+        },
+        {
+          "x": 1,
+          "z": 0.534469
+        }
+      ]
+    }
+  ],
+  "defaults": {
+    "wallHeight": 2.4384,
+    "wallThickness": 0.1524,
+    "floorThickness": 0.1524,
+    "doorHeight": 2.1336,
+    "doorWidth": 0.9144,
+    "windowHeight": 1.2192,
+    "windowWidth": 0.9144,
+    "windowSill": 0.9144
+  }
+}

@@ -8,8 +8,14 @@ import { TrimeshCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { sculptedSiteGrid, terrainElevationColor } from '@/libraries/services/threed/terrains/terrain-core';
 import type { ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
+import type { DesignDocument } from '@/libraries/services/threed/design/document';
 
 interface Props {
+  detailed?: boolean;
+  sky?: THREE.Texture | null;
+  architecture?: DesignDocument;
+  visibleLevelId?: string | string[];
+  shadowStrength?: number;
   surface: ProjectTerrainSurface;
   lighting: TerrainLighting;
 
@@ -188,7 +194,7 @@ export function closeTerrainBoundary(
   };
 }
 
-export function ProjectTerrainGround({ surface, lighting, metersPerSceneUnit, groundSize, centerX, centerZ, onHover, onLeave, onClick }: Props) {
+export function ProjectTerrainGround({ surface, lighting, metersPerSceneUnit, groundSize, centerX, centerZ, onHover, onLeave, onClick, detailed, sky, architecture, visibleLevelId, shadowStrength }: Props) {
   const definition = surface.definition;
   const geometry = useMemo(() => buildTerrainGeometry(surface, metersPerSceneUnit), [surface, metersPerSceneUnit]);
 
@@ -268,7 +274,9 @@ export function ProjectTerrainGround({ surface, lighting, metersPerSceneUnit, gr
         event.stopPropagation();
         onClick({ x: event.point.x, y: event.point.y, z: event.point.z });
       }}>
-      <TerrainLevelMaterial appearance={definition.appearance} lighting={lighting} />
+      <TerrainLevelMaterial appearance={definition.appearance} lighting={lighting}
+        surface={detailed ? surface : undefined} metersPerSceneUnit={metersPerSceneUnit}
+        sky={sky} architecture={architecture} visibleLevelId={visibleLevelId} shadowStrength={shadowStrength} />
     </mesh>
   </>;
 }

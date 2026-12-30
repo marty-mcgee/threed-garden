@@ -1196,6 +1196,31 @@ async function run(){
    assert.equal(door.isOpen, false);
  }
  console.log('PASS: Design v14 keeps Door hinge side, swing, and open state through Project Save/reopen and merge/replace imports (mock persistence).');
+ const positionedDesign = document.validateDesign({
+   ...hingedDesign,
+   version: 21,
+   openings: hingedDesign.openings.map(item => item.kind === 'wall-cutout' ? item : ({
+     ...item,
+     framePosition: item.kind === 'door' ? 'flush' : 'outset',
+   })),
+ });
+ assert.equal((await save(request({
+   ...input,
+   architecture: {
+     version: 1,
+     document: positionedDesign,
+   },
+ }))).status, 200);
+ const frameResponse = await get({ url: 'http://local/api/map/threed?projectId=15' });
+ const frameSession = session.buildThreeDProjectSession(frameResponse.body, '15');
+ assert(frameSession.success);
+ assert.equal(JSON.stringify(frameSession.session.architecture.document), JSON.stringify(positionedDesign));
+ for (const mode of ['replace', 'merge']) {
+   let suffix = 0;
+   const imported = architecture.importProjectArchitecture(outdoorDesign, positionedDesign, mode, () => 'frame-import-' + ++suffix);
+   assert.equal(imported.openings.find(item => item.id.startsWith('frame-import-') && item.kind === 'door').framePosition, 'flush');
+ }
+ console.log('PASS: Frame position survives mocked Project Save, reopen and both import modes.');
  const stairOutline = [
    { x: 0, z: 0 },
    { x: 0, z: 1 },

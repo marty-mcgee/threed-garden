@@ -1,6 +1,8 @@
 # ThreeD Garden release history
 
-[v0.54.0 - Guided Project Experiences](v0.54.0.md) is prepared locally for manual release. It includes the Dashboard gallery, Featured Image capture, the four-tab Admin Project editor and eight Project Tour walkthroughs.
+[v0.55.0 - Architectural Realism](v0.55.0.md) is the local release candidate for ThreeD Default, Terrain, architectural finishes and individual Window and Door frame positions.
+
+[v0.54.0 - Guided Project Experiences](v0.54.0.md) was released to Production on December 29, 2026 at `2b6fa2ae`. It includes the Dashboard gallery, Featured Image capture, the four-tab Admin Project editor and eight Project Tour walkthroughs.
 
 [v0.53.0 - First Room Experience](v0.53.0.md) was released to Production on December 28, 2026 at `b41d5911`.
 

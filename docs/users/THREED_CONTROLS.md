@@ -78,6 +78,7 @@ Open **Design** and look for **Project Assets** beside the workspace. On narrow 
 - The Project Tour frames the full Model you just placed once the Scene has loaded it. Use **Frame Placed Model** during **Add a Character** to return to that view. In **Review Your Scene**, use **Frame Scene** to bring the starter ground and placed assets into view, then select **Save Project**. The Review card shows Save progress and any error. Taking control of the Character is optional. In Design view, **Fit Plan** and **Zoom to Selection** include placed Characters. **Watch Project Walkthroughs** opens the Inglenook and Soccer demos in a new tab.
 - Open **Scene → Scene Setup** for **Scene Appearance**. The panel starts with the same sections as [Admin Advanced → Scene Appearance](ADMIN_GUIDE.md#review-scene-appearance). Scroll past **Scene Visibility** for Terrain colors, Grass materials, Measurements, Ground Map and Environment Model.
 - Open a Project with `&view=2d` in its Scene URL to use the map without starting the 3D renderer. Once you switch to a 3D-capable view, ThreeD retains the renderer for later view switches in that Project.
+- **ThreeD Default** starts with a blue sky, a wooded horizon and reflections in default Design window glass. For a solid backdrop, turn off **Scene → Natural sky (session only)**. **Environment lighting on materials** adjusts the reflection strength. The distant trees are part of a panorama and cannot be selected. Switching Projects or reloading turns Natural sky back on. Reduced Graphics and other environments suspend it.
 - Turn on **Scene > Reduced Graphics** to lower the Canvas pixel ratio to 0.75 and turn off sun shadows. The App remembers this on the current browser when storage is available. To use it from the first frame of a Project, add `&graphics=low` to its Scene URL. Use `&graphics=standard` for a standard-quality comparison.
 - Turn on **Scene > Show Graphics Usage** to see tracked renderer memory, texture and geometry counts, and Canvas buffer dimensions. The readout samples the Scene once a second. Browser, driver, CPU, Physics, and other tabs also use memory beyond what the renderer tracks.
 - Inspect a Library Model using its saved thumbnail and details. Choose **Open 3D Preview** to load the interactive Model and **Close 3D Preview** to release its temporary rendering resources.
@@ -116,6 +117,7 @@ In **Scene Setup → Colors**, choose **Terrain details** to open the Terrain **
 Open **Scene → Scene Setup** in Design, 3D or Combined view. With a Terrain assigned, go to **Lighting → Terrain lighting** and choose how the Terrain appears in 3D. Select **Save Project** to keep your choice.
 
 - **Scene lighting** is the default. Sunlight, ambient light, the environment and shadows all affect the Terrain.
+  With ThreeD Default at standard quality, lit Terrain uses fine surface variation and soft transitions between land colors. With Natural sky on, only a narrow strip along the distant perimeter blends into the backdrop. Low Design walls, floors, decks and stairs can shade the Terrain beneath them. Sun shadow strength controls this contact shading too. Hide Designs or enable Design transparency to remove it. These effects leave Terrain heights and placement unchanged.
 - **Saved colors** removes lighting and shadows from the Terrain alone. The Terrain retains its saved display settings, including saturation, water depth coloring and height display. Models and buildings stay lit.
 
 Below **Scene Visibility**, **Colors** shows the assigned Terrain’s name, revision and enabled swatches, or indicates that the height map is active. The swatches follow the same order as **Admin → ThreeD → Terrains → Colors and thresholds**. To use a revised palette, select the saved Terrain revision for the Project and save the Project.
@@ -177,6 +179,8 @@ Right-click a visible Project object to open its **DetailsCard** or **Focus** th
 Right-click empty 3D Scene space to find the grid toggle and **Reset View**. If you can edit the Project, **Scene Setup** also opens **Scene Appearance** here. Drag with the right mouse button to pan. With the 3D Scene Canvas focused, press **Shift+F10** or the **Menu** key to open the menu for the selected Project asset. Press **Escape** to dismiss it.
 
 ## 2D Design tools and navigation
+
+Select a Window or Door in Design Properties and choose **Frame position**. **Inset** recesses the frame on both sides of the Wall and is the default for new and existing openings. **Flush/Plumb** aligns the frame with the Wall faces. **Outset** restores the projecting trim. Each opening has its own setting. Use **Undo** or **Redo** to review the change and **Save Project** to keep it.
 
 ### Material Quantities
 

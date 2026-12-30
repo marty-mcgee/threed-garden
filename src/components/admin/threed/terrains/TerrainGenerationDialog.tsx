@@ -5,7 +5,7 @@ import { TriangleAlert, MountainSnow } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { maxTerrainGridSize, maxTerrainReliefM, type TerrainDefinition } from '@/libraries/services/threed/terrains/terrain-core';
+import { maxTerrainGridSize, maxTerrainReliefM, terrainSaveGridError, type TerrainDefinition } from '@/libraries/services/threed/terrains/terrain-core';
 import { TerrainHelp } from './TerrainHelp';
 import { regenerateTerrain, terrainGenerationDraft, validateGenerationDraft, type TerrainGenerationDraft } from './terrain-generation';
 
@@ -21,6 +21,7 @@ export function TerrainGenerationDialog({ definition, disabled, onGenerate }: Pr
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState('');
   const validation = draft ? validateGenerationDraft(draft) : '';
+  const gridWarning = draft && !validation ? terrainSaveGridError(Number(draft.columns), Number(draft.rows)) : '';
 
   function changeOpen(open: boolean) {
     setDraft(open ? terrainGenerationDraft(definition) : null);
@@ -79,7 +80,7 @@ export function TerrainGenerationDialog({ definition, disabled, onGenerate }: Pr
           </DialogDescription>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
-          Existing brush strokes and drawings will be replayed on the new base. Saved revisions stay unchanged. Use Save Changes to keep the result.
+          Existing brush strokes and drawings will be replayed on the new base. Saved revisions stay unchanged. {gridWarning || 'Use Save Changes to keep the result.'}
         </p>
         <DialogFooter>
           <DialogClose asChild><Button type="button" variant="outline" autoFocus>Cancel</Button></DialogClose>
@@ -110,6 +111,7 @@ export function TerrainGenerationDialog({ definition, disabled, onGenerate }: Pr
             {field('length', 'Base length (m)', 'Sets the base length. Imported map placement stays unchanged.', 0.01, 0.01, 1000)}
             {field('columns', 'Columns', 'More samples across the width increase detail and storage size.', 1, 2, maxTerrainGridSize)}
             {field('rows', 'Rows', 'More samples along the length increase detail and storage size.', 1, 2, maxTerrainGridSize)}
+            {gridWarning && <p role="status" className="col-span-full text-destructive">{gridWarning}</p>}
           </fieldset>
           {validation || error
             ? <p role="alert" className="text-sm text-destructive">{validation || error}</p>

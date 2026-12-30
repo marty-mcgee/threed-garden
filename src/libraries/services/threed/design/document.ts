@@ -117,7 +117,7 @@ export const doorOperations = {
 } as const;
 export type DoorOperation = keyof typeof doorOperations;
 export type DoorHingeSide = 'start' | 'end';
-export interface DesignOpening { isOpen?: boolean; operation?: DoorOperation; hingeSide?: DoorHingeSide; id: string; appearance?: DesignAppearance; name?: string; wallId: string; kind: 'door' | 'window' | 'wall-cutout'; outline?: PlanPoint[]; offset: number; width: number; height: number; sill: number }
+export interface DesignOpening { framePosition?: 'inset' | 'flush' | 'outset'; isOpen?: boolean; operation?: DoorOperation; hingeSide?: DoorHingeSide; id: string; appearance?: DesignAppearance; name?: string; wallId: string; kind: 'door' | 'window' | 'wall-cutout'; outline?: PlanPoint[]; offset: number; width: number; height: number; sill: number }
 export function doorIsHinged(opening: Pick<DesignOpening, 'kind' | 'operation'>): boolean {
   return opening.kind === 'door' && (opening.operation === undefined || opening.operation === 'inward' || opening.operation === 'outward');
 }
@@ -197,7 +197,7 @@ export function planObjectColor(entity: PlanObject): string {
 }
 
 export interface DesignDocument {
-  format: 'threed-home-design'; version: 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20; units: 'metres'; name: string;
+  format: 'threed-home-design'; version: 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21; units: 'metres'; name: string;
   stairs?: DesignStairs[];
   levels: DesignLevel[]; nodes: DesignNode[]; walls: DesignWall[]; floors: DesignFloor[]; roofs: DesignRoof[]; openings: DesignOpening[]; roofOpenings: DesignRoofOpening[];
   defaults: { wallHeight: number; wallThickness: number; floorThickness: number; doorHeight: number; doorWidth: number; windowHeight: number; windowWidth: number; windowSill: number };
@@ -293,11 +293,11 @@ function list(value: unknown, max: number): unknown[] { if (!Array.isArray(value
 export function validateDesign(value: unknown): DesignDocument {
   const legacy = !!value && typeof value === 'object' && (value as Record<string, unknown>).version === 1;
   const version = value && typeof value === 'object' ? (value as Record<string, unknown>).version : undefined;
-  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > 20)
-    return fail('Import a ThreeD Design version 1-20 JSON document (metres). Legacy .threed files require a separate converter.');
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > 21)
+    return fail('Import a ThreeD Design version 1-21 JSON document (metres). Legacy .threed files require a separate converter.');
   const leveled = version >= 3, roofed = version >= 4, roofOpened = version >= 5;
   const doc = object(value, ['format', 'version', 'units', 'name', 'nodes', 'walls', 'floors', 'defaults', ...(legacy ? [] : ['openings']), ...(leveled ? ['levels'] : []), ...(roofed ? ['roofs'] : []), ...(roofOpened ? ['roofOpenings'] : []), ...(version >= 13 ? ['stairs'] : [])]);
-  if (doc.format !== 'threed-home-design' || doc.units !== 'metres') fail('Import a ThreeD Design version 1-20 JSON document (metres). Legacy .threed files require a separate converter.');
+  if (doc.format !== 'threed-home-design' || doc.units !== 'metres') fail('Import a ThreeD Design version 1-21 JSON document (metres). Legacy .threed files require a separate converter.');
   if (typeof doc.name !== 'string' || !doc.name.trim() || doc.name.length > 120) fail('Design name must contain 1–120 characters.');
   // Pick a migration ID outside the old global ID namespace, including orphan nodes.
   const oldIds = new Set(['nodes', 'walls', 'floors', 'openings'].flatMap(key => Array.isArray(doc[key]) ? (doc[key] as { id?: unknown }[]).map(entity => entity?.id) : []));
@@ -332,7 +332,7 @@ export function validateDesign(value: unknown): DesignDocument {
           if (!v || typeof v !== 'object' || Array.isArray(v)) return fail('Invalid face finish.');
           const face = v as Record<string, unknown>;
           const finish: FaceFinish = {};
-          const styled = version === 20;
+          const styled = Number(version) >= 20;
           for (const field of Object.keys(face).sort()) {
             const value = face[field];
             if (field === 'texture' && typeof value === 'string' && (value === 'masonry' || (styled && isFaceSurfaceTexture(value)))) {
@@ -439,7 +439,8 @@ export function validateDesign(value: unknown): DesignDocument {
     const configured = door && 'operation' in value;
     const hasState = door && 'isOpen' in value;
     const hasHingeSide = version >= 14 && door && 'hingeSide' in value;
-    const o = entityRecord(value, [...(hasState ? ['isOpen'] : []), ...(configured ? ['operation'] : []), ...(hasHingeSide ? ['hingeSide'] : []), 'id', 'wallId', 'kind', 'offset', 'width', 'height', 'sill', ...(cutout || framedOutline ? ['outline'] : [])]);
+    const hasFrame = version >= 21 && !cutout && value !== null && typeof value === 'object' && 'framePosition' in value;
+    const o = entityRecord(value, [...(hasFrame ? ['framePosition'] : []), ...(hasState ? ['isOpen'] : []), ...(configured ? ['operation'] : []), ...(hasHingeSide ? ['hingeSide'] : []), 'id', 'wallId', 'kind', 'offset', 'width', 'height', 'sill', ...(cutout || framedOutline ? ['outline'] : [])]);
     const outline = cutout || framedOutline ? list(o.outline, 64).map(vertex => {
       const p = object(vertex, ['x', 'z']);
       return {
@@ -456,10 +457,12 @@ export function validateDesign(value: unknown): DesignDocument {
     }
     if (configured && (typeof o.operation !== 'string' || !Object.hasOwn(doorOperations, o.operation))) fail('Choose a supported Door operation.');
     if (hasState && typeof o.isOpen !== 'boolean') fail('Door Open must be a boolean.');
+    if (hasFrame && o.framePosition !== 'inset' && o.framePosition !== 'flush' && o.framePosition !== 'outset') fail('Choose Inset, Flush/Plumb or Outset for the frame.');
     if (hasHingeSide && o.hingeSide !== 'start' && o.hingeSide !== 'end') fail('Choose the start or end jamb for the Door hinge.');
     return {
       ...(hasState ? { isOpen: o.isOpen as boolean } : {}),
       ...(configured ? { operation: o.operation as DoorOperation } : {}),
+      ...(hasFrame ? { framePosition: o.framePosition as DesignOpening['framePosition'] } : {}),
       ...(hasHingeSide ? { hingeSide: o.hingeSide as DoorHingeSide } : {}),
       ...(outline ? { outline } : {}),
       ...entityPresentation(o),

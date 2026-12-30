@@ -143,7 +143,7 @@ function ModuleAssets({ type, moduleId, projectId, userId }: {
         <TabsTrigger value="manage"><ExternalLink aria-hidden="true" />Manage Assets</TabsTrigger>
       </TabsList>
       <TabsContent value="assets" className="min-w-0 space-y-2 overflow-x-auto">
-        <p className="text-xs text-muted-foreground">Adding or removing an asset updates this Module immediately.</p>
+        <p className="text-xs text-muted-foreground">Adding or removing an asset updates this Module immediately. Reset Changes cannot undo asset assignments.</p>
         <ProjectAssetManager projectId={projectId} userId={userId} moduleType={type} moduleId={moduleId} />
       </TabsContent>
       <TabsContent value="manage" className="min-w-0 space-y-2">

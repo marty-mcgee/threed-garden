@@ -710,7 +710,35 @@ function openingPanelSolid(face: PlanPoint[], depth: number, axis: 'x' | 'z', lo
   return geometry;
 }
 
-function buildOutlinedOpening(group: Group, opening: DesignOpening, outline: PlanPoint[], thickness: number, trim: number, material: MeshStandardMaterial) {
+// Both outlined and rectangular panes use the same centred glass. A subtle
+// vertical tint keeps the unlit interior legible without an environment map.
+function windowGlass(geometry: BufferGeometry, opening: DesignOpening, render: boolean) {
+  const tint = render && !opening.appearance?.texture && !opening.appearance?.color && opening.appearance?.transparency === undefined;
+  if (tint) {
+    geometry.computeBoundingBox();
+    const { min, max } = geometry.boundingBox!;
+    const positions = geometry.getAttribute('position');
+    const colors = new Float32Array(positions.count * 3);
+    for (let i = 0; i < positions.count; i++) {
+      const t = (positions.getY(i) - min.y) / Math.max(EPS, max.y - min.y);
+      colors[3 * i] = .18 + .54 * t;
+      colors[3 * i + 1] = .27 + .58 * t;
+      colors[3 * i + 2] = .33 + .67 * t;
+    }
+    geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  }
+  return new MeshStandardMaterial({
+    color: tint ? '#bed5de' : '#a7b6bb',
+    vertexColors: tint,
+    transparent: true,
+    opacity: tint ? .64 : .28,
+    depthWrite: false,
+    roughness: .08,
+    metalness: tint ? .16 : .58,
+  });
+}
+
+function buildOutlinedOpening(group: Group, opening: DesignOpening, outline: PlanPoint[], thickness: number, depth: number, trim: number, material: MeshStandardMaterial, render: boolean) {
   const outer = outline.map(p => ({ x: p.x * opening.width, z: p.z * opening.height }));
   if (signedArea(outer) < 0) outer.reverse();
   const inner = openingFrameInset(outer, trim, opening.kind === 'window');
@@ -725,7 +753,7 @@ function buildOutlinedOpening(group: Group, opening: DesignOpening, outline: Pla
   for (let i = 0; i < outer.length; i++) {
     const next = (i + 1) % outer.length;
     const face = [outer[i], outer[next], inner[next], inner[i]];
-    if (Math.abs(signedArea(face)) > EPS * EPS) rim.push(openingFaceSolid(face, thickness + INCH));
+    if (Math.abs(signedArea(face)) > EPS * EPS) rim.push(openingFaceSolid(face, depth));
   }
   if (rim.length) {
     add('frame', mergeGeometries(rim, false)!, material);
@@ -733,14 +761,8 @@ function buildOutlinedOpening(group: Group, opening: DesignOpening, outline: Pla
   }
   const open = doorIsOpen(opening);
   if (opening.kind === 'window') {
-    add('glazing', openingFaceSolid(inner, .008), new MeshStandardMaterial({
-      color: '#a7b6bb',
-      transparent: true,
-      opacity: .28,
-      depthWrite: false,
-      roughness: .08,
-      metalness: .58,
-    }));
+    const pane = openingFaceSolid(inner, .008);
+    add('glazing', pane, windowGlass(pane, opening, render));
   } else if (opening.operation === 'garage') {
     const panelMaterial = new MeshStandardMaterial({
       color: WINDOW_FRAME_COLOR,
@@ -791,7 +813,7 @@ function buildOutlinedOpening(group: Group, opening: DesignOpening, outline: Pla
 
 // Keep the pane on the wall centreline. A recessed stop outlines the glass on
 // both sides, so reversing the host wall does not reverse the reveal.
-function windowDetail(group: Group, opening: DesignOpening, thickness: number, trim: number) {
+function windowDetail(group: Group, opening: DesignOpening, thickness: number, trim: number, depth: number) {
   const outline = opening.outline ?? [
     { x: 0, z: 0 },
     { x: 1, z: 0 },
@@ -806,20 +828,38 @@ function windowDetail(group: Group, opening: DesignOpening, thickness: number, t
   const inner = openingFrameInset(outer, trim, true);
   if (inner === outer) return;
   const bead = openingFrameInset(inner, trim * .55, true);
+  // A narrow projecting casing casts a shadow over the reveal. Keep both
+  // faces inside the authored outline, including sloped and concave heads.
+  const casing = outer.map((point, i) => ({
+    x: point.x + (inner[i].x - point.x) * .68,
+    z: point.z + (inner[i].z - point.z) * .68,
+  }));
+  // Leave a reveal even on the thinnest permitted wall.
+  const flush = opening.framePosition === 'flush';
+  const limit = opening.framePosition !== 'outset' ? thickness * .12 : Infinity;
+  const projection = Math.min(trim * .45, .022, limit);
+  const sillDepth = Math.min(trim, limit);
   const parts: BufferGeometry[] = [];
   for (let i = 0; i < inner.length; i++) {
     const j = (i + 1) % inner.length;
+    const sillEdge = outer[i].z < EPS && outer[j].z < EPS;
+    if (!flush && !sillEdge) {
+      const strip = [outer[i], outer[j], casing[j], casing[i]];
+      for (const side of [-1, 1]) {
+        parts.push(openingFaceSolid(strip, projection).translate(0, 0, side * (depth + projection) / 2));
+      }
+    }
     if (bead !== inner) parts.push(openingFaceSolid([inner[i], inner[j], bead[j], bead[i]], Math.min(thickness * .5, .055)));
-    if (outer[i].z < EPS && outer[j].z < EPS) {
+    if (!flush && sillEdge) {
       const sill = [outer[i], outer[j], inner[j], inner[i]];
       for (const side of [-1, 1]) {
-        parts.push(openingFaceSolid(sill, trim).translate(0, 0, side * (thickness + INCH + trim) / 2));
+        parts.push(openingFaceSolid(sill, sillDepth).translate(0, 0, side * (depth + sillDepth) / 2));
       }
     }
   }
   if (!parts.length) return;
   const detail = new Mesh(mergeGeometries(parts, false)!, new MeshStandardMaterial({
-    color: '#738592',
+    color: '#d7d9d5',
     roughness: .42,
   }));
   parts.forEach(part => part.dispose());
@@ -832,14 +872,18 @@ function openingGroup(doc: DesignDocument, opening: DesignOpening, render: boole
   const wall = doc.walls.find(w => w.id === opening.wallId)!, frame = wallFrame(doc, wall), start = frame.point(opening.offset);
   const group = new Group(); group.name = opening.id; group.userData.designEntityId = opening.id;
   group.position.set(start.x, entityElevation(doc, wall) + opening.sill, start.z); group.rotation.y = -Math.atan2(frame.dz, frame.dx);
-  const trim = Math.min(2 * INCH, opening.width / 5, opening.height / 5), depth = wall.thickness + INCH;
+  const trim = Math.min(2 * INCH, opening.width / 5, opening.height / 5);
+  // Preserve the original collision envelope and the centreline of moving panels.
+  const position = render ? opening.framePosition ?? 'inset' : 'outset';
+  const depth = position === 'outset' ? wall.thickness + INCH
+    : position === 'flush' ? wall.thickness : wall.thickness * .64;
   const material = new MeshStandardMaterial({
     color: WINDOW_FRAME_COLOR,
     roughness: .65,
   });
-  if (render && opening.kind === 'window') windowDetail(group, opening, wall.thickness, trim);
+  if (render && opening.kind === 'window') windowDetail(group, opening, wall.thickness, trim, depth);
   if (opening.outline) {
-    buildOutlinedOpening(group, opening, opening.outline, wall.thickness, trim, material);
+    buildOutlinedOpening(group, opening, opening.outline, wall.thickness, depth, trim, material, render);
     return group;
   }
   const box = (width: number, height: number, thickness: number, x: number, y: number, mat = material) => {
@@ -850,15 +894,12 @@ function openingGroup(doc: DesignDocument, opening: DesignOpening, render: boole
   box(opening.width - 2 * trim, trim, depth, opening.width / 2, opening.height - trim / 2);
   if (opening.kind === 'window') {
     box(opening.width - 2 * trim, trim, depth, opening.width / 2, trim / 2);
-    box(opening.width - 2 * trim, opening.height - 2 * trim, .008, opening.width / 2, opening.height / 2,
-      new MeshStandardMaterial({
-        color: '#a7b6bb',
-        transparent: true,
-        opacity: .28,
-        depthWrite: false,
-        roughness: .08,
-        metalness: .58,
-      }));
+    const pane = new BoxGeometry(opening.width - 2 * trim, opening.height - 2 * trim, .008);
+    const glass = new Mesh(pane, windowGlass(pane, opening, render));
+    glass.name = 'glazing';
+    glass.position.set(opening.width / 2, opening.height / 2, 0);
+    glass.userData.designEntityId = opening.id;
+    group.add(glass);
   } else if (opening.operation === 'garage') {
     const height = opening.height - trim;
     const width = opening.width - 2 * trim;
@@ -1293,6 +1334,10 @@ export class DesignGeometryCache {
         // One paint family across gables, shed roofs, returns and perimeter cuts.
         // Values are linear-light factors for soffit, fascia and drip cap.
         if (trim) material.color.multiplyScalar(index === 1 || index === 4 ? 1.25 : index === 2 ? 1.75 : .62);
+        // Lift dark gable fascia away from the drip cap without tinting uploaded finishes.
+        if (trim && index === 2 && solid.kind === 'gable') {
+          material.color.multiplyScalar(.90).addScalar(.10);
+        }
 
         // Keep selection off painted faces and shingles. Downward-facing
         // paint gets a neutral bounce contribution in shadowed rooms.

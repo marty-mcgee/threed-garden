@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inglenook • Natural sky</title>
+<style>
+*{box-sizing:border-box}body{background:#10171d;color:#eef4f3;font:16px/1.5 system-ui;margin:0 auto;padding:2vw;max-width:1500px}
+header,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}
+h1{font-size:clamp(18px,2vw,28px);margin:0}button,b{background:#24343d;color:inherit;border:0;border-radius:6px;padding:8px 13px;font:inherit}
+button{cursor:pointer}button[aria-pressed=true]{background:#9ee3cf;color:#102f29}
+figure{margin:16px 0;position:relative;aspect-ratio:8/5;--split:50%}img{position:absolute;width:100%;inset:0}
+#before{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+figure:after{content:"";position:absolute;background:#9ee3cf;width:2px;top:0;bottom:0;left:var(--split);pointer-events:none}
+input{width:100%;margin:0;accent-color:#9ee3cf;cursor:ew-resize}footer{color:#b2c4ce;font-size:14px}
+</style>
+<header><h1>Inglenook · Natural sky</h1>
+<nav aria-label="Camera distance">
+<button data-view="wide" aria-pressed="true">Wide</button><button data-view="detail">House</button><button data-view="gable">Gable</button>
+</nav></header>
+<p id="scope" aria-live="polite">ThreeD Default · Before with solid backdrop · After with Natural sky</p>
+<figure><img id="after" src="wide-after.png" alt="Natural sky"><img id="before" src="wide-before.png" alt="Solid backdrop"></figure>
+<input aria-label="Percentage of original view shown" type="range" value="50">
+<footer><button id="original">Before</button><span>Drag to compare · Project 20 · WebGL 2 / SwiftShader</span><button id="prototype">After</button></footer>
+<script>
+const slider = document.querySelector('input');
+function split(value) {
+  slider.value = value;
+  document.querySelector('figure').style.setProperty('--split', value + '%');
+}
+slider.oninput = () => split(slider.value);
+document.querySelector('#original').onclick = () => split(100);
+document.querySelector('#prototype').onclick = () => split(0);
+const views = document.querySelectorAll('[data-view]');
+for (const button of views) button.onclick = () => {
+
+  for (const other of views) other.setAttribute('aria-pressed', String(other === button));
+  for (const image of document.images) image.src = button.dataset.view + '-' + image.id + '.png';
+};
+</script>
+</html>

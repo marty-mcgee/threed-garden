@@ -10,6 +10,14 @@ export const terrainBandNames = [
 ] as const;
 
 export const maxTerrainGridSize = 257;
+// threed_terrain_columns_check and threed_terrain_rows_check apply only to stored revisions.
+const maxSavedTerrainGridSize = 129;
+
+export function terrainSaveGridError(columns: number, rows: number) {
+  if (columns <= maxSavedTerrainGridSize && rows <= maxSavedTerrainGridSize) return '';
+  return `This ${columns} × ${rows} grid is preview only. To save, use Generate Terrain with at most ${maxSavedTerrainGridSize} columns and ${maxSavedTerrainGridSize} rows.`;
+}
+
 export const maxTerrainRequestBytes = 2_000_000;
 
 export interface TerrainStyle {

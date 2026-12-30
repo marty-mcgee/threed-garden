@@ -6,7 +6,10 @@ const { buildSync } = require('esbuild');
 
 const fixture = `
   import * as THREE from 'three/webgpu';
-  import { terrainColorNode, TerrainSurfaceMaterial } from './src/components/map/presentation/TerrainLevelMaterial';
+  import { uniform } from 'three/tsl';
+  import { createNaturalSky } from './src/components/map/presentation/natural-sky';
+  import { terrainColorNode, terrainDetailNodes, TerrainSurfaceMaterial } from './src/components/map/presentation/TerrainLevelMaterial';
+  import { paintTerrainContact } from './src/components/map/presentation/terrain-contact';
   import { sceneExposure } from './src/components/map/presentation/ground-photo-color';
   import { defaultTerrainElevationColors, terrainElevationColor } from './src/libraries/services/threed/terrains/terrain-core';
 
@@ -46,13 +49,13 @@ const fixture = `
     canvas.width = 700;
     canvas.height = 100;
     const context = canvas.getContext('2d');
-    async function draw(lighting, settings = appearance) {
+    async function draw(lighting, settings = appearance, nodes = {}) {
       const element = TerrainSurfaceMaterial({
         colorNode: terrainColorNode(settings),
         lighting,
       });
       const Material = element.type === 'meshBasicNodeMaterial' ? THREE.MeshBasicNodeMaterial : THREE.MeshStandardNodeMaterial;
-      const material = new Material(element.props);
+      const material = new Material({ ...element.props, ...nodes });
       for (const panel of panels) panel.material = material;
       await new Promise(requestAnimationFrame);
       renderer.render(scene, camera);
@@ -68,6 +71,67 @@ const fixture = `
     const expected = heights.map(h => terrainElevationColor(palette, h, appearance.color));
     const saved = await draw('palette');
     const lit = await draw('scene');
+    const surface = {
+      definition: {
+        widthM: 8,
+        lengthM: 8,
+        columns: 2,
+        rows: 2,
+        heightsM: [0, 0, 0, 0],
+        appearance,
+      },
+      placement: {
+        centerXM: 0,
+        centerZM: 0,
+        rotationYDeg: 90,
+        scale: 1,
+      },
+    };
+    const design = {
+      nodes: [[.6, -.4], [1.4, -.4], [1.4, .4], [.6, .4]].map(([x, z], id) => ({ id, x, z })),
+      levels: [{ id: 'base', elevation: 0 }],
+      floors: [{
+        vertices: [0, 1, 2, 3],
+        levelId: 'base',
+        thickness: .1,
+        elevation: .2,
+      }],
+      walls: [],
+    };
+    const mask = new THREE.CanvasTexture(document.createElement('canvas'));
+    mask.image.width = mask.image.height = 256;
+    mask.flipY = false;
+    async function detailed(level, strength = 1) {
+      paintTerrainContact(mask.image, surface, design, level);
+      mask.needsUpdate = true;
+      return draw('scene', appearance, terrainDetailNodes(surface, 1, mask, uniform(strength)));
+    }
+    const contact = await detailed('base');
+    const hidden = await detailed('other');
+    const disabled = await detailed('base', 0);
+    const sky = createNaturalSky();
+    scene.background = sky;
+    const distant = await draw('scene', appearance, terrainDetailNodes(surface, 5, mask, uniform(0), sky));
+    // With the rotated site, panel 4 is five metres along local Z.
+    // It must retain its full color half a metre inside an 11 m site.
+    async function edgeSample(lengthM) {
+      const site = {
+        ...surface,
+        definition: {
+          ...surface.definition,
+          lengthM,
+        },
+      };
+      const samples = await draw('scene', appearance, terrainDetailNodes(site, 5, mask, uniform(0), sky));
+      return samples[4];
+    }
+    const interior = await edgeSample(20);
+    const nearEdge = await edgeSample(11);
+    const atEdge = await edgeSample(10);
+    scene.background = null;
+    sky.dispose();
+    const restored = await detailed('other');
+    mask.dispose();
     sun.color.set('#68b8fc');
     sun.intensity = 3.6;
     ambient.intensity = .6;
@@ -84,6 +148,14 @@ const fixture = `
     renderer.dispose();
     return {
       backend,
+      distant,
+      interior,
+      nearEdge,
+      atEdge,
+      restored,
+      contact,
+      hidden,
+      disabled,
       expected,
       saved,
       lit,
@@ -127,6 +199,17 @@ async function check() {
     for (const forceWebGL of [true, false]) {
       const result = await page.evaluate(flag => window.checkTerrain(flag), forceWebGL);
       assert.equal(result.backend, forceWebGL ? 'WebGL2' : 'WebGPU');
+      assert.deepEqual(result.hidden, result.disabled);
+      assert.notDeepEqual(result.distant, result.disabled);
+      assert.equal(result.nearEdge, result.interior, 'Terrain detail survives near the perimeter');
+      assert.notEqual(result.atEdge, result.interior, 'The perimeter still blends into the panorama');
+      assert.deepEqual(result.restored, result.disabled);
+      const brightness = hex => hex.slice(1).match(/../g).reduce((sum, value) => sum + parseInt(value, 16), 0);
+      const shadows = result.hidden.map((color, i) => brightness(color) - brightness(result.contact[i]));
+      assert(shadows[4] > 20, 'The rotated footprint darkens the panel at x = 1');
+      assert(shadows.every((value, index) => index === 4 || Math.abs(value) <= 5),
+        'Only a soft fringe may reach adjacent panels: ' + shadows);
+      assert.equal(result.contact[0], result.lit[0], 'Water retains its original shading');
       assert.equal(new Set(result.expected).size, 7);
       assert.deepEqual(result.saved, result.expected);
       assert.deepEqual(result.stable, result.saved);

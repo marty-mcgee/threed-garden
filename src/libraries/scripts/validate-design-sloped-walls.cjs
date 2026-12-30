@@ -255,21 +255,20 @@ const rotated=O.editObject(opened,'wall',{field:'rotation',value:37}); const rg=
     width: 2,
     sill: .15,
     height: 1.5,
-    appearance: { color: '#547268' },
     outline,
   };
   const cache = new G.DesignGeometryCache();
   const install = changes => {
     cache.update(D.validateDesign({
       ...design,
-      version: 16,
+      version: changes.framePosition ? 21 : 16,
       stairs: [],
       openings: [{ ...opening, ...changes }],
     }), null);
     cache.group.updateMatrixWorld(true);
     return cache.group.getObjectByName('custom');
   };
-  const window = install({});
+  const window = install({ appearance: { color: '#547268' } });
   const wall = cache.group.getObjectByName('wall').geometry;
   const notch = { x: 1.65, y: .64 };
   const wallHits = (x, y) => hit(wall, opening.offset + x, opening.sill + y, -1, 0, 0, 1);
@@ -280,6 +279,7 @@ const rotated=O.editObject(opened,'wall',{field:'rotation',value:37}); const rg=
   assert(wallHits(notch.x, notch.y).length, 'Wall material fills the concave notch.');
   const frame = window.getObjectByName('frame');
   const pane = window.getObjectByName('glazing');
+  assert(!pane.material.vertexColors, 'Explicit opening paint overrides the default pane tint');
   assert(faceHits(frame, 1.65, .32 * opening.height - .02).length, 'Frame follows the notch.');
   assert(faceHits(pane, 1.65, 1.1).length);
   assert.equal(faceHits(pane, notch.x, notch.y).length, 0);
@@ -290,11 +290,29 @@ const rotated=O.editObject(opened,'wall',{field:'rotation',value:37}); const rg=
   }
   let disposals = 0;
   pane.geometry.addEventListener('dispose', () => disposals++);
+  const defaultPane = install({}).getObjectByName('glazing');
+  assert(defaultPane.material.vertexColors && defaultPane.geometry.hasAttribute('color'));
+  assert.equal(faceHits(defaultPane, notch.x, notch.y).length, 0);
+  const customPane = install({ appearance: { transparency: 80 } }).getObjectByName('glazing');
+  assert(!customPane.material.vertexColors && Math.abs(customPane.material.opacity - .2) < 1e-6);
   const door = {
     kind: 'door',
     sill: 0,
     outline: [...outline].reverse(),
   };
+  for (const shape of [{}, door]) {
+    for (const framePosition of ['inset', 'flush', 'outset']) {
+      const group = install({
+        ...shape,
+        framePosition,
+      });
+      const rim = group.getObjectByName('frame').geometry;
+      rim.computeBoundingBox();
+      const expected = framePosition === 'inset' ? .128 : framePosition === 'flush' ? .2 : .2 + D.INCH;
+      near(rim.boundingBox.max.z, expected / 2);
+      near(rim.boundingBox.min.z, -expected / 2);
+    }
+  }
   const closed = install({ ...door, operation: 'outward', isOpen: false });
   assert.equal(disposals, 1);
   assert.equal(faceHits(closed.getObjectByName('leaf'), notch.x, notch.y).length, 0);

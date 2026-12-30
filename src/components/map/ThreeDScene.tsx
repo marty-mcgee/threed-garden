@@ -21,6 +21,7 @@ import { SceneContextMenu, SceneContextPointer, type SceneContextAction, type Sc
 import type { RuntimeMarker, ThreeDCharacterFocusRequest } from '@/libraries/types/map';
 import { entityElevation, entityLevelId, previewInteriorPaint } from '@/libraries/services/threed/design/document';
 import { SceneResourceFeedback } from './presentation/SceneResourceFeedback';
+import { useNaturalSky } from './presentation/natural-sky';
 import { InteractiveGround, SceneBackdrop, SceneLighting } from './presentation/SceneEnvironment';
 import { SceneCamera } from './presentation/SceneCamera';
 import { SceneAppearanceControls } from './panels/SceneAppearanceControls';
@@ -2412,6 +2413,7 @@ export function ThreeDScene({
   useEffect(() => {
     setShowSimulations(defaultSimulationVisibility);
   }, [projectId, defaultSimulationVisibility]);
+  const [naturalSky, setNaturalSky] = useState(true);
   const [masonryLevelId, setMasonryLevelId] = useState('');
   const [interiorView, setInteriorView] = useState<'off' | 'cutaway' | 'paint'>(initialViewState?.interiorView ?? 'off');
   const renderedArchitecture = useMemo(() => architecture && interiorView === 'paint'
@@ -2420,6 +2422,7 @@ export function ThreeDScene({
     setInteriorView(initialViewState?.interiorView ?? 'off');
   }, [projectId, initialViewState?.interiorView]);
   useEffect(() => {
+    setNaturalSky(true);
     setMasonryLevelId('');
   }, [projectId]);
   const savedDesignTransparencyValue = initialViewState?.designTransparencyValue ?? 50;
@@ -2973,6 +2976,8 @@ export function ThreeDScene({
     finally { setGroundMapBusy(false); }
   }, [groundMapAsset, projectId]);
   const environmentPreset = resolveThreeDEnvironmentPreset(envPreset);
+  const skyAvailable = !reducedGraphics && environmentPreset.lightingPreset === null;
+  const sky = useNaturalSky(naturalSky && skyAvailable);
 
   // Fallback if SceneCamera hasn't reported a frame within one second.
   useEffect(() => {
@@ -3562,6 +3567,8 @@ export function ThreeDScene({
       || framedTourRequest.current === tourFrameRequest) return;
     const markerId = tourFrameRequest.markerId;
     const design = tourFrameRequest.design;
+    // A Design request can precede its document. Consume it only once the document is available.
+    if (design && !architecture) return;
     const placedModel = design ? undefined : markerId ? sceneMarkers.find(marker => String(marker.id) === markerId) : tourModel;
     if ((markerId || tourFrameRequest.modelOnly) && !placedModel) return;
     if (placedModel && !settledModels.has(String(placedModel.id))) return;
@@ -3635,7 +3642,7 @@ export function ThreeDScene({
     // The frame uses the latest Scene state and is applied once per explicit request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tourFrameRequest, controlsReady, scenePostProduction, projectId, transforming, placementLabel,
-    sceneMarkers, settledModels, visibleMarkers, selectedMarker]);
+    sceneMarkers, settledModels, visibleMarkers, selectedMarker, architecture]);
 
   const markerWithCurrentPosition = useCallback((marker: any) => {
     const assetId = Number(marker?.data?.id);
@@ -4193,6 +4200,10 @@ export function ThreeDScene({
               {showGraphicsUsage ? 'Hide Graphics Usage' : 'Show Graphics Usage'}
             </button>
             <label className="flex items-center justify-between gap-2 px-2 py-1 text-xs">
+              <span>Natural sky (session only)</span>
+              <Switch aria-label="Natural sky" disabled={!skyAvailable} checked={naturalSky && skyAvailable} onCheckedChange={setNaturalSky} />
+            </label>
+            <label className="flex items-center justify-between gap-2 px-2 py-1 text-xs">
               <span>Reduced Graphics</span>
               <Switch checked={reducedGraphics} onCheckedChange={enabled => {
                 setReducedGraphics(enabled);
@@ -4401,12 +4412,13 @@ export function ThreeDScene({
             setSceneContext(request);
           }} />
         {projectId && renderedArchitecture && <DesignSceneObjects
+          sky={sky} reflections={visualValue('reflections')}
           relief={environmentPreset.lightingPreset === null ? visualValue('relief') : undefined}
           masonryLevelId={masonryLevelId || undefined} transparencyValue={designTransparencyValue} transparent={designTransparency} document={renderedArchitecture} projectId={projectId} metersPerSceneUnit={metersPerSceneUnit} selected={selectedArchitectureId} onSelect={onArchitectureSelect} visibleLevelId={architectureLevelId} showRoofs={architectureShowRoofs && interiorView === 'off'} visible={activeLayers.has('designs')} />}
         <SceneGrassRoughness.Provider value={visualValue('roughness')}>
         <SceneHoverTitlePosition markerId={hoveredSceneMarker ? String(hoveredSceneMarker.id) : undefined} point={hoveredSceneMarkerIdentity?.point} labelRef={hoverTitleRef} />
         <Suspense fallback={null}>
-          <SceneBackdrop preset={environmentPreset} intensity={visualValue('reflections')} />
+          {sky ? <primitive object={sky} attach="background" /> : <SceneBackdrop preset={environmentPreset} intensity={visualValue('reflections')} />}
           <SceneFrameReadyNotifier
             key={presentationKey}
             onReady={() => setPaintedPresentationKey(presentationKey)}
@@ -4523,7 +4535,12 @@ export function ThreeDScene({
           <SoccerBallCenterReader source={ballCenters} />
           <SensorOccupancySync stateRef={sensorCounterStateRef} onSeparated={clearSeparatedSensorOccupancy} />
           {terrain && <ProjectTerrainGround
+            sky={sky}
             surface={terrain}
+            detailed={environmentPreset.lightingPreset === null && !reducedGraphics}
+            architecture={activeLayers.has('designs') && !designTransparency ? renderedArchitecture : undefined}
+            visibleLevelId={architectureLevelId}
+            shadowStrength={visualValue('shadow')}
             lighting={terrainLighting}
             metersPerSceneUnit={metersPerSceneUnit}
             groundSize={groundSize}

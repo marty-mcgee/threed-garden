@@ -1,11 +1,13 @@
 'use client';
 
-import { useMemo } from 'react';
-import { BackSide, Color, DoubleSide } from 'three';
+import { useLayoutEffect, useMemo } from 'react';
+import { BackSide, Color, DoubleSide, Texture } from 'three';
 import type { Node } from 'three/webgpu';
-import { attribute, output, select, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, equirectUV, mix, mx_noise_float, output, positionWorld, select, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { ProjectThreeDViewState } from '@/libraries/services/threed/markers/project-view-state-core';
-import type { TerrainDefinition } from '@/libraries/services/threed/terrains/terrain-core';
+import type { TerrainDefinition, ProjectTerrainSurface } from '@/libraries/services/threed/terrains/terrain-core';
+import type { DesignDocument } from '@/libraries/services/threed/design/document';
+import { paintTerrainContact } from './terrain-contact';
 import { sceneDisplayColor, sceneExposure } from './ground-photo-color';
 
 export type TerrainLighting = NonNullable<ProjectThreeDViewState['terrainLighting']>;
@@ -18,7 +20,7 @@ function levelColor(hex: string) {
 
 // Both Scene backends use nodes. Keep the same local metre thresholds and
 // display equations as the Admin Terrain shader, including the no-palette case.
-export function terrainColorNode(appearance: Appearance) {
+export function terrainColorNode(appearance: Appearance, detail?: Node<'float'>) {
   const { elevationColors: palette, style } = appearance;
   const height = attribute('terrainHeight', 'float');
   const range = appearance.noiseRecipe?.heightM || 100;
@@ -33,7 +35,14 @@ export function terrainColorNode(appearance: Appearance) {
   if (palette) {
     for (const [index, band] of palette.bands.entries()) {
       if (band.enabled === false) continue;
-      rgb = select(above.greaterThanEqual(index ? band.fromM : 0), levelColor(band.color), rgb);
+      const color = levelColor(band.color);
+      if (detail && index) {
+        // Feather only the lit transition. Keep the shoreline and palette lookup exact.
+        const edge = above.sub(band.fromM).add(detail.mul(.015));
+        rgb = mix(rgb, color, smoothstep(-.035, .035, edge));
+      } else {
+        rgb = select(above.greaterThanEqual(index ? band.fromM : 0), color, rgb);
+      }
     }
     const water = palette.waterEnabled === false ? base : levelColor(palette.waterColor);
     rgb = select(above.lessThanEqual(0), water, rgb);
@@ -77,10 +86,95 @@ export function TerrainSurfaceMaterial({ lighting, colorNode, color = '#ffffff',
     : <meshStandardNodeMaterial {...props} shadowSide={BackSide} outputNode={litOutput} roughness={roughness} />;
 }
 
-export function TerrainLevelMaterial({ appearance, lighting }: {
+interface LevelProps {
   appearance: Appearance;
   lighting: TerrainLighting;
-}) {
+  surface?: ProjectTerrainSurface;
+  metersPerSceneUnit?: number;
+  sky?: Texture | null;
+  architecture?: DesignDocument;
+  visibleLevelId?: string | string[];
+  shadowStrength?: number;
+}
+
+export function terrainDetailNodes(surface: ProjectTerrainSurface, unit: number, mask: Texture, strength: Node<'float'>, sky?: Texture | null) {
+  const { placement, definition } = surface;
+  const { appearance } = definition;
+  const angle = placement.rotationYDeg * Math.PI / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const delta = positionWorld.xz.mul(unit).sub(vec2(placement.centerXM, placement.centerZM));
+  const local = vec2(delta.x.mul(cos).sub(delta.y.mul(sin)), delta.x.mul(sin).add(delta.y.mul(cos)));
+  const extent = vec2(definition.widthM, definition.lengthM).mul(placement.scale);
+  const uv = local.div(extent).add(.5);
+  const metres = local.div(placement.scale);
+  const patches = mx_noise_float(metres.mul(.8));
+  const tufts = mx_noise_float(metres.mul(4.5));
+  const distanceM = cameraPosition.sub(positionWorld).length().mul(unit);
+  const fine = mx_noise_float(metres.mul(vec2(33, 19))).mul(smoothstep(5, 28, distanceM).oneMinus());
+  const rgb = terrainColorNode(appearance, tufts);
+  const vegetation = rgb.g.sub(rgb.r).mul(16).clamp(0, 1);
+  const grain = patches.mul(.28).add(tufts.mul(.36)).add(fine.mul(.5));
+  const variation = grain.mul(vegetation.mul(.65).add(.35)).add(1).clamp(.52, 1.36);
+  const contact = texture(mask, uv).r.oneMinus().mul(strength).mul(.65).oneMinus();
+  const base = rgb.mul(variation).mul(contact);
+  // Short, leaning grass strokes fade before they become subpixel noise.
+  const blades = sky ? mx_noise_float(vec2(metres.x.add(metres.y.mul(.32)).mul(52), metres.y.mul(13)))
+    .mul(vegetation).mul(smoothstep(3, 15, distanceM).oneMinus()) : null;
+  const land = blades ? base.mul(blades.mul(vec3(.46, .35, .14)).add(1)) : base;
+  const water = appearance.elevationColors;
+  const colorNode = water && water.waterEnabled !== false
+    ? select(attribute('terrainHeight', 'float').lessThanEqual(water.seaLevelM), rgb, land)
+    : land;
+  // Ease distant terrain into the ThreeD Default canvas without adding a
+  // ground plane beyond the saved footprint or fogging the architecture.
+  const margin = uv.sub(.5).abs();
+  // Keep the sky transition within the outer 2% or 1.5 metres, whichever
+  // is narrower. Large sites otherwise lose several metres of surface detail.
+  const edgeDistance = extent.mul(.5).sub(local.abs());
+  const edgeWidth = Math.min(1.5, Math.min(definition.widthM, definition.lengthM) * placement.scale * .02);
+  const fade = sky
+    ? smoothstep(0, edgeWidth, edgeDistance.x.min(edgeDistance.y)).oneMinus()
+    : smoothstep(.39, .5, margin.x.max(margin.y));
+  const rim = fade.mul(smoothstep(12, 32, distanceM));
+  const backdrop = sky
+    ? texture(sky, equirectUV(positionWorld.sub(cameraPosition).normalize())).rgb
+    : levelColor('#41464c');
+  const outputNode = vec4(mix(litOutput.rgb, backdrop, sky ? rim : rim.mul(.9)), output.a);
+  return {
+    colorNode,
+    outputNode,
+  };
+}
+
+function DetailedTerrain({ surface, metersPerSceneUnit = 1, sky, architecture, visibleLevelId, shadowStrength = 0 }: LevelProps & { surface: ProjectTerrainSurface }) {
+  const mask = useMemo(() => new Texture<HTMLCanvasElement>(), []);
+  const strength = useMemo(() => uniform(0), []);
+  const shadowDesign = shadowStrength > 0 ? architecture : undefined;
+  useLayoutEffect(() => {
+    strength.value = shadowStrength;
+  }, [strength, shadowStrength]);
+  useLayoutEffect(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 512;
+    mask.image = canvas;
+    mask.flipY = false;
+    return () => mask.dispose();
+  }, [mask]);
+  useLayoutEffect(() => {
+    paintTerrainContact(mask.image, surface, shadowDesign, visibleLevelId);
+    mask.needsUpdate = true;
+  }, [mask, surface, shadowDesign, visibleLevelId]);
+  const nodes = useMemo(() => terrainDetailNodes(surface, metersPerSceneUnit, mask, strength, sky),
+    [surface, metersPerSceneUnit, mask, strength, sky]);
+  return <meshStandardNodeMaterial key={sky?.uuid ?? 'solid'} {...nodes} side={DoubleSide} shadowSide={BackSide} roughness={.92} />;
+}
+
+export function TerrainLevelMaterial(props: LevelProps) {
+  const { appearance, lighting, surface } = props;
   const colorNode = useMemo(() => terrainColorNode(appearance), [appearance]);
+  if (surface && lighting === 'scene' && appearance.style?.display !== 'height' && appearance.style?.surface !== 'blocks') {
+    return <DetailedTerrain {...props} surface={surface} />;
+  }
   return <TerrainSurfaceMaterial lighting={lighting} colorNode={colorNode} hidden={appearance.style?.surface === 'blocks'} />;
 }

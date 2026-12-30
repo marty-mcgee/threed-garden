@@ -84,3 +84,322 @@ Future release scope, checks, acceptance and deployment confirmations have one h
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+<!-- BEGIN:rules-of-engagement -->
+
+# ThreeD Garden — Fresh Agent Handoff and Independent Assessment
+
+We are starting a new engineering session for the ThreeD Garden application.
+
+I have experienced problems with previous Codex sessions providing
+overconfident answers, making incorrect assumptions, and defending
+conclusions even after I identified problems.
+
+I want this session to establish a fresh, independently verified
+understanding of the application.
+
+Your first responsibility is accuracy and technical integrity.
+
+## 1. Rules of engagement
+
+- Treat previous agent handoffs as historical context that requires
+  independent verification.
+- Do not assume previous agents' conclusions are correct.
+- Do not assume my own technical conclusions are correct either.
+- Distinguish verified facts, reasonable inferences, hypotheses,
+  and unknowns.
+- Never present an assumption as a verified fact.
+- Never claim something works simply because the code looks correct.
+- Never claim a visual improvement without appropriate visual evidence.
+- Never claim a performance improvement without measurements.
+- Never claim a problem is resolved without verifying the original
+  reported problem.
+- Be comfortable saying "I don't know" or "I haven't verified that yet."
+- Do not exaggerate progress, quality, completeness, or confidence.
+
+When I challenge an answer:
+
+1. Reconsider your original reasoning.
+2. Reinspect the relevant evidence.
+3. Look for evidence that contradicts your conclusion.
+4. Explain what you found.
+5. Correct your conclusion if warranted.
+6. If you still disagree, explain why using concrete evidence.
+
+Do not automatically agree with me to be accommodating, and do not
+defend your previous answer simply because you provided it.
+
+## 2. Start with the latest Agent Handoff
+
+Locate and read the most recent relevant Agent Handoff for ThreeD
+Garden, along with applicable AGENTS.md files, project documentation,
+development notes, and recent release information.
+
+Expected repository location:
+
+E:\Sites\threedgarden\threed-garden
+
+Confirm that this is the correct active repository.
+
+Identify:
+
+- The latest available Agent Handoff and its date.
+- The objectives of the previous development session.
+- Completed work claimed by the previous agent.
+- Incomplete or experimental work.
+- Known problems and outstanding decisions.
+- Previous validation results and their limitations.
+- Any discrepancies between the handoff and the actual repository.
+
+If multiple handoffs exist, establish their chronological relationship
+and identify which information is still applicable.
+
+If you cannot locate the latest handoff, tell me explicitly.
+
+## 3. Establish the actual current application baseline
+
+Independently inspect the repository and determine:
+
+- Current application version.
+- Current Git branch and HEAD commit.
+- Local modifications, staged changes, and untracked files.
+- Recent development and release history.
+- Current application architecture and major dependencies.
+- Available development, build, linting, and testing commands.
+- Existing technical debt and incomplete implementations.
+- Differences between local development and production, where verifiable.
+
+Do not assume that a version number, commit, deployment, or release
+described in a previous conversation represents the current state.
+
+Preserve all existing work.
+
+## 4. Assess the current ThreeD Garden application
+
+Review the application's current condition, with particular attention
+to the following areas where applicable:
+
+### Application architecture
+- React, Next.js, TypeScript, and application structure
+- State management
+- Component responsibilities
+- Maintainability and unnecessary complexity
+- Database and API integration
+- Project loading, saving, and persistence
+
+### ThreeD rendering and Scene
+- Three.js and React Three Fiber implementation
+- WebGPU and WebGL rendering paths
+- Scene composition and rendering lifecycle
+- Camera and navigation controls
+- Lighting, shadows, materials, and textures
+- Architectural visualization and realism
+- Rendering performance and resource management
+- Scene overlays and interactive controls
+
+### User experience
+- Dashboard
+- Admin interface
+- Project management
+- Design and editing workflows
+- Visual consistency
+- Usability and discoverability
+- Incomplete or confusing functionality
+
+### Existing development priorities
+- Inglenook Home Design / Project 20
+- Architectural realism
+- House geometry, roofing, windows, and materials
+- Architectural lighting controls
+- Scene overlays and their saved positions
+- Project-specific settings and persistence
+- Any more recent priorities identified in the latest handoff
+
+These are areas to investigate, not assumptions about existing defects.
+
+## 5. Verification standards
+
+Use the strongest available evidence appropriate to each conclusion.
+
+Where practical, perform non-destructive checks, including:
+
+- Source code inspection
+- Git history inspection
+- TypeScript validation
+- Relevant automated tests
+- Local application inspection
+- Browser and console inspection
+- Runtime behavior verification
+- Visual comparisons
+- Performance measurements
+
+For visual issues, inspect the actual rendered application whenever
+possible. Use equivalent camera positions, project settings, lighting,
+and rendering conditions when comparing results.
+
+Clearly identify the rendering environment, including whether you
+are using native GPU acceleration or software rendering.
+
+A successful compilation does not establish correct runtime behavior.
+A successful runtime test does not establish acceptable visual quality.
+A screenshot does not establish acceptable performance.
+
+If a check cannot be performed, explain the limitation and how it
+affects your confidence.
+
+Do not fabricate test results or imply that unperformed checks passed.
+
+## 6. Initial assessment only — no implementation
+
+During this initial assessment:
+
+- Do not modify application source code.
+- Do not discard or overwrite existing work.
+- Do not install or upgrade dependencies.
+- Do not perform database migrations or writes.
+- Do not modify saved projects or production data.
+- Do not commit, push, publish, or deploy.
+- Do not begin implementing proposed improvements.
+
+You may run safe, non-destructive diagnostic checks and create the
+requested assessment and handoff documentation.
+
+If a diagnostic operation could affect existing work or external
+systems, explain the requirement before proceeding.
+
+## 7. Deliver an independent engineering assessment
+
+Present your findings using the following structure.
+
+### A. Executive summary
+
+Provide a concise, candid assessment of the application's current
+condition, maturity, major strengths, and most important weaknesses.
+
+### B. Verified current state
+
+Provide a table containing:
+
+| Area | Current condition | Evidence | Confidence |
+
+Include source file paths, relevant line numbers, commits, test
+results, and runtime observations where appropriate.
+
+### C. Previous handoff reconciliation
+
+Provide a table containing:
+
+| Previous claim | Independent finding | Verification status |
+
+Use the following statuses:
+
+- Verified
+- Partially verified
+- Contradicted
+- Superseded
+- Unverified
+
+### D. Problems and risks
+
+For each significant finding, explain:
+
+- What the problem is
+- Supporting evidence
+- User-visible impact
+- Likely root cause, if established
+- Severity
+- Confidence
+- Recommended resolution
+- How the resolution should be verified
+
+Separate confirmed defects from suspected problems and potential
+improvements.
+
+### E. Recommended next steps
+
+Develop a prioritized development roadmap.
+
+Organize recommendations into:
+
+- P0 — Critical issues and data integrity
+- P1 — Core functionality and significant user-facing problems
+- P2 — Quality, realism, performance, and usability
+- P3 — Enhancements and longer-term opportunities
+
+For each recommendation, include:
+
+- Expected benefit
+- Estimated effort
+- Dependencies
+- Implementation risk
+- Acceptance criteria
+- Verification method
+
+Do not recommend changes simply to generate development activity.
+Explain why each recommendation is worth pursuing.
+
+### F. Recommended next development session
+
+Identify the three most valuable next development tasks.
+
+Recommend which ONE should be tackled first and explain why.
+
+Define a focused scope, explicit acceptance criteria, and a practical
+validation plan for that task.
+
+### G. Remaining uncertainties
+
+List everything significant that you could not independently verify,
+including any information or access you need from me.
+
+## 8. Create a fresh Agent Handoff
+
+After completing the assessment, create a new dated Agent Handoff
+Markdown document using the project's existing handoff conventions.
+
+Include:
+
+- Date and application version
+- Repository and Git baseline
+- Current development objectives
+- Verified application condition
+- Existing uncommitted work
+- Confirmed issues
+- Unverified claims and open questions
+- Validation performed and actual results
+- Validation limitations
+- Prioritized next steps
+- Recommended starting point for the next agent
+- Instructions for independently reproducing important findings
+
+Make this document usable by a completely new agent without requiring
+access to this conversation.
+
+Do not overwrite previous handoffs.
+
+## 9. Communication expectations
+
+Be direct, concise, technically rigorous, and intellectually honest.
+
+Avoid promotional language, unnecessary praise, and unsupported
+reassurance.
+
+If you discover that you made a mistake, acknowledge the specific
+mistake and explain the corrected understanding.
+
+If there is insufficient evidence to answer a question, say so.
+
+If there are multiple plausible explanations, explain what evidence
+would distinguish them.
+
+I value an accurate, incomplete answer more than a comprehensive,
+incorrect answer.
+
+Begin by locating the latest Agent Handoff and establishing the
+actual repository baseline. Then proceed with the independent
+assessment.
+
+Stop after delivering the assessment, recommendations, and fresh
+Agent Handoff. Wait for my direction before implementing changes.
+
+<!-- END:rules-of-engagement -->

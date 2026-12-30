@@ -338,12 +338,32 @@ assert.equal(through(cutWall,36,40),0,'Door aperture must contain no covering wa
 assert.equal(through(cutWall,84,60),0,'Window aperture must contain no covering wall triangles.');
 assert(through(cutWall,36,90)>0,'Door lintel remains solid.');assert(through(cutWall,84,20)>0,'Wall below a window remains solid.');assert(through(cutWall,60,50)>0,'Pier between openings remains solid.');
 const windowGroup=cutOwner.group.children.find(o=>o.name==='window'), glass=windowGroup.children.find(o=>o.material.transparent);
-assert(glass&&glass.material.opacity===.28&&glass.material.depthWrite===false,'Glazing is transparent and has a dedicated resource owner.');
+assert(glass && glass.material.opacity === .64 && !glass.material.depthWrite);
+assert.equal(windowGroup.getObjectByName('glazing'), glass);
+assert(glass.material.vertexColors);
+const tint = glass.geometry.getAttribute('color');
+const panePositions = glass.geometry.getAttribute('position');
+assert.equal(tint.count, panePositions.count);
+for (let i = 0; i < tint.count; i++) {
+  assert.equal(tint.getZ(i) > .9, panePositions.getY(i) > 0, 'Tint follows pane height on both faces');
+}
 const stop = windowGroup.getObjectByName('window-stop-and-sill');
 assert(stop && stop.userData.designEntityId === 'window');
 const windowFrame = windowGroup.children.find(mesh => !mesh.material.transparent && mesh !== stop);
 const depth = mesh => new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()).z;
+const hostDepth = opened.walls.find(wall => wall.id === door.wallId).thickness;
+assert(depth(stop) < hostDepth, 'Default sill and casing stay inside the wall');
+const jamb = cutOwner.group.getObjectByName('door').children[0];
+near(depth(jamb), hostDepth * .64);
+near(depth(windowFrame), depth(jamb));
 assert(depth(stop) > depth(windowFrame) && depth(windowFrame) > depth(glass));
+assert.equal(windowGroup.children.length, 6, 'Casing is batched with the existing stop and sill');
+const casingPositions = stop.geometry.getAttribute('position');
+for (const side of [-1, 1]) {
+  assert(Array.from({ length: casingPositions.count }, (_, i) => i).some(i =>
+    casingPositions.getY(i) > windowOpening.height * .9 &&
+    side * casingPositions.getZ(i) > depth(windowFrame) / 2 + .01), 'Casing projects at the head on both sides');
+}
 for (const mesh of [cutWall, keptFloor, windowFrame]) {
   assert(mesh.castShadow && mesh.receiveShadow, 'Opaque Design meshes participate in sun shadows');
 }
@@ -354,11 +374,37 @@ cutOwner.update(opened, null);
 assert(cutWall.castShadow && cutWall.receiveShadow, 'Turning off Design transparency restores shadows');
 const collisionOwner = new G.DesignGeometryCache('collision');
 collisionOwner.update(opened, null);
+near(depth(collisionOwner.group.getObjectByName('door').children[0]), hostDepth + D.INCH);
 assert(!collisionOwner.group.getObjectByName('window-stop-and-sill'));
+assert(!collisionOwner.group.getObjectByName('glazing').geometry.hasAttribute('color'));
 collisionOwner.group.traverse(mesh => {
   assert(!mesh.castShadow && !mesh.receiveShadow, 'Collision geometry never participates in rendering shadows');
 });
 collisionOwner.dispose();
+const frameOwner = new G.DesignGeometryCache();
+for (const framePosition of ['inset', 'flush', 'outset']) {
+  const framed = {
+    ...opened,
+    version: 21,
+    stairs: [],
+    openings: opened.openings.map(item => ({
+      ...item,
+      framePosition,
+    })),
+  };
+  const parsed = D.validateDesign(JSON.parse(JSON.stringify(framed)));
+  assert(parsed.openings.every(item => item.framePosition === framePosition));
+  frameOwner.update(parsed, null);
+  const expected = framePosition === 'flush' ? hostDepth : framePosition === 'outset' ? hostDepth + D.INCH : hostDepth * .64;
+  near(depth(frameOwner.group.getObjectByName('door').children[0]), expected);
+  const target = frameOwner.group.getObjectByName('window');
+  near(depth(target.children.find(mesh => !mesh.name)), expected);
+  const extent = depth(target);
+  assert(framePosition === 'outset' ? extent > hostDepth : extent <= hostDepth + 1e-6);
+  assert.throws(() => D.validateDesign({ ...framed, version: 20 }), /Unsupported/);
+  assert.throws(() => D.validateDesign({ ...framed, openings: [{ ...door, framePosition: 'invalid' }] }), /Choose Inset/);
+}
+frameOwner.dispose();
 const retainedWall=cutWall,retainedFloor=keptFloor.geometry,retainedWindow=windowGroup;
 cutOwner.update(opened,'window');assert.equal(cutOwner.group.children.find(o=>o.name==='window'),retainedWindow);
 let trimDisposed=0,trimMaterials=0;

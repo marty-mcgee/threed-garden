@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-29",
+  "generatedAt": "2026-12-30",
   "branch": "main",
-  "head": "b41d5911f3c27cc5780d68c0b41f3f84d8ec886b",
-  "version": "0.54.0",
+  "head": "2b6fa2ae250732a6e08649c41589108453f5049a",
+  "version": "0.55.0",
   "summary": {
     "tables": 111,
     "columns": 1405,
@@ -8886,7 +8886,7 @@
         },
         {
           "name": "threed_designs_document_valid",
-          "expression": "coalesce(jsonb_typeof(\"threed_designs\".\"document\") = 'object' AND \"threed_designs\".\"document\"->>'format' = 'threed-home-design' AND \"threed_designs\".\"document\"->>'units' = 'metres' AND \"threed_designs\".\"document\"->'version' = to_jsonb(\"threed_designs\".\"format_version\") AND \"threed_designs\".\"format_version\" IN (5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18) AND \"threed_designs\".\"document\"->>'name' = \"threed_designs\".\"name\" AND length(trim(\"threed_designs\".\"name\")) > 0, false)"
+          "expression": "coalesce(jsonb_typeof(\"threed_designs\".\"document\") = 'object' AND \"threed_designs\".\"document\"->>'format' = 'threed-home-design' AND \"threed_designs\".\"document\"->>'units' = 'metres' AND \"threed_designs\".\"document\"->'version' = to_jsonb(\"threed_designs\".\"format_version\") AND \"threed_designs\".\"format_version\" IN (5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21) AND \"threed_designs\".\"document\"->>'name' = \"threed_designs\".\"name\" AND length(trim(\"threed_designs\".\"name\")) > 0, false)"
         }
       ],
       "uniqueConstraints": [],
@@ -26911,7 +26911,7 @@
     "src/libraries/schema/settings/index.ts": "36c9ce83d70c4517b44952899574a47c68798551b3c1a63992819e89063ced55",
     "src/libraries/schema/threed/album-associations.ts": "f1dfc1d4701a484c1d0b8cd8582768aa61b9585b19a6d3c693ab9c2cc619dff8",
     "src/libraries/schema/threed/groups.ts": "c74c0789eb35c6d2894b5d935d84680b75d50549bc785515afbca6bb46e505f7",
-    "src/libraries/schema/threed/index.ts": "6e4af4b07af27a3af00d19c27232ab68ed4536f995ebf2952808f7678e5b754d",
+    "src/libraries/schema/threed/index.ts": "9f9245c6015fdbf4355436b45c93ad89fc65a96879d507ee6f1afdf04f9ff8c6",
     "src/libraries/schema/traffic/index.ts": "d15d70e180a2cbacc693fb1c9ea8575585125fe7f7e0fdc7a4daee22d316568e",
     "src/libraries/services/project/project-snapshot-markers.ts": "c0586a5fc71f3a9d7199f5c3dd8db601f86b3384cb75bafaccd473c6f5d0bd0a",
     "src/libraries/services/threed/multimedia/album-entity-registry.ts": "68fad922b0b7db61f188d68322e8e05437a2e7911dca0b9325fa8e7ee9d9c83b"

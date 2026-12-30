@@ -8,6 +8,8 @@ Keep a single Project draft and action bar across the four tabs. Mark tabs with 
 
 Keep independent actions explicit. Asset edits and global Module status changes affect their own records. Invitations, comments, reviews, recovery, duplication and confirmed deletion act on saved Projects. These actions must never silently save or reset the Project draft.
 
+In Assigned Assets, explain beside the controls that adding or removing an asset updates the Module immediately and Reset Changes cannot reverse it.
+
 Link directly to Overview at `/admin` in both sidebar states. Reserve Dashboard for the front-end. Use the Projects toolbar scale, compact totals, Recent Projects with Updated sorting, named Module counts and setup review links.
 
 Use a 208 px desktop sidebar and a 40 px collapsed rail. Keep the phone drawer at 256 px. Keep the desktop brand and breadcrumb positions fixed when collapsing the sidebar. Pin the navigation toggle below the scrollable menu so it stays reachable after App Settings. Align top-level sidebar icons with the Header icon. Use compact rows with a consistent indent for each level and retain larger touch targets on phones.
@@ -21,6 +23,8 @@ App Settings uses the shared green success variant for Save Changes and Save Met
 In Models, Characters and Terrains, the list row offers a Duplicate icon beside Edit. The saved record’s editor also offers a labeled Duplicate action in the workspace header.
 
 The standalone Model, Character and Terrain edit routes share the [saved-record duplication action](../releases/v0.38.1.md). It operates on one owner-scoped record and leaves the current editor open.
+
+Terrain generation warns before replacing the base with a preview-only grid. Add, Edit and Save Current Terrain As share the revision limit of 129 samples per axis. The editor retains the draft and the API rejects oversized revisions before opening a transaction.
 
 On Edit Terrain, the compact **New Terrain** header action opens a dialog with separate **Save Existing Terrain** and **Open in a New Tab** actions. The former uses the current revision and the editor’s Save guards. The latter opens the Add Terrain route and preserves the original tab.
 
