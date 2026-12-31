@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-30",
+  "generatedAt": "2026-12-31",
   "branch": "main",
-  "head": "2b6fa2ae250732a6e08649c41589108453f5049a",
-  "version": "0.55.0",
+  "head": "f08e644ddfabcc98eb4856e7c45eba72d6cbb8c0",
+  "version": "0.56.0",
   "summary": {
-    "tables": 111,
-    "columns": 1405,
-    "foreignKeys": 210,
+    "tables": 117,
+    "columns": 1457,
+    "foreignKeys": 221,
     "enums": 37,
     "ormRelations": 161,
     "applicationLinks": 52
@@ -51,6 +51,14 @@
       "color": "#c084fc",
       "rootTable": null,
       "description": "Shared App guides; existing persistence is learn_guides."
+    },
+    {
+      "id": "building-standards",
+      "label": "Building Standards",
+      "kind": "top",
+      "color": "#2dd4bf",
+      "rootTable": null,
+      "description": "Independent reference catalog of jurisdictions, authorities, standards, editions, provisions and adoptions."
     },
     {
       "id": "project",
@@ -480,6 +488,826 @@
       ],
       "primaryKey": [
         "request_id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "building_authorities",
+      "name": "building_authorities",
+      "exportName": "buildingAuthorities",
+      "domain": "building-standards",
+      "source": "../../src/libraries/schema/building-standards/index.ts",
+      "sourcePath": "src/libraries/schema/building-standards/index.ts",
+      "line": 55,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "Implicit generated value"
+        },
+        {
+          "name": "authority_key",
+          "property": "authorityKey",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": true,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "name",
+          "property": "name",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "official_url",
+          "property": "officialUrl",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [],
+      "checks": [
+        {
+          "name": "building_authorities_fields",
+          "expression": "btrim(\"building_authorities\".\"authority_key\") <> '' AND btrim(\"building_authorities\".\"name\") <> '' AND btrim(\"building_authorities\".\"official_url\") <> ''"
+        }
+      ],
+      "uniqueConstraints": [
+        {
+          "name": "building_authorities_authority_key_unique",
+          "columns": [
+            "authority_key"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "building_jurisdictions",
+      "name": "building_jurisdictions",
+      "exportName": "buildingJurisdictions",
+      "domain": "building-standards",
+      "source": "../../src/libraries/schema/building-standards/index.ts",
+      "sourcePath": "src/libraries/schema/building-standards/index.ts",
+      "line": 43,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "Implicit generated value"
+        },
+        {
+          "name": "jurisdiction_key",
+          "property": "jurisdictionKey",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": true,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "name",
+          "property": "name",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "kind",
+          "property": "kind",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "parent_id",
+          "property": "parentId",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "building_jurisdictions_parent_idx",
+          "columns": [
+            "parent_id"
+          ],
+          "unique": false,
+          "where": null
+        }
+      ],
+      "checks": [
+        {
+          "name": "building_jurisdictions_parent",
+          "expression": "\"building_jurisdictions\".\"parent_id\" <> \"building_jurisdictions\".\"id\""
+        },
+        {
+          "name": "building_jurisdictions_fields",
+          "expression": "btrim(\"building_jurisdictions\".\"jurisdiction_key\") <> '' AND btrim(\"building_jurisdictions\".\"name\") <> '' AND btrim(\"building_jurisdictions\".\"kind\") <> ''"
+        }
+      ],
+      "uniqueConstraints": [
+        {
+          "name": "building_jurisdictions_jurisdiction_key_unique",
+          "columns": [
+            "jurisdiction_key"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "building_standard_adoptions",
+      "name": "building_standard_adoptions",
+      "exportName": "buildingStandardAdoptions",
+      "domain": "building-standards",
+      "source": "../../src/libraries/schema/building-standards/index.ts",
+      "sourcePath": "src/libraries/schema/building-standards/index.ts",
+      "line": 112,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "Implicit generated value"
+        },
+        {
+          "name": "adoption_key",
+          "property": "adoptionKey",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "jurisdiction_id",
+          "property": "jurisdictionId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "authority_id",
+          "property": "authorityId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "edition_id",
+          "property": "editionId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "provision_id",
+          "property": "provisionId",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "scope_note",
+          "property": "scopeNote",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "effective_on",
+          "property": "effectiveOn",
+          "type": "date",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "mandatory_on",
+          "property": "mandatoryOn",
+          "type": "date",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "ends_on",
+          "property": "endsOn",
+          "type": "date",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "instrument_url",
+          "property": "instrumentUrl",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "revision",
+          "property": "revision",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "1"
+        },
+        {
+          "name": "review_status",
+          "property": "reviewStatus",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "\"draft\"",
+          "enumValues": [
+            "draft",
+            "reviewed",
+            "published",
+            "superseded",
+            "withdrawn"
+          ]
+        },
+        {
+          "name": "reviewer_id",
+          "property": "reviewerId",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "reviewed_at",
+          "property": "reviewedAt",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "verified_on",
+          "property": "verifiedOn",
+          "type": "date",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "building_adoptions_scope_idx",
+          "columns": [
+            "jurisdiction_id",
+            "edition_id",
+            "effective_on"
+          ],
+          "unique": false,
+          "where": null
+        },
+        {
+          "name": "building_adoptions_authority_idx",
+          "columns": [
+            "authority_id"
+          ],
+          "unique": false,
+          "where": null
+        },
+        {
+          "name": "building_adoptions_provision_idx",
+          "columns": [
+            "edition_id",
+            "provision_id"
+          ],
+          "unique": false,
+          "where": null
+        }
+      ],
+      "checks": [
+        {
+          "name": "building_adoptions_revision",
+          "expression": "\"building_standard_adoptions\".\"revision\" > 0"
+        },
+        {
+          "name": "building_adoptions_review",
+          "expression": "\"building_standard_adoptions\".\"review_status\" = 'draft' OR (\n      \"building_standard_adoptions\".\"review_status\" IN ('reviewed','published','superseded','withdrawn')\n      AND \"building_standard_adoptions\".\"reviewed_at\" IS NOT NULL AND \"building_standard_adoptions\".\"verified_on\" IS NOT NULL)"
+        },
+        {
+          "name": "building_adoptions_fields",
+          "expression": "btrim(\"building_standard_adoptions\".\"adoption_key\") <> '' AND btrim(\"building_standard_adoptions\".\"instrument_url\") <> ''"
+        },
+        {
+          "name": "building_adoptions_dates",
+          "expression": "\"building_standard_adoptions\".\"effective_on\" <= \"building_standard_adoptions\".\"mandatory_on\"\n    AND \"building_standard_adoptions\".\"effective_on\" <= \"building_standard_adoptions\".\"ends_on\" AND \"building_standard_adoptions\".\"mandatory_on\" <= \"building_standard_adoptions\".\"ends_on\""
+        }
+      ],
+      "uniqueConstraints": [
+        {
+          "name": "building_adoptions_identity",
+          "columns": [
+            "adoption_key",
+            "revision"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "building_standard_editions",
+      "name": "building_standard_editions",
+      "exportName": "buildingStandardEditions",
+      "domain": "building-standards",
+      "source": "../../src/libraries/schema/building-standards/index.ts",
+      "sourcePath": "src/libraries/schema/building-standards/index.ts",
+      "line": 75,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "Implicit generated value"
+        },
+        {
+          "name": "standard_id",
+          "property": "standardId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "edition_label",
+          "property": "editionLabel",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "published_on",
+          "property": "publishedOn",
+          "type": "date",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "source_url",
+          "property": "sourceUrl",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "rights_status",
+          "property": "rightsStatus",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "\"unknown\"",
+          "enumValues": [
+            "unknown",
+            "link_only",
+            "licensed",
+            "public_domain"
+          ]
+        },
+        {
+          "name": "revision",
+          "property": "revision",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "1"
+        },
+        {
+          "name": "review_status",
+          "property": "reviewStatus",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "\"draft\"",
+          "enumValues": [
+            "draft",
+            "reviewed",
+            "published",
+            "superseded",
+            "withdrawn"
+          ]
+        },
+        {
+          "name": "reviewer_id",
+          "property": "reviewerId",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "reviewed_at",
+          "property": "reviewedAt",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "verified_on",
+          "property": "verifiedOn",
+          "type": "date",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [],
+      "checks": [
+        {
+          "name": "building_editions_revision",
+          "expression": "\"building_standard_editions\".\"revision\" > 0"
+        },
+        {
+          "name": "building_editions_review",
+          "expression": "\"building_standard_editions\".\"review_status\" = 'draft' OR (\n      \"building_standard_editions\".\"review_status\" IN ('reviewed','published','superseded','withdrawn')\n      AND \"building_standard_editions\".\"reviewed_at\" IS NOT NULL AND \"building_standard_editions\".\"verified_on\" IS NOT NULL)"
+        },
+        {
+          "name": "building_editions_fields",
+          "expression": "btrim(\"building_standard_editions\".\"edition_label\") <> '' AND btrim(\"building_standard_editions\".\"source_url\") <> ''"
+        },
+        {
+          "name": "building_editions_rights",
+          "expression": "\"building_standard_editions\".\"rights_status\" IN ('unknown','link_only','licensed','public_domain')"
+        }
+      ],
+      "uniqueConstraints": [
+        {
+          "name": "building_editions_identity",
+          "columns": [
+            "standard_id",
+            "edition_label",
+            "revision"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "building_standard_provisions",
+      "name": "building_standard_provisions",
+      "exportName": "buildingStandardProvisions",
+      "domain": "building-standards",
+      "source": "../../src/libraries/schema/building-standards/index.ts",
+      "sourcePath": "src/libraries/schema/building-standards/index.ts",
+      "line": 92,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "Implicit generated value"
+        },
+        {
+          "name": "edition_id",
+          "property": "editionId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "locator",
+          "property": "locator",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "heading",
+          "property": "heading",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "source_url",
+          "property": "sourceUrl",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "summary",
+          "property": "summary",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "revision",
+          "property": "revision",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "1"
+        },
+        {
+          "name": "review_status",
+          "property": "reviewStatus",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "\"draft\"",
+          "enumValues": [
+            "draft",
+            "reviewed",
+            "published",
+            "superseded",
+            "withdrawn"
+          ]
+        },
+        {
+          "name": "reviewer_id",
+          "property": "reviewerId",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "reviewed_at",
+          "property": "reviewedAt",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "verified_on",
+          "property": "verifiedOn",
+          "type": "date",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [],
+      "checks": [
+        {
+          "name": "building_provisions_revision",
+          "expression": "\"building_standard_provisions\".\"revision\" > 0"
+        },
+        {
+          "name": "building_provisions_review",
+          "expression": "\"building_standard_provisions\".\"review_status\" = 'draft' OR (\n      \"building_standard_provisions\".\"review_status\" IN ('reviewed','published','superseded','withdrawn')\n      AND \"building_standard_provisions\".\"reviewed_at\" IS NOT NULL AND \"building_standard_provisions\".\"verified_on\" IS NOT NULL)"
+        },
+        {
+          "name": "building_provisions_fields",
+          "expression": "btrim(\"building_standard_provisions\".\"locator\") <> '' AND btrim(\"building_standard_provisions\".\"heading\") <> '' AND btrim(\"building_standard_provisions\".\"source_url\") <> ''"
+        }
+      ],
+      "uniqueConstraints": [
+        {
+          "name": "building_provisions_locator",
+          "columns": [
+            "edition_id",
+            "locator"
+          ]
+        },
+        {
+          "name": "building_provisions_edition_id",
+          "columns": [
+            "edition_id",
+            "id"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "building_standards",
+      "name": "building_standards",
+      "exportName": "buildingStandards",
+      "domain": "building-standards",
+      "source": "../../src/libraries/schema/building-standards/index.ts",
+      "sourcePath": "src/libraries/schema/building-standards/index.ts",
+      "line": 64,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "Implicit generated value"
+        },
+        {
+          "name": "standard_key",
+          "property": "standardKey",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": true,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "title",
+          "property": "title",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "kind",
+          "property": "kind",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "issuer_id",
+          "property": "issuerId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "building_standards_issuer_idx",
+          "columns": [
+            "issuer_id"
+          ],
+          "unique": false,
+          "where": null
+        }
+      ],
+      "checks": [
+        {
+          "name": "building_standards_fields",
+          "expression": "btrim(\"building_standards\".\"standard_key\") <> '' AND btrim(\"building_standards\".\"title\") <> '' AND btrim(\"building_standards\".\"kind\") <> ''"
+        }
+      ],
+      "uniqueConstraints": [
+        {
+          "name": "building_standards_standard_key_unique",
+          "columns": [
+            "standard_key"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "id"
       ],
       "notes": []
     },
@@ -23220,6 +24048,184 @@
       "status": "declared"
     },
     {
+      "id": "fk:building_jurisdictions:building_jurisdictions_parent_id_building_jurisdictions_id_fk",
+      "from": "building_jurisdictions",
+      "fromColumns": [
+        "parent_id"
+      ],
+      "to": "building_jurisdictions",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_jurisdictions_parent_id_building_jurisdictions_id_fk",
+      "onDelete": "restrict",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_standards:building_standards_issuer_id_building_authorities_id_fk",
+      "from": "building_standards",
+      "fromColumns": [
+        "issuer_id"
+      ],
+      "to": "building_authorities",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_standards_issuer_id_building_authorities_id_fk",
+      "onDelete": "restrict",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_standard_editions:building_standard_editions_standard_id_building_standards_id_fk",
+      "from": "building_standard_editions",
+      "fromColumns": [
+        "standard_id"
+      ],
+      "to": "building_standards",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_standard_editions_standard_id_building_standards_id_fk",
+      "onDelete": "restrict",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_standard_editions:building_standard_editions_reviewer_id_user_id_fk",
+      "from": "building_standard_editions",
+      "fromColumns": [
+        "reviewer_id"
+      ],
+      "to": "user",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_standard_editions_reviewer_id_user_id_fk",
+      "onDelete": "set null",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_standard_provisions:building_standard_provisions_reviewer_id_user_id_fk",
+      "from": "building_standard_provisions",
+      "fromColumns": [
+        "reviewer_id"
+      ],
+      "to": "user",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_standard_provisions_reviewer_id_user_id_fk",
+      "onDelete": "set null",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_standard_provisions:building_provisions_edition_fk",
+      "from": "building_standard_provisions",
+      "fromColumns": [
+        "edition_id"
+      ],
+      "to": "building_standard_editions",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_provisions_edition_fk",
+      "onDelete": "restrict",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_standard_adoptions:building_standard_adoptions_reviewer_id_user_id_fk",
+      "from": "building_standard_adoptions",
+      "fromColumns": [
+        "reviewer_id"
+      ],
+      "to": "user",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_standard_adoptions_reviewer_id_user_id_fk",
+      "onDelete": "set null",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_standard_adoptions:building_adoptions_jurisdiction_fk",
+      "from": "building_standard_adoptions",
+      "fromColumns": [
+        "jurisdiction_id"
+      ],
+      "to": "building_jurisdictions",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_adoptions_jurisdiction_fk",
+      "onDelete": "restrict",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_standard_adoptions:building_adoptions_authority_fk",
+      "from": "building_standard_adoptions",
+      "fromColumns": [
+        "authority_id"
+      ],
+      "to": "building_authorities",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_adoptions_authority_fk",
+      "onDelete": "restrict",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_standard_adoptions:building_adoptions_edition_fk",
+      "from": "building_standard_adoptions",
+      "fromColumns": [
+        "edition_id"
+      ],
+      "to": "building_standard_editions",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_adoptions_edition_fk",
+      "onDelete": "restrict",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_standard_adoptions:building_adoptions_provision_fk",
+      "from": "building_standard_adoptions",
+      "fromColumns": [
+        "edition_id",
+        "provision_id"
+      ],
+      "to": "building_standard_provisions",
+      "toColumns": [
+        "edition_id",
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_adoptions_provision_fk",
+      "onDelete": "restrict",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
       "id": "fk:learn_guides:learn_guides_created_by_user_id_fk",
       "from": "learn_guides",
       "fromColumns": [
@@ -26904,7 +27910,8 @@
     "src/libraries/schema/auth/index.ts": "df98d02c496180eea94d986d92634deee72a10a2bb264cdc073775c1b72374b4",
     "src/libraries/schema/auth/user-role-audit.ts": "9e207990b630615acbe5f77622dbf586275f1777b401e83e46f29c518c3220e7",
     "src/libraries/schema/billing/index.ts": "6570d6b345a14f4b5c98c17442dbd4760b528e67f50e75e8d549284293843ebe",
-    "src/libraries/schema/index.ts": "68a1a17d6221f62f6721326c37cd7ec84c22c6a07936fdd0c085b5d0d04dd97f",
+    "src/libraries/schema/building-standards/index.ts": "a06d36d585ac7057bd1f5be59959f483f022311448f91dc4933f3a0647295422",
+    "src/libraries/schema/index.ts": "a99037f7e6ca576d3e53cfc4f342d9bbce899d92d24c756c4f3e6556d0d30aa6",
     "src/libraries/schema/learn/index.ts": "dd533b5333f11d489963527b0cfd391caefad9c222028df3ece8c4824cce41b8",
     "src/libraries/schema/multimedia/index.ts": "32dc00a422eea666255bc08c0401c7b659659c3383ba16af447f44b2565b3b9d",
     "src/libraries/schema/project/index.ts": "cd6c1b5499d4b588e7fd9f215bce131c3e0b67e3ae7a3f6d448971febd171867",
@@ -26918,7 +27925,7 @@
   },
   "notes": [
     "Current working-tree Drizzle declarations, including unreleased changes. This is not a live database inventory or a proposal for a new architecture.",
-    "Five Top Modules: Design, Multimedia, Traffic, Billing and Learn. Projects, Accounts and Settings are shared foundations.",
+    "Six Top Modules: Design, Multimedia, Traffic, Billing, Learn and Building Standards. Projects, Accounts and Settings are shared foundations.",
     "Solid arrows are declared database foreign keys, from referencing table to referenced table. Optional dashed links represent reviewed application mappings; ORM declarations are a separate optional layer.",
     "All declared tables, columns, enums, indexes, checks, primary and unique keys are included. JSON/JSONB columns remain opaque; this is not an inventory of every nested runtime object.",
     "Application links are the reviewed Project Assets, saved-marker and Album registries, not an exhaustive inference from every ID-shaped column. ORM declarations do not guarantee a valid inferred join.",

@@ -6,7 +6,13 @@ The requested [data structure visualization](../developers/APP_DATA_STRUCTURE.md
 
 The [October 29 v0.30.0 integration reassessment](../releases/v0.30.0.md#october-29--integration-reassessment-and-next-steps) applies this structure to the existing Album implementation and the Radio/TRADE Scene milestone. Feature scope, concrete corrections, delivery order and verification remain in that release record.
 
-## Established structure
+## v0.56.x catalog implementation
+
+The [Building Standards schema](../../src/libraries/schema/building-standards/index.ts) adds the sixth Top Module to the working tree. The catalog is independent of Project assignments. The Advisor and its integration are still planned.
+
+Marty established **Building Standards** as an independent Top Module under ThreeD App. It owns the reference catalog, review workflow, services and Advisor. Users can explore standards without a Project. Design may request advice and retains control over all Design edits. The [Module integration plan](building-standards-module.md) describes the proposed boundaries and first delivery. The structure below records the implemented v0.55.0 baseline.
+
+## Established structure through v0.55.0
 
 ThreeD App has five peer **Top Modules**: Design, Multimedia, Traffic, Billing and Learn. In this hierarchy, Design names the existing `threed` domain. A saved Design is one record type within that domain. Billing is also called **ThreeD Billing**.
 

@@ -1,5 +1,62 @@
 # Admin Guide
 
+## Building Standards
+
+Open **Admin → Building Standards → Setup** to read the three introductory drafts and compare the proposed 16 authorities with saved records. The directory review is complete for organization links only. Resolve conflicts before running the [operator import](../releases/unreleased.md#building-standards-catalog). When all 16 entries match, no further import is needed. Setup never imports records.
+
+| Setup indicator | What it means | What to do |
+|---|---|---|
+| Missing | No saved key, name or website matched the proposal. | Check for alternate names before adding anything. |
+| Conflict | A partial or ambiguous match needs attention. | Compare the saved record with the proposal and preserve existing citations. |
+| Matches | The saved key, name and URL agree with the proposal. | Verify the actual reference and its scope separately. |
+| Automated check denied · Dec 30 | The December 30 automated request to the organization website returned HTTP 403. | Inspect both links manually. A reference page can respond even when the main website blocks automated access. |
+
+The ASHRAE and ASTM cards show manual authority verification alongside the earlier automated access results. The free ANSI/AISC 360-22 PDF requires a free AISC account according to manual verification. Keep the document link only. An account is unnecessary for the directory import. **ASHRAE Public Review Drafts** opens proposals for comment. Use the separate Standard 90.1 reference for published material and check adoption independently.
+
+Expand **Automated check** on an authority card for the December 30, 2026 HTTP results. A historical 403 describes an automated request and does not invalidate a directory match. Combine a saved directory filter with **Automated check denied · Dec 30**. For example, **Missing** with the checkbox selected shows proposed entries that need both a directory check and a manual website check. **Clear Filters** restores all records when the combination is empty. **Refresh** reloads the database comparison. It does not repeat external checks.
+
+**Website** opens the proposed organization address. **Reference** opens the supporting document or publication page. Both show the destination host and open in a new tab. An HTTP 200 response alone establishes neither publisher identity nor permission to reuse content. Record review evidence separately using the [source review checklist](../plans/building-standards-url-review.md).
+
+Only verified active Super Admins may manage official URLs. Open **Building Standards → Authorities** and filter the United States directory by area. Official links open the organization's website. Federal accessibility is one topic alongside housing, hazards and energy. Arizona's legislative source requires separate checks for local adoption. These groupings help locate sources and establish no Design requirements.
+
+### GovInfo Explorer
+
+Open **Admin → Building Standards → GovInfo Explorer** or use the Setup header link. Only active, verified Super Admins can use Federal Register search and draft import.
+
+1. Choose an example or enter a short public phrase. Selecting an example fills the field. **Search** sends the phrase to GovInfo. Omit personal details, addresses and private Project data.
+2. Browse ten matches at a time, newest first. **Previous** and **Next** use the last submitted phrase. A match can mention a subject without regulating it.
+3. Choose **Preview** to request the document metadata. Check the issuing agency, document class, publication date and identifier. **Open on GovInfo** opens the publisher’s detail page in a new tab.
+
+Missing or ambiguous metadata can prevent a preview even when a document exists. If the shared demo key reaches its request limit, wait before retrying. Search results do not change catalog records, apply rules to Designs or establish effective dates.
+
+#### Review and import a federal rule
+
+Only single-agency documents classified as **RULE** with a matching federal issuer are eligible. The initial directory covers HUD, FEMA, DOE and DOJ. Notices, proposed rules and unmatched issuer names stay preview-only. Verify the substance yourself. A matching issuer alone cannot establish relevance.
+
+1. Open the official document and compare the title, identifier, agency and publication date with the preview.
+2. Select **Review Import**. Check the proposed Standard key, Edition label and source URL. Use **Back** to cancel without writing.
+3. Confirm the source and relevance, then choose **Import Draft**. The App rechecks GovInfo and the saved authority. If the source changed, reopen the preview. If the record already exists, inspect it in Standards and Editions.
+4. Record the two returned IDs. Select **Open Editions** and search for the Federal Register document number. The new Edition is a link-only draft. Publication remains a separate editorial decision.
+
+The import creates a Standard record and a draft Edition together. It does not copy document text, infer legal dates, create an adoption, or change a Project. After a lost connection, check the catalog before retrying.
+
+### Manage the six catalogs
+
+Use **Setup** in any catalog header to return to the directory review. Each record shows its ID beneath its name. Use **View** to inspect a full URL or a long field. On narrower screens, scroll the table horizontally to reach additional columns.
+
+| Catalog | What belongs here | Check before saving |
+|---|---|---|
+| Jurisdictions | A geographic area with a unique key, name and kind | Leave the parent empty for a root area. A parent cannot be its own descendant. |
+| Authorities | The organization, stable key and official HTTPS website | Verify the issuer and destination. The area filter uses recognized directory keys. Use the unfiltered list to find other organizations. |
+| Standards | A publication title, key, kind and issuing authority | Select the publisher. Record the version separately in Editions. |
+| Editions | An edition label, revision, source URL, rights and optional publication date | Resolve unknown rights before review. Publication date and legal effective date are separate. |
+| Provisions | An edition, section locator, heading and source URL | Use a unique locator within the edition. Leave the summary empty for link-only editions. |
+| Adoptions | The jurisdiction, adopting authority, edition and legal instrument | Any selected provision must belong to the edition. Verify effective, mandatory and end dates against the instrument. |
+
+**Review and publication.** Start with the edition. Use **Review** after checking the source, scope and rights. **Reopen** returns a reviewed entry to draft. **Publish** locks its content. Review dependent provisions next, then adoptions. Before withdrawing or superseding an entry, resolve reviewed and published dependents first. These actions maintain the reference catalog and do not change Designs.
+
+**Bulk Edit.** Select editable rows on one page and check only the fields to change. A blank optional field clears its value when checked. Confirm the listed IDs before saving. If a record changed elsewhere, preserve your intended edits, refresh and compare the new values before retrying.
+
 The Header shows the current page and links to its parents when space allows. Use **Collapse menu** at the bottom of the sidebar and the same arrow to expand it. The desktop logo stays in place. On phones, use the panel button beside the App icon to open navigation and **Close menu** at the bottom to dismiss it. Select **Documentation** (or **Docs**) in the Footer to open Learn. The adjacent version comes from the App package.
 
 ## Project Walkthroughs

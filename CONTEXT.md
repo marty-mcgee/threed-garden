@@ -2,7 +2,9 @@
 
 ## Current checkpoint
 
-[v0.55.0 - Architectural Realism](docs/releases/v0.55.0.md) is the local candidate based on production v0.54.0. ThreeD Default opens with Natural sky at standard quality. Marty approved the narrower Terrain edge transition. The release record covers Design v21, Inglenook and validation.
+[v0.56.0 - Building Standards Foundation](docs/releases/v0.56.0.md) is the local candidate. Marty confirmed the six-table migration on Production and Test, 16 Setup matches and the GovInfo draft import and duplicate checks on Test. Guides 30-32 were published on localhost:4444. The [independent Module](docs/plans/threed-building-standards-assistance.md) provides Super Admin catalog management. Design assistance remains planned.
+
+[v0.55.0 - Architectural Realism](docs/releases/v0.55.0.md) was released to Production on December 30, 2026 at `f08e644d`. ThreeD Default opens with Natural sky at standard quality. Marty approved the narrower Terrain edge transition, completed the production browser checks and accepted Test. The release record covers Design v21, Inglenook and validation.
 
 [v0.54.0 - Guided Project Experiences](docs/releases/v0.54.0.md) was released to Production on December 29, 2026 at `2b6fa2ae`. The isolated build and all 122 CI tasks passed. Marty accepted the signed-in Dashboard and Admin Projects workflow on desktop and phone, plus Featured Image preview, save and Dashboard refresh. Add and Edit share one [Project editor](docs/plans/admin-threed-workspace-blueprint.md) and transaction across Setup, Modules and Assets, Management and Advanced. Marty accepted all eight [Project Tour Walkthroughs](docs/plans/project-tour-walkthroughs.md) and confirmed the project_walkthroughs rename on Test and Production.
 

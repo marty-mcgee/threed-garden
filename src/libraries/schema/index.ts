@@ -13,6 +13,7 @@ export * from './traffic';
 
 export * from './multimedia';
 export * from './billing';
+export * from './building-standards';
 export * from './learn';
 
 export * from './auth/user-role-audit';

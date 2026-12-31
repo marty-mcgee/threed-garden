@@ -20,6 +20,7 @@ const reactServerTs = (file) => [...nodeReactServerTs, `${scripts}/${file}`];
 
 const tasks = {
   'account-usage': [node('validate-account-usage.cjs')],
+  'building-govinfo': [['node', '--import', 'tsx', `${scripts}/validate-building-govinfo.mts`]],
   'billing-plans-page': [node('validate-plans-page.cjs')],
   'billing-reports': [node('validate-billing-reports.cjs')],
   'home-introduction': [node('validate-home-introduction.cjs')],
@@ -100,6 +101,8 @@ const tasks = {
   'threed-home-design-browser': [node('validate-threed-home-design-browser.cjs')],
   'drizzle-workflow': [
     node('validate-drizzle-workflow.cjs'),
+    ['node', '--import', 'tsx', `${scripts}/validate-building-standards.mts`],
+    ['node', '--import', 'tsx', `${scripts}/validate-building-catalog.mts`],
     ['node', '--import', 'tsx', `${scripts}/validate-fresh-database.mts`],
     node('validate-schema-reproduction.cjs'),
   ],

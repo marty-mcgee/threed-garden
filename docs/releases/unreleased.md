@@ -1,5 +1,9 @@
 # Unreleased
 
+## Building Standards catalog
+
+See the [v0.56.0 - Building Standards Foundation](v0.56.0.md) release record for migration and acceptance evidence.
+
 Architectural Realism moved to the [v0.55.0 release record](v0.55.0.md).
 
 Guided Project Experiences moved to the [v0.54.0 release record](v0.54.0.md).

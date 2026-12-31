@@ -196,6 +196,61 @@ export const navSections: NavSection[] = [
     ],
   },
   {
+    title: 'Building Standards',
+    allowedRoles: ['super_admin'],
+    icon: BookOpen,
+    items: [
+      {
+        title: 'Setup',
+        href: '/admin/building-standards/setup',
+        icon: Settings,
+        exact: true,
+      },
+      {
+        title: 'GovInfo Explorer',
+        href: '/admin/building-standards/govinfo',
+        icon: BookOpen,
+        exact: true,
+      },
+      {
+        title: 'Jurisdictions',
+        href: '/admin/building-standards/jurisdictions',
+        icon: BookOpen,
+        exact: true,
+      },
+      {
+        title: 'Authorities',
+        href: '/admin/building-standards/authorities',
+        icon: BookOpen,
+        exact: true,
+      },
+      {
+        title: 'Standards',
+        href: '/admin/building-standards/standards',
+        icon: BookOpen,
+        exact: true,
+      },
+      {
+        title: 'Editions',
+        href: '/admin/building-standards/editions',
+        icon: BookOpen,
+        exact: true,
+      },
+      {
+        title: 'Provisions',
+        href: '/admin/building-standards/provisions',
+        icon: BookOpen,
+        exact: true,
+      },
+      {
+        title: 'Adoptions',
+        href: '/admin/building-standards/adoptions',
+        icon: BookOpen,
+        exact: true,
+      },
+    ],
+  },
+  {
     title: 'Settings',
     allowedRoles: appSettingsRoles,
     icon: Settings,

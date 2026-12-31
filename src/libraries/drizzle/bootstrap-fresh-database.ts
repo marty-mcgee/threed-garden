@@ -3,6 +3,7 @@ import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api';
 
 import * as schemaExports from '../schema';
 import { installAlbumAssociationCleanup } from './album-association-cleanup';
+import { installBuildingStandardsGuards } from './building-standards-guards';
 
 type ExecuteBootstrapStatement = (statement: SQL) => PromiseLike<{ rows: Record<string, unknown>[] }>;
 
@@ -38,4 +39,5 @@ export async function bootstrapFreshDatabase(execute: ExecuteBootstrapStatement)
   const statements = await generateMigration(generateDrizzleJson({}), generateDrizzleJson(schema));
   for (const statement of statements) await execute(sql.raw(statement));
   await installAlbumAssociationCleanup(execute);
+  await installBuildingStandardsGuards(execute);
 }

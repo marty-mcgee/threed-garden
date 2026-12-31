@@ -122,6 +122,14 @@ const domains = [
     description: 'Shared App guides; existing persistence is learn_guides.',
   },
   {
+    id: 'building-standards',
+    label: 'Building Standards',
+    kind: 'top',
+    color: '#2dd4bf',
+    rootTable: null,
+    description: 'Independent reference catalog of jurisdictions, authorities, standards, editions, provisions and adoptions.',
+  },
+  {
     id: 'project',
     label: 'Projects',
     kind: 'shared',
@@ -382,7 +390,7 @@ const data = {
   sourceHashes: Object.fromEntries([...sources.entries()].sort(([left], [right]) => left.localeCompare(right))),
   notes: [
     'Current working-tree Drizzle declarations, including unreleased changes. This is not a live database inventory or a proposal for a new architecture.',
-    'Five Top Modules: Design, Multimedia, Traffic, Billing and Learn. Projects, Accounts and Settings are shared foundations.',
+    'Six Top Modules: Design, Multimedia, Traffic, Billing, Learn and Building Standards. Projects, Accounts and Settings are shared foundations.',
     'Solid arrows are declared database foreign keys, from referencing table to referenced table. Optional dashed links represent reviewed application mappings; ORM declarations are a separate optional layer.',
     'All declared tables, columns, enums, indexes, checks, primary and unique keys are included. JSON/JSONB columns remain opaque; this is not an inventory of every nested runtime object.',
     'Application links are the reviewed Project Assets, saved-marker and Album registries, not an exhaustive inference from every ID-shaped column. ORM declarations do not guarantee a valid inferred join.',

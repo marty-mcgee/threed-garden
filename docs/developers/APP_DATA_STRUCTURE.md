@@ -2,7 +2,7 @@
 
 [Open the interactive schema explorer](app-data-structure.html) · [Structured schema snapshot](app-data-structure.json) · [Established App architecture](../plans/app-module-architecture.md)
 
-Snapshot: 2026-12-30, App 0.55.0, main / 2b6fa2ae plus working-tree changes. Generated from the actual local Drizzle declarations, without a database connection. This visualizes the existing structure; it does not introduce a new architecture.
+Snapshot: 2026-12-31, App 0.56.0, main / f08e644d plus working-tree changes. Generated from the actual local Drizzle declarations, without a database connection. This visualizes the existing structure; it does not introduce a new architecture.
 
 ## Explore the structure
 
@@ -17,10 +17,11 @@ Open the HTML file directly in a browser; it needs no server, network or CDN. Se
 | Traffic | 10 | 227 | 10 |
 | Billing | 5 | 26 | 6 |
 | Learn | 3 | 32 | 8 |
+| Building Standards | 6 | 52 | 11 |
 | Projects (shared) | 15 | 149 | 34 |
 | Accounts (shared) | 5 | 48 | 2 |
 | Settings (shared) | 5 | 53 | 6 |
-| **Total** | **111** | **1405** | **210** |
+| **Total** | **117** | **1457** | **221** |
 
 Also includes **37 enums**, **161 ORM relation declarations** and **52 reviewed application mappings**. Counts describe source declarations, not verified live database objects. Auth aliases are deduplicated. Composite foreign keys remain single relationships with all participating columns. JSON/JSONB columns are shown without inventing their nested structures.
 
@@ -156,6 +157,17 @@ The interactive explorer expands polymorphic asset/Module links using the actual
 | [`learn_categories`](../../src/libraries/schema/learn/index.ts) | 12 | 3 |
 | [`learn_guide_category_assignments`](../../src/libraries/schema/learn/index.ts) | 5 | 2 |
 | [`learn_guides`](../../src/libraries/schema/learn/index.ts) | 15 | 3 |
+
+### Building Standards
+
+| Table | Columns | Outgoing FKs |
+| --- | ---: | ---: |
+| [`building_authorities`](../../src/libraries/schema/building-standards/index.ts) | 4 | 0 |
+| [`building_jurisdictions`](../../src/libraries/schema/building-standards/index.ts) | 5 | 1 |
+| [`building_standard_adoptions`](../../src/libraries/schema/building-standards/index.ts) | 16 | 5 |
+| [`building_standard_editions`](../../src/libraries/schema/building-standards/index.ts) | 11 | 2 |
+| [`building_standard_provisions`](../../src/libraries/schema/building-standards/index.ts) | 11 | 2 |
+| [`building_standards`](../../src/libraries/schema/building-standards/index.ts) | 5 | 1 |
 
 ### Projects
 
