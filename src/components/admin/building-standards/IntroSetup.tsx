@@ -1,17 +1,35 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { BookOpen, ExternalLink, Info, Library, RefreshCw, TriangleAlert } from 'lucide-react'
+import { BookOpen, CircleCheck, CircleHelp, CircleX, ExternalLink, Info, Library, MonitorCheck, RefreshCw, TriangleAlert } from 'lucide-react'
 import Link from 'next/link'
 import { AdminWorkspaceHeader, AdminWorkspaceLink } from '@/components/admin/layout/AdminWorkspaceHeader'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { label, resources } from '@/libraries/services/building-standards/catalog'
-import type { compareAuthorities } from '@/libraries/services/building-standards/setup'
+import { accessLabel, type compareAuthorities } from '@/libraries/services/building-standards/setup'
 
 type Props = {
   entries: ReturnType<typeof compareAuthorities>
   children: ReactNode
+}
+
+type Assessment = Props['entries'][number]['website'] | 'browser'
+
+const assessments = {
+  '200': [CircleCheck, 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'],
+  '403 blocked': [TriangleAlert, 'bg-orange-500/10 text-orange-800 dark:text-orange-300'],
+  'confirmed unavailable': [CircleX, 'bg-red-500/10 text-red-800 dark:text-red-300'],
+  unverified: [CircleHelp, 'bg-muted text-muted-foreground'],
+  browser: [MonitorCheck, 'bg-yellow-500/15 text-yellow-900 dark:text-yellow-200'],
+} as const
+
+function AssessmentBadge({ result }: { result: Assessment }) {
+  const [Icon, color] = assessments[result]
+  return <span className={`inline-flex max-w-full items-center gap-1.5 rounded-md px-2 py-1 font-medium ${color}`}>
+    <Icon className="size-4 shrink-0" aria-hidden />
+    {result === 'browser' ? 'Browser verified' : accessLabel(result)}
+  </span>
 }
 
 export default function IntroSetup({ entries, children }: Props) {
@@ -22,7 +40,7 @@ export default function IntroSetup({ entries, children }: Props) {
   const matches = entries.filter(item => item.status === 'Matches').length
   const complete = matches === entries.length && entries.length > 0
   const StatusIcon = conflicts ? TriangleAlert : Info
-  const blocked = entries.filter(item => item.website.startsWith('403'))
+  const blocked = entries.filter(item => item.restricted)
   const visible = entries.filter(item => (filter === 'All' || item.status === filter)
     && (!blockedOnly || blocked.includes(item)))
   useEffect(() => {
@@ -79,7 +97,7 @@ export default function IntroSetup({ entries, children }: Props) {
         </section>
         <section className="grid min-w-0 gap-2">
           <h2 className="font-semibold">2. Check the proposed authorities</h2>
-          <p className="text-muted-foreground">Directory matches compare saved records. Expand the automated check on a card to see historical website results. Refresh does not test external links.</p>
+          <p className="text-muted-foreground">January 1, 2027 · Node checked each website and reference separately. Browser checks appear below the links. Refresh only compares saved records.</p>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 p-3">
             <fieldset className="min-w-0">
               <legend className="mb-1 text-xs font-medium">Saved directory</legend>
@@ -97,7 +115,7 @@ export default function IntroSetup({ entries, children }: Props) {
             <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs font-medium">
               <input type="checkbox" className="size-4 accent-primary focus-visible:outline-2 focus-visible:outline-ring"
                 checked={blockedOnly} onChange={event => setBlockedOnly(event.target.checked)} />
-              Automated check denied · Dec 30 ({blocked.length})
+              Automated access restricted ({blocked.length})
             </label>
           </div>
           <p role="status" className="text-xs text-muted-foreground">Showing {visible.length} of {entries.length} authorities</p>
@@ -113,10 +131,12 @@ export default function IntroSetup({ entries, children }: Props) {
                   {
                     title: 'Website',
                     url: item.url,
+                    result: item.website,
                   },
                   {
                     title: 'Reference',
                     url: item.reference,
+                    result: item.source,
                   },
                 ].map(link => <div key={link.title} className="flex flex-wrap items-center justify-between gap-1 py-1.5">
                   <a href={link.url} target="_blank" rel="noreferrer" className="inline-flex min-h-7 items-center gap-1 underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">
@@ -125,19 +145,18 @@ export default function IntroSetup({ entries, children }: Props) {
                     <ExternalLink className="size-3" aria-hidden />
                     <span className="sr-only"> (opens in new tab)</span>
                   </a>
+                  <span className="min-w-0">
+                    <AssessmentBadge result={link.result} />
+                    {link.title === 'Website' && item.redirectedTo && <span className="block break-all">via {item.redirectedTo}</span>}
+                  </span>
                 </div>)}
-                <details className="text-muted-foreground">
-                  <summary className="cursor-pointer rounded-sm py-2 focus-visible:outline-2 focus-visible:outline-ring">
-                    Automated check · December 30, 2026
-                  </summary>
-                  <div className="space-y-1 pb-2">
-                    <p>Website · HTTP {item.website}</p>
-                    <p>Reference · HTTP {item.source}</p>
-                    {(item.website.startsWith('403') || item.source.startsWith('403')) &&
-                      <p>The site denied an automated request. This does not indicate a failed import or determine your browser access.</p>}
-                  </div>
-                </details>
-                {item.key === 'us-astm' && <p className="pt-2 font-medium">Authority manually verified · December 31, 2026</p>}
+                {item.browserVerifiedOn && <p className="flex flex-wrap items-center gap-2 pt-2">
+                  <AssessmentBadge result="browser" /> Authority · {item.browserVerifiedOn}
+                </p>}
+                {item.key === 'us-ca-cbsc' && <div className="space-y-1 pt-2">
+                  <p className="flex flex-wrap items-center gap-2"><AssessmentBadge result="browser" /> Codes reference · January 1, 2027</p>
+                  <p>Node also reached the page. Curl and automated Edge received HTTP 403.</p>
+                </div>}
                 {item.key === 'us-aisc' && <div className="space-y-1 pt-2">
                   <p className="font-medium">AISC 360-22 · Link only</p>
                   <p>Manual confirmation · December 31, 2026. Downloading the free PDF requires a free AISC account. No document is stored here.</p>
@@ -149,7 +168,6 @@ export default function IntroSetup({ entries, children }: Props) {
                   </a>
                 </div>}
                 {item.key === 'us-ashrae' && <div className="space-y-1 pt-2">
-                  <p className="font-medium">Authority manually verified · December 31, 2026</p>
                   <a href="https://osr.ashrae.org/default.aspx" target="_blank" rel="noreferrer"
                     className="inline-flex min-h-7 items-center gap-1 underline underline-offset-4 [@media(pointer:coarse)]:min-h-11">
                     ASHRAE Public Review Drafts

@@ -2,6 +2,8 @@
 
 ## Building Standards
 
+On Setup cards, a green check means accessible, an orange triangle indicates restricted automation and a yellow monitor marks browser verification. A red cross is reserved for confirmed unavailability. A gray question mark means review is pending.
+
 Open **Admin → Building Standards → Setup** to read the three introductory drafts and compare the proposed 16 authorities with saved records. The directory review is complete for organization links only. Resolve conflicts before running the [operator import](../releases/unreleased.md#building-standards-catalog). When all 16 entries match, no further import is needed. Setup never imports records.
 
 | Setup indicator | What it means | What to do |
@@ -9,11 +11,11 @@ Open **Admin → Building Standards → Setup** to read the three introductory d
 | Missing | No saved key, name or website matched the proposal. | Check for alternate names before adding anything. |
 | Conflict | A partial or ambiguous match needs attention. | Compare the saved record with the proposal and preserve existing citations. |
 | Matches | The saved key, name and URL agree with the proposal. | Verify the actual reference and its scope separately. |
-| Automated check denied · Dec 30 | The December 30 automated request to the organization website returned HTTP 403. | Inspect both links manually. A reference page can respond even when the main website blocks automated access. |
+| Automated access restricted | At least one link returned HTTP 403 to Node. | Check the website and reference separately in a browser. |
 
 The ASHRAE and ASTM cards show manual authority verification alongside the earlier automated access results. The free ANSI/AISC 360-22 PDF requires a free AISC account according to manual verification. Keep the document link only. An account is unnecessary for the directory import. **ASHRAE Public Review Drafts** opens proposals for comment. Use the separate Standard 90.1 reference for published material and check adoption independently.
 
-Expand **Automated check** on an authority card for the December 30, 2026 HTTP results. A historical 403 describes an automated request and does not invalidate a directory match. Combine a saved directory filter with **Automated check denied · Dec 30**. For example, **Missing** with the checkbox selected shows proposed entries that need both a directory check and a manual website check. **Clear Filters** restores all records when the combination is empty. **Refresh** reloads the database comparison. It does not repeat external checks.
+Read the January 1, 2027 snapshot beside each link. **Browser verified** applies only to the named authority or page. Combine **Automated access restricted** with a directory filter. **Clear Filters** restores all records when the combination is empty. **Refresh** reloads the database comparison only.
 
 **Website** opens the proposed organization address. **Reference** opens the supporting document or publication page. Both show the destination host and open in a new tab. An HTTP 200 response alone establishes neither publisher identity nor permission to reuse content. Record review evidence separately using the [source review checklist](../plans/building-standards-url-review.md).
 

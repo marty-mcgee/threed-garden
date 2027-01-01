@@ -3,19 +3,31 @@ import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api';
 import * as exports from '../schema';
-import { buildingStandardsGuards, relationshipGuard } from '../drizzle/building-standards-guards';
+import { advisorGuards, buildingStandardsGuards, relationshipGuard } from '../drizzle/building-standards-guards';
 
 const schema = 'buildingStandards' in exports ? exports : (exports as unknown as { default: typeof exports }).default;
 const full = Object.fromEntries(new Map(Object.entries(schema).map(entry => [entry[1], entry])).values());
 const baseline = Object.fromEntries(Object.entries(full).filter(([key]) => !key.startsWith('building')));
-const { buildingStandardRelationships, ...previous } = full;
+const catalog = Object.fromEntries(Object.entries(full).filter(([key]) => !key.startsWith('buildingAdvisor')));
+const { buildingStandardRelationships, ...previous } = catalog;
 assert.ok(buildingStandardRelationships);
 const statements = await generateMigration(generateDrizzleJson(baseline), generateDrizzleJson(previous));
-const delta = await generateMigration(generateDrizzleJson(previous), generateDrizzleJson(full));
+const delta = await generateMigration(generateDrizzleJson(previous), generateDrizzleJson(catalog));
+const { buildingAdvisorObjectLinks, ...sessions } = full;
+assert.ok(buildingAdvisorObjectLinks);
+const advisorDelta = await generateMigration(generateDrizzleJson(catalog), generateDrizzleJson(sessions));
+const objectDelta = await generateMigration(generateDrizzleJson(sessions), generateDrizzleJson(full));
+const objects = readFileSync('docs/releases/sql/building-advisor-object-links-v0.56.2.sql', 'utf8');
+const advisor = readFileSync('docs/releases/sql/building-advisor-sessions-v0.56.2.sql', 'utf8');
 const relationships = readFileSync('docs/releases/sql/building-standard-relationships-v0.56.1.sql', 'utf8');
 assert.equal(statements.filter(s => s.startsWith('CREATE TABLE')).length, 6);
 const migration = readFileSync('docs/releases/sql/building-standards-v0.56.0.sql', 'utf8').replaceAll('\r', '');
 const normalize = (s: string) => s.trim().replace(/\s+/g, ' ');
+assert.equal(normalize(objects.slice(objects.indexOf('CREATE TABLE'), objects.lastIndexOf('COMMIT;'))),
+  normalize(objectDelta.join('\n')));
+assert.equal(advisorDelta.filter(s => s.startsWith('CREATE TABLE')).length, 5);
+assert.equal(normalize(advisor.slice(advisor.indexOf('CREATE TABLE'), advisor.lastIndexOf('COMMIT;'))),
+  normalize([...advisorDelta, ...advisorGuards].join('\n')));
 assert.equal(normalize(relationships.slice(relationships.indexOf('CREATE TABLE'), relationships.lastIndexOf('COMMIT;'))),
   normalize([...delta, relationshipGuard].join('\n')));
 assert.equal(normalize(migration.slice(migration.indexOf('CREATE TABLE'), migration.lastIndexOf('COMMIT;'))),
@@ -57,6 +69,59 @@ try {
     (source_edition_id,target_edition_id,relationship_type,evidence_url,evidence_locator)
     VALUES (2,1,'postpones','https://example.invalid/b','Dates')`;
   await db.exec(link);
+  await db.exec(`
+    CREATE TABLE public.project (id integer PRIMARY KEY, user_id text);
+    INSERT INTO public."user" VALUES ('other');
+    INSERT INTO project VALUES (1,'reviewer'),(2,'reviewer'),(3,'other'),(4,NULL);
+  `);
+  await db.exec(advisor);
+  await db.exec(objects);
+  await reject(objects, '42P07');
+  await db.exec('ROLLBACK');
+  await reject(advisor, '42P07');
+  await db.exec('ROLLBACK');
+  await db.exec(`
+    INSERT INTO building_advisor_sessions (user_id,title,resume_key)
+      VALUES ('reviewer','Site comparison','planning:state'),('other','Private','summary');
+    INSERT INTO building_advisor_projects VALUES (1,1),(1,2);
+    INSERT INTO building_advisor_tags VALUES (1,'Energy'),(2,'Energy');
+    INSERT INTO building_advisor_references (session_id,relationship_id) VALUES (1,1);
+    INSERT INTO building_advisor_progress (session_id,prompt_key,reference_id,evidence_revision,reviewed_at)
+      VALUES (1,'relationship:1',1,1,now());
+    INSERT INTO building_advisor_progress (session_id,prompt_key,answer) VALUES (1,'planning:state','Oregon');
+  `);
+  await reject('INSERT INTO building_advisor_projects VALUES (1,3)');
+  const attach = `INSERT INTO building_advisor_object_links
+    (session_id, project_id, prompt_key, prompt_version, object_kind, object_id, fingerprint)
+    VALUES (1,1,'relationship:1',1,'door','entry',repeat('a',64))`;
+  await db.exec(attach);
+  await reject(attach, '23505');
+  await reject(attach.replace('(1,1,', '(1,3,'), '23503');
+  await reject(attach.replace('relationship:1', 'relationship:99'), '23503');
+  await reject(attach.replace('relationship:1', 'planning:state'));
+  await reject(attach.replace("'door'", "'wall'"));
+  await reject('INSERT INTO building_advisor_projects VALUES (1,4)');
+  await reject('INSERT INTO building_advisor_projects VALUES (1,2)', '23505');
+  await reject("INSERT INTO building_advisor_tags VALUES (1,'energy')", '23505');
+  await reject('INSERT INTO building_advisor_references (session_id,authority_id,edition_id) VALUES (1,1,1)');
+  await reject('INSERT INTO building_advisor_references (session_id) VALUES (1)');
+  await reject("INSERT INTO building_advisor_progress (session_id,prompt_key,reference_id) VALUES (2,'foreign',1)", '23503');
+  await reject("UPDATE building_advisor_sessions SET user_id='other',revision=2 WHERE id=1");
+  await reject("UPDATE building_advisor_sessions SET title='stale' WHERE id=1");
+  const save = "UPDATE building_advisor_sessions SET revision=revision+1 WHERE id=1 AND user_id='reviewer' AND revision=1 RETURNING revision";
+  assert.equal((await db.query(save)).rows.length, 1);
+  assert.equal((await db.query(save)).rows.length, 0);
+  await db.exec('DELETE FROM project WHERE id=1');
+  assert.equal((await db.query('SELECT * FROM building_advisor_object_links')).rows.length, 0);
+  assert.equal((await db.query('SELECT * FROM building_advisor_projects WHERE session_id=1')).rows.length, 1);
+  assert.equal((await db.query('SELECT * FROM building_advisor_progress WHERE session_id=1')).rows.length, 2);
+  await db.exec('DELETE FROM building_advisor_sessions WHERE id=1');
+  for (const table of ['projects', 'progress', 'tags', 'references']) {
+    assert.equal((await db.query('SELECT * FROM building_advisor_' + table + ' WHERE session_id=1')).rows.length, 0);
+  }
+  assert.equal((await db.query('SELECT * FROM project WHERE id=2')).rows.length, 1);
+  assert.equal((await db.query('SELECT * FROM building_standard_relationships')).rows.length, 1);
+  console.log('PASS Advisor migration parity, owner checks, reference scope, stale saves and link cleanup.');
   await reject(link, '23505');
   const update = 'UPDATE building_standard_relationships SET ';
   await reject(update + 'source_edition_id=1');

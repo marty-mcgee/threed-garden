@@ -4,10 +4,15 @@ import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import type { db } from '../db/client'
 import { directory, type Resource, type Row } from '../services/building-standards/catalog'
-import { compareAuthorities } from '../services/building-standards/setup'
+import { accessLabel, compareAuthorities } from '../services/building-standards/setup'
 import { saveFederalRule } from '../services/building-standards/govinfo-import'
 import { runCatalog } from '../services/building-standards/service'
 import { advisorSources, publishedReferences } from '../services/building-standards/library'
+import { researchSteps } from '../services/building-standards/research'
+import { myResearch, saveResearch } from '../services/building-standards/sessions'
+import { projectObjectLinks, changeObjectLink } from '../services/building-standards/object-links'
+import { inspectSavedDesign } from '../services/threed/design/inspect-saved-design'
+import { newDesign } from '../services/threed/design/document'
 
 const pg = new PGlite()
 const database = drizzle(pg) as unknown as typeof db
@@ -57,7 +62,12 @@ try {
   assert.ok(compareAuthorities([]).every(item => item.status === 'Missing'))
   const setup = compareAuthorities(saved)
   assert.ok(setup.every(item => item.status === 'Matches' && item.reference.startsWith('https://')))
-  assert.equal(setup.filter(item => item.website.startsWith('403')).length, 3)
+  assert.equal(setup.filter(item => item.restricted).length, 3)
+  assert.equal(setup.flatMap(item => [item.website, item.source]).filter(code => code === '200').length, 27)
+  assert.equal(setup.find(item => item.key === 'us-astm')?.source, '200')
+  assert.equal(setup.filter(item => item.browserVerifiedOn).length, 3)
+  assert.equal(accessLabel('unverified'), 'Needs review')
+  assert.equal(accessLabel('confirmed unavailable'), 'Unavailable')
   saved[0].officialUrl = 'https://example.org/'
   assert.equal(compareAuthorities(saved)[0].status, 'Conflict')
   for (const entry of directory) {
@@ -139,12 +149,43 @@ try {
   await assert.rejects(run('relationships', 'delete', original), /changed/)
   await run('editions', 'review', await correction())
   await run('editions', 'publish', await correction())
+  const history = async () => {
+    const references = await publishedReferences(database, authorities[0].id, String(authorities[0].authority_key))
+    return references.find(row => row.id === edition.id)?.history
+  }
+  assert.deepEqual(await history(), [])
   await run('relationships', 'review', await relationship())
+  assert.deepEqual(await history(), [])
   await assert.rejects(run('editions', 'withdraw', await first('editions')), /dependent/)
   await run('relationships', 'publish', await relationship())
+  const changes = await history()
+  assert.equal(changes?.length, 1)
+  assert.equal(changes?.[0].sourceId, link.source_edition_id)
+  assert.equal(changes?.[0].targetId, edition.id)
+  assert.equal(changes?.[0].type, 'corrects')
+  assert.equal(changes?.[0].effectiveOn, '2026-01-01')
+  assert.equal(changes?.[0].locator, 'Section 2')
+  assert.equal(changes?.[0].evidence, link.evidence_url)
+  assert.ok(!('reviewerId' in changes![0]))
+  const research = async () => researchSteps('Arizona', '2026-02', [{
+    id: authorities[0].id,
+    name: String(authorities[0].name),
+    key: String(authorities[0].authority_key),
+    url: String(authorities[0].official_url),
+    editions: await publishedReferences(database, authorities[0].id, String(authorities[0].authority_key)),
+  }], [])
+  const checklist = await research()
+  assert.equal(checklist.length, 3, 'Both Editions should produce just one correction question')
+  assert.match(checklist[0].question, /unincorporated/)
+  assert.equal(checklist[1].links[0].url, '/dashboard/building-standards?source=' + authorities[0].id)
+  assert.match(checklist[2].question, /Correction corrects Fixture/)
+  assert.match(checklist[2].hint, /2026-01-01.*2026-02/)
+  assert.equal(checklist[2].links[0].url, link.evidence_url)
   assert.equal((await relationship()).review_status, 'published')
   await assert.rejects(run('editions', 'withdraw', await correction()), /dependent/)
   await run('relationships', 'withdraw', await relationship())
+  assert.deepEqual(await history(), [])
+  assert.equal((await research()).length, 2)
   await run('editions', 'withdraw', await correction())
   const source = 'https://example.org/'
   await run('provisions','create',undefined,{
@@ -241,6 +282,133 @@ try {
   assert.equal('reviewer_id' in published[0], false)
   assert.equal(published[0].id, imported.editionId)
   assert.equal(published[0].standardId, imported.standardId)
+  await pg.exec(`CREATE TABLE project (id integer PRIMARY KEY, user_id text, name text, is_active boolean DEFAULT true);
+    INSERT INTO project (id,user_id,name) VALUES (21,'editor','First'),(22,'editor','Second'),(23,'reader','Private');`)
+  await pg.exec(readFileSync('docs/releases/sql/building-advisor-sessions-v0.56.2.sql', 'utf8'))
+  const draftSession = {
+    title: 'Housing research',
+    tags: ['Energy'],
+    projects: [21, 22],
+    answers: {
+      building: 'Manufactured home',
+      state: 'Oregon',
+    },
+    resume: 'authority:' + hudId,
+    reviewed: ['authority:' + hudId + '@1'],
+  }
+  const created = await saveResearch(database, 'editor', draftSession, null)
+  await pg.exec(readFileSync('docs/releases/sql/building-advisor-object-links-v0.56.2.sql', 'utf8'))
+  await pg.exec('ALTER TABLE project ADD COLUMN config jsonb, ADD COLUMN updated_at timestamp')
+  const design = {
+    ...newDesign(),
+    version: 13,
+    nodes: [{ id: 'a', x: 0, z: 0 }],
+    stairs: [{
+      id: 'flight',
+      levelId: 'ground',
+      anchor: 'a',
+      direction: 0,
+      startY: 0,
+      endY: 1,
+      stepHeight: 0.2,
+      stepLength: 0.3,
+      width: 1,
+    }],
+  }
+  const putDesign = () => pg.query('UPDATE project SET config=$1 WHERE id=22', [JSON.stringify({
+    threeDArchitecture: {
+      version: 1,
+      document: design,
+    },
+  })])
+  await putDesign()
+  const inspection = await inspectSavedDesign(database, 'editor', 22, 'stairs')
+  assert.equal(inspection.status, 'ready')
+  const request = {
+    sessionId: created.id,
+    revision: 1,
+    projectId: 22,
+    objectId: 'flight',
+    kind: 'stairs' as const,
+    promptKey: 'jurisdiction:Oregon',
+    fingerprint: inspection.items[0].fingerprint,
+  }
+  const readLinks = () => projectObjectLinks(database, 'editor', 22, 'stairs')
+  assert.equal(await changeObjectLink(database, 'reader', request), false)
+  design.stairs[0].width = 2
+  await putDesign()
+  assert.equal(await changeObjectLink(database, 'editor', request), false)
+  design.stairs[0].width = 1
+  await putDesign()
+  assert.equal(await changeObjectLink(database, 'editor', request), true)
+  assert.equal(await changeObjectLink(database, 'editor', request), false)
+  const [savedLink] = await readLinks()
+  assert.equal(savedLink.promptKey, request.promptKey)
+  assert.deepEqual(await projectObjectLinks(database, 'editor', 21, 'stairs'), [])
+  assert.deepEqual(await projectObjectLinks(database, 'reader', 22, 'stairs'), [])
+  const scoped = await myResearch(database, 'editor', 22)
+  assert.deepEqual(scoped.projects.map(item => item.id), [22])
+  assert.equal(scoped.sessions.length, 1)
+  assert.deepEqual(scoped.sessions[0].projects, [22])
+  assert.ok(scoped.sessions[0].references.some(ref => ref.editionId === imported.editionId))
+  assert.ok(scoped.sessions[0].references.some(ref => ref.authorityId === hudId))
+  assert.deepEqual(await myResearch(database, 'reader', 22), {
+    projects: [],
+    sessions: [],
+  })
+  await assert.rejects(myResearch(database, 'editor', 0), /Check/)
+  assert.equal((await myResearch(database, 'editor', 23)).sessions.length, 0)
+  assert.equal((await pg.query('SELECT id FROM building_advisor_references WHERE edition_id=$1', [imported.editionId])).rows.length, 1)
+  await pg.exec('ALTER TABLE building_standard_relationships RENAME TO fixture_unavailable')
+  await assert.rejects(saveResearch(database, 'editor', draftSession, created), /verification unavailable/)
+  await pg.exec('ALTER TABLE fixture_unavailable RENAME TO building_standard_relationships')
+  assert.equal((await myResearch(database, 'reader')).sessions.length, 0)
+  await assert.rejects(saveResearch(database, 'reader', draftSession, created), /unavailable/)
+  await assert.rejects(saveResearch(database, 'editor', {
+    ...draftSession,
+    projects: [23],
+  }, created), /unavailable/)
+  const [resumed] = (await myResearch(database, 'editor')).sessions
+  assert.ok(resumed.savedQuestions.includes('jurisdiction:Oregon@1'))
+  assert.deepEqual(resumed.projects.sort(), [21, 22])
+  assert.deepEqual(resumed.tags, ['Energy'])
+  assert.deepEqual(resumed.reviewed, draftSession.reviewed)
+  assert.equal(resumed.answers.state, 'Oregon')
+  assert.equal(resumed.resume, draftSession.resume)
+  const updated = await saveResearch(database, 'editor', {
+    ...draftSession,
+    resume: 'summary',
+    tags: ['Updated'],
+  }, created)
+  assert.equal(updated.revision, 2)
+  assert.deepEqual(await readLinks(), [savedLink])
+  const remove = {
+    ...request,
+    removeId: savedLink.id,
+  }
+  assert.equal(await changeObjectLink(database, 'editor', remove), false)
+  assert.equal(await changeObjectLink(database, 'editor', {
+    ...remove,
+    revision: updated.revision,
+  }), true)
+  assert.deepEqual(await readLinks(), [])
+  assert.equal(await changeObjectLink(database, 'editor', {
+    ...request,
+    revision: updated.revision,
+  }), true)
+  await assert.rejects(saveResearch(database, 'editor', draftSession, created), /changed/)
+  await pg.exec("UPDATE project SET user_id='reader' WHERE id=22")
+  assert.deepEqual(await readLinks(), [])
+  assert.deepEqual(await projectObjectLinks(database, 'reader', 22, 'stairs'), [])
+  const [afterTransfer] = (await myResearch(database, 'editor')).sessions
+  assert.equal((await myResearch(database, 'editor', 22)).sessions.length, 0)
+  assert.equal((await myResearch(database, 'reader', 22)).sessions.length, 0)
+  await pg.exec('UPDATE project SET is_active=false WHERE id=21')
+  assert.deepEqual((await myResearch(database, 'editor', 21)).projects, [])
+  assert.deepEqual((await myResearch(database, 'editor', 21)).sessions, [])
+  assert.deepEqual(afterTransfer.projects, [21])
+  assert.deepEqual(afterTransfer.tags, ['Updated'])
+  assert.equal((await myResearch(database, 'reader')).sessions.length, 0)
   assert.deepEqual(await publishedReferences(database, oregonId, 'us-or-bcd'), [])
   assert.deepEqual(await publishedReferences(database, oregonId, 'us-hud'), [])
   assert.deepEqual(await publishedReferences(database, hudId, 'us-or-bcd'), [])

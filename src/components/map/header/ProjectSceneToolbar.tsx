@@ -38,6 +38,7 @@ import { ProjectMultimediaToolbarButton } from '@/components/map/panels/ProjectM
 
 interface ProjectSceneToolbarProps {
   commandPalette?: React.ReactNode;
+  buildingStandardsMenu?: React.ReactNode;
   onOpenEstimate?: () => void;
   canEditProject: boolean;
   supportReadOnly?: boolean;
@@ -91,6 +92,7 @@ interface ProjectSceneToolbarProps {
 
 export function ProjectSceneToolbar({
   commandPalette,
+  buildingStandardsMenu,
   onOpenEstimate,
   canEditProject,
   supportReadOnly = false,
@@ -228,6 +230,7 @@ export function ProjectSceneToolbar({
         </div>
       )}
 
+      {!supportReadOnly && selectedProjectId && canEditProject && buildingStandardsMenu}
       {!supportReadOnly && selectedProjectId && (
         <DropdownMenu open={setupMenuOpen} onOpenChange={onSetupMenuOpenChange} modal={false}>
           <DropdownMenuTrigger asChild>

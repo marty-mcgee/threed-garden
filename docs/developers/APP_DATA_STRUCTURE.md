@@ -2,7 +2,7 @@
 
 [Open the interactive schema explorer](app-data-structure.html) · [Structured schema snapshot](app-data-structure.json) · [Established App architecture](../plans/app-module-architecture.md)
 
-Snapshot: 2027-01-01, App 0.56.1, main / 7237a96f plus working-tree changes. Generated from the actual local Drizzle declarations, without a database connection. This visualizes the existing structure; it does not introduce a new architecture.
+Snapshot: 2027-01-01, App 0.56.2, main / 33eeaab6 plus working-tree changes. Generated from the actual local Drizzle declarations, without a database connection. This visualizes the existing structure; it does not introduce a new architecture.
 
 ## Explore the structure
 
@@ -17,11 +17,11 @@ Open the HTML file directly in a browser; it needs no server, network or CDN. Se
 | Traffic | 10 | 227 | 10 |
 | Billing | 5 | 26 | 6 |
 | Learn | 3 | 32 | 8 |
-| Building Standards | 7 | 64 | 14 |
+| Building Standards | 13 | 98 | 27 |
 | Projects (shared) | 15 | 149 | 34 |
 | Accounts (shared) | 5 | 48 | 2 |
 | Settings (shared) | 5 | 53 | 6 |
-| **Total** | **118** | **1469** | **224** |
+| **Total** | **124** | **1503** | **237** |
 
 Also includes **37 enums**, **161 ORM relation declarations** and **52 reviewed application mappings**. Counts describe source declarations, not verified live database objects. Auth aliases are deduplicated. Composite foreign keys remain single relationships with all participating columns. JSON/JSONB columns are shown without inventing their nested structures.
 
@@ -162,6 +162,12 @@ The interactive explorer expands polymorphic asset/Module links using the actual
 
 | Table | Columns | Outgoing FKs |
 | --- | ---: | ---: |
+| [`building_advisor_object_links`](../../src/libraries/schema/building-standards/index.ts) | 10 | 2 |
+| [`building_advisor_progress`](../../src/libraries/schema/building-standards/index.ts) | 7 | 2 |
+| [`building_advisor_projects`](../../src/libraries/schema/building-standards/index.ts) | 2 | 2 |
+| [`building_advisor_references`](../../src/libraries/schema/building-standards/index.ts) | 6 | 5 |
+| [`building_advisor_sessions`](../../src/libraries/schema/building-standards/index.ts) | 7 | 1 |
+| [`building_advisor_tags`](../../src/libraries/schema/building-standards/index.ts) | 2 | 1 |
 | [`building_authorities`](../../src/libraries/schema/building-standards/index.ts) | 4 | 0 |
 | [`building_jurisdictions`](../../src/libraries/schema/building-standards/index.ts) | 5 | 1 |
 | [`building_standard_adoptions`](../../src/libraries/schema/building-standards/index.ts) | 16 | 5 |

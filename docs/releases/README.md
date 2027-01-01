@@ -1,6 +1,8 @@
 # ThreeD Garden release history
 
-[v0.56.1 - Building Standards Intelligence](v0.56.1.md) is the local release candidate.
+[v0.56.2 - Interactive Building Standards Advisor](v0.56.2.md) is ready for manual release handoff.
+
+[v0.56.1 - Building Standards Intelligence](v0.56.1.md) was released to Production on January 1, 2027 at `33eeaab6`.
 
 [v0.56.0 - Building Standards Foundation](v0.56.0.md) was released to Production on December 31, 2026 at `7237a96f`.
 

@@ -60,6 +60,7 @@ import { ProjectHeaderMenu } from '@/components/map/header/ProjectHeaderMenu';
 import { captureDesignView } from '@/components/threed/design/capture-featured-image';
 import { FeaturedImageCapture } from '@/components/threed/design/FeaturedImageCapture';
 import { ProjectSceneToolbar } from '@/components/map/header/ProjectSceneToolbar';
+import { BuildingStandardsMenu } from './BuildingStandardsMenu';
 import { WorkspaceSearch } from '@/components/map/header/WorkspaceSearch';
 import { AddShapeDialog } from '@/components/map/panels/AddShapeDialog';
 import { AssemblyPlacementDialog } from '@/components/map/panels/AssemblyPlacementDialog';
@@ -4049,6 +4050,18 @@ function UnifiedMapPageInner({ supportView }: { supportView?: SupportSceneView }
           }} />
         )}
         <ProjectSceneToolbar
+          buildingStandardsMenu={!loading && !supportView && canEditProject && selectedProjectId && session?.user?.id ? (
+            <BuildingStandardsMenu key={JSON.stringify([session.user.id, selectedProjectId])}
+              projectId={Number(selectedProjectId)}
+              disabled={Boolean(activeSceneOperation || savingProjectMarkers || placingModel || designActionsBusy ||
+                transform.session || movingModelInstance || architecturePreview)}
+              onOpen={() => {
+                setEnvironmentControlsCloseRequest(request => request + 1);
+                setIsSceneAddMenuOpen(false);
+                setIsSetupMenuOpen(false);
+                setIsProjectSummaryOpen(false);
+              }} />
+          ) : null}
           onCaptureFeaturedImage={captureWorkspace}
           commandPalette={selectedProjectId && !supportView && (
             <WorkspaceSearch

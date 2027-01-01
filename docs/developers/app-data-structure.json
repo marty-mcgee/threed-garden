@@ -1,12 +1,12 @@
 {
   "generatedAt": "2027-01-01",
   "branch": "main",
-  "head": "7237a96fe9bd1554feca05ebd00e0df560ec6496",
-  "version": "0.56.1",
+  "head": "33eeaab6853687237d3aca662dc3b5b860fc5280",
+  "version": "0.56.2",
   "summary": {
-    "tables": 118,
-    "columns": 1469,
-    "foreignKeys": 224,
+    "tables": 124,
+    "columns": 1503,
+    "foreignKeys": 237,
     "enums": 37,
     "ormRelations": 161,
     "applicationLinks": 52
@@ -492,13 +492,583 @@
       "notes": []
     },
     {
+      "id": "building_advisor_object_links",
+      "name": "building_advisor_object_links",
+      "exportName": "buildingAdvisorObjectLinks",
+      "domain": "building-standards",
+      "source": "../../src/libraries/schema/building-standards/index.ts",
+      "sourcePath": "src/libraries/schema/building-standards/index.ts",
+      "line": 298,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "Implicit generated value"
+        },
+        {
+          "name": "session_id",
+          "property": "sessionId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "project_id",
+          "property": "projectId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "prompt_key",
+          "property": "promptKey",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "prompt_version",
+          "property": "promptVersion",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "evidence_revision",
+          "property": "evidenceRevision",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "object_kind",
+          "property": "objectKind",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null,
+          "enumValues": [
+            "door",
+            "window",
+            "stairs"
+          ]
+        },
+        {
+          "name": "object_id",
+          "property": "objectId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "fingerprint",
+          "property": "fingerprint",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "created_at",
+          "property": "createdAt",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "building_advisor_object_lookup",
+          "columns": [
+            "project_id",
+            "object_kind",
+            "object_id"
+          ],
+          "unique": false,
+          "where": null
+        }
+      ],
+      "checks": [
+        {
+          "name": "building_advisor_object_valid",
+          "expression": "\"building_advisor_object_links\".\"object_kind\" IN ('door','window','stairs')\n    AND \"building_advisor_object_links\".\"object_id\" ~ '[^[:space:]]' AND \"building_advisor_object_links\".\"fingerprint\" ~ '^[a-f0-9]{64}$'\n    AND \"building_advisor_object_links\".\"prompt_key\" ~ '^(jurisdiction|authority|relationship):.+'\n    AND \"building_advisor_object_links\".\"prompt_version\" > 0 AND (\"building_advisor_object_links\".\"evidence_revision\" IS NULL OR \"building_advisor_object_links\".\"evidence_revision\" > 0)"
+        }
+      ],
+      "uniqueConstraints": [
+        {
+          "name": "building_advisor_object_identity",
+          "columns": [
+            "session_id",
+            "project_id",
+            "object_kind",
+            "object_id",
+            "prompt_key"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "building_advisor_progress",
+      "name": "building_advisor_progress",
+      "exportName": "buildingAdvisorProgress",
+      "domain": "building-standards",
+      "source": "../../src/libraries/schema/building-standards/index.ts",
+      "sourcePath": "src/libraries/schema/building-standards/index.ts",
+      "line": 276,
+      "columns": [
+        {
+          "name": "session_id",
+          "property": "sessionId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "prompt_key",
+          "property": "promptKey",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "prompt_version",
+          "property": "promptVersion",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "1"
+        },
+        {
+          "name": "reference_id",
+          "property": "referenceId",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "evidence_revision",
+          "property": "evidenceRevision",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "answer",
+          "property": "answer",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "reviewed_at",
+          "property": "reviewedAt",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [],
+      "checks": [
+        {
+          "name": "building_advisor_prompt_valid",
+          "expression": "\"building_advisor_progress\".\"prompt_key\" ~ '[^[:space:]]' AND \"building_advisor_progress\".\"prompt_version\" > 0\n    AND (\"building_advisor_progress\".\"evidence_revision\" IS NULL OR (\"building_advisor_progress\".\"reference_id\" IS NOT NULL AND \"building_advisor_progress\".\"evidence_revision\" > 0))"
+        }
+      ],
+      "uniqueConstraints": [],
+      "primaryKey": [
+        "session_id",
+        "prompt_key"
+      ],
+      "notes": []
+    },
+    {
+      "id": "building_advisor_projects",
+      "name": "building_advisor_projects",
+      "exportName": "buildingAdvisorProjects",
+      "domain": "building-standards",
+      "source": "../../src/libraries/schema/building-standards/index.ts",
+      "sourcePath": "src/libraries/schema/building-standards/index.ts",
+      "line": 219,
+      "columns": [
+        {
+          "name": "session_id",
+          "property": "sessionId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "project_id",
+          "property": "projectId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "building_advisor_by_project_idx",
+          "columns": [
+            "project_id",
+            "session_id"
+          ],
+          "unique": false,
+          "where": null
+        }
+      ],
+      "checks": [],
+      "uniqueConstraints": [],
+      "primaryKey": [
+        "session_id",
+        "project_id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "building_advisor_references",
+      "name": "building_advisor_references",
+      "exportName": "buildingAdvisorReferences",
+      "domain": "building-standards",
+      "source": "../../src/libraries/schema/building-standards/index.ts",
+      "sourcePath": "src/libraries/schema/building-standards/index.ts",
+      "line": 239,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "Implicit generated value"
+        },
+        {
+          "name": "session_id",
+          "property": "sessionId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "authority_id",
+          "property": "authorityId",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "standard_id",
+          "property": "standardId",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "edition_id",
+          "property": "editionId",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "relationship_id",
+          "property": "relationshipId",
+          "type": "integer",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [],
+      "checks": [
+        {
+          "name": "building_advisor_one_reference",
+          "expression": "num_nonnulls(\"building_advisor_references\".\"authority_id\", \"building_advisor_references\".\"standard_id\", \"building_advisor_references\".\"edition_id\", \"building_advisor_references\".\"relationship_id\") = 1"
+        }
+      ],
+      "uniqueConstraints": [
+        {
+          "name": "building_advisor_reference_scope",
+          "columns": [
+            "session_id",
+            "id"
+          ]
+        },
+        {
+          "name": "building_advisor_reference_authority",
+          "columns": [
+            "session_id",
+            "authority_id"
+          ]
+        },
+        {
+          "name": "building_advisor_reference_standard",
+          "columns": [
+            "session_id",
+            "standard_id"
+          ]
+        },
+        {
+          "name": "building_advisor_reference_edition",
+          "columns": [
+            "session_id",
+            "edition_id"
+          ]
+        },
+        {
+          "name": "building_advisor_reference_relationship",
+          "columns": [
+            "session_id",
+            "relationship_id"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "building_advisor_sessions",
+      "name": "building_advisor_sessions",
+      "exportName": "buildingAdvisorSessions",
+      "domain": "building-standards",
+      "source": "../../src/libraries/schema/building-standards/index.ts",
+      "sourcePath": "src/libraries/schema/building-standards/index.ts",
+      "line": 199,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "Implicit generated value"
+        },
+        {
+          "name": "user_id",
+          "property": "userId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "title",
+          "property": "title",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "resume_key",
+          "property": "resumeKey",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "revision",
+          "property": "revision",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "1"
+        },
+        {
+          "name": "created_at",
+          "property": "createdAt",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "property": "updatedAt",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "building_advisor_recent_idx",
+          "columns": [
+            "user_id",
+            "updated_at",
+            "id"
+          ],
+          "unique": false,
+          "where": null
+        }
+      ],
+      "checks": [
+        {
+          "name": "building_advisor_session_valid",
+          "expression": "\"building_advisor_sessions\".\"title\" ~ '[^[:space:]]' AND \"building_advisor_sessions\".\"resume_key\" ~ '[^[:space:]]' AND \"building_advisor_sessions\".\"revision\" > 0"
+        }
+      ],
+      "uniqueConstraints": [],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "building_advisor_tags",
+      "name": "building_advisor_tags",
+      "exportName": "buildingAdvisorTags",
+      "domain": "building-standards",
+      "source": "../../src/libraries/schema/building-standards/index.ts",
+      "sourcePath": "src/libraries/schema/building-standards/index.ts",
+      "line": 228,
+      "columns": [
+        {
+          "name": "session_id",
+          "property": "sessionId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "tag",
+          "property": "tag",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "building_advisor_tag_normalized",
+          "columns": [
+            "session_id",
+            "lower(\"building_advisor_tags\".\"tag\")"
+          ],
+          "unique": true,
+          "where": null
+        }
+      ],
+      "checks": [
+        {
+          "name": "building_advisor_tag_valid",
+          "expression": "\"building_advisor_tags\".\"tag\" !~ '(^[[:space:]]|[[:space:]]$)' AND length(\"building_advisor_tags\".\"tag\") > 0"
+        }
+      ],
+      "uniqueConstraints": [],
+      "primaryKey": [
+        "session_id",
+        "tag"
+      ],
+      "notes": []
+    },
+    {
       "id": "building_authorities",
       "name": "building_authorities",
       "exportName": "buildingAuthorities",
       "domain": "building-standards",
       "source": "../../src/libraries/schema/building-standards/index.ts",
       "sourcePath": "src/libraries/schema/building-standards/index.ts",
-      "line": 55,
+      "line": 58,
       "columns": [
         {
           "name": "id",
@@ -568,7 +1138,7 @@
       "domain": "building-standards",
       "source": "../../src/libraries/schema/building-standards/index.ts",
       "sourcePath": "src/libraries/schema/building-standards/index.ts",
-      "line": 43,
+      "line": 46,
       "columns": [
         {
           "name": "id",
@@ -661,7 +1231,7 @@
       "domain": "building-standards",
       "source": "../../src/libraries/schema/building-standards/index.ts",
       "sourcePath": "src/libraries/schema/building-standards/index.ts",
-      "line": 112,
+      "line": 115,
       "columns": [
         {
           "name": "id",
@@ -899,7 +1469,7 @@
       "domain": "building-standards",
       "source": "../../src/libraries/schema/building-standards/index.ts",
       "sourcePath": "src/libraries/schema/building-standards/index.ts",
-      "line": 75,
+      "line": 78,
       "columns": [
         {
           "name": "id",
@@ -1066,7 +1636,7 @@
       "domain": "building-standards",
       "source": "../../src/libraries/schema/building-standards/index.ts",
       "sourcePath": "src/libraries/schema/building-standards/index.ts",
-      "line": 92,
+      "line": 95,
       "columns": [
         {
           "name": "id",
@@ -1229,7 +1799,7 @@
       "domain": "building-standards",
       "source": "../../src/libraries/schema/building-standards/index.ts",
       "sourcePath": "src/libraries/schema/building-standards/index.ts",
-      "line": 157,
+      "line": 160,
       "columns": [
         {
           "name": "id",
@@ -1421,7 +1991,7 @@
       "domain": "building-standards",
       "source": "../../src/libraries/schema/building-standards/index.ts",
       "sourcePath": "src/libraries/schema/building-standards/index.ts",
-      "line": 64,
+      "line": 67,
       "columns": [
         {
           "name": "id",
@@ -24466,6 +25036,220 @@
       "status": "declared"
     },
     {
+      "id": "fk:building_advisor_sessions:building_advisor_sessions_user_id_user_id_fk",
+      "from": "building_advisor_sessions",
+      "fromColumns": [
+        "user_id"
+      ],
+      "to": "user",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_advisor_sessions_user_id_user_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_advisor_projects:building_advisor_projects_project_id_project_id_fk",
+      "from": "building_advisor_projects",
+      "fromColumns": [
+        "project_id"
+      ],
+      "to": "project",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_advisor_projects_project_id_project_id_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_advisor_projects:building_advisor_projects_session_fk",
+      "from": "building_advisor_projects",
+      "fromColumns": [
+        "session_id"
+      ],
+      "to": "building_advisor_sessions",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_advisor_projects_session_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_advisor_tags:building_advisor_tags_session_fk",
+      "from": "building_advisor_tags",
+      "fromColumns": [
+        "session_id"
+      ],
+      "to": "building_advisor_sessions",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_advisor_tags_session_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_advisor_references:building_advisor_references_session_fk",
+      "from": "building_advisor_references",
+      "fromColumns": [
+        "session_id"
+      ],
+      "to": "building_advisor_sessions",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_advisor_references_session_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_advisor_references:building_advisor_authority_fk",
+      "from": "building_advisor_references",
+      "fromColumns": [
+        "authority_id"
+      ],
+      "to": "building_authorities",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_advisor_authority_fk",
+      "onDelete": "restrict",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_advisor_references:building_advisor_standard_fk",
+      "from": "building_advisor_references",
+      "fromColumns": [
+        "standard_id"
+      ],
+      "to": "building_standards",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_advisor_standard_fk",
+      "onDelete": "restrict",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_advisor_references:building_advisor_edition_fk",
+      "from": "building_advisor_references",
+      "fromColumns": [
+        "edition_id"
+      ],
+      "to": "building_standard_editions",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_advisor_edition_fk",
+      "onDelete": "restrict",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_advisor_references:building_advisor_relationship_fk",
+      "from": "building_advisor_references",
+      "fromColumns": [
+        "relationship_id"
+      ],
+      "to": "building_standard_relationships",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_advisor_relationship_fk",
+      "onDelete": "restrict",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_advisor_progress:building_advisor_progress_session_fk",
+      "from": "building_advisor_progress",
+      "fromColumns": [
+        "session_id"
+      ],
+      "to": "building_advisor_sessions",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_advisor_progress_session_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_advisor_progress:building_advisor_progress_reference",
+      "from": "building_advisor_progress",
+      "fromColumns": [
+        "session_id",
+        "reference_id"
+      ],
+      "to": "building_advisor_references",
+      "toColumns": [
+        "session_id",
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_advisor_progress_reference",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_advisor_object_links:building_advisor_object_project_fk",
+      "from": "building_advisor_object_links",
+      "fromColumns": [
+        "session_id",
+        "project_id"
+      ],
+      "to": "building_advisor_projects",
+      "toColumns": [
+        "session_id",
+        "project_id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_advisor_object_project_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_advisor_object_links:building_advisor_object_prompt_fk",
+      "from": "building_advisor_object_links",
+      "fromColumns": [
+        "session_id",
+        "prompt_key"
+      ],
+      "to": "building_advisor_progress",
+      "toColumns": [
+        "session_id",
+        "prompt_key"
+      ],
+      "kind": "foreign-key",
+      "label": "building_advisor_object_prompt_fk",
+      "onDelete": "cascade",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
       "id": "fk:learn_guides:learn_guides_created_by_user_id_fk",
       "from": "learn_guides",
       "fromColumns": [
@@ -28150,7 +28934,7 @@
     "src/libraries/schema/auth/index.ts": "df98d02c496180eea94d986d92634deee72a10a2bb264cdc073775c1b72374b4",
     "src/libraries/schema/auth/user-role-audit.ts": "9e207990b630615acbe5f77622dbf586275f1777b401e83e46f29c518c3220e7",
     "src/libraries/schema/billing/index.ts": "6570d6b345a14f4b5c98c17442dbd4760b528e67f50e75e8d549284293843ebe",
-    "src/libraries/schema/building-standards/index.ts": "3952808ba9e4655360638aeac69ec651e2dc6e715b52a032d913698eb790eda7",
+    "src/libraries/schema/building-standards/index.ts": "ba02d26bec2ea21a05bf6805193b62d1034665c45022194f46679c0720e90320",
     "src/libraries/schema/index.ts": "a99037f7e6ca576d3e53cfc4f342d9bbce899d92d24c756c4f3e6556d0d30aa6",
     "src/libraries/schema/learn/index.ts": "dd533b5333f11d489963527b0cfd391caefad9c222028df3ece8c4824cce41b8",
     "src/libraries/schema/multimedia/index.ts": "32dc00a422eea666255bc08c0401c7b659659c3383ba16af447f44b2565b3b9d",

@@ -1,10 +1,13 @@
 import { directory } from './catalog'
 
 // Snapshot from docs/plans/building-standards-url-review.md. Never infer approval from HTTP status.
+type Access = '200' | '403 blocked' | 'confirmed unavailable' | 'unverified'
 const review: Record<string, {
   reference: string
-  website: string
-  source: string
+  website: Access
+  source: Access
+  browserVerifiedOn?: string
+  redirectedTo?: string
 }> = {
   'us-hud': {
     reference: 'https://www.hud.gov/hud-partners/manufactured-home',
@@ -42,11 +45,13 @@ const review: Record<string, {
     source: '200',
   },
   'us-ashrae': {
+    browserVerifiedOn: 'December 31, 2026',
     reference: 'https://www.ashrae.org/technical-resources/bookstore/standard-90-1',
     website: '403 blocked',
     source: '403 blocked',
   },
   'us-astm': {
+    browserVerifiedOn: 'December 31, 2026',
     reference: 'https://store.astm.org/products-services/standards-and-publications/standards/building-standards.html',
     website: '403 blocked',
     source: '200',
@@ -62,13 +67,15 @@ const review: Record<string, {
     source: '200',
   },
   'us-aisc': {
+    browserVerifiedOn: 'December 31, 2026',
     reference: 'https://www.aisc.org/aisc/publications/current-standards/aisc-360',
     website: '403 blocked',
     source: '403 blocked',
   },
   'us-iapmo': {
     reference: 'https://iapmo.org/codes-standards-development/code-development/uniform-plumbing-code/',
-    website: '200 via iapmo.org',
+    website: '200',
+    redirectedTo: 'iapmo.org',
     source: '200',
   },
   'us-ca-cbsc': {
@@ -78,7 +85,8 @@ const review: Record<string, {
   },
   'us-or-bcd': {
     reference: 'https://www.oregon.gov/bcd/codes-stand/pages/residential-structures.aspx',
-    website: '200 via division index',
+    website: '200',
+    redirectedTo: 'www.oregon.gov/bcd/Pages/index.aspx',
     source: '200',
   },
   'us-az-leg': {
@@ -86,6 +94,13 @@ const review: Record<string, {
     website: '200',
     source: '200',
   },
+}
+
+export function accessLabel(result: Access) {
+  if (result === '200') return 'Accessible · HTTP 200'
+  if (result === '403 blocked') return 'Automated access restricted · HTTP 403'
+  if (result === 'confirmed unavailable') return 'Unavailable'
+  return 'Needs review'
 }
 
 type Authority = {
@@ -101,9 +116,11 @@ export function compareAuthorities(saved: Authority[]) {
       || normalize(row.officialUrl) === normalize(item.url))
     const exact = matches.length === 1 && matches[0].authorityKey === item.key
       && matches[0].name === item.name && matches[0].officialUrl === item.url
+    const snapshot = review[item.key]
     return {
       ...item,
-      ...review[item.key],
+      ...snapshot,
+      restricted: snapshot.website === '403 blocked' || snapshot.source === '403 blocked',
       status: exact ? 'Matches' : matches.length ? 'Conflict' : 'Missing',
     }
   })

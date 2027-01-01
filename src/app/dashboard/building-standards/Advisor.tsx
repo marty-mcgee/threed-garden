@@ -1,12 +1,17 @@
 'use client'
 
 import Link from 'next/link'
+import { useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { BookOpen, CircleHelp, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import type { PublishedReferences } from '@/libraries/services/building-standards/library'
+import { states, type Saved } from '@/libraries/services/building-standards/plans'
+import { MyResearch } from './MyResearch'
+import { PlanDiscussion } from './PlanDiscussion'
+import { EditionHistory } from './EditionHistory'
 
 type Source = {
   id: number | null
@@ -18,11 +23,6 @@ type Source = {
   editions: PublishedReferences | null
 }
 
-const states = [
-  { name: 'California', area: 'us/states/ca' },
-  { name: 'Oregon', area: 'us/states/or' },
-  { name: 'Arizona', area: 'us/states/az' },
-]
 const questions: Record<string, string> = {
   'us-ca-cbsc': 'Which part of Title 24 covers your work? Check the adopting agency, edition and local amendments.',
   'us-or-bcd': 'Which specialty code covers your work? Compare the effective and mandatory dates with your planned permit date.',
@@ -67,6 +67,7 @@ function SourceCard({ source, href }: { source: Source, href?: string }) {
           <a href={edition.url} target="_blank" rel="noreferrer" className="underline">{edition.title}</a>
           <p>{edition.label} · Revision {edition.revision}</p>
           <p className="text-xs">Published {edition.publishedOn ?? 'date unknown'} · Verified {edition.verifiedOn}</p>
+          <EditionHistory edition={edition} />
         </div>)}
       </details>}
   </article>
@@ -74,6 +75,22 @@ function SourceCard({ source, href }: { source: Source, href?: string }) {
 
 export default function Advisor({ sources }: { sources: Source[] }) {
   const params = useSearchParams()
+  const researchLink = params.get('view') === 'research' && !params.has('source')
+  const sessionIds = params.getAll('session')
+  const sessionId = sessionIds.length === 1 && /^[1-9]\d{0,9}$/.test(sessionIds[0]) ? Number(sessionIds[0]) : 0
+  const [planning, setPlanning] = useState(false)
+  const [open, setOpen] = useState(researchLink)
+  const [library, setLibrary] = useState(researchLink)
+  const [initial, setInitial] = useState<Saved>()
+  const blocked = useRef(false)
+  function close() {
+    if (blocked.current) return
+    if (researchLink) window.history.replaceState(null, '', href())
+    setOpen(false)
+    setLibrary(false)
+    setInitial(undefined)
+    setPlanning(false)
+  }
   const ids = params.getAll('source')
   const selected = ids.length === 1 ? sources.find(source => source.id !== null && String(source.id) === ids[0]) : undefined
   const view = ids.length === 0 ? params.get('view') : null
@@ -84,6 +101,7 @@ export default function Advisor({ sources }: { sources: Source[] }) {
     const next = new URLSearchParams(params.toString())
     next.delete('source')
     next.delete('view')
+    next.delete('session')
     if (source !== undefined) next.set('source', String(source))
     if (group) next.set('view', group)
     return '/dashboard/building-standards' + (next.size ? '?' + next.toString() : '')
@@ -97,13 +115,23 @@ export default function Advisor({ sources }: { sources: Source[] }) {
     <section className="space-y-4 rounded-xl border bg-card p-5">
       <h2 className="text-xl font-semibold">What would you like to understand?</h2>
       <div className="flex flex-wrap gap-2">
-        <Dialog>
+        <Dialog open={open} onOpenChange={value => value ? setOpen(true) : close()}>
           <DialogTrigger asChild><Button variant="success">Ask a Question</Button></DialogTrigger>
           <DialogContent className="max-h-[90dvh] overflow-y-auto bg-card dark:bg-card">
+            {planning ? <PlanDiscussion initial={initial} blocked={blocked} close={close} onExit={() => {
+              if (blocked.current) return
+              setInitial(undefined)
+              setPlanning(false)
+            }} sources={sources} /> : library ? <MyResearch sources={sources}
+              sessionId={researchLink && sessionIds.length ? sessionId : undefined} resume={item => {
+              setInitial(item)
+              setPlanning(true)
+            }} /> : <>
             <DialogHeader>
               <DialogTitle>Where should I start?</DialogTitle>
               <DialogDescription>General guidance · Choose a question to explore.</DialogDescription>
             </DialogHeader>
+            <Button variant="success" onClick={() => setPlanning(true)}>Discuss My Plans</Button>
             {([
               ['Which edition should I look for?', 'Start with the type of work, intended use and anticipated permit date. Ask the reviewing office which edition and transition dates apply.', 'applicability'],
               ['Can I compare states without a city?', 'Yes. Choose Compare States to see where to start in each state. Leave local amendments unresolved until you know the city or county.', 'advisor'],
@@ -113,8 +141,13 @@ export default function Advisor({ sources }: { sources: Source[] }) {
               <p className="my-2 leading-6">{answer}</p>
               <GuideLink topic={topic} />
             </details>)}
+            </>}
           </DialogContent>
         </Dialog>
+        <Button variant="outline" onClick={() => {
+          setLibrary(true)
+          setOpen(true)
+        }}>My Research</Button>
         <Button variant="outline" asChild>
           <Link href={href(undefined, 'compare')} scroll={false} prefetch={false} aria-current={view === 'compare' ? 'page' : undefined}>Compare States</Link>
         </Button>

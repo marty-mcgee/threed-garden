@@ -1,6 +1,6 @@
 # Unreleased
 
-Building Standards Intelligence moved to the [v0.56.1 release record](v0.56.1.md).
+Building Standards Advisor work moved to the [v0.56.2 candidate](v0.56.2.md).
 
 ## Building Standards catalog
 

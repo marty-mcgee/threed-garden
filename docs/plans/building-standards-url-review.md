@@ -1,5 +1,13 @@
 # Building Standards authority URL review
 
+## January 1, 2027 recheck
+
+Unauthenticated Node 24 GETs to all 32 links in the December table reproduced every status and both redirects. The 27 successful responses had relevant page titles or the expected FEMA PDF media type. ASHRAE and AISC returned 403 for both links. ASTM returned 403 for its homepage and 200 for its catalog. Keep December 31 browser confirmations at organization scope.
+
+California Codes returned 200 in Marty's browser and Node, and 403 in curl and automated Edge. Changing only the Node request's User-Agent from node to curl/8.23.0 and back produced 200, 403, 200. The exact infrastructure policy is unknown.
+
+For future reviews, record client, date, redirect, title or media type for each link. Inspect unexpected destinations and challenge pages manually. Treat a refusal as restricted automation and a timeout as unresolved. Reserve unavailable for independently confirmed missing resources. Record browser evidence separately with its exact scope. Update Setup's dated snapshot and fixtures together. Never infer permission or legal applicability from access.
+
 December 30, 2026 · [Proposed directory SQL](../releases/sql/building-standards-authorities-v0.56.0.sql)
 
 **December 31 decision — ready for manual directory import.** The review covers 16 organization links across four federal, nine national and three state entries. The December 30 table below preserves historical access results. The three automated blocks were followed by manual confirmations and both redirect destinations were checked. This decision supersedes earlier holds for directory metadata only.

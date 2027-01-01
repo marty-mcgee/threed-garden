@@ -275,6 +275,15 @@ function DashboardProjects() {
                         </p>
                       </div>
                     </Link>
+                    {signedIn && project.isOwned && (
+                      <Link href={`/dashboard/projects/${project.id}/research`} prefetch={false}
+                        aria-label={`My Research for ${project.name}, Project #${project.id}`}
+                        className="flex min-h-9 items-center gap-2 border-t px-2 text-xs font-medium hover:bg-muted focus-visible:-outline-offset-2">
+                        <BookOpen aria-hidden className="size-4 text-emerald-700 dark:text-emerald-300" />
+                        My Research
+                        <ChevronRight aria-hidden className="ml-auto size-4" />
+                      </Link>
+                    )}
                     {signedIn && project.isShared && !project.isOwned && (
                       <Button asChild variant="ghost" size="icon" className="absolute bottom-1 right-1">
                         <Link href={`/admin/projects/${project.id}/comments`} aria-label={'Project comments: ' + project.name} title="Project comments">

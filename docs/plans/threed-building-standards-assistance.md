@@ -78,6 +78,52 @@ Show **General guidance** throughout this conversation. Do not display a complia
 
 **Acceptance walkthrough** — Start without a Project, compare all three states, switch between them and decline to provide a city. Confirm that no edition, citation or finding carries over from one state to another. Missing local information in one state must not prevent exploring the others. Repeat with a Project already open. Both paths must work without reading geometry, changing selection or creating history. Object-specific walkthroughs belong to later milestones.
 
+### Building Standards in the Project Scene Toolbar
+
+Open an owned Project in Dashboard Scene. Between **Add** and **Tools**, choose **Building Standards** (book icon at compact widths) → **My Research**. **Resume** opens a linked session over the Scene. **Discuss My Plans** starts an unsaved conversation. Save Progress preselects the current Project and lets you change that selection. Wait for **Saved** before closing. Editing a session affects that same session across its linked Projects. The Scene URL and Project Save remain separate.
+
+Choose **Building Standards → Saved Design Measurements** to inspect the last saved Project architecture. The same inspection is available on the Dashboard Project research page. Select Doors, Windows or Stairs and choose **Inspect Saved Design**. Changing the type clears previous results. Run the inspection again after saving the Project. Unsaved drafts, Catalog Models, wall cutouts and roof openings are outside this inspection.
+
+The Design service validates the saved architecture for the current active Project owner. It returns object IDs, names, levels and measurements for the selected type. Width and height describe the modeled opening. Window sill is relative to the host wall base. Stair measurements use the Design flight layout, including the absolute computed rise for descending flights. Custom outlines can narrow usable space. Displayed inches and millimetres are rounded. The inspection never changes a Design, evaluates legal compliance or saves measurements to research.
+
+### Compare a saved object with research
+
+After inspecting a Door, Window or stair flight, select **Review With My Research**. Read the object questions, then choose a linked session to compare its location, planned use, work and timing. Expand **Open session questions** for the current research links. The session may cover a different scope from the selected object. The Advisor makes no automatic match or compliance decision.
+
+The comparison uses the current Project ID to retrieve linked research. Object dimensions stay in the inspection view. Selecting another object, changing category, repeating the inspection or closing the comparison clears the selection. No checklist marks or Project records change.
+
+### Link a saved question to an object
+
+From **Saved Design Measurements**, inspect a Door, Window or stair flight. Choose **Review With My Research**, select a linked session and choose a saved question. **Link Question** records an association in Building Standards only. Changing the selection or closing the comparison leaves saved links intact. **Unlink Question** removes only that association. On reopening, select **Show only objects with linked questions** to find linked objects of the inspected type.
+
+An association uses the session, Project, object type, stable Design object ID and question key. New questions need a saved session prompt. A fingerprint of the validated object, host or anchor and level flags changes since linking. Reinspect and review before unlinking and relinking. A missing ID is never reassigned by name or position. Object links are personal research aids and do not establish compliance.
+
+Removing a Project from a session or removing a question during autosave removes the corresponding associations. Reordering the questions, editing tags and changing review marks retain unchanged parent rows. A Project transfer hides links from both users unless both the session and the Project belong to the current User.
+
+### Discuss My Plans
+
+Choose **Guide My Research** from the planning summary. Start with the reviewing office, then check edition timing and any federal topics suggested by the answers. Skipping the state leaves the jurisdiction open and includes all three state sources. Open the linked ThreeD authority for context or follow the official link when its directory ID is unavailable.
+
+Each published change appears once by relationship ID even when both Editions appear. Inspect the evidence and both documents. Leave the checkbox clear to keep a question open. **All Questions** jumps to the list, with open items first. Select a question to revisit it. The checkbox records only personal progress within the dialog and has no effect on catalog review or approval.
+
+Returning to the summary preserves progress. Changing a planning answer resets checklist marks. The Advisor makes no local jurisdiction selection on the user's behalf.
+
+Expand **Published references to check** in the summary or **Recently verified Editions** on an authority card. Read each change from the issuing Edition to the affected Edition. Open **Evidence** at the cited locator to check its scope. The summary compares the recorded relationship date with the planned month. A postponement date alone cannot establish a replacement deadline. Missing dates remain open questions.
+
+The Advisor reads up to five recently verified Editions per authority and up to 25 recent published relationships involving them. Both endpoints must be published under that issuer with known rights and safe HTTPS links. A related Edition may fall outside the five. A failed history lookup leaves the Edition links usable. No result establishes completeness or local applicability.
+
+The **Official reading** section uses a dated selection of government links keyed by authority. Published ThreeD Editions stay separate. When updating the selection, check the linked notices and rerun the month boundary fixtures with `npm run validate -- building-govinfo`.
+
+For an Oregon house, compare March and April 2027 against the [residential transition](https://www.oregon.gov/bcd/codes-stand/pages/orsc-adoption.aspx). Confirm the phase-in prompt changes and the Chapter 1 exception remains visible. A commercial building uses the [structural schedule](https://www.oregon.gov/bcd/codes-stand/Pages/commercial-structures.aspx). A permit month alone cannot establish applicability. For manufactured homes, the HUD rule and postponement illustrate historical research only. Check for subsequent action separately.
+
+In Dashboard → Building Standards → Ask a Question, choose **Discuss My Plans**. Select a building type, intended use, work, state and approximate permit month. **Skip** clears the current answer. **Back** lets you change earlier choices. Skipping the state keeps California, Oregon and Arizona available. The discussion starts without a preselected state, even on a source link.
+
+The summary identifies open questions, links to state sources and suggests federal topics for manufactured homes, public-facing or mixed uses and energy upgrades. The prompts are curated questions, not an applicability test. Expand available published references to check an Edition. An unavailable catalog or empty list leaves the planning questions usable.
+
+Source links open separately. Unsaved answers clear on **Start Over**, **Done**, dismissal or leaving the discussion. To keep them, choose **Save Progress**, give the session a title, optionally add comma-separated tags and select your Projects, then choose **Save Session**. Wait for **Saved**. Subsequent progress autosaves. Use **Edit Session** to adjust tags and links. Removing a Project link leaves the session intact.
+
+Open **My Research** beside **Ask a Question**. Search titles and tags, select an active owned Project or filter to open questions. **Resume** restores the last saved step. If a save fails, retry while the dialog remains open. For a stale revision, save a copy to preserve local work separately. If the first save was interrupted, check My Research before creating another session.
+
 ## M2 — United States, California, Oregon and Arizona authority map
 
 The [approved Building Standards schema](threed-building-standards-schema.md) separates shared references, jurisdiction-specific adoptions and optional future reviews.

@@ -84,6 +84,7 @@ const tasks = {
     node('validate-material-library.cjs'),
     node('validate-admin-designs.cjs'),
     ['node', '--import', 'tsx', `${scripts}/validate-project-design-projection.ts`],
+    ['node', '--import', 'tsx', `${scripts}/validate-design-inspection.mts`],
   ],
   'shared-assets': [node('validate-shared-assets.cjs')],
   'architecture-appearance': [node('validate-architecture-appearance.cjs')],

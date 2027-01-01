@@ -64,6 +64,39 @@ export const relationshipGuard = `CREATE TRIGGER building_relationships_revision
 BEFORE INSERT OR UPDATE OR DELETE ON public.building_standard_relationships
 FOR EACH ROW EXECUTE FUNCTION public.building_check_revision();`;
 
+export const advisorGuards = [
+  `CREATE FUNCTION public.building_advisor_check_update() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $body$
+BEGIN
+  IF NEW.user_id IS DISTINCT FROM OLD.user_id OR NEW.id IS DISTINCT FROM OLD.id
+    OR NEW.revision IS DISTINCT FROM OLD.revision + 1 THEN
+    RAISE EXCEPTION 'Keep the session owner and identity and advance the revision once' USING ERRCODE = '23514';
+  END IF;
+  NEW.updated_at := clock_timestamp();
+  RETURN NEW;
+END;
+$body$;`,
+  `CREATE TRIGGER building_advisor_revision_guard
+BEFORE UPDATE ON public.building_advisor_sessions
+FOR EACH ROW EXECUTE FUNCTION public.building_advisor_check_update();`,
+  `CREATE FUNCTION public.building_advisor_check_project() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $body$
+BEGIN
+  PERFORM 1 FROM public.building_advisor_sessions s
+    JOIN public.project p ON p.user_id = s.user_id
+    WHERE s.id = NEW.session_id AND p.id = NEW.project_id
+    FOR SHARE OF p;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Advisor session and Project must have the same owner' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$body$;`,
+  `CREATE TRIGGER building_advisor_project_guard
+BEFORE INSERT OR UPDATE ON public.building_advisor_projects
+FOR EACH ROW EXECUTE FUNCTION public.building_advisor_check_project();`,
+];
+
 export async function installBuildingStandardsGuards(execute: (statement: SQL) => PromiseLike<unknown>) {
-  for (const statement of [...buildingStandardsGuards, relationshipGuard]) await execute(sql.raw(statement));
+  for (const statement of [...buildingStandardsGuards, relationshipGuard, ...advisorGuards]) await execute(sql.raw(statement));
 }

@@ -1,5 +1,7 @@
 # Admin ThreeD workspace blueprint
 
+On Building Standards Setup, pair each link with its dated automated result. Keep browser confirmations scoped to the reviewed authority or reference. Filter restrictions across both links independently of saved directory status.
+
 Keep the GovInfo dialog focused on the citation and import. Group issuer and identifiers in a compact card and explain the next step before the primary action.
 
 For step-by-step guidance and Learn Guides, put the next action first in reading and keyboard order among competing actions. Use the solid green success style for that step. Label optional research separately and give it less visual weight. In GovInfo Explorer, the import path is Preview → Review Import → confirm → Import Draft. Find Related Documents is optional.

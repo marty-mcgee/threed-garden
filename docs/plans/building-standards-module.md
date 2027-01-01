@@ -19,6 +19,34 @@ Building Standards is an independent ThreeD App Module. The User directs the Des
 
 The [App architecture](app-module-architecture.md) separates a Top Module from its records. The [Project schema](../../src/libraries/schema/project/index.ts) and [asset registry](../../src/libraries/project-assets/asset-registry.ts) serve narrower purposes. A new Top Module does not automatically need a Project junction, asset discriminator or Scene marker. Learn provides an existing example of independent content ownership.
 
+## Save Progress and My Research
+
+The [manual Advisor migration](../releases/sql/building-advisor-sessions-v0.56.2.sql) supplies storage for the [session service](../../src/libraries/services/building-standards/sessions.ts) and authenticated Dashboard actions.
+
+Building Standards owns a private Advisor session. A User can research before creating a Project and later link that same session to several owned Projects. Each Project can reference several sessions. For example, a User comparing two house sites can link a shared energy question to both Projects and keep site-specific ordinance research in separate sessions.
+
+1. **Save Progress** offers a session title, optional personal tags and optional Project links. Before the first explicit save, keep everything in memory. After the server confirms creation, autosave edits to that session, including on resume. Serialize writes and show pending, saved or failed state. Keep pending answers and offer retry on failure.
+2. **My Research** lists the signed-in User's sessions by recent activity. Filter by tag, Project or open questions. Resume at the saved planning prompt, summary or research question. Restore answers and reviewed items together.
+3. **Link Projects** adds or removes associations without copying the session. Explain that future updates appear through every link. Unlinking or deleting a Project leaves the session intact. Deleting a session removes its links and personal progress only.
+4. Dashboard → My Projects → **My Research** opens a read-only view for an active owned Project at `/dashboard/projects/[projectId]/research`. A Project link grants no other person access to private research. Never put answers or tags in URLs, Project configuration, Design snapshots or Scene state.
+
+### Project research
+
+The Project route passes an authenticated owner and one Project ID to the session service. It returns only that Project and its linked sessions, omitting other Project associations. Never use this partial view as a save payload. **Open in Advisor** opens the owner's session in My Research using its ThreeD session ID. **Resume** loads the complete session, including all active owned Project links. Invalid, duplicated or inaccessible session IDs show an unavailable message.
+
+Open questions use the current Advisor prompts and review keys. Saved references use the session's recorded catalog IDs and the current published results. An unavailable reference receives a warning. To link an existing session, choose **Browse My Research**, resume it and select **Edit Session**. Select the Project and apply the changes. Linking changes only the private Advisor session. The Project view has no write controls.
+
+### Identity and failure cases
+
+The service must check session ownership before reading or changing any child row. On each autosave, match session ID, authenticated user ID and expected revision in the update, advance once and write children in that transaction. A zero-row update must stop the write. The update trigger enforces revision increments and immutable ownership. Project links check ownership at insertion and update. Revalidate ownership on reads and saves because a Project can subsequently change hands.
+
+Use stable prompt keys such as `planning:state` or `relationship:42`, with version and evidence revision in separate fields. A progress row may reference only a bookmark in the same session. Preserve bookmark IDs on autosave. Removing a bookmark cascades to its dependent progress. Deleting a session removes its child rows and leaves the catalog and Projects intact.
+
+- Use the authenticated User ID for ownership. Validate current Project ownership on each link and Project lookup. Recheck in the write transaction. Reject stale revisions and preserve local changes for recovery.
+- Track jurisdiction prompts by stable scope, authority questions by authority ID and changes by relationship ID. Keep the prompt version and evidence revision with progress. Display order, labels and URLs are unsuitable identifiers. Newly published changes start open. Flag changed or withdrawn evidence for review without disclosing unpublished content.
+- Keep personal tags distinct from catalog references. Use typed foreign keys for saved authorities, Standards, Editions and relationships. Follow existing issuer and Edition joins instead of copying catalog text. Personal review never publishes a catalog record.
+- Verify resume after reorder, changed answers, unavailable evidence, duplicate links, multiple Projects, unlinking, ownership changes, cross-user denial, stale tabs and failed saves with in-memory fixtures. Confirm no Project Save, Design edits or catalog mutations.
+
 ## First journey — compare before designing
 
 **Contextual guidance.** Show the introductory Advisor guide on entry, applicability during state comparison and origins for federal topics. A selected authority offers source verification and sharing help. Unknown IDs offer link recovery. Each expanded question links to one relevant public Guide. Keep Super Admin guides private and preserve the current view when opening Learn.

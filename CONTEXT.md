@@ -2,11 +2,15 @@
 
 ## Current checkpoint
 
-The standalone Building Standards Advisor starts at /dashboard/building-standards with guided questions and issuer comparisons. No Design access. Signed-in walkthrough pending.
+[v0.56.2 - Interactive Building Standards Advisor](docs/releases/v0.56.2.md) is ready for manual release handoff. It includes optional planning, official reading, published regulatory history and guided research at /dashboard/building-standards. Design inspection is opt-in. Marty accepted the initial discussion walkthrough and Setup markings.
+
+Marty confirmed the P5 migration and accepted the P6 Project integration. The Project Scene Toolbar now offers Building Standards → My Research and Saved Design Measurements. Research autosaves after explicit creation. Geometry inspection reads only saved Project architecture on request. Marty verified the Scene walkthrough through Link Question on Test.
+
+P8 comparisons remain temporary. P9 adds explicit saved object-to-question links without Design edits. Marty verified the Test walkthrough through Link Question. The object links workflow is verified on Test. Marty confirmed both Advisor migrations. Use the updated autosave code before creating links.
 
 The approved [Regulatory History migration](docs/releases/v0.56.1.md#regulatory-history) adds Edition relationships. Marty confirmed installation on all relevant databases. Super Admin management is implemented locally.
 
-[v0.56.1 - Building Standards Intelligence](docs/releases/v0.56.1.md) is the local release candidate. GovInfo Explorer adds RIN discovery and guided citation review. Use localhost:4444 exclusively for Test.
+[v0.56.1 - Building Standards Intelligence](docs/releases/v0.56.1.md) was released to Production on January 1, 2027 at `33eeaab6`. Use localhost:4444 exclusively for Test.
 
 [v0.56.0 - Building Standards Foundation](docs/releases/v0.56.0.md) was released to Production on December 31, 2026 at `7237a96f`. Marty confirmed the six-table migration on Production and Test, 16 Setup matches and the GovInfo draft import and duplicate checks on Test. Guides 30-32 were published on localhost:4444. The [independent Module](docs/plans/threed-building-standards-assistance.md) provides Super Admin catalog management. Design assistance remains planned.
 

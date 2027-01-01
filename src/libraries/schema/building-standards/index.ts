@@ -7,11 +7,14 @@ import {
   index,
   integer,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { User } from '../auth';
+import { project } from '../project';
 
 // Shared reference material. No Project, Design or Module instance is required.
 const id = () => integer('id').generatedByDefaultAsIdentity().primaryKey();
@@ -189,4 +192,141 @@ export const buildingStandardRelationships = pgTable('building_standard_relation
   check('building_relationships_type', sql`${t.relationshipType} IN ('amends','corrects','postpones','withdraws','supersedes')`),
   check('building_relationships_evidence', sql`${t.evidenceUrl} ~ '^https://[^/[:space:]]+(/[^[:space:]]*)?$'
     AND ${t.evidenceLocator} ~ '[^[:space:]]'`),
+]);
+
+// Private research begins only on explicit Save Progress. Subsequent saves
+// compare the owner's revision and update the whole session atomically.
+export const buildingAdvisorSessions = pgTable('building_advisor_sessions', {
+  id: id(),
+  userId: required('user_id').references(() => User.id, { onDelete: 'cascade' }),
+  title: required('title'),
+  resumeKey: required('resume_key'),
+  revision: integer('revision').notNull().default(1),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  index('building_advisor_recent_idx').on(t.userId, t.updatedAt, t.id),
+  check('building_advisor_session_valid', sql`${t.title} ~ '[^[:space:]]' AND ${t.resumeKey} ~ '[^[:space:]]' AND ${t.revision} > 0`),
+]);
+
+const sessionId = () => integer('session_id').notNull();
+const sessionForeignKey = (column: AnyPgColumn, name: string) => foreignKey({
+  name,
+  columns: [column],
+  foreignColumns: [buildingAdvisorSessions.id],
+}).onDelete('cascade');
+
+export const buildingAdvisorProjects = pgTable('building_advisor_projects', {
+  sessionId: sessionId(),
+  projectId: integer('project_id').notNull().references(() => project.id, { onDelete: 'cascade' }),
+}, t => [
+  sessionForeignKey(t.sessionId, 'building_advisor_projects_session_fk'),
+  primaryKey({ columns: [t.sessionId, t.projectId] }),
+  index('building_advisor_by_project_idx').on(t.projectId, t.sessionId),
+]);
+
+export const buildingAdvisorTags = pgTable('building_advisor_tags', {
+  sessionId: sessionId(),
+  tag: required('tag'),
+}, t => [
+  sessionForeignKey(t.sessionId, 'building_advisor_tags_session_fk'),
+  primaryKey({ columns: [t.sessionId, t.tag] }),
+  uniqueIndex('building_advisor_tag_normalized').on(t.sessionId, sql`lower(${t.tag})`),
+  check('building_advisor_tag_valid', sql`${t.tag} !~ '(^[[:space:]]|[[:space:]]$)' AND length(${t.tag}) > 0`),
+]);
+
+// Exactly one catalog target per bookmark. Derive parents through the catalog.
+export const buildingAdvisorReferences = pgTable('building_advisor_references', {
+  id: id(),
+  sessionId: sessionId(),
+  authorityId: integer('authority_id'),
+  standardId: integer('standard_id'),
+  editionId: integer('edition_id'),
+  relationshipId: integer('relationship_id'),
+}, t => [
+  sessionForeignKey(t.sessionId, 'building_advisor_references_session_fk'),
+  foreignKey({
+    name: 'building_advisor_authority_fk',
+    columns: [t.authorityId],
+    foreignColumns: [buildingAuthorities.id],
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'building_advisor_standard_fk',
+    columns: [t.standardId],
+    foreignColumns: [buildingStandards.id],
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'building_advisor_edition_fk',
+    columns: [t.editionId],
+    foreignColumns: [buildingStandardEditions.id],
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'building_advisor_relationship_fk',
+    columns: [t.relationshipId],
+    foreignColumns: [buildingStandardRelationships.id],
+  }).onDelete('restrict'),
+  unique('building_advisor_reference_scope').on(t.sessionId, t.id),
+  unique('building_advisor_reference_authority').on(t.sessionId, t.authorityId),
+  unique('building_advisor_reference_standard').on(t.sessionId, t.standardId),
+  unique('building_advisor_reference_edition').on(t.sessionId, t.editionId),
+  unique('building_advisor_reference_relationship').on(t.sessionId, t.relationshipId),
+  check('building_advisor_one_reference', sql`num_nonnulls(${t.authorityId}, ${t.standardId}, ${t.editionId}, ${t.relationshipId}) = 1`),
+]);
+
+export const buildingAdvisorProgress = pgTable('building_advisor_progress', {
+  sessionId: sessionId(),
+  promptKey: required('prompt_key'),
+  promptVersion: integer('prompt_version').notNull().default(1),
+  referenceId: integer('reference_id'),
+  evidenceRevision: integer('evidence_revision'),
+  answer: text('answer'),
+  reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+}, t => [
+  sessionForeignKey(t.sessionId, 'building_advisor_progress_session_fk'),
+  primaryKey({ columns: [t.sessionId, t.promptKey] }),
+  foreignKey({
+    name: 'building_advisor_progress_reference',
+    columns: [t.sessionId, t.referenceId],
+    foreignColumns: [buildingAdvisorReferences.sessionId, buildingAdvisorReferences.id],
+  }).onDelete('cascade'),
+  check('building_advisor_prompt_valid', sql`${t.promptKey} ~ '[^[:space:]]' AND ${t.promptVersion} > 0
+    AND (${t.evidenceRevision} IS NULL OR (${t.referenceId} IS NOT NULL AND ${t.evidenceRevision} > 0))`),
+]);
+
+// Design object IDs live inside the saved Project document. Validate them on
+// the server and retain a fingerprint so a changed object needs fresh review.
+export const buildingAdvisorObjectLinks = pgTable('building_advisor_object_links', {
+  id: id(),
+  sessionId: integer('session_id').notNull(),
+  projectId: integer('project_id').notNull(),
+  promptKey: required('prompt_key'),
+  promptVersion: integer('prompt_version').notNull(),
+  evidenceRevision: integer('evidence_revision'),
+  objectKind: text('object_kind', {
+    enum: [
+      'door',
+      'window',
+      'stairs',
+    ],
+  }).notNull(),
+  objectId: required('object_id'),
+  fingerprint: required('fingerprint'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  foreignKey({
+    name: 'building_advisor_object_project_fk',
+    columns: [t.sessionId, t.projectId],
+    foreignColumns: [buildingAdvisorProjects.sessionId, buildingAdvisorProjects.projectId],
+  }).onDelete('cascade'),
+  foreignKey({
+    name: 'building_advisor_object_prompt_fk',
+    columns: [t.sessionId, t.promptKey],
+    foreignColumns: [buildingAdvisorProgress.sessionId, buildingAdvisorProgress.promptKey],
+  }).onDelete('cascade'),
+  unique('building_advisor_object_identity').on(t.sessionId, t.projectId, t.objectKind, t.objectId, t.promptKey),
+  index('building_advisor_object_lookup').on(t.projectId, t.objectKind, t.objectId),
+  check('building_advisor_object_valid', sql`${t.objectKind} IN ('door','window','stairs')
+    AND ${t.objectId} ~ '[^[:space:]]' AND ${t.fingerprint} ~ '^[a-f0-9]{64}$'
+    AND ${t.promptKey} ~ '^(jurisdiction|authority|relationship):.+'
+    AND ${t.promptVersion} > 0 AND (${t.evidenceRevision} IS NULL OR ${t.evidenceRevision} > 0)`),
 ]);

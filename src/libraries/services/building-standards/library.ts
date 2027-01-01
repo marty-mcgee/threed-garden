@@ -1,11 +1,59 @@
-import { and, desc, eq, inArray, ne } from 'drizzle-orm'
+import { and, desc, eq, inArray, ne, or } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import type { db } from '@/libraries/db/client'
 import {
   buildingAuthorities as issuer,
   buildingStandards as standard,
   buildingStandardEditions as edition,
+  buildingStandardRelationships as relationship,
 } from '@/libraries/schema/building-standards'
 import { directory } from './catalog'
+
+function safeLink(value: string) {
+  if (!URL.canParse(value)) return false
+  const url = new URL(value)
+  return url.protocol === 'https:' && !url.username && !url.password
+}
+
+async function publishedHistory(database: typeof db, issuerId: number, ids: number[]) {
+  const target = alias(edition, 'target')
+  const affected = alias(standard, 'affected')
+  const rows = await database.select({
+    id: relationship.id,
+    revision: relationship.revision,
+    sourceId: edition.id,
+    sourceTitle: standard.title,
+    sourceLabel: edition.editionLabel,
+    sourceUrl: edition.sourceUrl,
+    targetId: target.id,
+    targetTitle: affected.title,
+    targetLabel: target.editionLabel,
+    targetUrl: target.sourceUrl,
+    type: relationship.relationshipType,
+    effectiveOn: relationship.effectiveOn,
+    verifiedOn: relationship.verifiedOn,
+    evidence: relationship.evidenceUrl,
+    locator: relationship.evidenceLocator,
+  }).from(relationship)
+    .innerJoin(edition, eq(edition.id, relationship.sourceEditionId))
+    .innerJoin(standard, eq(standard.id, edition.standardId))
+    .innerJoin(target, eq(target.id, relationship.targetEditionId))
+    .innerJoin(affected, eq(affected.id, target.standardId))
+    .where(and(
+      or(inArray(edition.id, ids), inArray(target.id, ids)),
+      eq(standard.issuerId, issuerId),
+      eq(affected.issuerId, issuerId),
+      eq(relationship.reviewStatus, 'published'),
+      eq(edition.reviewStatus, 'published'),
+      eq(target.reviewStatus, 'published'),
+      ne(edition.rightsStatus, 'unknown'),
+      ne(target.rightsStatus, 'unknown'),
+    )).orderBy(desc(relationship.verifiedOn), desc(relationship.id)).limit(26)
+  return {
+    limited: rows.length > 25,
+    entries: rows.slice(0, 25).filter(row => safeLink(row.evidence) && safeLink(row.sourceUrl) && safeLink(row.targetUrl)),
+  }
+}
 
 // Issuer grouping is for discovery only. It does not establish local applicability.
 export async function publishedReferences(database: typeof db, issuerId: number, key: string) {
@@ -31,11 +79,14 @@ export async function publishedReferences(database: typeof db, issuerId: number,
       eq(edition.reviewStatus, 'published'),
       ne(edition.rightsStatus, 'unknown'),
     )).orderBy(desc(edition.verifiedOn), desc(edition.id)).limit(5)
-  return rows.filter(row => {
-    if (!URL.canParse(row.url)) return false
-    const url = new URL(row.url)
-    return url.protocol === 'https:' && !url.username && !url.password
-  })
+  const visible = rows.filter(row => safeLink(row.url))
+  if (!visible.length) return []
+  const history = await publishedHistory(database, issuerId, visible.map(row => row.id)).catch(() => null)
+  return visible.map(row => ({
+    ...row,
+    historyLimited: history?.limited ?? false,
+    history: history?.entries.filter(item => item.sourceId === row.id || item.targetId === row.id) ?? null,
+  }))
 }
 
 export type PublishedReferences = Awaited<ReturnType<typeof publishedReferences>>

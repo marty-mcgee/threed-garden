@@ -1,6 +1,26 @@
 import assert from 'node:assert/strict'
+import { planningSources } from '../services/building-standards/planning-sources'
 import { reviewSignals } from '../services/building-standards/govinfo-history'
 import { previewFederalRegisterIssue } from '../services/building-standards/govinfo-preview'
+
+function residentialNote(timing: string) {
+  return planningSources('us-or-bcd', {
+    building: 'House',
+    timing,
+  })[0].note
+}
+
+assert.match(residentialNote('2026-09'), /precedes/)
+assert.match(residentialNote('2026-10'), /falls in/)
+assert.match(residentialNote('2027-03'), /falls in/)
+assert.match(residentialNote('2027-04'), /on or after/)
+assert.match(residentialNote('2027-13'), /Ask which date/)
+assert.equal(planningSources('us-or-bcd', {}).length, 2)
+assert.match(planningSources('us-or-bcd', { building: 'Commercial building' })[0].note, /OSSC/)
+assert.equal(planningSources('us-az-leg', {}).length, 2)
+assert.match(planningSources('us-ca-cbsc', { timing: '2025-12' })[0].note, /precedes/)
+assert.match(planningSources('us-hud', {})[1].url, /2025-03038/)
+assert.deepEqual(planningSources('unknown', {}), [])
 
 const id = 'FR-2026-12-01'
 const time = new Date('2026-12-31T12:00:00Z')
