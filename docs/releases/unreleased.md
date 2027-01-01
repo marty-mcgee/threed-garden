@@ -1,5 +1,7 @@
 # Unreleased
 
+Building Standards Intelligence moved to the [v0.56.1 release record](v0.56.1.md).
+
 ## Building Standards catalog
 
 See the [v0.56.0 - Building Standards Foundation](v0.56.0.md) release record for migration and acceptance evidence.

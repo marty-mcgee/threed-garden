@@ -2,7 +2,7 @@
 
 ## Product decision
 
-The [catalog](threed-building-standards-schema.md) is approved and implemented locally. The [migration instructions](../releases/unreleased.md#building-standards-catalog) cover existing databases. The Advisor remains planned. Only verified active Super Admins may maintain catalog URLs. GET and same-origin JSON POST at `/api/building-standards/{resource}` verify the account inside each transaction. The operator SQL import is separate from App authorization.
+The [catalog](threed-building-standards-schema.md) is approved and implemented locally. The [migration instructions](../releases/unreleased.md#building-standards-catalog) cover existing databases. The first standalone Advisor is available locally on Dashboard. Only verified active Super Admins may maintain catalog URLs. GET and same-origin JSON POST at `/api/building-standards/{resource}` verify the account inside each transaction. The operator SQL import is separate from App authorization.
 
 The authority directory supports `GET /api/building-standards/authorities?area=us/national` and returns available areas, matching records and total. Paths include descendants. The service maps stable authority keys to browse areas and topics. Official URLs come from the database. Unmapped authorities appear in the unfiltered list. No jurisdictional adoption is inferred.
 
@@ -12,7 +12,7 @@ Building Standards is an independent ThreeD App Module. The User directs the Des
 | --- | --- | --- |
 | Building Standards | Independent Top Module | Name and ownership confirmed by Marty |
 | Building Standards Library | Browse and compare published references | Proposed surface |
-| Building Standards Advisor | Ask questions and explore alternatives | Proposed surface |
+| Building Standards Advisor | Explore guided questions and published sources | Local Dashboard |
 | Building Standards Review | Evaluate an explicitly selected scope | Later capability |
 | `building-standards` | Schema directory and proposed URL segment | Schema directory implemented |
 | `building_standards` | Table of named standards, one row per publication family | Implemented in the local schema |
@@ -21,7 +21,11 @@ The [App architecture](app-module-architecture.md) separates a Top Module from i
 
 ## First journey — compare before designing
 
-**Entry.** Offer Building Standards directly from Dashboard. Proposed destination: `/dashboard/building-standards`. The initial view asks “What would you like to understand?” and offers **Ask a question**, **Browse sources** and **Compare states**. No Project picker, address requirement, map, Canvas or Design import.
+**Contextual guidance.** Show the introductory Advisor guide on entry, applicability during state comparison and origins for federal topics. A selected authority offers source verification and sharing help. Unknown IDs offer link recovery. Each expanded question links to one relevant public Guide. Keep Super Admin guides private and preserve the current view when opening Learn.
+
+**Entry.** Offer Building Standards directly from Dashboard. Destination `/dashboard/building-standards`. The initial view asks “What would you like to understand?” and offers **Ask a question**, **Browse sources** and **Compare states**. No Project picker, address requirement, map, Canvas or Design import.
+
+**Source links.** The Advisor uses /dashboard/building-standards?source=ID with the numeric building_authorities.id from this installation. Resolve only directory matches for the supported areas. Join building_standards.issuer_id to that authority and building_standard_editions.standard_id to its Standards. Only published references with resolved rights are visible. Missing, repeated and unknown source IDs never default to another source. Group views use ?view=compare and ?view=federal. External links still open the official websites.
 
 **Question.** “How do I find the standards that apply in California, Oregon and Arizona?”
 

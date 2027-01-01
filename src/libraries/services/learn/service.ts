@@ -228,5 +228,17 @@ export function learnGuideService(database: typeof appDatabase) {
     if (!row) throw new LearnError(404, 'Learn guide not found.');
     return publicDates(row);
   }
-  return { list, get, create, update, remove, importStarters, publicList, publicGet };
+  // Featured collections always use guest visibility, even for signed-in editors.
+  async function publicCategory(slug: string) {
+    return database.select({
+      category: categories.name,
+      title: guides.title,
+      slug: guides.slug,
+    }).from(categories)
+      .innerJoin(assignments, eq(assignments.categoryId, categories.id))
+      .innerJoin(guides, eq(guides.id, assignments.guideId))
+      .where(and(eq(categories.slug, parseLearnSlug(slug)), eq(categories.isActive, true), publicScope()))
+      .orderBy(asc(guides.sortOrder), asc(guides.id));
+  }
+  return { list, get, create, update, remove, importStarters, publicList, publicGet, publicCategory };
 }

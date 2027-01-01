@@ -536,9 +536,23 @@ const statusError = status => error => error instanceof input.LearnError && erro
   assert.equal(memory.prepare('SELECT count(*) AS total FROM learn_guide_category_assignments').get().total, 0);
   assert((await categoryService.list('editor-a')).some(category => category.id === extra.id));
   const lateCategory = await categoryService.create('editor-a', { name: 'zoning', slug: 'zoning' });
+  const featured = await service.create('editor-a', {
+    ...draft,
+    slug: 'public-feature',
+    isPublished: true,
+    isPublic: true,
+    categoryIds: [extra.id],
+  });
   const firstByCategory = await service.create('editor-a', { ...draft, slug: 'first-category-sort', categoryIds: [lateCategory.id, extra.id] });
   const lastByCategory = await service.create('editor-a', { ...draft, slug: 'last-category-sort', categoryIds: [parent.id] });
+  assert.deepEqual(plain(await service.publicCategory('examples')), [{
+    category: 'Examples',
+    title: featured.title,
+    slug: featured.slug,
+  }]);
   await categoryService.update('editor-a', { ...extra, isActive: false });
+  assert.equal((await service.publicCategory('examples')).length, 0);
+  await service.remove('editor-a', featured.id, featured.revision);
   const categoryPage = (direction, offset = 0) => service.list('editor-a', query(`sort=categories&direction=${direction}&limit=1&offset=${offset}`));
   const firstPage = await categoryPage('asc');
   assert.equal(firstPage.data[0].id, firstByCategory.id, 'First Category name orders Guides before pagination');

@@ -29,6 +29,16 @@ Open **Admin → Building Standards → GovInfo Explorer** or use the Setup head
 
 Missing or ambiguous metadata can prevent a preview even when a document exists. If the shared demo key reaches its request limit, wait before retrying. Search results do not change catalog records, apply rules to Designs or establish effective dates.
 
+4. For an eligible rule, choose **Review Import** to inspect the proposed draft. **Find Related Documents** is optional research. Neither action saves a record.
+
+#### Find related documents and review dates
+
+When a preview has a single supported Regulation Identifier Number (RIN), choose **Find Related Documents**. GovInfo searches for that phrase. The starting document may appear alongside earlier and later publications. Use **Back to Results** to restore the previous search page. For missing or multiple identifiers, try a citation or title search.
+
+Title flags highlight possible amendments, corrections, status changes and date changes. Read the official documents to confirm scope and timing. A matching phrase can miss relevant documents or include unrelated material. The displayed chronology uses publication dates.
+
+The preview groups the issuer, issue and RIN together. Use **Open on GovInfo** to check the source before review.
+
 #### Review and import a federal rule
 
 Only single-agency documents classified as **RULE** with a matching federal issuer are eligible. The initial directory covers HUD, FEMA, DOE and DOJ. Notices, proposed rules and unmatched issuer names stay preview-only. Verify the substance yourself. A matching issuer alone cannot establish relevance.
@@ -40,7 +50,7 @@ Only single-agency documents classified as **RULE** with a matching federal issu
 
 The import creates a Standard record and a draft Edition together. It does not copy document text, infer legal dates, create an adoption, or change a Project. After a lost connection, check the catalog before retrying.
 
-### Manage the six catalogs
+### Manage the seven catalogs
 
 Use **Setup** in any catalog header to return to the directory review. Each record shows its ID beneath its name. Use **View** to inspect a full URL or a long field. On narrower screens, scroll the table horizontally to reach additional columns.
 
@@ -52,6 +62,9 @@ Use **Setup** in any catalog header to return to the directory review. Each reco
 | Editions | An edition label, revision, source URL, rights and optional publication date | Resolve unknown rights before review. Publication date and legal effective date are separate. |
 | Provisions | An edition, section locator, heading and source URL | Use a unique locator within the edition. Leave the summary empty for link-only editions. |
 | Adoptions | The jurisdiction, adopting authority, edition and legal instrument | Any selected provision must belong to the edition. Verify effective, mandatory and end dates against the instrument. |
+| Regulatory History | A documented change from one Edition to another | Check the direction and cite the official HTTPS document and page or section. |
+
+**Regulatory History.** Choose **Add**. Select the relationship type, then the source Edition making the change and the target Edition it affects. For a postponement, the postponing instrument is the source. Leave the effective date empty if unconfirmed. Save the draft, check both Editions and publish each before reviewing the relationship. Only the effective date supports Bulk Edit. A GovInfo match alone cannot establish a relationship.
 
 **Review and publication.** Start with the edition. Use **Review** after checking the source, scope and rights. **Reopen** returns a reviewed entry to draft. **Publish** locks its content. Review dependent provisions next, then adoptions. Before withdrawing or superseding an entry, resolve reviewed and published dependents first. These actions maintain the reference catalog and do not change Designs.
 

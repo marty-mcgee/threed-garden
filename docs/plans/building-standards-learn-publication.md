@@ -1,5 +1,20 @@
 # Building Standards Learn publication plan
 
+## Advisor and catalog walkthroughs
+
+Learn category Building Standards (ID 2) contains eight Guides on Test. The [featured category](http://localhost:4444/learn#building-standards) lists the three introductory Guides and User Guides 33 and 34. The three Super Admin walkthroughs remain private drafts. Captures show actual App components rendered in isolation.
+
+- [Explore Building Standards on Test](http://localhost:4444/learn/guides/building-standards-advisor)
+- [Find and share a source on Test](http://localhost:4444/learn/guides/building-standards-sources)
+
+- 33 [Explore Building Standards before starting a Design](../learn/building-standards/building-standards-advisor.md)
+- 34 [Find and share a Building Standards source](../learn/building-standards/building-standards-sources.md)
+- 35 [Build a reference from Authority to Edition](../learn/building-standards/building-standards-catalog.md)
+- 36 [Search GovInfo and review a draft import](../learn/building-standards/building-standards-govinfo.md)
+- 37 [Review a change in Regulatory History](../learn/building-standards/building-standards-history.md)
+
+## Original introductory guides
+
 December 31, 2026 · Published and public on localhost:4444 after Marty’s approval. A signed-out Edge session verified all three reader titles and complete API bodies. No separate installation was updated.
 
 - [Guide 30 — Origins](http://localhost:4444/learn/guides/building-standards-origins)

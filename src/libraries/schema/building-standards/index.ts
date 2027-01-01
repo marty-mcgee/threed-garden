@@ -152,3 +152,41 @@ export const buildingStandardAdoptions = pgTable('building_standard_adoptions', 
   check('building_adoptions_dates', sql`${t.effectiveOn} <= ${t.mandatoryOn}
     AND ${t.effectiveOn} <= ${t.endsOn} AND ${t.mandatoryOn} <= ${t.endsOn}`),
 ]);
+
+// The source instrument acts on the target. A shared RIN alone is never evidence.
+export const buildingStandardRelationships = pgTable('building_standard_relationships', {
+  id: id(),
+  sourceEditionId: integer('source_edition_id').notNull(),
+  targetEditionId: integer('target_edition_id').notNull(),
+  relationshipType: text('relationship_type', {
+    enum: [
+      'amends',
+      'corrects',
+      'postpones',
+      'withdraws',
+      'supersedes',
+    ],
+  }).notNull(),
+  evidenceUrl: required('evidence_url'),
+  evidenceLocator: required('evidence_locator'),
+  effectiveOn: date('effective_on'),
+  ...review(),
+}, t => [
+  ...reviewChecks('building_relationships', t),
+  foreignKey({
+    name: 'building_relationships_source_fk',
+    columns: [t.sourceEditionId],
+    foreignColumns: [buildingStandardEditions.id],
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'building_relationships_target_fk',
+    columns: [t.targetEditionId],
+    foreignColumns: [buildingStandardEditions.id],
+  }).onDelete('restrict'),
+  unique('building_relationships_identity').on(t.sourceEditionId, t.targetEditionId, t.relationshipType, t.revision),
+  index('building_relationships_target_idx').on(t.targetEditionId),
+  check('building_relationships_distinct', sql`${t.sourceEditionId} <> ${t.targetEditionId}`),
+  check('building_relationships_type', sql`${t.relationshipType} IN ('amends','corrects','postpones','withdraws','supersedes')`),
+  check('building_relationships_evidence', sql`${t.evidenceUrl} ~ '^https://[^/[:space:]]+(/[^[:space:]]*)?$'
+    AND ${t.evidenceLocator} ~ '[^[:space:]]'`),
+]);

@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { ProjectFeaturedImage } from '@/components/home/ProjectFeaturedImage';
 import { DashboardWelcome, DashboardStartingPaths } from '@/components/home/DashboardWelcome';
 import {
-  FolderOpen, Map, Music, Car, Loader2, ChevronRight, MessageSquare, Search, SlidersHorizontal
+  BookOpen, FolderOpen, Map, Music, Car, Loader2, ChevronRight, MessageSquare, Search, SlidersHorizontal
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -299,7 +299,7 @@ function DashboardProjects() {
         </main>
         <aside aria-label="Guides and app shortcuts" className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-1">
           <DashboardStartingPaths />
-          {(preferences.modules.threed || preferences.modules.multimedia || preferences.modules.traffic) && <section aria-label="Other App areas" className="rounded-lg border bg-white p-3 dark:bg-[#111A28]">
+          <section aria-label="Other App areas" className="rounded-lg border bg-white p-3 dark:bg-[#111A28]">
             <h2 className="text-sm font-semibold">App shortcuts</h2>
             <div className="grid divide-y">
               {preferences.modules.threed && <QuickLinkCard
@@ -326,9 +326,16 @@ function DashboardProjects() {
                 color="text-amber-700 dark:text-amber-300"
                 bgColor="bg-amber-500/10"
               />}
+              <QuickLinkCard
+                icon={BookOpen}
+                title="Building Standards"
+                description="Compare states and explore official sources without a Project"
+                href="/dashboard/building-standards"
+                color="text-teal-700 dark:text-teal-300"
+                bgColor="bg-teal-500/10"
+              />
             </div>
-
-          </section>}
+          </section>
         </aside>
       </div>
     </div>

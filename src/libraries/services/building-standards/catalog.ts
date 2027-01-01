@@ -5,6 +5,7 @@ export const resources = [
   'editions',
   'provisions',
   'adoptions',
+  'relationships',
 ] as const
 export type Resource = typeof resources[number]
 export function isResource(value: string): value is Resource {
@@ -12,7 +13,7 @@ export function isResource(value: string): value is Resource {
 }
 export type Field = {
   key: string
-  type: 'text' | 'url' | 'date' | 'number' | 'rights' | 'textarea'
+  type: 'text' | 'url' | 'date' | 'number' | 'rights' | 'textarea' | 'relationship'
   reference?: Resource
   optional?: boolean
   bulk?: boolean
@@ -115,7 +116,26 @@ export const catalog = {
       date('ends_on'),
     ],
   },
+  relationships: {
+    table: 'building_standard_relationships',
+    fields: [
+      field('relationship_type', { type: 'relationship' }),
+      reference('source_edition_id', 'editions'),
+      reference('target_edition_id', 'editions'),
+      field('evidence_url', { type: 'url' }),
+      field('evidence_locator'),
+      date('effective_on'),
+      revision,
+    ],
+  },
 }
+export const relationshipTypes = [
+  'amends',
+  'corrects',
+  'postpones',
+  'withdraws',
+  'supersedes',
+]
 export const rights = [
   'unknown',
   'link_only',
@@ -133,7 +153,8 @@ export const transitions: Record<string, Record<string, string>> = {
     supersede: 'superseded',
   },
 }
-export const label = (value: string) => value.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase())
+export const label = (value: string) => value === 'relationships' ? 'Regulatory History'
+  : value.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase())
 // Browse paths group organizations for discovery. They do not establish legal applicability.
 export const directory = [
   {

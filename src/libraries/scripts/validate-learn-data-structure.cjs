@@ -39,7 +39,21 @@ assert.deepEqual(schema.domains.filter(domain => domain.kind === 'top').map(doma
   'Learn',
   'Building Standards',
 ]);
-assert.equal(helpers.filterTables(schema.tables, 'building-standards', '').length, 6);
+assert.deepEqual(Array.from(helpers.filterTables(schema.tables, 'building-standards', ''), table => table.id).sort(), [
+  'building_authorities',
+  'building_jurisdictions',
+  'building_standard_adoptions',
+  'building_standard_editions',
+  'building_standard_provisions',
+  'building_standard_relationships',
+  'building_standards',
+]);
+const editionLinks = helpers.visibleRelationships(schema.edges, 'building_standard_relationships', ['foreign-key']);
+assert.deepEqual(Array.from(editionLinks, edge => edge.to).sort(), [
+  'building_standard_editions',
+  'building_standard_editions',
+  'user',
+]);
 assert.equal(schema.domains.find(domain => domain.id === 'billing').rootTable, 'billing');
 assert.equal(schema.tables.find(table => table.id === 'billing')?.domain, 'billing');
 assert.equal(schema.tables.find(table => table.id === 'billing_scenario_runs')?.domain, 'billing');

@@ -7,6 +7,7 @@ import { directory, type Resource, type Row } from '../services/building-standar
 import { compareAuthorities } from '../services/building-standards/setup'
 import { saveFederalRule } from '../services/building-standards/govinfo-import'
 import { runCatalog } from '../services/building-standards/service'
+import { advisorSources, publishedReferences } from '../services/building-standards/library'
 
 const pg = new PGlite()
 const database = drizzle(pg) as unknown as typeof db
@@ -24,6 +25,7 @@ try {
   await pg.exec(`CREATE TABLE "user" (id text PRIMARY KEY,role text,is_active boolean,is_deleted boolean,email_verified timestamp);
     INSERT INTO "user" VALUES ('editor','super_admin',true,false,now()), ('reader','admin',true,false,now())`)
   await pg.exec(readFileSync('docs/releases/sql/building-standards-v0.56.0.sql','utf8'))
+  await pg.exec(readFileSync('docs/releases/sql/building-standard-relationships-v0.56.1.sql','utf8'))
   await assert.rejects(runCatalog(database, 'reader', 'authorities', { action: 'list' }), /Super Admin/)
   for (const action of ['create','update','bulk','import','delete']) {
     await assert.rejects(runCatalog(database,'reader','authorities',{
@@ -41,6 +43,12 @@ try {
   await pg.exec(seed)
   const authorities = await rows('authorities')
   assert.equal(authorities.length, 16)
+  const sources = await advisorSources(database)
+  assert.equal(sources.length, 7)
+  for (const source of sources) {
+    assert.equal(source.id, authorities.find(row => row.authority_key === source.key)?.id)
+    assert.deepEqual(source.editions, [])
+  }
   const saved = authorities.map(row => ({
     name: String(row.name),
     authorityKey: String(row.authority_key),
@@ -96,6 +104,48 @@ try {
   await assert.rejects(run('editions','review',edition), /changed/)
   await run('editions','publish',await first('editions'))
   await assert.rejects(run('editions','delete',await first('editions')), /draft/)
+  await run('editions', 'create', undefined, {
+    standard_id: (await first('standards')).id,
+    edition_label: 'Correction',
+    source_url: 'https://example.org/correction',
+    revision: 1,
+    rights_status: 'link_only',
+  })
+  const correction = async () => (await rows('editions'))[1]
+  const link = {
+    relationship_type: 'corrects',
+    source_edition_id: (await correction()).id,
+    target_edition_id: edition.id,
+    evidence_url: 'https://example.org/correction',
+    evidence_locator: 'Section 2',
+    revision: 1,
+  }
+  for (const action of ['list', 'create', 'review', 'publish']) {
+    await assert.rejects(runCatalog(database, 'reader', 'relationships', { action }), /Super Admin/)
+  }
+  await assert.rejects(run('relationships', 'create', undefined, {
+    ...link,
+    source_edition_id: edition.id,
+  }), /different Editions/)
+  await assert.rejects(run('relationships', 'create', undefined, {
+    ...link,
+    relationship_type: 'matches',
+  }), /relationship type/)
+  await run('relationships', 'create', undefined, link)
+  const relationship = () => first('relationships')
+  const original = await relationship()
+  await assert.rejects(run('relationships', 'review', original), /both Editions/)
+  await run('relationships', 'bulk', original, { effective_on: '2026-01-01' })
+  await assert.rejects(run('relationships', 'delete', original), /changed/)
+  await run('editions', 'review', await correction())
+  await run('editions', 'publish', await correction())
+  await run('relationships', 'review', await relationship())
+  await assert.rejects(run('editions', 'withdraw', await first('editions')), /dependent/)
+  await run('relationships', 'publish', await relationship())
+  assert.equal((await relationship()).review_status, 'published')
+  await assert.rejects(run('editions', 'withdraw', await correction()), /dependent/)
+  await run('relationships', 'withdraw', await relationship())
+  await run('editions', 'withdraw', await correction())
   const source = 'https://example.org/'
   await run('provisions','create',undefined,{
     edition_id: edition.id,
@@ -177,6 +227,26 @@ try {
   assert.equal((await rows('standards')).length, before + 1)
   assert.equal((await rows('adoptions')).length, 1)
   assert.equal((await rows('provisions')).length, 1)
+  const hudId = authorities.find(row => row.authority_key === 'us-hud')!.id
+  const oregonId = authorities.find(row => row.authority_key === 'us-or-bcd')!.id
+  const hud = () => publishedReferences(database, hudId, 'us-hud')
+  assert.equal((await hud()).length, 0)
+  const current = async () => (await rows('editions')).find(row => row.id === imported.editionId)!
+  await run('editions', 'review', await current())
+  assert.equal((await hud()).length, 0)
+  await run('editions', 'publish', await current())
+  const published = await hud()
+  assert.equal(published.length, 1)
+  assert.equal(published[0].url, review.sourceUrl)
+  assert.equal('reviewer_id' in published[0], false)
+  assert.equal(published[0].id, imported.editionId)
+  assert.equal(published[0].standardId, imported.standardId)
+  assert.deepEqual(await publishedReferences(database, oregonId, 'us-or-bcd'), [])
+  assert.deepEqual(await publishedReferences(database, oregonId, 'us-hud'), [])
+  assert.deepEqual(await publishedReferences(database, hudId, 'us-or-bcd'), [])
+  assert.deepEqual(await publishedReferences(database, 2147483647, 'us-hud'), [])
+  await run('editions', 'withdraw', await current())
+  assert.deepEqual(await hud(), [])
   console.log('Building Standards catalog and GovInfo draft import checks passed')
 } finally {
   await pg.close()

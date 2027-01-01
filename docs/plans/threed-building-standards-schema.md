@@ -2,7 +2,9 @@
 
 **Catalog naming.** Use `building_standards` for the catalog of named standards. Present **Building Standards Library** as a collection of related records. Start with general questions and comparisons across the United States, California, Oregon and Arizona. A User can browse without opening a Project.
 
-Marty approved the six-table catalog under the [Advisor goal and milestones](threed-building-standards-assistance.md). See the [Drizzle schema](../../src/libraries/schema/building-standards/index.ts) and [operator instructions](../releases/unreleased.md#building-standards-catalog). Reference content, role grants, services, review history and the Advisor remain future work.
+The [six-table catalog](../releases/v0.56.0.md#building-standards-catalog) is the baseline for the [Advisor goal and milestones](threed-building-standards-assistance.md). The [Drizzle schema](../../src/libraries/schema/building-standards/index.ts) also includes the approved [Regulatory History extension](../releases/v0.56.1.md#regulatory-history).
+
+An Edition that changes another is the source. The affected Edition is the target. For example, a postponement points to the rule whose date changes. Each link has a type, an HTTPS evidence URL, a locator such as a section or page, and a revision. The optional effective date applies to the change itself. Leave it empty until confirmed. A publication date, title match or common RIN cannot establish a relationship. The existing reviewer, verification and publication protections apply independently to each relationship revision.
 
 ## Ownership
 

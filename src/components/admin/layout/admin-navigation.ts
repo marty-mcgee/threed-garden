@@ -248,6 +248,12 @@ export const navSections: NavSection[] = [
         icon: BookOpen,
         exact: true,
       },
+      {
+        title: 'Regulatory History',
+        href: '/admin/building-standards/relationships',
+        icon: BookOpen,
+        exact: true,
+      },
     ],
   },
   {

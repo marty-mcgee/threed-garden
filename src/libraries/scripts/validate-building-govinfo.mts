@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { reviewSignals } from '../services/building-standards/govinfo-history'
 import { previewFederalRegisterIssue } from '../services/building-standards/govinfo-preview'
 
 const id = 'FR-2026-12-01'
@@ -106,6 +107,19 @@ assert.equal(result.status, 'preview')
 assert.equal(result.citation.issuer, 'Fixture agency')
 assert.equal(result.citation.documentId, doc.granuleId)
 assert.equal(result.citation.documentClass, 'RULE')
+assert.equal(result.citation.rin, undefined)
+for (const rin of ['2502-AJ58', '2502-AJ58 OR *', '2502-AJ58, 2502-AJ59', ['2502-AJ58'], null]) {
+  const candidate = await preview({
+    ...doc,
+    rin,
+  })
+  assert.equal(candidate.status, 'preview')
+  assert.equal(candidate.citation.rin, rin === '2502-AJ58' ? rin : undefined)
+}
+assert.deepEqual(reviewSignals('Postponing Effective Date'), ['Check dates'])
+assert.deepEqual(reviewSignals('Amendments and Corrections'), ['Amendment', 'Correction'])
+assert.deepEqual(reviewSignals('Withdrawal of proposed rule'), ['Check status'])
+assert.deepEqual(reviewSignals('Manufactured Home Construction and Safety Standards'), [])
 assert(!JSON.stringify(result).includes('excluded'))
 for (const change of [
   { granuleId: '2026-00001' },

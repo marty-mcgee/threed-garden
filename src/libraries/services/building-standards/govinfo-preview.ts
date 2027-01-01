@@ -9,6 +9,7 @@ export type Citation = {
   issuer: string
   documentId?: string
   documentClass?: string
+  rin?: string
   issuedOn: string
   retrievedAt: string
   sourceUrl: string
@@ -87,6 +88,8 @@ function preview(
       ...(documentId ? {
         documentId,
         documentClass: String(row.granuleClass),
+        ...(typeof row.rin === 'string' && /^[0-9]{4}-[A-Z0-9]{4}$/.test(row.rin)
+          ? { rin: row.rin } : {}),
       } : {}),
       issuedOn: packageId.slice(3),
       retrievedAt: retrievedAt.toISOString(),

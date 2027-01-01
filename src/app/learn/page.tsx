@@ -2,9 +2,13 @@ import { PageHeadingText } from '@/components/layout/AppPageTitle';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense } from 'react';
+import { connection } from 'next/server';
+import { db } from '@/libraries/db/client';
+import { learnGuideService } from '@/libraries/services/learn/service';
 import { ArrowRight, BookOpen, ChevronDown, ExternalLink, Focus, Github, HardDriveDownload, PencilRuler } from 'lucide-react';
 import { WhyThreeDApp } from '@/components/home/WhyThreeDApp';
 import { LearnGuideLibrary } from '@/components/learn/LearnGuideLibrary';
+import { FeaturedCategorySection } from '@/components/learn/FeaturedCategorySection';
 import { LearnPreview } from '@/components/learn/LearnPreview';
 import { guideCardScreenshots } from '@/components/learn/guide-illustrations';
 
@@ -75,6 +79,33 @@ const troubleshooting = [
 const heroAction = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-emerald-300';
 const resourceAction = 'inline-flex min-h-11 items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors hover:border-emerald-600/50 hover:bg-emerald-500/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 
+async function BuildingStandardsFeature() {
+  await connection();
+  const guides = await learnGuideService(db).publicCategory('building-standards').catch(() => []);
+  if (!guides.length) return null;
+  return (
+    <FeaturedCategorySection>
+      <div className="space-y-3">
+        <p className="flex items-center gap-2 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
+          <BookOpen aria-hidden="true" className="size-4" /> Featured category
+        </p>
+        <h2 id="standards-title" className="text-2xl font-bold tracking-tight sm:text-3xl">{guides[0].category}</h2>
+        <p className="max-w-md text-muted-foreground">Compare California, Oregon and Arizona, check official sources and find out which questions to ask before you design.</p>
+      </div>
+      <nav aria-label="Building Standards guides" className="divide-y rounded-xl border bg-card px-4">
+        {guides.map((guide, index) => (
+          <Link key={guide.slug} href={'/learn/guides/' + guide.slug} prefetch={false}
+            className="group flex min-h-12 items-center gap-3 py-3 text-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+            <span aria-hidden="true" className="font-mono text-xs text-emerald-800 dark:text-emerald-300">{String(index + 1).padStart(2, '0')}</span>
+            {guide.title}
+            <ArrowRight aria-hidden="true" className="ml-auto size-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
+          </Link>
+        ))}
+      </nav>
+    </FeaturedCategorySection>
+  );
+}
+
 export default function LearnPage() {
   return (
     <main className="threed-presentation min-w-0 text-base leading-relaxed">
@@ -103,6 +134,7 @@ export default function LearnPage() {
       </section>
 
       <div className="mx-auto max-w-[88rem] space-y-12 px-4 py-10 sm:space-y-16 sm:px-8 sm:py-14">
+        <Suspense fallback={null}><BuildingStandardsFeature /></Suspense>
         <section aria-labelledby="learn-path-title">
           <h2 id="learn-path-title" className="scroll-mt-24 text-2xl font-bold tracking-tight sm:text-3xl">Practice a task</h2>
           <nav aria-label="Practice guides" className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

@@ -16,6 +16,8 @@ import { usePublicLearn } from './use-public-learn';
 
 const sectionAnchors = new Set([
   'first-project',
+  'building-standards',
+  'standards-title',
   'how-to',
   'troubleshooting',
   'about',

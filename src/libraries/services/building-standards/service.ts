@@ -2,7 +2,7 @@ import { eq, sql } from 'drizzle-orm'
 import type { db, Transaction } from '@/libraries/db/client'
 import { User } from '@/libraries/schema/auth'
 import { isActiveSuperAdmin } from '@/libraries/config/user-roles'
-import { catalog, resources, rights, areas, directory, transitions, type Resource, type Field, type Row } from './catalog'
+import { catalog, resources, rights, relationshipTypes, areas, directory, transitions, type Resource, type Field, type Row } from './catalog'
 
 export class CatalogError extends Error {
   constructor(message: string, readonly status = 400) {
@@ -26,6 +26,7 @@ function clean(field: Field, value: unknown) {
   const text = value.trim()
   check(text && text.length <= (field.type === 'textarea' ? 5000 : 2048) && !text.includes('\0'), 'Check ' + field.key)
   if (field.type === 'rights') check(rights.includes(text))
+  if (field.type === 'relationship') check(relationshipTypes.includes(text), 'Select a relationship type.')
   if (field.type === 'url') {
     check(/^https:\/\//i.test(text) && URL.canParse(text) && !new URL(text).username && !new URL(text).password, 'Enter an HTTPS source URL without credentials.')
   }
@@ -63,6 +64,12 @@ async function transition(tx: Transaction, resource: Resource, row: Row, action:
   if (next === 'draft') audit = sql`, reviewer_id=NULL, reviewed_at=NULL, verified_on=NULL`
   if (next === 'reviewed' || next === 'published') {
     if (resource === 'editions') check(row.rights_status !== 'unknown', 'Resolve source rights first.')
+    if (resource === 'relationships') {
+      const published = await tx.execute(sql`SELECT id FROM building_standard_editions
+        WHERE id IN (${row.source_edition_id}, ${row.target_edition_id})
+        AND review_status='published' ORDER BY id FOR SHARE`)
+      check(published.rows.length === 2, 'Publish both Editions before reviewing this relationship.', 409)
+    }
     if (row.edition_id) {
       const edition = await tx.execute(sql`SELECT rights_status FROM building_standard_editions WHERE id=${row.edition_id} AND review_status='published' FOR SHARE`)
       check(edition.rows.length, 'Publish the edition first.', 409)
@@ -131,6 +138,9 @@ export async function runCatalog(database: typeof db, actor: string, resource: R
         params.push(sql`${clean(field, values[key])}`)
       }
       check(keys.length && (action === 'bulk' || fields.every(f => f.optional || keys.includes(f.key))))
+      if (resource === 'relationships' && action !== 'bulk') {
+        check(values.source_edition_id !== values.target_edition_id, 'Choose two different Editions.')
+      }
     } else check(values === undefined)
     if (action === 'create') {
       check(targets === undefined)

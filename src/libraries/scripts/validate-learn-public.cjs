@@ -292,7 +292,16 @@ const respond = (request, body, status = 200) => request.resolve({ ok: status >=
   assert.match(text(tree), /could not be loaded/); assert.doesNotMatch(text(tree), /private storage error|Guide walls/);
   button(tree, 'Retry guides').props.onClick(); draw(); respond(libraryHarness.requests.shift(), page([])); await flush(); tree = draw();
   assert.match(text(tree), /No Guides are available/); assert.doesNotMatch(text(tree), /Prepare Model Files/);
-  browser.location.hash = '#how-to'; listeners.get('hashchange')(); tree = draw(); assert.equal(all(tree, node => node.type === 'reader').length, 0);
+  for (const anchor of [
+    '#building-standards',
+    '#standards-title',
+    '#how-to',
+  ]) {
+    browser.location.hash = anchor;
+    listeners.get('hashchange')();
+    tree = draw();
+    assert.equal(all(tree, node => node.type === 'reader').length, 0, anchor);
+  }
   // Simulate landing again from a standalone guide with the earlier search and page.
   const returnQuery = '?search=walls+%26+roofs&limit=40&offset=40';
   location = new URL('/learn' + returnQuery + '#how-to', location);

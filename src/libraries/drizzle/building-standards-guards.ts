@@ -60,6 +60,10 @@ BEFORE INSERT OR UPDATE OR DELETE ON public.building_standard_adoptions
 FOR EACH ROW EXECUTE FUNCTION public.building_check_revision();`,
 ];
 
+export const relationshipGuard = `CREATE TRIGGER building_relationships_revision_guard
+BEFORE INSERT OR UPDATE OR DELETE ON public.building_standard_relationships
+FOR EACH ROW EXECUTE FUNCTION public.building_check_revision();`;
+
 export async function installBuildingStandardsGuards(execute: (statement: SQL) => PromiseLike<unknown>) {
-  for (const statement of buildingStandardsGuards) await execute(sql.raw(statement));
+  for (const statement of [...buildingStandardsGuards, relationshipGuard]) await execute(sql.raw(statement));
 }

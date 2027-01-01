@@ -127,7 +127,7 @@ const domains = [
     kind: 'top',
     color: '#2dd4bf',
     rootTable: null,
-    description: 'Independent reference catalog of jurisdictions, authorities, standards, editions, provisions and adoptions.',
+    description: 'Independent reference catalog of jurisdictions, authorities, standards, editions, provisions, adoptions and Edition relationships.',
   },
   {
     id: 'project',

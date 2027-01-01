@@ -1,6 +1,8 @@
 # ThreeD Garden release history
 
-[v0.56.0 - Building Standards Foundation](v0.56.0.md) is the local release candidate.
+[v0.56.1 - Building Standards Intelligence](v0.56.1.md) is the local release candidate.
+
+[v0.56.0 - Building Standards Foundation](v0.56.0.md) was released to Production on December 31, 2026 at `7237a96f`.
 
 [v0.55.0 - Architectural Realism](v0.55.0.md) was released to Production on December 30, 2026 at `f08e644d` with ThreeD Default, Terrain, architectural finishes and individual Window and Door frame positions. Marty confirmed production browser checks and Test acceptance.
 

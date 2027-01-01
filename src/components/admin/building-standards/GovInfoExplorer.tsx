@@ -1,8 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { ExternalLink, Library, Search, Settings } from 'lucide-react'
+import { ExternalLink, FileText, Landmark, Library, Search, Settings } from 'lucide-react'
 import Link from 'next/link'
+import { reviewSignals } from '@/libraries/services/building-standards/govinfo-history'
 import { federalIssuer, ruleIdentity } from '@/libraries/services/building-standards/govinfo-review'
 import { explore, importRule } from '@/app/admin/building-standards/govinfo/actions'
 import { AdminWorkspaceHeader, AdminWorkspaceLink } from '@/components/admin/layout/AdminWorkspaceHeader'
@@ -15,6 +16,15 @@ type Response = Awaited<ReturnType<typeof explore>>
 type Results = Extract<Response, { status: 'results' }>
 type Entry = Results['entries'][number]
 type Preview = Extract<Response, { status: 'preview' }>
+type SearchPage = {
+  phrase: string
+  cursors: string[]
+  results: Results
+}
+type HistorySearch = {
+  origin: SearchPage
+  source: Entry
+}
 
 function message(response: Exclude<Response, Results | Preview>) {
   if (response.status === 'denied') return 'Sign in with an active Super Admin account.'
@@ -27,7 +37,8 @@ const small = 'h-7 text-xs [@media(pointer:coarse)]:min-h-11'
 
 export default function GovInfoExplorer({ demo }: { demo: boolean }) {
   const [query, setQuery] = useState('')
-  const [page, setPage] = useState<{ phrase: string, cursors: string[], results: Results }>()
+  const [page, setPage] = useState<SearchPage>()
+  const [related, setRelated] = useState<HistorySearch>()
   const [searching, setSearching] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -40,7 +51,7 @@ export default function GovInfoExplorer({ demo }: { demo: boolean }) {
   const [importError, setImportError] = useState('')
   const [detailError, setDetailError] = useState('')
 
-  async function search(phrase: string, cursors = ['*']) {
+  async function search(phrase: string, cursors = ['*'], history?: HistorySearch) {
     if (busy) return
     if (!/^[\p{L}\p{N}][\p{L}\p{N} .,'&/-]{1,99}$/u.test(phrase)) {
       setError('Enter a phrase of 2–100 characters starting with a letter or number. Omit quotes and search operators.')
@@ -55,11 +66,15 @@ export default function GovInfoExplorer({ demo }: { demo: boolean }) {
         phrase,
         cursor: cursors[cursors.length - 1],
       })
-      if (response.status === 'results') setPage({
-        phrase,
-        cursors,
-        results: response,
-      })
+      if (response.status === 'results') {
+        setPage({
+          phrase,
+          cursors,
+          results: response,
+        })
+        setRelated(history)
+        if (history) setQuery(phrase)
+      }
       else if (response.status !== 'preview') setError(message(response))
     } catch {
       setError('Search unavailable. Try again.')
@@ -147,61 +162,96 @@ export default function GovInfoExplorer({ demo }: { demo: boolean }) {
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-xs">
       {searching ? 'Contacting GovInfo…' : page
-        ? <span className="break-all">{page.results.total} matches for “{page.phrase}” · Newest first</span>
+        ? <span className="break-all">{page.results.entries.length} shown on this page · {page.results.total} GovInfo matches for “{page.phrase}” · Newest first</span>
         : 'Choose an example or enter a phrase, then select Search.'}
       {page && <div className="flex items-center gap-2">
-        <Button className={small} variant="outline" disabled={busy || page.cursors.length === 1} onClick={() => search(page.phrase, page.cursors.slice(0,-1))}>Previous</Button>
+        <Button className={small} variant="outline" disabled={busy || page.cursors.length === 1} onClick={() => search(page.phrase, page.cursors.slice(0,-1), related)}>Previous</Button>
         Page {page.cursors.length}
-        <Button className={small} variant="outline" disabled={busy || !next || page.cursors.length * 10 >= page.results.total} onClick={() => next && search(page.phrase, [...page.cursors,next])}>Next</Button>
+        <Button className={small} variant="outline" disabled={busy || !next || page.cursors.length * 10 >= page.results.total} onClick={() => next && search(page.phrase, [...page.cursors,next], related)}>Next</Button>
       </div>}
     </div>
     {page && <div key={page.phrase + ':' + page.cursors.length} className="min-h-48 flex-1 space-y-2 overflow-y-auto pr-1">
-      {page.results.omitted > 0 && <p className="text-xs">{page.results.omitted} entries omitted because their metadata could not be verified.</p>}
+      {related && <section className="space-y-2 rounded-lg border bg-muted p-3 text-sm">
+        <h2 className="font-semibold">Publication history for FR Doc. {related.source.id} · RIN {page.phrase}</h2>
+        <p>Possible connections only. Flags reflect title wording. Check each official document for amendments and effective dates.</p>
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => {
+          setPage(related.origin)
+          setQuery(related.origin.phrase)
+          setRelated(undefined)
+          setError('')
+        }}>Back to Results</Button>
+      </section>}
+      {page.results.omitted > 0 && <p className="text-xs">{page.results.omitted} {page.results.omitted === 1 ? 'entry omitted' : 'entries omitted'} on this page because document metadata could not be verified.</p>}
       {!page.results.total && <p className="p-6 text-center text-sm">No matches. Try a shorter phrase.</p>}
       {page.results.entries.map(entry => <article key={entry.date + entry.id} className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-3">
         <div className="min-w-44 flex-1 text-sm [overflow-wrap:anywhere]">
           <p className="text-xs text-muted-foreground">{entry.date} · FR Doc. {entry.id}</p>
           <h3 className="mt-1 font-medium">{entry.title}</h3>
+          {related && <div className="mt-2 flex flex-wrap gap-1">
+            <Badge variant="outline">{entry.id === related.source.id ? 'Starting document'
+              : entry.date > related.source.date ? 'Published later'
+              : entry.date < related.source.date ? 'Published earlier' : 'Same publication date'}</Badge>
+            {reviewSignals(entry.title).map(signal => <Badge key={signal} variant="secondary">{signal}</Badge>)}
+          </div>}
         </div>
-        <Button variant="outline" size="sm" className={small} disabled={busy} aria-label={'Preview ' + entry.id} onClick={() => inspect(entry)}>Preview</Button>
+        <Button variant="success" size="sm" className={small} disabled={busy} aria-label={'Preview ' + entry.id} onClick={() => inspect(entry)}>Preview</Button>
       </article>)}
     </div>}
     <p className="text-xs text-muted-foreground">A keyword match does not establish legal applicability. Publication and effective dates can differ. Only confirmed imports create records.</p>
     <Dialog open={!!selected} onOpenChange={open => { if (!open && !saving) select(undefined) }}>
-      <DialogContent className="max-h-[90dvh] grid-cols-1 overflow-auto sm:max-w-xl">
-        <DialogHeader className="[overflow-wrap:anywhere]">
-          <DialogTitle>{citation?.title ?? selected?.title}</DialogTitle>
-          <DialogDescription>Federal Register · FR Doc. {selected?.id} · {selected?.date}</DialogDescription>
+      <DialogContent className="max-h-[90dvh] grid-cols-1 gap-3 overflow-y-auto bg-card p-4 [overflow-wrap:anywhere] sm:max-w-xl dark:bg-card">
+        <DialogHeader className="gap-2 border-b pb-3 pr-7 text-left">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-300">
+            <FileText className="size-4" aria-hidden="true" />
+            Federal Register
+            {citation && <Badge variant="secondary">{citation.documentClass}</Badge>}
+          </div>
+          <DialogTitle className="text-lg leading-snug">{citation?.title ?? selected?.title}</DialogTitle>
+          <DialogDescription className="text-xs">FR Doc. {selected?.id} &middot; Published {selected?.date}</DialogDescription>
         </DialogHeader>
-        {busy && <p role="status">Loading citation…</p>}
+        {busy && <p role="status">Loading citation&hellip;</p>}
         {detailError && <p role="alert">{detailError}</p>}
-        {citation && <dl className="space-y-2 text-sm">
-          <dt className="font-medium">Issuing agency</dt><dd>{citation.issuer}</dd>
-          <dt className="font-medium">Document class</dt><dd>{citation.documentClass}</dd>
-          <dt className="font-medium">Issue</dt><dd>{citation.packageId}</dd>
-          <dt className="font-medium">Retrieved (UTC)</dt><dd>{citation.retrievedAt}</dd>
+        {citation && !reviewing && !saved && <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/40 p-3 text-sm [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:text-muted-foreground">
+          <div className="col-span-2">
+            <dt className="flex items-center gap-1"><Landmark className="size-4" aria-hidden="true" /> Issuing agency</dt>
+            <dd className="font-medium">{issuer?.name ?? citation.issuer}</dd>
+          </div>
+          <div><dt>Issue</dt><dd>{citation.packageId}</dd></div>
+          <div><dt>Regulation ID (RIN)</dt><dd>{citation.rin ?? 'Unavailable'}</dd></div>
         </dl>}
-        {selected && <a className="inline-flex items-center gap-2 text-sm underline" target="_blank" rel="noreferrer"
-          href={citation?.sourceUrl ?? 'https://www.govinfo.gov/app/details/FR-' + selected.date + '/' + selected.id}>
-          Open on GovInfo <ExternalLink className="size-4" />
-        </a>}
+        {selected && <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <a className="inline-flex items-center gap-1 font-medium underline underline-offset-4" target="_blank" rel="noreferrer"
+            href={citation?.sourceUrl ?? 'https://www.govinfo.gov/app/details/FR-' + selected.date + '/' + selected.id}>
+            Open on GovInfo <ExternalLink className="size-3.5" />
+          </a>
+          {citation && <span className="text-muted-foreground">Retrieved {citation.retrievedAt.slice(0, 16).replace('T', ' ')} UTC</span>}
+        </div>}
+        {identity && !saved && !reviewing && <p className="border-t pt-3 text-sm">Check the official document, then review the proposed Standard and draft Edition. Nothing is saved during review.</p>}
+        {identity && !saved && !reviewing && <Button variant="success" onClick={() => setReviewing(true)}>Review Import</Button>}
+        {citation?.rin && selected && page && !related && !reviewing && !saved && <Button variant="outline" className="border-emerald-700 text-emerald-800 hover:text-emerald-900 dark:border-emerald-500 dark:text-emerald-300 dark:hover:text-emerald-200" disabled={busy || saving} onClick={() => {
+          if (!citation.rin) return
+          select(undefined)
+          void search(citation.rin, ['*'], {
+            origin: page,
+            source: selected,
+          })
+        }}>Find Related Documents</Button>}
         {citation && !identity && <p className="rounded-md bg-muted p-3 text-sm">
           Preview only. {citation.documentClass !== 'RULE'
             ? 'Only documents classified as RULE are eligible.'
             : 'The issuing agency has no exact match in the federal directory.'}
         </p>}
-        {identity && !saved && !reviewing && <Button onClick={() => setReviewing(true)}>Review Import</Button>}
-        {identity && reviewing && !saved && <section className="space-y-3 rounded-md border p-3 text-sm">
+        {identity && reviewing && !saved && <section className="space-y-3 rounded-lg border bg-muted/40 p-3 text-sm">
           <h3 className="font-semibold">Review Catalog Import</h3>
-          <p>Create one Standard for {issuer?.name} using the title above and one link-only draft Edition. No text, adoption or effective date will be imported.</p>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs [overflow-wrap:anywhere]">
+          <p>Create one Standard for {issuer?.name} using the title above and one link-only draft Edition. Only citation details will be saved. Nothing will be published.</p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs [overflow-wrap:anywhere] [&_dt]:text-muted-foreground">
             <dt>Standard key</dt><dd>{identity.standardKey}</dd>
             <dt>Kind</dt><dd>{identity.kind}</dd>
             <dt>Edition</dt><dd>{identity.editionLabel}</dd>
             <dt>Published</dt><dd>{citation?.issuedOn}</dd>
             <dt>Source</dt><dd>{citation?.sourceUrl}</dd>
           </dl>
-          <label className="flex items-start gap-2">
+          <label className="flex items-start gap-2 border-t pt-3">
             <input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary" disabled={saving} checked={confirmed} onChange={event => confirm(event.target.checked)} />
             I checked the official document, issuer and relevance to building standards.
           </label>
@@ -211,7 +261,7 @@ export default function GovInfoExplorer({ demo }: { demo: boolean }) {
             <Button variant="success" disabled={saving || !confirmed} onClick={save}>{saving ? 'Checking GovInfo…' : 'Import Draft'}</Button>
           </div>
         </section>}
-        {saved && <div role="status" className="space-y-2 rounded-md border p-3 text-sm">
+        {saved && <div role="status" className="space-y-2 rounded-lg border border-emerald-600/40 bg-emerald-500/10 p-3 text-sm">
           <p>Created Standard #{saved.standardId} and draft Edition #{saved.editionId}. Nothing was published.</p>
           <Link className="underline" href="/admin/building-standards/editions">Open Editions</Link>
         </div>}

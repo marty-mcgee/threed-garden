@@ -2,7 +2,13 @@
 
 ## Current checkpoint
 
-[v0.56.0 - Building Standards Foundation](docs/releases/v0.56.0.md) is the local candidate. Marty confirmed the six-table migration on Production and Test, 16 Setup matches and the GovInfo draft import and duplicate checks on Test. Guides 30-32 were published on localhost:4444. The [independent Module](docs/plans/threed-building-standards-assistance.md) provides Super Admin catalog management. Design assistance remains planned.
+The standalone Building Standards Advisor starts at /dashboard/building-standards with guided questions and issuer comparisons. No Design access. Signed-in walkthrough pending.
+
+The approved [Regulatory History migration](docs/releases/v0.56.1.md#regulatory-history) adds Edition relationships. Marty confirmed installation on all relevant databases. Super Admin management is implemented locally.
+
+[v0.56.1 - Building Standards Intelligence](docs/releases/v0.56.1.md) is the local release candidate. GovInfo Explorer adds RIN discovery and guided citation review. Use localhost:4444 exclusively for Test.
+
+[v0.56.0 - Building Standards Foundation](docs/releases/v0.56.0.md) was released to Production on December 31, 2026 at `7237a96f`. Marty confirmed the six-table migration on Production and Test, 16 Setup matches and the GovInfo draft import and duplicate checks on Test. Guides 30-32 were published on localhost:4444. The [independent Module](docs/plans/threed-building-standards-assistance.md) provides Super Admin catalog management. Design assistance remains planned.
 
 [v0.55.0 - Architectural Realism](docs/releases/v0.55.0.md) was released to Production on December 30, 2026 at `f08e644d`. ThreeD Default opens with Natural sky at standard quality. Marty approved the narrower Terrain edge transition, completed the production browser checks and accepted Test. The release record covers Design v21, Inglenook and validation.
 

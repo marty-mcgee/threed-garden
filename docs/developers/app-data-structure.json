@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-31",
+  "generatedAt": "2027-01-01",
   "branch": "main",
-  "head": "f08e644ddfabcc98eb4856e7c45eba72d6cbb8c0",
-  "version": "0.56.0",
+  "head": "7237a96fe9bd1554feca05ebd00e0df560ec6496",
+  "version": "0.56.1",
   "summary": {
-    "tables": 117,
-    "columns": 1457,
-    "foreignKeys": 221,
+    "tables": 118,
+    "columns": 1469,
+    "foreignKeys": 224,
     "enums": 37,
     "ormRelations": 161,
     "applicationLinks": 52
@@ -58,7 +58,7 @@
       "kind": "top",
       "color": "#2dd4bf",
       "rootTable": null,
-      "description": "Independent reference catalog of jurisdictions, authorities, standards, editions, provisions and adoptions."
+      "description": "Independent reference catalog of jurisdictions, authorities, standards, editions, provisions, adoptions and Edition relationships."
     },
     {
       "id": "project",
@@ -1214,6 +1214,198 @@
           "columns": [
             "edition_id",
             "id"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "building_standard_relationships",
+      "name": "building_standard_relationships",
+      "exportName": "buildingStandardRelationships",
+      "domain": "building-standards",
+      "source": "../../src/libraries/schema/building-standards/index.ts",
+      "sourcePath": "src/libraries/schema/building-standards/index.ts",
+      "line": 157,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "Implicit generated value"
+        },
+        {
+          "name": "source_edition_id",
+          "property": "sourceEditionId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "target_edition_id",
+          "property": "targetEditionId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "relationship_type",
+          "property": "relationshipType",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null,
+          "enumValues": [
+            "amends",
+            "corrects",
+            "postpones",
+            "withdraws",
+            "supersedes"
+          ]
+        },
+        {
+          "name": "evidence_url",
+          "property": "evidenceUrl",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "evidence_locator",
+          "property": "evidenceLocator",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "effective_on",
+          "property": "effectiveOn",
+          "type": "date",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "revision",
+          "property": "revision",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "1"
+        },
+        {
+          "name": "review_status",
+          "property": "reviewStatus",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "\"draft\"",
+          "enumValues": [
+            "draft",
+            "reviewed",
+            "published",
+            "superseded",
+            "withdrawn"
+          ]
+        },
+        {
+          "name": "reviewer_id",
+          "property": "reviewerId",
+          "type": "text",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "reviewed_at",
+          "property": "reviewedAt",
+          "type": "timestamp with time zone",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "verified_on",
+          "property": "verifiedOn",
+          "type": "date",
+          "notNull": false,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "building_relationships_target_idx",
+          "columns": [
+            "target_edition_id"
+          ],
+          "unique": false,
+          "where": null
+        }
+      ],
+      "checks": [
+        {
+          "name": "building_relationships_revision",
+          "expression": "\"building_standard_relationships\".\"revision\" > 0"
+        },
+        {
+          "name": "building_relationships_review",
+          "expression": "\"building_standard_relationships\".\"review_status\" = 'draft' OR (\n      \"building_standard_relationships\".\"review_status\" IN ('reviewed','published','superseded','withdrawn')\n      AND \"building_standard_relationships\".\"reviewed_at\" IS NOT NULL AND \"building_standard_relationships\".\"verified_on\" IS NOT NULL)"
+        },
+        {
+          "name": "building_relationships_distinct",
+          "expression": "\"building_standard_relationships\".\"source_edition_id\" <> \"building_standard_relationships\".\"target_edition_id\""
+        },
+        {
+          "name": "building_relationships_type",
+          "expression": "\"building_standard_relationships\".\"relationship_type\" IN ('amends','corrects','postpones','withdraws','supersedes')"
+        },
+        {
+          "name": "building_relationships_evidence",
+          "expression": "\"building_standard_relationships\".\"evidence_url\" ~ '^https://[^/[:space:]]+(/[^[:space:]]*)?$'\n    AND \"building_standard_relationships\".\"evidence_locator\" ~ '[^[:space:]]'"
+        }
+      ],
+      "uniqueConstraints": [
+        {
+          "name": "building_relationships_identity",
+          "columns": [
+            "source_edition_id",
+            "target_edition_id",
+            "relationship_type",
+            "revision"
           ]
         }
       ],
@@ -24226,6 +24418,54 @@
       "status": "declared"
     },
     {
+      "id": "fk:building_standard_relationships:building_standard_relationships_reviewer_id_user_id_fk",
+      "from": "building_standard_relationships",
+      "fromColumns": [
+        "reviewer_id"
+      ],
+      "to": "user",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_standard_relationships_reviewer_id_user_id_fk",
+      "onDelete": "set null",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_standard_relationships:building_relationships_source_fk",
+      "from": "building_standard_relationships",
+      "fromColumns": [
+        "source_edition_id"
+      ],
+      "to": "building_standard_editions",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_relationships_source_fk",
+      "onDelete": "restrict",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
+      "id": "fk:building_standard_relationships:building_relationships_target_fk",
+      "from": "building_standard_relationships",
+      "fromColumns": [
+        "target_edition_id"
+      ],
+      "to": "building_standard_editions",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "building_relationships_target_fk",
+      "onDelete": "restrict",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
       "id": "fk:learn_guides:learn_guides_created_by_user_id_fk",
       "from": "learn_guides",
       "fromColumns": [
@@ -27910,7 +28150,7 @@
     "src/libraries/schema/auth/index.ts": "df98d02c496180eea94d986d92634deee72a10a2bb264cdc073775c1b72374b4",
     "src/libraries/schema/auth/user-role-audit.ts": "9e207990b630615acbe5f77622dbf586275f1777b401e83e46f29c518c3220e7",
     "src/libraries/schema/billing/index.ts": "6570d6b345a14f4b5c98c17442dbd4760b528e67f50e75e8d549284293843ebe",
-    "src/libraries/schema/building-standards/index.ts": "a06d36d585ac7057bd1f5be59959f483f022311448f91dc4933f3a0647295422",
+    "src/libraries/schema/building-standards/index.ts": "3952808ba9e4655360638aeac69ec651e2dc6e715b52a032d913698eb790eda7",
     "src/libraries/schema/index.ts": "a99037f7e6ca576d3e53cfc4f342d9bbce899d92d24c756c4f3e6556d0d30aa6",
     "src/libraries/schema/learn/index.ts": "dd533b5333f11d489963527b0cfd391caefad9c222028df3ece8c4824cce41b8",
     "src/libraries/schema/multimedia/index.ts": "32dc00a422eea666255bc08c0401c7b659659c3383ba16af447f44b2565b3b9d",

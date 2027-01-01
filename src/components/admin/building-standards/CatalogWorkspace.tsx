@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { catalog, label, rights, areas, transitions, type Resource, type Row, type Field } from '@/libraries/services/building-standards/catalog'
+import { catalog, label, rights, relationshipTypes, areas, transitions, type Resource, type Row, type Field } from '@/libraries/services/building-standards/catalog'
 
 const guidance: Record<Resource, string> = {
   jurisdictions: 'Define a geographic area. Choose a parent to place it within a country, state or county.',
@@ -17,6 +17,7 @@ const guidance: Record<Resource, string> = {
   editions: 'Check the edition, publication date and usage rights before review. Publish the edition before reviewing its provisions.',
   provisions: 'Identify a section by its edition and locator. Leave the summary blank for link-only editions.',
   adoptions: 'Record the adopting authority, jurisdiction and legal instrument. Verify the dates and scope for this edition.',
+  relationships: 'Link the Edition making a change to the Edition it affects. Cite the official document and section. Publish both Editions before review.',
 }
 const fieldLabel = (key: string) => label(key).replace(/\bid\b/gi, 'ID').replace(/\burl\b/gi, 'URL')
 
@@ -91,7 +92,10 @@ function FieldInput({ field, row, bulk }: { field: Field, row?: Row, bulk: boole
       {fieldLabel(key)}{optional ? ' (optional)' : ''}
     </label>
     {enabled && (reference ? <Reference resource={reference} name={key} initial={initial} required={!optional} />
-      : type === 'rights' ? <select className={control + ' w-full'} {...props}>
+      : type === 'relationship' ? <select className={control + ' w-full'} {...props}>
+        <option value="">Choose a relationship</option>
+        {relationshipTypes.map(value => <option key={value} value={value}>{label(value)}</option>)}
+      </select> : type === 'rights' ? <select className={control + ' w-full'} {...props}>
         {rights.map(value => <option key={value} value={value}>{label(value)}</option>)}
       </select> : type === 'textarea' ? <textarea className="min-h-20 w-full rounded border bg-background p-2" {...props} maxLength={5000} />
       : <Input {...props} type={type} min={type === 'number' ? 1 : undefined} maxLength={2048} />)}
@@ -268,7 +272,9 @@ export default function CatalogWorkspace({ resource }: { resource: Resource }) {
           <TableBody>{records.map(item => <TableRow key={item.id} data-state={selected.includes(item) ? 'selected' : undefined}>
             <TableCell><input type="checkbox" aria-label={'Select ' + item.id} disabled={!editable.includes(item)} checked={selected.includes(item)} onChange={event => select(event.target.checked ? [...selected,item] : selected.filter(r => r !== item))} /></TableCell>
             <TableCell className="min-w-36 max-w-64 font-medium whitespace-normal [overflow-wrap:anywhere]">
-              {item[primary]}
+              {resource === 'relationships'
+                ? `Edition #${item.source_edition_id} ${item.relationship_type} Edition #${item.target_edition_id}`
+                : item[primary]}
               <span className="block text-xs font-normal text-muted-foreground">#{item.id}</span>
             </TableCell>
             {reviewed && <TableCell><Badge variant={item.review_status === 'published' ? 'default' : 'secondary'}>
@@ -290,6 +296,12 @@ export default function CatalogWorkspace({ resource }: { resource: Resource }) {
             : row ? 'Record #' + row.id + ' · ' + row[fields[0].key] : 'Complete the required fields. Use HTTPS for official sources.'}</DialogDescription>
         </DialogHeader>
         <form className="space-y-3" onSubmit={event => { event.preventDefault(); void submit(new FormData(event.currentTarget)) }}>
+          {resource === 'relationships' && action !== 'bulk' && <div className="space-y-1 rounded-lg border bg-muted/40 p-3 text-sm">
+            {editing ? <>
+              <p className="font-medium">Which Edition changes the other?</p>
+              <p>Choose the new instrument as the source and the affected Edition as the target. Cite the page or section in the evidence locator. Leave the effective date blank if unconfirmed.</p>
+            </> : row && <p className="font-medium">Edition #{row.source_edition_id} {row.relationship_type} Edition #{row.target_edition_id}</p>}
+          </div>}
           {editing ? fields.filter(field => action !== 'bulk' || field.bulk).map(field => <FieldInput key={field.key} field={field} bulk={action === 'bulk'} row={action === 'bulk' ? undefined : row} />)
             : row && <dl className="divide-y rounded-md border px-3 text-sm">{columns.map(key => <div key={key} className="grid gap-1 py-2 sm:grid-cols-[9rem_1fr]"><dt className="font-medium text-muted-foreground">{fieldLabel(key)}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{display(row[key])}</dd></div>)}</dl>}
           {action === 'review' && <label className="text-sm"><input type="checkbox" required /> I verified the official source, scope and usage rights today.</label>}
