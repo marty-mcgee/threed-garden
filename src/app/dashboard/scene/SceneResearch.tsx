@@ -45,10 +45,13 @@ export default function SceneResearch({ projectId, view, blocked, close }: Props
       <DialogTitle>My Research</DialogTitle>
       <DialogDescription className="[overflow-wrap:anywhere]">
         {data ? data.project.name + ' · Private sessions for Project #' + projectId
-          : data === null ? 'Research unavailable. Check your Project access.' : 'Loading linked sessions…'}
+          : data === null ? 'Research unavailable. Check Project and Module access.' : 'Loading linked sessions…'}
       </DialogDescription>
     </DialogHeader>
-    {data === null && <Button variant="outline" onClick={refresh}>Retry</Button>}
+    {data === null && <div className="flex flex-wrap items-center gap-3">
+      <Button variant="outline" onClick={refresh}>Retry</Button>
+      <a className="text-sm underline underline-offset-4" href="/dashboard/account#research-history">Check Access and History</a>
+    </div>}
     {data && <>
       {!data.sessions.length && <p className="text-sm">No research linked yet. Start a discussion and choose Save Progress to link it here.</p>}
       {data.sessions.map(item => {

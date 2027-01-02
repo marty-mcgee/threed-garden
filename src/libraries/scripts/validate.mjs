@@ -22,6 +22,12 @@ const tasks = {
   'account-usage': [node('validate-account-usage.cjs')],
   'building-govinfo': [['node', '--import', 'tsx', `${scripts}/validate-building-govinfo.mts`]],
   'billing-plans-page': [node('validate-plans-page.cjs')],
+  'billing-checkout': [node('validate-billing-admin.cjs')],
+  'billing-module-access': [
+    ['node', '--import', 'tsx', `${scripts}/validate-billing-module-access.mts`],
+    ['node', '--import', 'tsx', `${scripts}/validate-instance-access.mts`],
+  ],
+  'stripe-module-access': [['node', '--import', 'tsx', `${scripts}/validate-stripe-module-access.mts`]],
   'billing-reports': [node('validate-billing-reports.cjs')],
   'home-introduction': [node('validate-home-introduction.cjs')],
   'threed-terrains': [
@@ -312,6 +318,9 @@ const tasks = {
 const ci = [
   'account-usage',
   'billing-plans-page',
+  'billing-checkout',
+  'billing-module-access',
+  'stripe-module-access',
   'billing-reports',
   'dashboard-project-discovery',
   'product-metrics',

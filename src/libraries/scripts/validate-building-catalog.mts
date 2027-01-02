@@ -9,10 +9,12 @@ import { saveFederalRule } from '../services/building-standards/govinfo-import'
 import { runCatalog } from '../services/building-standards/service'
 import { advisorSources, publishedReferences } from '../services/building-standards/library'
 import { researchSteps } from '../services/building-standards/research'
-import { myResearch, saveResearch } from '../services/building-standards/sessions'
+import { hasLegacyResearch, myResearch, ownsResearchProject, saveResearch } from '../services/building-standards/sessions'
 import { projectObjectLinks, changeObjectLink } from '../services/building-standards/object-links'
 import { inspectSavedDesign } from '../services/threed/design/inspect-saved-design'
 import { newDesign } from '../services/threed/design/document'
+import * as instancePolicy from '../services/building-standards/access'
+import type { AccessEvidence } from '../services/billing/module-access'
 
 const pg = new PGlite()
 const database = drizzle(pg) as unknown as typeof db
@@ -297,6 +299,11 @@ try {
     reviewed: ['authority:' + hudId + '@1'],
   }
   const created = await saveResearch(database, 'editor', draftSession, null)
+  const pastCutoff = new Date(0)
+  assert.equal((await myResearch(database, 'editor', undefined, pastCutoff)).sessions.length, 0)
+  const laterCutoff = new Date('2100-01-01T00:00:00.000Z')
+  assert.equal((await myResearch(database, 'editor', undefined, laterCutoff)).sessions[0].id, created.id)
+  assert.equal((await myResearch(database, 'reader', undefined, laterCutoff)).sessions.length, 0)
   await pg.exec(readFileSync('docs/releases/sql/building-advisor-object-links-v0.56.2.sql', 'utf8'))
   await pg.exec('ALTER TABLE project ADD COLUMN config jsonb, ADD COLUMN updated_at timestamp')
   const design = {
@@ -397,7 +404,136 @@ try {
     revision: updated.revision,
   }), true)
   await assert.rejects(saveResearch(database, 'editor', draftSession, created), /changed/)
+  // Exercise the staged policy against actual session persistence, without a live provider.
+  const { authorizeResearch, historyScope } = 'authorizeResearch' in instancePolicy
+    ? instancePolicy : (instancePolicy as unknown as { default: typeof instancePolicy }).default
+  const snapshotResearch = async () => {
+    const result = new Map()
+    for (const table of [
+      'project',
+      'building_advisor_sessions',
+      'building_advisor_projects',
+      'building_advisor_tags',
+      'building_advisor_references',
+      'building_advisor_progress',
+      'building_advisor_object_links',
+    ]) {
+      const { rows } = await pg.query(`SELECT to_jsonb(t)::text AS data FROM ${table} t ORDER BY data`)
+      assert.ok(rows.length, table)
+      result.set(table, rows)
+    }
+    return result
+  }
+  const retained = await snapshotResearch()
+  assert.equal(await ownsResearchProject(database, 'editor', 22), true)
+  assert.equal(await ownsResearchProject(database, 'reader', 22), false)
+  assert.equal(await hasLegacyResearch(database, 'editor', new Date(0)), false)
+  const afterCreation = new Date(Date.now() + 1000)
+  assert.equal(await hasLegacyResearch(database, 'editor', afterCreation), true)
+  assert.equal(await hasLegacyResearch(database, 'reader', afterCreation), false)
+  const originalLibrary = await myResearch(database, 'editor')
+  const originalSession = originalLibrary.sessions.find(item => item.id === updated.id)
+  assert.ok(originalSession)
+  assert.deepEqual(originalSession.tags, ['Updated'])
+  assert.deepEqual([...originalSession.projects].sort(), [21, 22])
+  const coverage = {
+    startsAt: 1,
+    endsAt: 25,
+  }
+  let evidence: AccessEvidence = {
+    module: 'building-standards',
+    current: 'verified',
+    plan: 'plus',
+    historicalAccess: true,
+    base: coverage,
+    addon: coverage,
+  }
+  let activation: instancePolicy.Activation = 'active'
+  let clock = 24
+  const principal = (actor: string) => ({
+    actor: async () => actor,
+    installation: () => activation,
+    now: () => clock,
+    evidence: async () => evidence,
+    authorized: async () => (await myResearch(database, actor, 22)).sessions.some(s => s.id === updated.id),
+    ownsPrelaunchSession: async () => false,
+  })
+  const historyRequest = {
+    operation: 'viewHistory',
+    surface: 'account',
+    sessionId: updated.id,
+  } as const
+  const pendingSave = async (actor = 'editor') => {
+    const owner = await authorizeResearch(principal(actor), {
+      operation: 'saveProgress',
+      surface: 'scene',
+      sessionId: updated.id,
+    })
+    return owner && saveResearch(database, owner, {
+      ...draftSession,
+      title: 'Resumed after reactivation',
+      tags: ['Updated'],
+      resume: 'summary',
+    }, updated)
+  }
+  for (let cycle = 0; cycle < 2; cycle++) {
+    activation = 'disabled'
+    assert.equal(await pendingSave(), null)
+    assert.equal(await authorizeResearch(principal('editor'), historyRequest), 'editor')
+    assert.equal(await authorizeResearch(principal('editor'), {
+      ...historyRequest,
+      surface: 'scene',
+    }), null)
+    activation = 'unknown'
+    assert.equal(await pendingSave(), null)
+    activation = 'active'
+    clock = evidence.addon!.endsAt
+    assert.equal(await pendingSave(), null)
+    assert.equal(await authorizeResearch(principal('editor'), historyRequest), 'editor')
+    const scope = historyScope(evidence, undefined, clock)
+    assert.ok(scope)
+    assert.deepEqual(await myResearch(database, 'editor', undefined, scope.createdBefore), originalLibrary)
+    assert.equal((await myResearch(database, 'reader', undefined, scope.createdBefore)).sessions.length, 0)
+    evidence = {
+      ...evidence,
+      addon: null,
+    }
+    assert.equal(await pendingSave(), null)
+    assert.equal(await authorizeResearch(principal('editor'), historyRequest), 'editor')
+    const renewed = {
+      startsAt: clock + 1,
+      endsAt: clock + 25,
+    }
+    evidence = {
+      ...evidence,
+      base: renewed,
+      addon: renewed,
+    }
+    assert.equal(await pendingSave(), null)
+    clock = renewed.startsAt
+    assert.equal(await pendingSave('reader'), null)
+    assert.deepEqual(await snapshotResearch(), retained)
+  }
+  const retried = await pendingSave()
+  assert.ok(retried)
+  assert.equal(retried.revision, 3)
+  await assert.rejects(pendingSave(), /changed/)
+  const reopened = (await myResearch(database, 'editor')).sessions.find(item => item.id === updated.id)
+  assert.ok(reopened)
+  assert.equal(reopened.title, 'Resumed after reactivation')
+  assert.equal(reopened.revision, 3)
+  for (const key of ['answers', 'tags', 'reviewed', 'savedQuestions', 'resume'] as const) {
+    assert.deepEqual(reopened[key], originalSession[key])
+  }
+  const committed = await snapshotResearch()
+  for (const table of [
+    'project',
+    'building_advisor_projects',
+    'building_advisor_object_links',
+  ]) assert.deepEqual(committed.get(table), retained.get(table))
   await pg.exec("UPDATE project SET user_id='reader' WHERE id=22")
+  assert.equal(await authorizeResearch(principal('editor'), historyRequest), null)
+  assert.equal(await authorizeResearch(principal('reader'), historyRequest), null)
   assert.deepEqual(await readLinks(), [])
   assert.deepEqual(await projectObjectLinks(database, 'reader', 22, 'stairs'), [])
   const [afterTransfer] = (await myResearch(database, 'editor')).sessions
@@ -408,6 +544,16 @@ try {
   assert.deepEqual((await myResearch(database, 'editor', 21)).sessions, [])
   assert.deepEqual(afterTransfer.projects, [21])
   assert.deepEqual(afterTransfer.tags, ['Updated'])
+  // A single legacy session must never unlock newer work for the same owner.
+  const boundary = new Date('2025-01-01T00:00:00.000Z')
+  const insertSession = `INSERT INTO building_advisor_sessions (user_id, title, resume_key, created_at)
+    VALUES ('editor', $1, 'summary', $2)`
+  await pg.query(insertSession, ['At launch', boundary])
+  assert.equal(await hasLegacyResearch(database, 'editor', boundary), false)
+  await pg.query(insertSession, ['Before launch', new Date(boundary.getTime() - 1)])
+  const legacy = await myResearch(database, 'editor', undefined, boundary)
+  assert.deepEqual(legacy.sessions.map(row => row.title), ['Before launch'])
+  assert.equal((await myResearch(database, 'editor')).sessions.length, 3)
   assert.equal((await myResearch(database, 'reader')).sessions.length, 0)
   assert.deepEqual(await publishedReferences(database, oregonId, 'us-or-bcd'), [])
   assert.deepEqual(await publishedReferences(database, oregonId, 'us-hud'), [])

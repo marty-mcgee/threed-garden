@@ -20,6 +20,8 @@ function load(file, mocks) {
 }
 
 async function verify(pg) {
+  delete process.env.THREED_RESEARCH_ENFORCEMENT;
+  process.env.THREED_BUILDING_STANDARDS = 'active';
   await pg.exec(`
     CREATE TABLE settings (
       id serial PRIMARY KEY, key text UNIQUE, scope text, value jsonb, type text, label text,
@@ -321,6 +323,7 @@ async function verify(pg) {
   const rate = { id: 'price_month', livemode: false, active: true, currency: 'usd', unit_amount: 1200, billing_scheme: 'per_unit',
     recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' }, product: { id: 'garden-monthly', active: true, name: 'Garden' } };
   let openSession;
+  let newerExpired = false;
   let subscribed = false;
   class CheckoutStripe {
     accounts = { retrieve: async () => ({ id: scope.accountId }) };
@@ -342,11 +345,27 @@ async function verify(pg) {
     } } };
     subscriptions = { list: async function*(params) { assert.equal(params.expand, undefined); if (subscribed) yield { id: 'sub_fixture', customer: 'cus_transport', status: 'active', items: { data: [{ id: 'si_fixture', quantity: 2, price: { ...rate, id: 'price_current', product: 'garden-monthly' } }] } }; } };
     checkout = { sessions: {
-      list: async function*() { if (openSession) yield openSession; },
+      list: async function*(params) {
+        if (newerExpired && !params.status) yield {
+          id: 'cs_expired',
+          mode: 'subscription',
+          client_reference_id: 'c',
+          status: 'expired',
+        };
+        if (openSession) yield openSession;
+      },
       create: async (params, opts) => {
         assert.equal(params.customer, 'cus_transport');
         assert.equal(params.client_reference_id, 'c');
-        assert.deepEqual(params.line_items, [{ price: 'price_month', quantity: 1 }]);
+        const expected = [{
+          price: 'price_month',
+          quantity: 1,
+        }];
+        if (params.metadata.standards) expected.push({
+          price: 'price_addon',
+          quantity: 1,
+        });
+        assert.deepEqual(params.line_items, expected);
         assert.match(params.success_url, /\/plans\?session_id=\{CHECKOUT_SESSION_ID\}$/);
         assert.match(opts.idempotencyKey, /^threed-checkout-/);
         openSession = { ...params, status: 'open', url: 'https://checkout.stripe.test/example' };
@@ -382,6 +401,176 @@ async function verify(pg) {
   assert.equal(await flow.checkoutURL('c', rate.id, 'live'), '/plans?notice=changed');
   assert.equal(await flow.checkoutURL('c', rate.id, 'test'), 'https://checkout.stripe.test/example');
   assert.equal(await flow.checkoutURL('c', rate.id, 'test'), openSession.url);
+  assert.equal(await flow.checkoutURL('c', rate.id, 'test', true), '/plans?notice=changed');
+  const combinedFlow = load('src/libraries/services/billing/checkout.ts', {
+    ...mocks,
+    stripe: CheckoutStripe,
+    './stripe-customers': sdkService,
+    './standards-catalog': {
+      ...require('../services/billing/standards-catalog.ts'),
+      moduleOffer: async () => ({ priceId: 'price_addon' }),
+    },
+  });
+  assert.equal(await combinedFlow.checkoutURL('c', rate.id, 'test', true), '/plans?notice=open');
+  openSession = null;
+  assert.equal(await combinedFlow.checkoutURL('c', rate.id, 'test', true), 'https://checkout.stripe.test/example');
+  assert.equal(openSession.metadata.standards, 'price_addon');
+  newerExpired = true;
+  assert.equal(await combinedFlow.checkoutURL('c', rate.id, 'test', true), openSession.url);
+  assert.equal(await combinedFlow.checkoutURL('c', rate.id, 'test'), '/plans?notice=open');
+  const combinedSession = openSession;
+  for (const state of [
+    'disabled',
+    'invalid',
+    undefined,
+  ]) {
+    if (state === undefined) delete process.env.THREED_BUILDING_STANDARDS;
+    else process.env.THREED_BUILDING_STANDARDS = state;
+    assert.equal(combinedFlow.standardsPurchasable(), false);
+    assert.equal(await combinedFlow.checkoutURL('c', rate.id, 'test', true), '/plans?notice=standards-unavailable');
+    assert.equal(await combinedFlow.checkoutURL('c', rate.id, 'test'), '/plans?notice=standards-open');
+    assert.equal(openSession, combinedSession);
+  }
+  openSession = null;
+  assert.equal(await combinedFlow.checkoutURL('c', rate.id, 'test', true), '/plans?notice=standards-unavailable');
+  assert.equal(openSession, null);
+  assert.equal(await combinedFlow.checkoutURL('c', rate.id, 'test'), 'https://checkout.stripe.test/example');
+  assert.equal(await combinedFlow.checkoutURL('c', rate.id, 'test'), openSession.url);
+  newerExpired = false;
+  process.env.THREED_BUILDING_STANDARDS = 'active';
+  process.env.THREED_RESEARCH_ENFORCEMENT = 'invalid';
+  assert.equal(combinedFlow.standardsPurchasable(), false);
+  process.env.THREED_RESEARCH_ENFORCEMENT = 'enabled';
+  assert.equal(combinedFlow.standardsPurchasable(), true);
+  openSession = combinedSession;
+  assert.equal(await combinedFlow.checkoutURL('c', rate.id, 'test', true), combinedSession.url);
+  const single = {
+    id: 'sub_test_module',
+    customer: 'cus_transport',
+    livemode: false,
+    status: 'active',
+    collection_method: 'charge_automatically',
+    metadata: {},
+    discounts: [],
+    automatic_tax: { enabled: false },
+    items: {
+      has_more: false,
+      data: [{
+        id: 'si_base',
+        quantity: 1,
+        current_period_end: Math.floor(Date.now() / 1000) + 86400,
+        discounts: [],
+        price: {
+          ...rate,
+          product: rate.product.id,
+        },
+      }],
+    },
+  };
+  let candidate = single;
+  let writes = 0;
+  class AddonStripe extends CheckoutStripe {
+    subscriptions = {
+      list: async function*({ customer }) {
+        assert.equal(customer, single.customer);
+        yield candidate;
+      },
+      update: async (id, params, options) => {
+        writes++;
+        assert.equal(id, single.id);
+        assert.equal(params.proration_behavior, 'none');
+        assert.equal(params.billing_cycle_anchor.type, 'unchanged');
+        assert.equal(params.metadata.threed_user_id, 'c');
+        assert.equal(params.metadata.price, rate.id);
+        assert.equal(params.metadata.standards, 'price_addon');
+        assert.match(options.idempotencyKey, /^threed-standards-[a-f0-9]{64}$/);
+        assert.deepEqual(params.items, [{
+          price: 'price_addon',
+          quantity: 1,
+        }]);
+        candidate = {
+          ...single,
+          items: {
+            has_more: false,
+            data: [
+              single.items.data[0],
+              {
+                quantity: 1,
+                price: { id: 'price_addon' },
+              },
+            ],
+          },
+        };
+        return candidate;
+      },
+    };
+  }
+  const addition = load('src/libraries/services/billing/checkout.ts', {
+    ...mocks,
+    stripe: AddonStripe,
+    './stripe-customers': sdkService,
+    './standards-catalog': {
+      ...require('../services/billing/standards-catalog.ts'),
+      moduleOffer: async () => ({
+        priceId: 'price_addon',
+        amount: 1000,
+      }),
+    },
+  });
+  const context = await addition.checkoutContext();
+  const quote = await addition.standardsReview(context, 'c');
+  assert.equal(quote.extra, 1000);
+  assert.equal(await addition.standardsReview({
+    ...context,
+    scope: {
+      ...context.scope,
+      liveMode: true,
+    },
+  }, 'c'), null);
+  assert.equal(await addition.addStandards('c', '0'.repeat(64)), false);
+  process.env.THREED_BUILDING_STANDARDS = 'disabled';
+  assert.equal(await addition.addStandards('c', quote.token), false);
+  process.env.THREED_BUILDING_STANDARDS = 'active';
+  for (const override of [
+    { customer: 'cus_other' },
+    { cancel_at_period_end: true },
+    { status: 'trialing' },
+    { schedule: 'sched_existing' },
+    { pending_update: {} },
+    { metadata: { threed_user_id: 'other' } },
+  ]) {
+    candidate = {
+      ...single,
+      ...override,
+    };
+    assert.equal(await addition.addStandards('c', quote.token), false);
+  }
+  assert.equal(writes, 0);
+  candidate = single;
+  assert.equal(await addition.addStandards('c', quote.token), true);
+  assert.equal(await addition.addStandards('c', quote.token), false);
+  assert.equal(writes, 1);
+  const moduleItem = {
+    ...single.items.data[0],
+    id: 'si_standards',
+    price: {
+      id: 'price_0Ut6yld0duLVF3aeQS0Zp6S7',
+      product: 'prod_threed_p8_standards_v1',
+      livemode: false,
+    },
+  };
+  candidate.items.data = [
+    moduleItem,
+    single.items.data[0],
+  ];
+  const bundle = await addition.currentSubscription(new AddonStripe(), single.customer);
+  assert.equal(bundle.name, 'Garden');
+  assert.equal(bundle.periodEnd, moduleItem.current_period_end);
+  assert.equal(bundle.standardsPriceId, moduleItem.price.id);
+  assert.equal(bundle.item, null);
+  moduleItem.price.id = 'price_unknown';
+  candidate.items.data.reverse();
+  assert.equal((await addition.currentSubscription(new AddonStripe(), single.customer)).hasStandards, false);
   subscribed = true;
   const current = await flow.currentSubscription(new CheckoutStripe(), 'cus_transport');
   assert.equal(current.name, 'Garden');
@@ -437,6 +626,172 @@ async function verify(pg) {
   await notify('c', 'checkout.session.async_payment_succeeded', 'paid', 2);
   await notify('c', 'checkout.session.completed', 'unpaid', 1);
   assert.deepEqual((await pg.query('select payment_status from billing_checkout_receipts')).rows, [{ payment_status: 'paid' }]);
+  await pg.exec(fs.readFileSync('docs/developers/sql/billing-module-access-periods.sql', 'utf8'));
+  process.env.STRIPE_CHECKOUT_RETURN_ORIGIN = 'http://localhost:4444';
+  delete process.env.VERCEL_ENV;
+  const catalog = load('src/libraries/services/billing/standards-catalog.ts', {
+    'node:crypto': {
+      createHash: () => ({
+        update: () => ({ digest: () => 'f30760566e922d93be51a212de10a13f1eaf619ac7dd3c05f6a2dd2137d7b66d' }),
+      }),
+    },
+  });
+  assert.equal(catalog.testBindings({ liveMode: true }).length, 0);
+  process.env.VERCEL_ENV = 'production';
+  assert.equal(catalog.testBindings(scope).length, 0);
+  delete process.env.VERCEL_ENV;
+  const entries = catalog.testBindings(scope);
+  const base = entries.find(item => item.purpose === 'pro' && item.interval === 'month');
+  const plus = entries.find(item => item.purpose === 'plus' && item.interval === 'month');
+  const currentPlus = {
+    productId: plus.productId,
+    priceIds: [plus.priceId],
+  };
+  const target = {
+    ...base,
+    id: base.priceId,
+    count: 1,
+  };
+  assert.equal(catalog.testPlanReview(scope, currentPlus, target).configuration, 'bpc_0Ut799d0duLVF3aezR5OCIHA');
+  assert.deepEqual(catalog.testPlanReview({
+    ...scope,
+    liveMode: true,
+  }, currentPlus, target), {});
+  assert.deepEqual(catalog.testPlanReview(scope, currentPlus, {
+    ...target,
+    productId: 'wrong',
+  }), {});
+  const addon = entries.find(item => item.purpose === 'building-standards' && item.interval === 'month');
+  const invoice = {
+    id: 'in_fixture',
+    livemode: false,
+    status: 'paid',
+    customer: 'cus_transport',
+    amount_paid: base.amount + addon.amount,
+    amount_remaining: 0,
+    currency: 'usd',
+    parent: {
+      type: 'subscription_details',
+      subscription_details: {
+        subscription: 'sub_fixture',
+        metadata: {
+          threed_user_id: 'c',
+          price: base.priceId,
+          standards: addon.priceId,
+        },
+      },
+    },
+    lines: {
+      has_more: false,
+      data: [addon, base].map(entry => ({
+        quantity: 1,
+        amount: entry.amount,
+        currency: 'usd',
+        livemode: false,
+        period: {
+          start: entry === base ? 100 : 101,
+          end: 200,
+        },
+        pricing: {
+          price_details: {
+            price: entry.priceId,
+            product: entry.productId,
+          },
+        },
+        parent: {
+          type: 'subscription_item_details',
+          subscription_item_details: {
+            subscription: 'sub_fixture',
+            subscription_item: 'si_' + entry.purpose,
+            proration: false,
+            invoice_item: null,
+          },
+        },
+      })),
+    },
+  };
+  class WebhookStripe extends CheckoutStripe {
+    webhooks = stripe.webhooks;
+    invoices = {
+      retrieve: async id => {
+        assert.equal(id, invoice.id);
+        return invoice;
+      },
+    };
+  }
+  const invoiceRoute = load('src/app/api/billing/webhook/route.ts', {
+    ...mocks,
+    stripe: WebhookStripe,
+    '@/libraries/services/billing/stripe-config': config,
+    '@/libraries/services/billing/standards-catalog': catalog,
+  });
+  async function postInvoice(object, secret = 'whsec_fixture', version = undefined) {
+    const payload = JSON.stringify({
+      api_version: version,
+      type: 'invoice.paid',
+      livemode: false,
+      data: { object },
+    });
+    const signature = stripe.webhooks.generateTestHeaderString({
+      payload,
+      secret,
+    });
+    return invoiceRoute.POST(new Request('http://localhost:4444/api/billing/webhook', {
+      method: 'POST',
+      headers: { 'stripe-signature': signature },
+      body: payload,
+    }));
+  }
+  assert.equal((await postInvoice(invoice, 'bad')).status, 400);
+  for (const patch of [
+    { customer: 'cus_wrong' },
+    { amount_paid: 1 },
+    { status: 'open' },
+    { livemode: true },
+  ]) await postInvoice({
+    ...invoice,
+    ...patch,
+  });
+  assert.equal((await pg.query('SELECT * FROM billing_module_access_periods')).rows.length, 0);
+  const legacy = {
+    ...invoice,
+    subscription: invoice.parent.subscription_details.subscription,
+    subscription_details: invoice.parent.subscription_details,
+    lines: { subscriptions: [] },
+  };
+  const postLegacy = body => postInvoice(body, 'whsec_fixture', '2012-03-25');
+  assert.equal((await postLegacy({
+    ...legacy,
+    customer: 'cus_wrong',
+  })).status, 400);
+  assert.equal((await pg.query('SELECT * FROM billing_module_access_periods')).rows.length, 0);
+  assert.equal((await postLegacy(legacy)).status, 200);
+  assert.equal((await pg.query('SELECT * FROM billing_module_access_periods')).rows.length, 1);
+  assert.equal((await postLegacy({
+    ...legacy,
+    parent: undefined,
+  })).status, 200);
+  assert.equal((await postLegacy(legacy)).status, 200);
+  assert.equal((await postInvoice(invoice)).status, 200);
+  assert.equal((await postInvoice(invoice)).status, 200);
+  assert.deepEqual((await pg.query(`SELECT user_id, plan_key, module_key, source_reference,
+    extract(epoch from starts_at)::int AS start FROM billing_module_access_periods
+    JOIN billing ON billing.id = billing_id`)).rows, [{
+    user_id: 'c',
+    plan_key: 'pro',
+    module_key: 'building-standards',
+    source_reference: 'in_fixture',
+    start: 101,
+  }]);
+  const purchaseCheck = fs.readFileSync('docs/developers/sql/billing-test-purchase-check.sql', 'utf8')
+    .replace('cs_test_REPLACE', receipt.sessionId)
+    .replace('in_REPLACE', invoice.id)
+    .replace('acct_REPLACE', 'acct_testFixture');
+  const verifiedPurchase = await pg.query(purchaseCheck);
+  assert.equal(verifiedPurchase.rows.length, 1);
+  assert.equal(verifiedPurchase.rows[0].receipt_status, 'paid');
+  assert.equal(verifiedPurchase.rows[0].period_saved, true);
+  assert.equal((await pg.query(purchaseCheck.replace('in_fixture', 'in_other'))).rows[0].period_saved, false);
   assert.equal(await flow.hasPaidCheckoutReceipt(catalogContext, 'c', receipt), true);
   assert.equal(await flow.hasPaidCheckoutReceipt(catalogContext, 'a', receipt), false);
   const liveContext = { ...catalogContext, scope: { ...catalogContext.scope, liveMode: true } };
@@ -444,7 +799,7 @@ async function verify(pg) {
   for (const key of Object.keys(receipt)) {
     assert.equal(await flow.hasPaidCheckoutReceipt(catalogContext, 'c', { ...receipt, [key]: 'other' }), false);
   }
-  console.log('Passed Billing Admin CRUD and Stripe Customer creation, owner checks, concurrent retries, scope isolation and recovery (mock Stripe, isolated PostgreSQL).');
+  console.log('Passed Billing CRUD, Customer ownership, Checkout selection, signed invoices and duplicate history protection (mock Stripe, isolated PostgreSQL).');
 }
 
 (async () => {

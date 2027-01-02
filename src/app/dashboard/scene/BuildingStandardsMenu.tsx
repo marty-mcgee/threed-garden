@@ -1,6 +1,7 @@
 'use client'
 
 import { lazy, Suspense, useRef, useState } from 'react'
+import { researchHistoryUrl, useResearchNavigation } from '../building-standards/useResearchNavigation'
 import { BookOpen, ChevronDown, ChevronUp, Library, Ruler } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -17,6 +18,9 @@ export function BuildingStandardsMenu({ projectId, disabled, onOpen }: {
   const [view, setView] = useState<'research' | 'inspection' | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const blocked = useRef(false)
+  const access = useResearchNavigation(true, projectId)
+  // Keep an open dialog mounted so a failed save never discards the draft.
+  if (access === 'none' && !view) return null
   function close() {
     if (!blocked.current) setView(null)
   }
@@ -35,12 +39,27 @@ export function BuildingStandardsMenu({ projectId, disabled, onOpen }: {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" onCloseAutoFocus={event => { if (view) event.preventDefault() }}
         className="threed-workspace-panel threed-toolbar-dropdown-surface z-[2000] w-56 space-y-0.5 rounded-lg border-foreground/10 p-1.5 text-foreground shadow-xl backdrop-blur-sm">
-        <DropdownMenuItem className="threed-toolbar-menu-item" onSelect={() => setView('research')}>
-          <Library aria-hidden /> My Research
-        </DropdownMenuItem>
-        <DropdownMenuItem className="threed-toolbar-menu-item" onSelect={() => setView('inspection')}>
-          <Ruler aria-hidden /> Saved Design Measurements
-        </DropdownMenuItem>
+        {access === 'read' && <>
+          <DropdownMenuItem asChild className="threed-toolbar-menu-item">
+            <a href={researchHistoryUrl} target="_blank" rel="noopener noreferrer">
+              <Library aria-hidden className="text-sky-700 dark:text-sky-300" /> My Research (Read-only)
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild className="threed-toolbar-menu-item">
+            <a href="/plans" target="_blank" rel="noopener noreferrer">
+              Manage Subscription<span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </DropdownMenuItem>
+        </>}
+        {access === 'full' && <>
+          <DropdownMenuItem className="threed-toolbar-menu-item" onSelect={() => setView('research')}>
+            <Library aria-hidden /> My Research
+          </DropdownMenuItem>
+          <DropdownMenuItem className="threed-toolbar-menu-item" onSelect={() => setView('inspection')}>
+            <Ruler aria-hidden /> Saved Design Measurements
+          </DropdownMenuItem>
+        </>}
       </DropdownMenuContent>
     </DropdownMenu>
     <Dialog open={!!view} onOpenChange={open => { if (!open) close() }}>

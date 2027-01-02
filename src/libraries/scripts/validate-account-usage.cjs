@@ -68,6 +68,7 @@ const service = load('src/libraries/services/account/usage.ts', {
 let session;
 const page = load('src/app/dashboard/account/page.tsx', {
   './AccountSubscription': { AccountSubscription: () => null },
+  './ResearchHistory': { ResearchHistory: () => null },
   '@/libraries/config/user-roles': load('src/libraries/config/user-roles.ts', {}),
   [servicePath]: service,
   '@/libraries/auth': { auth: async () => session },

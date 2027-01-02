@@ -66,3 +66,26 @@ export const billingPlans = pgTable('billing_plans', {
   check('billing_plans_stripe_ids', sql`char_length(btrim(${table.stripePriceId})) between 1 and 255
     and char_length(btrim(${table.stripeProductId})) between 1 and 255`),
 ]);
+
+/** Historical evidence only. Never infer current access from these rows. */
+export const billingModuleAccessPeriods = pgTable('billing_module_access_periods', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  billingId: integer('billing_id').notNull().references(() => billing.id, { onDelete: 'restrict' }),
+  liveMode: boolean('live_mode').notNull(),
+  stripeAccountId: text('stripe_account_id').notNull(),
+  sourceReference: text('source_reference').notNull(),
+  moduleKey: text('module_key').notNull(),
+  planKey: text('plan_key').notNull(),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+  endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }).defaultNow().notNull(),
+}, table => [
+  unique('billing_module_period_source').on(table.stripeAccountId, table.liveMode, table.moduleKey, table.sourceReference),
+  index('billing_module_period_history').on(table.billingId, table.liveMode, table.stripeAccountId, table.moduleKey, table.startsAt),
+  check('billing_module_period_module', sql`${table.moduleKey} = 'building-standards'`),
+  check('billing_module_period_plan', sql`${table.planKey} in ('plus', 'pro', 'ultra')`),
+  check('billing_module_period_dates', sql`isfinite(${table.startsAt}) and isfinite(${table.endsAt}) and ${table.startsAt} < ${table.endsAt}`),
+  check('billing_module_period_origin', sql`char_length(${table.stripeAccountId}) between 1 and 255
+    and char_length(${table.sourceReference}) between 1 and 255
+    and ${table.stripeAccountId} !~ '[[:space:]]' and ${table.sourceReference} !~ '[[:space:]]'`),
+]);

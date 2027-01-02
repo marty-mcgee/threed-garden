@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, notInArray, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, lt, notInArray, sql } from 'drizzle-orm'
 import type { db } from '@/libraries/db/client'
 import {
   buildingAdvisorSessions as sessions,
@@ -19,6 +19,19 @@ function check(value: unknown) {
 
 const validId = (id: number) => Number.isInteger(id) && id > 0 && id <= 2147483647
 
+export async function ownsResearchProject(database: typeof db, actor: string, projectId: number) {
+  if (!actor || !validId(projectId)) return false
+  const [owned] = await database.select({ id: project.id }).from(project)
+    .where(and(eq(project.id, projectId), eq(project.userId, actor), eq(project.isActive, true))).limit(1)
+  return Boolean(owned)
+}
+
+export async function hasLegacyResearch(database: typeof db, actor: string, cutoff: Date) {
+  const [saved] = await database.select({ id: sessions.id }).from(sessions)
+    .where(and(eq(sessions.userId, actor), lt(sessions.createdAt, cutoff))).limit(1)
+  return Boolean(saved)
+}
+
 function validate(draft: Draft) {
   check(typeof draft?.title === 'string' && draft.title.trim() && draft.title.length <= 120)
   check(Array.isArray(draft.tags) && draft.tags.length <= 30 && draft.tags.every(tag =>
@@ -35,7 +48,7 @@ function validate(draft: Draft) {
   }
 }
 
-export async function myResearch(database: typeof db, actor: string, projectId?: number): Promise<Library> {
+export async function myResearch(database: typeof db, actor: string, projectId?: number, createdBefore?: Date): Promise<Library> {
   check(actor)
   if (projectId !== undefined) check(validId(projectId))
   return database.transaction(async tx => {
@@ -45,6 +58,7 @@ export async function myResearch(database: typeof db, actor: string, projectId?:
     }).from(project).where(and(eq(project.userId, actor), eq(project.isActive, true),
       projectId === undefined ? undefined : eq(project.id, projectId))).orderBy(project.name, project.id)
     const owned = await tx.select().from(sessions).where(and(eq(sessions.userId, actor),
+      createdBefore ? lt(sessions.createdAt, createdBefore) : undefined,
       projectId === undefined ? undefined : inArray(sessions.id, tx.select({ id: links.sessionId })
         .from(links).innerJoin(project, eq(project.id, links.projectId))
         .where(and(eq(project.id, projectId), eq(project.userId, actor), eq(project.isActive, true))))))

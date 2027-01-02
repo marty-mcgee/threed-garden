@@ -5,6 +5,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
+import { researchHistoryUrl, useResearchNavigation } from './building-standards/useResearchNavigation';
 import { ProjectTemplateDialog } from '@/components/map/panels/ProjectTemplateDialog';
 import { useWorkspaceSettings } from '@/components/settings/WorkspaceSettingsProvider';
 import Link from 'next/link';
@@ -47,6 +48,7 @@ function DashboardProjects() {
     setCreating(true);
   };
   const signedIn = status === 'authenticated';
+  const research = useResearchNavigation(signedIn);
   const setCreateDialogOpen = (open: boolean) => {
     setCreating(open);
     if (firstProject && !open) {
@@ -275,12 +277,12 @@ function DashboardProjects() {
                         </p>
                       </div>
                     </Link>
-                    {signedIn && project.isOwned && (
-                      <Link href={`/dashboard/projects/${project.id}/research`} prefetch={false}
-                        aria-label={`My Research for ${project.name}, Project #${project.id}`}
+                    {research !== 'none' && project.isOwned && (
+                      <Link href={research === 'read' ? researchHistoryUrl : `/dashboard/projects/${project.id}/research`} prefetch={false}
+                        aria-label={research === 'read' ? 'View Research History in My Account' : `My Research for ${project.name}, Project #${project.id}`}
                         className="flex min-h-9 items-center gap-2 border-t px-2 text-xs font-medium hover:bg-muted focus-visible:-outline-offset-2">
-                        <BookOpen aria-hidden className="size-4 text-emerald-700 dark:text-emerald-300" />
-                        My Research
+                        <BookOpen aria-hidden className={research === 'read' ? 'size-4 text-sky-700 dark:text-sky-300' : 'size-4 text-emerald-700 dark:text-emerald-300'} />
+                        {research === 'read' ? 'View Research History' : 'My Research'}
                         <ChevronRight aria-hidden className="ml-auto size-4" />
                       </Link>
                     )}
@@ -335,14 +337,22 @@ function DashboardProjects() {
                 color="text-amber-700 dark:text-amber-300"
                 bgColor="bg-amber-500/10"
               />}
-              <QuickLinkCard
+              {research === 'read' && <QuickLinkCard
+                icon={BookOpen}
+                title="My Research"
+                description="View saved Building Standards research in My Account (read-only)"
+                href={researchHistoryUrl}
+                color="text-sky-700 dark:text-sky-300"
+                bgColor="bg-sky-500/10"
+              />}
+              {research === 'full' && <QuickLinkCard
                 icon={BookOpen}
                 title="Building Standards"
                 description="Compare states and explore official sources without a Project"
                 href="/dashboard/building-standards"
                 color="text-teal-700 dark:text-teal-300"
                 bgColor="bg-teal-500/10"
-              />
+              />}
             </div>
           </section>
         </aside>

@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2027-01-01",
+  "generatedAt": "2027-01-02",
   "branch": "main",
-  "head": "33eeaab6853687237d3aca662dc3b5b860fc5280",
-  "version": "0.56.2",
+  "head": "70c51c1b939e6b927c558afa8a7605fd72c4b7ad",
+  "version": "0.57.0",
   "summary": {
-    "tables": 124,
-    "columns": 1503,
-    "foreignKeys": 237,
+    "tables": 125,
+    "columns": 1513,
+    "foreignKeys": 238,
     "enums": 37,
     "ormRelations": 161,
     "applicationLinks": 52
@@ -196,6 +196,164 @@
       "uniqueConstraints": [],
       "primaryKey": [
         "session_id"
+      ],
+      "notes": []
+    },
+    {
+      "id": "billing_module_access_periods",
+      "name": "billing_module_access_periods",
+      "exportName": "billingModuleAccessPeriods",
+      "domain": "billing",
+      "source": "../../src/libraries/schema/billing/index.ts",
+      "sourcePath": "src/libraries/schema/billing/index.ts",
+      "line": 71,
+      "columns": [
+        {
+          "name": "id",
+          "property": "id",
+          "type": "uuid",
+          "notNull": true,
+          "primaryKey": true,
+          "unique": false,
+          "hasDefault": true,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "billing_id",
+          "property": "billingId",
+          "type": "integer",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "live_mode",
+          "property": "liveMode",
+          "type": "boolean",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "stripe_account_id",
+          "property": "stripeAccountId",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "source_reference",
+          "property": "sourceReference",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "module_key",
+          "property": "moduleKey",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "plan_key",
+          "property": "planKey",
+          "type": "text",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "starts_at",
+          "property": "startsAt",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "ends_at",
+          "property": "endsAt",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": false,
+          "default": null
+        },
+        {
+          "name": "recorded_at",
+          "property": "recordedAt",
+          "type": "timestamp with time zone",
+          "notNull": true,
+          "primaryKey": false,
+          "unique": false,
+          "hasDefault": true,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "billing_module_period_history",
+          "columns": [
+            "billing_id",
+            "live_mode",
+            "stripe_account_id",
+            "module_key",
+            "starts_at"
+          ],
+          "unique": false,
+          "where": null
+        }
+      ],
+      "checks": [
+        {
+          "name": "billing_module_period_module",
+          "expression": "\"billing_module_access_periods\".\"module_key\" = 'building-standards'"
+        },
+        {
+          "name": "billing_module_period_plan",
+          "expression": "\"billing_module_access_periods\".\"plan_key\" in ('plus', 'pro', 'ultra')"
+        },
+        {
+          "name": "billing_module_period_dates",
+          "expression": "isfinite(\"billing_module_access_periods\".\"starts_at\") and isfinite(\"billing_module_access_periods\".\"ends_at\") and \"billing_module_access_periods\".\"starts_at\" < \"billing_module_access_periods\".\"ends_at\""
+        },
+        {
+          "name": "billing_module_period_origin",
+          "expression": "char_length(\"billing_module_access_periods\".\"stripe_account_id\") between 1 and 255\n    and char_length(\"billing_module_access_periods\".\"source_reference\") between 1 and 255\n    and \"billing_module_access_periods\".\"stripe_account_id\" !~ '[[:space:]]' and \"billing_module_access_periods\".\"source_reference\" !~ '[[:space:]]'"
+        }
+      ],
+      "uniqueConstraints": [
+        {
+          "name": "billing_module_period_source",
+          "columns": [
+            "stripe_account_id",
+            "live_mode",
+            "module_key",
+            "source_reference"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "id"
       ],
       "notes": []
     },
@@ -24810,6 +24968,22 @@
       "status": "declared"
     },
     {
+      "id": "fk:billing_module_access_periods:billing_module_access_periods_billing_id_billing_id_fk",
+      "from": "billing_module_access_periods",
+      "fromColumns": [
+        "billing_id"
+      ],
+      "to": "billing",
+      "toColumns": [
+        "id"
+      ],
+      "kind": "foreign-key",
+      "label": "billing_module_access_periods_billing_id_billing_id_fk",
+      "onDelete": "restrict",
+      "onUpdate": "no action",
+      "status": "declared"
+    },
+    {
       "id": "fk:building_jurisdictions:building_jurisdictions_parent_id_building_jurisdictions_id_fk",
       "from": "building_jurisdictions",
       "fromColumns": [
@@ -28933,7 +29107,7 @@
     "src/libraries/project-assets/asset-registry.ts": "11186c7b6bde44bbc5b06a3c5c3aaf0cebfc8ee4fc806dfe4b150ad9308c470d",
     "src/libraries/schema/auth/index.ts": "df98d02c496180eea94d986d92634deee72a10a2bb264cdc073775c1b72374b4",
     "src/libraries/schema/auth/user-role-audit.ts": "9e207990b630615acbe5f77622dbf586275f1777b401e83e46f29c518c3220e7",
-    "src/libraries/schema/billing/index.ts": "6570d6b345a14f4b5c98c17442dbd4760b528e67f50e75e8d549284293843ebe",
+    "src/libraries/schema/billing/index.ts": "2b7500e870fae230ddf0c03fa410f024c63a836af8ded3de393969adc05e3510",
     "src/libraries/schema/building-standards/index.ts": "ba02d26bec2ea21a05bf6805193b62d1034665c45022194f46679c0720e90320",
     "src/libraries/schema/index.ts": "a99037f7e6ca576d3e53cfc4f342d9bbce899d92d24c756c4f3e6556d0d30aa6",
     "src/libraries/schema/learn/index.ts": "dd533b5333f11d489963527b0cfd391caefad9c222028df3ece8c4824cce41b8",

@@ -1,6 +1,8 @@
 # ThreeD Billing
 
-Open **Billing reports** from the account menu or **My account**. This peer Top Module reports lifetime usage for the signed-in account. [App module architecture](app-module-architecture.md)
+**[Account owns Billing](app-module-architecture.md).** Billing connects to [ThreeD Cart](threed-cart.md) for purchase transactions. The proposed [Cart–Billing relationship](threed-ecommerce.md#schema-first-relationships) connects each purchase attempt to its Order, affected items and verified Billing Account. Billing retains responsibility for [optional Module entitlements](billing-module-entitlements.md). Ecommerce owns the storefront. The sections below describe the current Billing implementation.
+
+Open **Billing reports** from the account menu or **My account**. Billing under Account reports lifetime usage for the signed-in account. [App module architecture](app-module-architecture.md)
 
 ## Paid Account ownership
 

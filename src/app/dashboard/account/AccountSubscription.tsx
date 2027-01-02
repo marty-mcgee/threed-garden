@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { AccountHelp } from './AccountHelp';
 import { auth } from '@/libraries/auth';
 import { SubscriptionSummary } from '@/components/billing/SubscriptionSummary';
 import { projectCapacity, subscriptionBenefits } from '@/libraries/services/billing/plan-benefits';
@@ -24,7 +25,7 @@ function storageSummary(usage: Awaited<ReturnType<typeof readOwnedFileStorage>>,
   const recorded = BigInt(usage.knownBytes);
   const limit = fileLimit === undefined ? null : BigInt(fileLimit);
   const bytes = (value: bigint) => value.toLocaleString('en-US') + (value === BigInt(1) ? ' byte' : ' bytes');
-  return <section aria-label="Model File storage" className="rounded-xl border bg-card p-4 text-sm">
+  return <section aria-label="Model File storage" className="border-t pt-3 text-sm">
     <h2 className="font-semibold">Model File storage</h2>
     <p>{bytes(recorded)} recorded
       {limit !== null && <> of {bytes(limit)}</>}
@@ -46,7 +47,13 @@ export async function AccountSubscription({ userId, ownedProjects }: { userId: s
     const benefits = subscriptionBenefits(context.scope, subscription);
     const capacity = projectCapacity(benefits, ownedProjects);
     return <div className="space-y-3">
-      <SubscriptionSummary subscription={subscription} liveMode={context.scope.liveMode} />
+      <SubscriptionSummary subscription={subscription} liveMode={context.scope.liveMode} onAccountPage
+        help={<AccountHelp label="Subscription">
+          {subscription && !benefits && (subscription.hasStandards
+            ? 'Base Plan benefits are unconfirmed. ThreeD verifies Building Standards access separately. '
+            : 'Specific benefits for this subscription are unconfirmed. Check your existing terms before changing plans. ')}
+          Plan comparisons are informational. You can still open and recover your saved Projects.
+        </AccountHelp>} />
       {benefits && <section className="space-y-1 text-sm">
         <h3 className="font-medium">{subscription?.status === 'trialing' ? 'Current trial benefits' : 'Current plan benefits'}</h3>
         <ul className="list-disc pl-5">
@@ -54,8 +61,6 @@ export async function AccountSubscription({ userId, ownedProjects }: { userId: s
           {benefits.revisionsPerProject !== undefined && <li>Estimate revisions per Project · {benefits.revisionsPerProject}</li>}
         </ul>
       </section>}
-      {subscription && !benefits && <p className="text-sm text-muted-foreground">Specific benefits for this subscription are unconfirmed. Check your existing terms before changing plans.</p>}
-      <p className="text-sm text-muted-foreground">Plan comparisons are informational. You can still open and recover your saved Projects.</p>
       {capacity && <p role="status" className="text-sm">
         Owned Projects · {capacity.used} of {capacity.limit} · {capacity.over
           ? `${capacity.over} above plan capacity` : `${capacity.remaining} remaining`}
@@ -66,7 +71,9 @@ export async function AccountSubscription({ userId, ownedProjects }: { userId: s
         <button type="submit" className="min-h-11 rounded-xl border bg-card px-4 py-2 text-sm font-medium hover:bg-muted">
           Manage Billing in Stripe
         </button>
-        <p className="max-w-lg text-sm text-muted-foreground">Review available invoices, payment methods and cancellation options. Check the effective date before confirming a change.</p>
+        <AccountHelp label="Manage Billing in Stripe">
+          Review invoices, payment methods and cancellation options in Stripe. Check the effective date, credits and amount due before confirming a change.
+        </AccountHelp>
       </form>}
     </div>;
   } catch (error) {

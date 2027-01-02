@@ -12,9 +12,24 @@ import { APP_DEMO_HREF, FIRST_PROJECT_WALKTHROUGH_HREF } from '@/libraries/confi
 import { redirect } from 'next/navigation';
 import { auth } from '@/libraries/auth';
 import { readAccountTotals } from '@/libraries/services/account/usage';
-import { changePlanURL, checkoutContext, checkoutURL, currentOffers, currentSubscription, hasPaidCheckoutReceipt, logPlansFailure, ownCustomer } from '@/libraries/services/billing/checkout';
+import { addStandards, standardsReview } from '@/libraries/services/billing/checkout';
+import { changePlanURL, checkoutContext, checkoutURL, currentOffers, currentSubscription, hasPaidCheckoutReceipt, logPlansFailure, moduleOffer, ownCustomer, standardsPurchasable } from '@/libraries/services/billing/checkout';
 
 export const dynamic = 'force-dynamic';
+
+async function confirmStandards(form: FormData) {
+  'use server';
+  const actor = (await auth())?.user?.id;
+  if (!actor) redirect('/auth/sign-in?from=plans');
+  if (form.get('consent') !== 'yes') redirect('/plans?notice=review-again');
+  let confirmed = false;
+  try {
+    confirmed = await addStandards(actor, String(form.get('quote') ?? ''));
+  } catch (error) {
+    logPlansFailure('stripe-add-standards', error);
+  }
+  redirect(confirmed ? '/plans#optional-modules' : '/plans?notice=review-again');
+}
 
 async function choose(form: FormData) {
   'use server';
@@ -23,8 +38,12 @@ async function choose(form: FormData) {
   const changing = form.get('intent') === 'change';
   let url: string;
   try {
-    url = await (changing ? changePlanURL : checkoutURL)(user.id, String(form.get('price')), String(form.get('environment')));
-  } catch {
+    const price = String(form.get('price'));
+    const environment = String(form.get('environment'));
+    url = await (changing ? changePlanURL(user.id, price, environment)
+      : checkoutURL(user.id, price, environment, form.get('standards') === 'yes'));
+  } catch (error) {
+    logPlansFailure(changing ? 'stripe-plan-change' : 'stripe-checkout', error);
     redirect(changing ? '/plans?notice=change-unavailable' : '/plans?notice=unavailable');
   }
   redirect(url);
@@ -72,9 +91,12 @@ const planCardColors = [
 ];
 
 const messages: Record<string,string> = {
+  'review-again': 'Change not confirmed. Check your subscription and review the latest terms before retrying.',
+  'standards-unavailable': 'Building Standards is unavailable for purchase. Review your Base Plan before continuing.',
+  'standards-open': 'An earlier checkout includes Building Standards, which is now unavailable. Leave that checkout unpaid and wait for it to expire before starting a new purchase.',
   'change-unavailable': 'This plan change is unavailable.',
   cancelled: 'Checkout cancelled. You can resume checkout by choosing the same rate.',
-  open: 'Another rate already has an open checkout. Resume that rate or wait for checkout to expire.',
+  open: 'A different selection has an open checkout. Choose the same plan and options to resume it or wait for checkout to expire.',
   changed: 'Pricing has changed. Review the available rates before continuing.',
   unavailable: 'Payment Options are temporarily unavailable. We will turn these features on soon.',
 };
@@ -148,6 +170,12 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
       awaitingConfirmation: awaitingSubscription,
       offerIds,
     });
+    const showStandards = !ctx.scope.liveMode && standardsPurchasable();
+    const review = showStandards && user?.id && options.action === 'change'
+      ? await standardsReview(ctx, user.id).catch(() => null) : null;
+    const addons = showStandards && options.action === 'signup'
+      ? await Promise.all(visibleOffers.map(rate => moduleOffer(ctx.stripe, ctx.scope, rate).catch(() => null)))
+      : [];
     const confirmation = (options.action === 'pending' || receiptUnavailable) && query.session_id
       ? '&session_id=' + encodeURIComponent(query.session_id) : '';
     content = <>
@@ -178,10 +206,38 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
       {subscriptionUnavailable && <p role="alert">{messages.unavailable}</p>}
       {awaitingSubscription && <p role="status">Waiting for subscription confirmation. <Link className="underline" href="/dashboard/account">Check My Account</Link> before starting another checkout.</p>}
       {user?.id && !subscriptionUnavailable && !awaitingSubscription && <SubscriptionSummary subscription={subscription} liveMode={ctx.scope.liveMode} offerIds={offerIds} />}
+      {subscription?.hasStandards && (
+        <p id="optional-modules" role="status" className="rounded-xl border bg-card p-4 text-sm">
+          <strong>Building Standards</strong> is on your Test subscription. Paid access requires a verified combined payment.
+        </p>
+      )}
+      {review && !subscription?.hasStandards && (
+        <section className="space-y-3 rounded-xl border bg-card p-5 text-sm" aria-labelledby="optional-modules">
+          <h2 id="optional-modules" className="font-semibold">Optional Modules</h2>
+          <p><strong>Building Standards</strong> · ${(review.extra / 100).toFixed(2)} USD / {review.interval}</p>
+          <details className="group">
+            <Button asChild variant="success">
+              <summary className="cursor-pointer group-open:bg-muted group-open:text-foreground">Review Building Standards</summary>
+            </Button>
+            <form action={confirmStandards} className="mt-4 space-y-3 border-t pt-4">
+              <input type="hidden" name="quote" value={review.token} />
+              <p>{review.name} · ${(review.amount / 100).toFixed(2)} + Building Standards · ${(review.extra / 100).toFixed(2)}</p>
+              <p className="text-lg font-semibold">Combined subscription · ${((review.amount + review.extra) / 100).toFixed(2)} USD / {review.interval}</p>
+              <p>No prorated charge today. The add-on renews with your plan starting {new Date(review.renewal * 1000).toISOString().slice(0, 10)} UTC. Paid access requires a verified combined payment.</p>
+              <label className="flex items-start gap-2">
+                <input required type="checkbox" name="consent" value="yes" className="mt-1 accent-emerald-600" />
+                Add this recurring Module to my existing Test subscription.
+              </label>
+              <Button type="submit" variant="success">Add Building Standards</Button>
+            </form>
+          </details>
+        </section>
+      )}
       {!ctx.scope.liveMode && <p className="text-center text-sm text-amber-600">Test mode · No real charges</p>}
       {!offers.length && <p>There are no plans available for signup.</p>}
       <div className="grid justify-center gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),22rem))]">{visibleOffers.map((rate, index) => {
         const highlights = highlightsForPlan(rate.name);
+        const addon = addons[index];
         const benefits = offerBenefits(ctx.scope, rate.productId, rate.id);
         const isCurrent = subscription && subscription.priceIds.includes(rate.id);
         const changes = compareBenefits(currentBenefits, benefits);
@@ -207,6 +263,9 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
           </ul>
         </div>}
         <p className="mt-auto border-t pt-4 text-4xl font-bold tabular-nums">{new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(rate.amount / 100)} <span className="text-sm font-normal text-muted-foreground">USD / {rate.count === 1 ? rate.interval : rate.count + ' ' + rate.interval + 's'}</span></p>
+        {!user?.id && addon && <p className="mb-3 rounded-xl border bg-muted/40 p-3 text-sm">
+          Sign in to add Building Standards for ${addon.amount / 100} USD / {addon.interval}.
+        </p>}
         {options.action === 'pending' ? (
           <Button type="button" variant="outline" className="min-h-11 w-full rounded-xl" disabled>Confirmation pending</Button>
         ) : options.action === 'unavailable' ? (
@@ -216,6 +275,14 @@ export default async function Plans({ searchParams }: { searchParams: Promise<{ 
         ) : options.action === 'manage' ? (
           <Button asChild variant="outline" className="min-h-11 w-full rounded-xl"><Link href="/dashboard/account">Review Billing Options</Link></Button>
         ) : <form action={choose}>
+          {addon && <label className="mb-3 flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border bg-muted/40 p-3 text-sm">
+            <input type="checkbox" name="standards" value="yes" className="mt-1 size-4 shrink-0 accent-emerald-600" />
+            <span className="min-w-0">
+              <strong className="block">Add Building Standards</strong>
+              Optional · +${addon.amount / 100} USD / {addon.interval}
+              <span className="mt-1 block text-muted-foreground">With add-on · ${(rate.amount + addon.amount) / 100} USD / {addon.interval}</span>
+            </span>
+          </label>}
           {subscription && <input type="hidden" name="intent" value="change" />}
           <input type="hidden" name="price" value={rate.id}/><input type="hidden" name="environment" value={ctx.scope.liveMode ? 'live' : 'test'}/>
           <Button type="submit" variant="success" className="min-h-11 w-full rounded-xl" disabled={!!subscription && !subscription.item}>{subscription ? 'Review Plan Change' : 'Get Started'} <ArrowRight aria-hidden="true" /></Button>

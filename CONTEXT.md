@@ -2,7 +2,37 @@
 
 ## Current checkpoint
 
-[v0.56.2 - Interactive Building Standards Advisor](docs/releases/v0.56.2.md) is ready for manual release handoff. It includes optional planning, official reading, published regulatory history and guided research at /dashboard/building-standards. Design inspection is opt-in. Marty accepted the initial discussion walkthrough and Setup markings.
+[v0.57.0 - Building Standards Research & Account Experience](docs/releases/v0.57.0.md) is the local candidate for manual release. Production paid enforcement remains deferred.
+
+**Deferred by Marty.** [P7 — Production Billing Integration](docs/plans/billing-module-entitlements.md#p7--production-billing-integration) is saved for future development. Wait for explicit direction to resume.
+
+**P6.5 Building Standards.** Keep production enforcement unset. Live Billing support and signed-in historical access verification remain outstanding. See [release readiness](docs/releases/v0.57.0.md#p65-production-readiness).
+
+**P6.4 Building Standards.** Developer accepted Dashboard and Scene toolbar navigation for paid and unpaid Test accounts on localhost:4444. Signed-in read-only history review remains pending.
+
+**P5.1 My Account.** Developer approved the responsive layout and compact header. Optional Modules follows Billing.
+
+**P5 Account access.** The P4 Test purchase evaluated to full coverage. My Account shows a Test billing preview when Building Standards is active and research enforcement is unset. Cancellation and reactivation checks use fixtures. Signed-in review remains pending.
+
+**P4 verified.** The authorized Test webhook retry saved one matching period for the January 2 Pro and Building Standards purchase. Do not repeat recovery. Current User access remains a separate check.
+
+**[P4 Test purchase verification](docs/developers/sql/billing-test-purchase-check.sql).** Marty confirmed HTTP 200 for both Test events and a saved Checkout receipt.
+
+**[P1.1 existing subscriber review](docs/plans/billing-module-entitlements.md#p11--existing-subscriber-module-review).** Eligible Test subscribers can review adding Building Standards at the existing renewal interval. No subscription was changed during implementation.
+
+**[P1 purchase gating](docs/plans/instance-access-review.md#p1-purchase-verification).** Building Standards Test purchases require explicit active installation configuration even before research enforcement rollout. Existing hosted sessions require separate expiry handling.
+
+**[Instance implementation checkpoint](docs/plans/instance-access-review.md#implementation-checkpoint).** Opt-in research guards and Account history are connected. Enrollment remains off pending production Billing evidence and a verified launch cutoff.
+
+**[Instance access review](docs/plans/instance-access-review.md).** Offline Dashboard action checks preserved ownership and revision guards. Before integration, a valid owner save succeeded when the separately evaluated Billing policy denied it. Marty approved Owner-controlled configuration per installation, Account-only read access to eligible history while disabled, and continued reading of authorized pre-launch research. No deployment settings have changed.
+
+**[Next milestone — Instance activation and User access](docs/plans/app-module-architecture.md#next-milestone--instance-activation-and-user-access).** Trace one private Building Standards session across Dashboard and Scene. Separate Owner activation, Billing evidence and record permissions. The Instance diagram groups Billing under Account. Billing remains a peer Top Module in the Schema-First architecture. Next, verify the launch cutoff and the source of installation configuration before enforcing access.
+
+**[ThreeD Cart proposal](docs/plans/threed-cart.md).** Guest save and merge after sign-in are planned. [C1 ownership](docs/plans/threed-cart-ownership.md) leaves editable Cart count and Guest recovery open. [C2 lifecycle](docs/plans/threed-cart-lifecycle.md) proposes separate Cart, Order and attempt states. Review internal Billing identities before physical Schema work. Planning only.
+
+**Billing checkpoint.** Marty confirmed P7 migrations. [P8.4 Test Checkout](docs/plans/billing-module-entitlements.md#p84--test-checkout) offers Building Standards for new subscriptions on localhost:4444. Signed-in payment and Stripe delivery to the local webhook remain open. Preserve current functionality and all records. P8.5 is paused for Cart planning.
+
+[v0.56.2 - Interactive Building Standards Advisor](docs/releases/v0.56.2.md) was released to Production on January 1, 2027 at `70c51c1b`. It includes optional planning, official reading, published regulatory history and guided research at /dashboard/building-standards. Design inspection is opt-in. Marty accepted the initial discussion walkthrough and Setup markings.
 
 Marty confirmed the P5 migration and accepted the P6 Project integration. The Project Scene Toolbar now offers Building Standards → My Research and Saved Design Measurements. Research autosaves after explicit creation. Geometry inspection reads only saved Project architecture on request. Marty verified the Scene walkthrough through Link Question on Test.
 

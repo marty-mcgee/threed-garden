@@ -1,7 +1,8 @@
 import Stripe from 'stripe';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/libraries/db/client';
-import { billing, billingStripeCustomers as links, billingCheckoutReceipts as receipts } from '@/libraries/schema/billing';
+import { billing, billingStripeCustomers as links, billingCheckoutReceipts as receipts, billingModuleAccessPeriods as periods } from '@/libraries/schema/billing';
+import { paidStandardsInvoice } from '@/libraries/services/billing/standards-catalog';
 import { stripeCustomerConfig } from '@/libraries/services/billing/stripe-config';
 
 export async function POST(request: Request) {
@@ -21,6 +22,61 @@ export async function POST(request: Request) {
     } catch { continue; }
   }
   if (!event) return new Response(null, { status: 400 });
+  if (event.type === 'invoice.paid' && !event.livemode) {
+    const config = stripeCustomerConfig(false);
+    if (!config) return new Response(null, { status: 503 });
+    const snapshot = event.data.object;
+    const legacy = snapshot as Stripe.Invoice & {
+      subscription?: string;
+      subscription_details?: { metadata?: Stripe.Metadata };
+    };
+    const metadata = legacy.subscription_details?.metadata;
+    const retrieve = event.api_version === '2012-03-25' && !Array.isArray(snapshot.lines?.data) &&
+      snapshot.livemode === false && snapshot.status === 'paid' && snapshot.currency === 'usd' &&
+      /^in_[a-zA-Z0-9]+$/.test(snapshot.id) && typeof legacy.subscription === 'string' &&
+      typeof snapshot.customer === 'string' && metadata?.standards && metadata.threed_user_id;
+    let purchase = Array.isArray(snapshot.lines?.data) ? paidStandardsInvoice(snapshot, config.scope) : null;
+    if (purchase || retrieve) {
+      const stripe = new Stripe(config.secretKey, {
+        timeout: 10000,
+        maxNetworkRetries: 1,
+      });
+      if ((await stripe.accounts.retrieve(null)).id !== config.scope.accountId) {
+        return new Response(null, { status: 503 });
+      }
+      if (retrieve) {
+        // Older snapshots lack the item-level evidence needed by the current validator.
+        const invoice = await stripe.invoices.retrieve(snapshot.id);
+        const details = invoice.parent?.subscription_details;
+        if (invoice.id !== snapshot.id || invoice.customer !== snapshot.customer ||
+            invoice.amount_paid !== snapshot.amount_paid || details?.subscription !== legacy.subscription ||
+            details?.metadata?.threed_user_id !== metadata?.threed_user_id ||
+            details?.metadata?.standards !== metadata?.standards ||
+            details?.metadata?.price !== metadata?.price) return new Response(null, { status: 400 });
+        purchase = paidStandardsInvoice(invoice, config.scope);
+      }
+      if (!purchase) return new Response(null, { status: 200 });
+      const verified = purchase;
+      await db.transaction(async tx => {
+        const [owner] = await tx.select({ billingId: billing.id }).from(billing)
+          .innerJoin(links, eq(links.billingId, billing.id))
+          .where(and(eq(billing.userId, verified.userId), eq(links.customerId, verified.customer),
+            eq(links.liveMode, false))).for('share');
+        if (!owner) return;
+        await tx.insert(periods).values({
+          ...verified.period,
+          billingId: owner.billingId,
+        }).onConflictDoNothing({
+          target: [
+            periods.stripeAccountId,
+            periods.liveMode,
+            periods.moduleKey,
+            periods.sourceReference,
+          ],
+        });
+      });
+    }
+  }
   if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded' ||
       event.type === 'checkout.session.async_payment_failed') {
     const session = event.data.object;

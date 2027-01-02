@@ -116,7 +116,6 @@ export function SessionControls({ initial, blocked, onSaved, answers, reviewed, 
       setDetails(value)
       enable(true)
       edit(false)
-      setError('')
     }} />
   return <div className="flex flex-wrap items-center gap-2 border-t pt-2 text-xs">
     {enabled && <span role="status" className="min-w-0 flex-1 [overflow-wrap:anywhere]">

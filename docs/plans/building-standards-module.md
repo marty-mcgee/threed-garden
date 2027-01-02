@@ -2,6 +2,10 @@
 
 ## Product decision
 
+Building Standards is an [optional paid Module of the ThreeD App Instance](app-module-architecture.md#optional-paid-modules-in-a-threed-app-instance). The ThreeD App Developer and Owner controls its activation. Users may own their research and receive access to features. They do not own the Building Standards Module.
+
+Building Standards is the first optional paid Module in the [ThreeD Billing entitlement plan](billing-module-entitlements.md). The proposed access controls are pending implementation.
+
 The [catalog](threed-building-standards-schema.md) is approved and implemented locally. The [migration instructions](../releases/unreleased.md#building-standards-catalog) cover existing databases. The first standalone Advisor is available locally on Dashboard. Only verified active Super Admins may maintain catalog URLs. GET and same-origin JSON POST at `/api/building-standards/{resource}` verify the account inside each transaction. The operator SQL import is separate from App authorization.
 
 The authority directory supports `GET /api/building-standards/authorities?area=us/national` and returns available areas, matching records and total. Paths include descendants. The service maps stable authority keys to browse areas and topics. Official URLs come from the database. Unmapped authorities appear in the unfiltered list. No jurisdictional adoption is inferred.

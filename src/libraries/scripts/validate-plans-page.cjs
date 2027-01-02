@@ -7,7 +7,7 @@ const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const jsx = require('react/jsx-runtime');
-function component(file, bindings) {
+function component(file, bindings, env = {}) {
   const exports = {};
   const source = fs.readFileSync(path.join(__dirname, '../../', file), 'utf8');
   const output = ts.transpileModule(source, { compilerOptions: {
@@ -17,6 +17,7 @@ function component(file, bindings) {
   } });
   vm.runInNewContext(output.outputText, {
     exports,
+    process: { env },
     require(key) {
       if (key === 'react/jsx-runtime') return jsx;
       assert(Object.hasOwn(bindings, key), key);
@@ -116,6 +117,8 @@ async function show({ billing = {}, query = {}, signedIn = false, stripe = {}, p
     '@/libraries/config/app-links': { APP_DEMO_HREF: '/demo', FIRST_PROJECT_WALKTHROUGH_HREF: '/learn/first-project#walkthrough' },
     '@/libraries/auth': { auth: async () => signedIn ? { user: { id: 'test-user' } } : null },
     '@/libraries/services/billing/checkout': {
+      standardsPurchasable: () => true,
+      standardsReview: async () => null,
       checkoutContext: async () => ({ stripe, scope: { ...scope, liveMode: true } }),
       ownCustomer: async () => 'cus_example',
       currentOffers: async () => priceOffers,
@@ -137,6 +140,195 @@ async function show({ billing = {}, query = {}, signedIn = false, stripe = {}, p
 }
 
 async function main() {
+  const env = { THREED_BUILDING_STANDARDS: 'active' };
+  const policy = component('libraries/services/billing/module-access.ts', {});
+  const access = component('libraries/services/building-standards/access.ts', {
+    '../billing/module-access': policy,
+  });
+  const period = {
+    startsAt: 1,
+    endsAt: Date.now() + 86400000,
+  };
+  const facts = {
+    module: 'building-standards',
+    plan: 'pro',
+    current: 'verified',
+    historicalAccess: true,
+    base: period,
+    addon: period,
+  };
+  const gate = component('libraries/services/building-standards/instance-access.ts', {
+    'server-only': {},
+    '../billing/module-access': policy,
+    './access': access,
+    '../billing/standards-access': {
+      standardsAccessEvidence: async () => facts,
+    },
+  }, env);
+  let reads = 0;
+  const helpFixture = {
+    AccountHelp: ({ label, children }) => React.createElement('button', {
+      type: 'button',
+      'aria-label': label + ' help',
+    }, React.createElement('span', { hidden: true }, children)),
+  };
+  const history = component('app/dashboard/account/ResearchHistory.tsx', {
+    './AccountHelp': helpFixture,
+    '@/libraries/db/client': { db: {} },
+    '@/libraries/services/building-standards/instance-access': gate,
+    '@/libraries/services/building-standards/sessions': {
+      myResearch: async (_, actor) => {
+        assert.equal(actor, 'owner');
+        reads++;
+        return {
+          projects: [
+            { id: 7, name: 'Linked garden' },
+            { id: 8, name: 'Unlinked garden' },
+          ],
+          sessions: [{
+            id: 1,
+            title: 'Saved test session',
+            updated: '2027-01-02',
+            tags: ['Energy'],
+            projects: [7],
+            answers: { state: 'Oregon' },
+          }],
+        };
+      },
+    },
+    '@/libraries/services/building-standards/plans': { steps: [{ key: 'state', title: 'State' }] },
+    'next/link': { default: 'a' },
+    '@/components/ui/button': { Button: props => props.children },
+  });
+  const renderHistory = async () => renderToStaticMarkup(await history.ResearchHistory({ actor: 'owner' }));
+  assert.match(await renderHistory(), /Test billing preview/);
+  assert.match(await renderHistory(), /Building Standards help/);
+  assert.match(await renderHistory(), /Optional Modules.*Building Standards.*Full access.*Verified payment/);
+  assert.equal(reads, 0);
+  env.THREED_RESEARCH_ENFORCEMENT = 'enabled';
+  // Exercise the actual server actions with isolated auth, evidence and resource services.
+  let actor = 'owner';
+  let calls = 0;
+  const resource = async (_, user) => {
+    assert.equal(user, 'owner');
+    calls++;
+    return {
+      projects: [{ id: 7 }],
+      sessions: [],
+      revision: 3,
+      status: 'ready',
+    };
+  };
+  const bindings = {
+    '@/libraries/auth': { auth: async () => ({ user: { id: actor } }) },
+    '@/libraries/db/client': { db: {} },
+    '@/libraries/services/building-standards/instance-access': gate,
+    '@/libraries/services/building-standards/library': { advisorSources: async () => [] },
+    '@/libraries/services/building-standards/sessions': {
+      myResearch: resource,
+      ownsResearchProject: async (_, user, id) => user === 'owner' && id === 7,
+      hasLegacyResearch: async (_, user) => user === 'owner',
+      saveResearch: resource,
+      SessionError: Error,
+    },
+    '@/libraries/services/building-standards/object-links': {
+      changeObjectLink: resource,
+      projectObjectLinks: resource,
+    },
+    '@/libraries/services/threed/design/inspect-saved-design': { inspectSavedDesign: resource },
+  };
+  const actions = component('app/dashboard/building-standards/actions.ts', bindings);
+  const design = component('app/dashboard/projects/[projectId]/research/inspect.ts', bindings);
+  const pages = {
+    ...bindings,
+    'next/navigation': {
+      redirect(destination) { throw new Error(destination); },
+    },
+    './Advisor': { default: 'advisor-fixture' },
+    './ProjectResearch': { ProjectResearch: 'project-fixture' },
+  };
+  const advisor = component('app/dashboard/building-standards/page.tsx', pages).default;
+  const project = component('app/dashboard/projects/[projectId]/research/page.tsx', pages).default;
+  const openProject = () => project({ params: Promise.resolve({ projectId: '7' }) });
+  const pending = {
+    id: 1,
+    revision: 2,
+  };
+  const denied = async () => {
+    const before = calls;
+    const message = actor ? '/dashboard/account#research-history' : '/auth/sign-in';
+    await assert.rejects(advisor(), { message });
+    await assert.rejects(openProject(), { message });
+    assert.equal(await actions.loadResearch(), null);
+    assert.equal(await actions.loadSceneResearch(7), null);
+    assert.ok((await actions.saveProgress({}, pending)).error);
+    assert.ok((await actions.saveProgress({}, null)).error);
+    assert.equal((await design.inspect(7, 'window')).status, 'unavailable');
+    assert.equal(await design.updateObjectLink({ projectId: 7 }), null);
+    assert.equal(calls, before);
+  };
+  assert.equal((await actions.loadSceneResearch(7)).project.id, 7);
+  assert.equal(await actions.researchNavigation(), 'full');
+  assert.equal(await actions.researchNavigation(7), 'full');
+  assert.equal(await actions.researchNavigation(8), 'none');
+  assert.equal((await advisor()).type, 'advisor-fixture');
+  assert.equal((await openProject()).props.project.id, 7);
+  actor = undefined;
+  assert.equal(await actions.researchNavigation(), 'none');
+  await denied();
+  actor = 'owner';
+  facts.addon = { ...period, endsAt: Date.now() };
+  assert.equal(await actions.researchNavigation(7), 'read');
+  await denied();
+  facts.historicalAccess = false;
+  assert.equal(await actions.researchNavigation(), 'none');
+  env.THREED_RESEARCH_LAUNCH_UTC = '2025-01-01T00:00:00.000Z';
+  assert.equal(await actions.researchNavigation(), 'read');
+  delete env.THREED_RESEARCH_LAUNCH_UTC;
+  await denied();
+  const beforeHistory = reads;
+  const noAccess = await renderHistory();
+  assert.match(noAccess, /No verified paid access/);
+  assert.doesNotMatch(noAccess, /Saved test session|Open Advisor/);
+  assert.equal(reads, beforeHistory);
+  facts.historicalAccess = true;
+  facts.addon = period;
+  env.THREED_BUILDING_STANDARDS = 'disabled';
+  assert.equal(await actions.researchNavigation(), 'none');
+  await denied();
+  env.THREED_BUILDING_STANDARDS = 'active';
+  env.THREED_RESEARCH_ENFORCEMENT = 'invalid';
+  await denied();
+  env.THREED_RESEARCH_ENFORCEMENT = 'enabled';
+  assert.equal((await actions.saveProgress({}, pending)).revision, 3);
+  assert.equal(calls, 3);
+  console.log('PASS: simulated none, read and full access across Account, Advisor, Project and Scene actions.');
+  facts.cancellationScheduled = true;
+  assert.match(await renderHistory(), /Cancellation scheduled/);
+  assert.match(await renderHistory(), />Saved Research<\/p>/);
+  assert.equal(await gate.canUseAdvisor('owner', 'discuss'), true);
+  facts.addon = null;
+  const expired = await renderHistory();
+  assert.match(expired, /Saved Research · Read-only/);
+  assert.match(expired, /Energy.*Linked garden.*Oregon/);
+  assert.doesNotMatch(expired, /Unlinked garden|Save Progress|Edit Session/);
+  assert.match(expired, /Read-only history/);
+  assert.match(expired, /Saved test session/);
+  assert.match(expired, /Review subscription options/);
+  assert.doesNotMatch(expired, /Open Advisor/);
+  assert.equal(await gate.canUseAdvisor('owner', 'discuss'), false);
+  facts.current = 'unavailable';
+  assert.match(await renderHistory(), /could not be verified/);
+  facts.current = 'verified';
+  facts.cancellationScheduled = false;
+  facts.addon = period;
+  assert.match(await renderHistory(), /Open Advisor/);
+  assert.equal(await gate.canUseAdvisor('owner', 'discuss'), true);
+  env.THREED_BUILDING_STANDARDS = 'disabled';
+  assert.match(await renderHistory(), /Read-only history/);
+  assert.equal(await gate.canUseAdvisor('owner', 'discuss'), false);
+  env.THREED_BUILDING_STANDARDS = 'invalid';
+  assert.doesNotMatch(await renderHistory(), /Saved test session|Open Advisor/);
   const fail = async () => { throw new Error('Fixture service unavailable'); };
   const projectContext = { from: 'create-project' };
   let usageReads = 0;
@@ -147,6 +339,84 @@ async function main() {
   };
   await show({ signedIn: true, totals });
   const publicPlans = await show({ query: projectContext, totals });
+  assert.doesNotMatch(publicPlans.html, /name="standards"/);
+  const testPlans = await show({
+    signedIn: true,
+    billing: {
+      checkoutContext: async () => ({
+        stripe: {},
+        scope: {
+          ...scope,
+          liveMode: false,
+        },
+      }),
+      moduleOffer: async () => ({
+        amount: 1000,
+        interval: 'month',
+      }),
+    },
+  });
+  assert.match(testPlans.html, /name="standards"/);
+  let offerReads = 0;
+  const unavailable = await show({
+    signedIn: true,
+    billing: {
+      checkoutContext: async () => ({
+        stripe: {},
+        scope: {
+          ...scope,
+          liveMode: false,
+        },
+      }),
+      standardsPurchasable: () => false,
+      moduleOffer: async () => { offerReads++; },
+    },
+  });
+  assert.equal(offerReads, 0);
+  assert.doesNotMatch(unavailable.html, /name="standards"|With add-on|Add Building Standards/);
+  assert.match(unavailable.html, /Get Started/);
+  assert.doesNotMatch(testPlans.html, /checked=""/);
+  assert.match(testPlans.html, /With add-on · \$30 USD \/ month/);
+  const subscriberView = async (annual = false, attached = false) => show({
+    signedIn: true,
+    billing: {
+      standardsReview: async () => ({
+        name: 'ThreeD Pro',
+        amount: annual ? 27000 : 3000,
+        extra: annual ? 9000 : 1000,
+        interval: annual ? 'year' : 'month',
+        token: 'fixture',
+        renewal: 1800000000,
+      }),
+      checkoutContext: async () => ({
+        stripe: {},
+        scope: {
+          ...scope,
+          liveMode: false,
+        },
+      }),
+      currentSubscription: async () => ({
+        status: 'active',
+        name: 'ThreeD Pro',
+        hasStandards: attached,
+        standardsPriceId: attached ? 'price_addon' : undefined,
+        item: attached ? null : { id: 'si_paid' },
+        priceIds: attached ? ['price_month', 'price_addon'] : ['price_month'],
+      }),
+    },
+  });
+  const existing = await subscriberView();
+  assert.match(existing.html, /Add Building Standards/);
+  assert.match(existing.html, /name="consent"/);
+  assert.match(existing.html, /No prorated charge today/);
+  assert.match(existing.html, /40\.00 USD/);
+  assert.match((await subscriberView(true)).html, /360\.00 USD/);
+  const attached = await subscriberView(false, true);
+  assert.match(attached.html, /is on your Test subscription/);
+  assert.doesNotMatch(attached.html, /outside the signup catalog/);
+  assert.match(attached.html, /Direct plan changes are unavailable/);
+  assert.doesNotMatch(attached.html, /name="consent"|Add Building Standards/);
+  assert.doesNotMatch(existing.html, /name="standards"/);
   assert.equal(usageReads, 0);
   assert.doesNotMatch(publicPlans.html, /Owned Projects|Review storage/);
   const contextual = await show({ signedIn: true, query: projectContext, totals });
@@ -224,6 +494,7 @@ async function main() {
     unknownSizes: 0,
   };
   const { AccountSubscription } = component('app/dashboard/account/AccountSubscription.tsx', {
+    './AccountHelp': helpFixture,
     '@/libraries/services/billing/reports': {
       readOwnedFileStorage: async id => {
         assert.equal(id, 'owner');
@@ -257,6 +528,17 @@ async function main() {
   }));
   assert.match(await account(), /Test subscription.*Legacy annual/);
   assert.match(await account(), /Specific benefits for this subscription are unconfirmed/);
+  subscription = {
+    ...legacy,
+    hasStandards: true,
+    item: null,
+  };
+  const combinedAccount = await account();
+  assert.match(combinedAccount, /Subscription help/);
+  assert.match(combinedAccount, /Manage Billing in Stripe help/);
+  assert.doesNotMatch(combinedAccount, /<p[^>]*>Base Plan benefits|<p[^>]*>Plan comparisons/);
+  assert.match(combinedAccount, /Base Plan benefits are unconfirmed.*Building Standards access separately/);
+  assert.doesNotMatch(combinedAccount, /Open My Account|Specific benefits for this subscription/);
   subscription = { ...legacy, ...active };
   assert.doesNotMatch(await account(), /remaining|above plan capacity/);
   accountRules = [binding];

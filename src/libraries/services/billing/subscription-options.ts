@@ -17,7 +17,7 @@ export function subscriptionOptions(subscription: Subscription, context: {
   const canChange = Boolean(subscription.item) &&
     (subscription.status === 'active' || subscription.status === 'trialing');
   const outsideCatalog = context.offerIds !== undefined &&
-    subscription.priceIds.some(id => !context.offerIds?.includes(id));
+    subscription.priceIds.some(id => id !== subscription.standardsPriceId && !context.offerIds?.includes(id));
   return {
     action: canChange ? 'change' : 'manage',
     paymentIssue,

@@ -1,5 +1,61 @@
 # ThreeD App: Schema-First, Top-Down Module Plan
 
+## Optional paid Modules in a ThreeD App Instance
+
+~~~text
+ThreeD App Instance
+│
+├── Design
+├── Multimedia
+├── Traffic
+├── Learn
+├── Account
+│   └── Billing
+└── Building Standards    [Optional / Paid]
+~~~
+
+This diagram groups Billing under Account for the Instance experience. The Schema-First Top Modules remain Design (`threed`), Multimedia, Traffic, Billing and Learn. Billing's broader database relationships remain pending. Preserve existing identities and ownership while reviewing the proposed Account grouping.
+
+The ThreeD App Developer and Owner controls activation of Building Standards for the Instance. Users may own research and receive access without owning the Module.
+
+| Decision | Authority |
+|---|---|
+| Which optional Modules are active in this installation? | The ThreeD App Developer and Owner, at the App Instance level |
+| Who can administer an active Module? | Authorized administrative roles within that Instance |
+| Which features may a User use? | The active Module's access rules, applicable Billing entitlements and resource permissions |
+| Who owns an individual Cart, Order or research session? | The existing ownership rules for that record |
+
+An individual purchase cannot activate a Module for the installation. Instance activation alone grants no User administrative privileges. Keep activation independent of any particular payment provider. No App Instance storage model or licensing mechanism is approved by this decision.
+
+## Related commerce plans
+
+[Ecommerce](threed-ecommerce.md) and [Cart](threed-cart.md) remain separate proposals outside the diagram. Cart connects to Billing through transactions. ThreeD owns Cart and Order identities in the proposal. Stripe is one possible payment provider.
+
+## Next milestone — Instance activation and User access
+
+See the [M1 saved session review](instance-access-review.md) for verified ownership, missing enforcement and the remaining rollout checks.
+
+Planning only. The first review must distinguish installation availability, paid access and permission to use a specific record. A successful checkout alone cannot answer all three questions.
+
+1. **Trace one saved research session.** Follow the signed-in User from Dashboard through the Advisor and Project Scene to the session owner and Project permission checks. Compare with [Billing](../../src/libraries/schema/billing/index.ts) and [access evidence](../../src/libraries/services/billing/standards-access.ts). Identify where the installation is distinguished from the payment environment. Record missing checks and unresolved relationships. Avoid assuming an authentication provider account represents the App Instance.
+2. **Apply the approved activation rules.** The App Owner controls activation per installation. While disabled, allow eligible research owners to read saved history through Account only. Preserve every record. Treat unknown activation as a separate failure case and block new paid operations until verified.
+3. **Review the proposed Building Standards pilot** against the cases below. Trace Dashboard, Project, Scene, Admin, Learn and Plans to their server handlers. Keep public guidance, administration and private research permissions distinct. Identify any purchase path that could sell unavailable access.
+4. **Validate before rollout.** Use mocked evidence for every case, including direct requests, another User's session, revoked Project permissions and repeated disable/enable cycles. Require unchanged record IDs, tags, links and Project contents. Verify authorized access returns without duplicate records. Reserve signed-in testing for localhost:4444.
+
+| Instance | User evidence | Proposed private research behavior |
+|---|---|---|
+| Active | Verified current eligible subscription and add-on | `full` within existing ownership and Project permissions |
+| Active | Verified prior access only | `read` for authorized saved research |
+| Active | Verified pre-launch research without paid history | `read` for those owned sessions only |
+| Active | No paid or pre-launch evidence | `none` |
+| Active | Billing unavailable | No writes. Allow read only with independently verified history and permissions |
+| Disabled | Any | Account-only reading of authorized saved history, including pre-launch research. Stop new Module work and add-on purchases |
+| Unknown | Any | Block new work and purchases. Show temporary unavailability without changing subscription records |
+
+Review findings before implementation. Any storage expansion requires explicit approval and manual SQL. Keep P8.5 paused and track signed-in Test Checkout and webhook delivery separately.
+
+## Earlier architecture baseline
+
 This plan documents the App's **existing Schema-First, Top-Down architecture**, reaffirmed by the Developer on October 28, 2026. The architecture has always governed this App; it is not a new structure to create. This record corrects the agent's understanding and supersedes conflicting planning assumptions. Work must follow the existing schemas, identities, ownership and relationship conventions. Earlier implementation and validation evidence remains in the [v0.30.0 release record](../releases/v0.30.0.md).
 
 The requested [data structure visualization](../developers/APP_DATA_STRUCTURE.md) provides an interactive view of the existing tables, fields and relationships. It is a reference for understanding the App, not a redesign prerequisite.
